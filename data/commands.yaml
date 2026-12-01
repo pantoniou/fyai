@@ -157,6 +157,11 @@ global:
       cast-compat:
         type: boolean
         description: write the recording of --cast as plain asciicast, without the header member and the trace markers of fyai
+      listen-sources:
+        type: string
+        description: "listen on this unix socket for event generators that attach their sources to this session, which needs no `fyai serve` (default: the key sources_listen)"
+        x-fyai-meta: PATH
+        x-fyai-complete: file
       debug:
         type: boolean
         description: increase the debug verbosity

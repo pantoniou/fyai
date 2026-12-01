@@ -103,6 +103,44 @@ int fyai_remote_send(struct jsonrpc_conn *conn, fy_generic frame)
 }
 
 /*
+ * Bind @fd to @address (mode 0600). Unlinks a stale socket with no active
+ * listener and sets *@stalep to true. Live sockets and non-socket files are
+ * left untouched and fail with EADDRINUSE.
+ */
+int fyai_remote_bind(int fd, const struct sockaddr_un *address, bool *stalep)
+{
+	struct stat st;
+	mode_t mask;
+	int probe, rc;
+
+	*stalep = false;
+	mask = umask(0077);
+	rc = bind(fd, (const struct sockaddr *)address, sizeof(*address));
+	if (rc && errno == EADDRINUSE && !lstat(address->sun_path, &st) &&
+	    S_ISSOCK(st.st_mode)) {
+		probe = socket(AF_UNIX, SOCK_STREAM, 0);
+		if (fyai_remote_cloexec(probe)) {
+			close(probe);
+			probe = -1;
+		}
+		if (probe >= 0 &&
+		    connect(probe, (const struct sockaddr *)address,
+			    sizeof(*address)) && errno == ECONNREFUSED &&
+		    !unlink(address->sun_path)) {
+			*stalep = true;
+			rc = bind(fd, (const struct sockaddr *)address,
+				  sizeof(*address));
+		} else {
+			errno = EADDRINUSE;
+		}
+		if (probe >= 0)
+			close(probe);
+	}
+	umask(mask);
+	return rc;
+}
+
+/*
  * Make each directory of @path after its first @top bytes, mode 0700. The
  * directory that the first @top bytes name, such as the home, is not changed.
  */

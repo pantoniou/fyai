@@ -2473,3 +2473,140 @@ properties:
         default: 30
         exclusiveMinimum: 0
         description: Set the MCP request timeout in seconds.
+
+  sources:
+    x-fyai-model: read
+    type: object
+    description: >-
+      The event sources that attach: a generator that dials in to the project
+      server (or to a session that listens, see --listen-sources) and names
+      its source. An entry lists a name that may attach and gives its
+      principals, trust, route and conversation before the generator
+      connects; a name with no entry attaches only where sources_attach is
+      any. See doc/event-attach-sdd.md.
+    additionalProperties:
+      type: object
+      description: Configure the source of one name that attaches.
+      properties:
+        attach:
+          type: boolean
+          default: true
+          description: >-
+            Let a generator attach with this name. false keeps the entry
+            and refuses the attach.
+        grace:
+          type: integer
+          minimum: 0
+          default: 300
+          description: >-
+            For a source that attaches: how many seconds fyai keeps the
+            state of the source (its cursor, the ids that it saw, the
+            acknowledgements that are still to come) after its generator
+            went, so that a generator that attaches again with the name
+            goes on where fyai got to. After the grace only the cursor
+            stays, in the project. See doc/event-attach-sdd.md.
+        ping:
+          type: integer
+          minimum: 0
+          default: 30
+          description: >-
+            For a source that attaches: every this many seconds fyai
+            pings the generator, and a generator that misses three pings
+            in a row is detached. Zero never pings.
+        principals:
+          type: object
+          description: >-
+            Map who caused an event, as the principal of its kind names
+            them, to a trust level. Only an event of an owner reaches the
+            model as a request; any other is marked as data. A principal
+            that is not here is anyone.
+          additionalProperties:
+            type: string
+            enum: [owner, known, anyone]
+            description: The trust level of this principal.
+        trust:
+          type: string
+          enum: [owner, known, anyone]
+          default: known
+          description: >-
+            Set the trust of an event whose kind names no principal.
+        route:
+          type: array
+          description: >-
+            Route each event with rules, in order: the first whose when,
+            a JSON Schema of the record {source, kind, id, principal,
+            trust, data}, matches decides. drop acknowledges the event
+            and wakes nobody; wake delivers it; decide asks a decider.
+            No match wakes.
+          items:
+            type: object
+            description: >-
+              One rule of the route: do, or decide.
+            properties:
+              when:
+                description: The JSON Schema that the record matches.
+              do:
+                description: >-
+                  What to do with a matching event: drop it, wake the
+                  session with it, or send it to its conversation,
+                  the branch that the project server runs for it.
+                oneOf:
+                  - type: string
+                    enum: [drop, wake]
+                  - type: object
+                    properties:
+                      wake:
+                        type: string
+                        enum: [branch-per-conversation]
+                        description: >-
+                          Wake the conversation of the event: the
+                          values that its kind names in conversation
+                          make the branch, below the prefix.
+                      from:
+                        type: string
+                        description: >-
+                          The branch that a new conversation forks:
+                          its model, system prompt and tools, and none
+                          of its conversation. Default: the branch of
+                          the session that runs the source.
+                      branch:
+                        type: string
+                        default: conv
+                        description: >-
+                          The prefix of the branches of the
+                          conversations: the branch is PREFIX/VALUE/...,
+                          the values that the kind names in
+                          conversation, as they are.
+                    required: [wake]
+                    additionalProperties: false
+              decide:
+                type: string
+                description: >-
+                  Let this decider of fyai decide choose: drop drops
+                  the event, defer delivers it after its seconds, reply
+                  answers with the reply action of its kind, and any
+                  other option wakes the model with the decision. A
+                  decision that fails wakes.
+              timeout:
+                type: integer
+                minimum: 1
+                default: 120
+                description: The seconds a decision may take.
+
+  sources_attach:
+    x-fyai-model: read
+    type: string
+    enum: [listed, any]
+    default: listed
+    description: >-
+      Which names may attach as event sources: listed, only those that
+      sources lists, or any. A generator that attaches with another name is
+      refused with the reason.
+  sources_listen:
+    x-fyai-model: read
+    type: string
+    default: ""
+    description: >-
+      The unix socket where event generators attach their sources to a
+      session that no server runs: the default of --listen-sources. Empty
+      listens on nothing.

@@ -5,6 +5,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <sys/un.h>
 
 #include "fyai.h"
 #include "fyai_jsonrpc.h"
@@ -38,6 +39,7 @@ int fyai_remote_socketpair(int type, int sv[2]);
 int fyai_remote_spawn(struct fyai_ctx *ctx, char *const args[],
 		      const char *const keep[], int *fdp, pid_t *pidp);
 int fyai_remote_send(struct jsonrpc_conn *conn, fy_generic frame);
+int fyai_remote_bind(int fd, const struct sockaddr_un *address, bool *stalep);
 int fyai_remote_mkdirs(struct fyai_cfg *cfg, size_t top, const char *path);
 /* Path to the live-sessions record for @socket. Caller frees. */
 char *fyai_remote_record_path(const char *socket);

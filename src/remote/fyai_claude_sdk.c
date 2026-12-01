@@ -55,7 +55,9 @@
 #include "fyai_skill.h"
 #include "fyai_session.h"
 #include "fyai_agents.h"
+#include "fyai_agent.h"
 #include "fyai_agents_source.h"
+#include "fyai_source_listen.h"
 #include "fyai_ask.h"
 #include "fyai_wait.h"
 #include "fyai_uimodel.h"
@@ -3305,11 +3307,9 @@ static void sdk_source_attach(struct sdk_server *srv, fy_generic id,
 			      fy_generic req)
 {
 	struct fyai_ctx *ctx = sdk_server_ctx(srv);
-	struct fy_generic_builder *gb = fyai_ctx_transient_gb(ctx);
 	const char *name = fy_get(req, "name", ""), *why = NULL;
 	struct sdk_source *t;
 	fy_generic reply;
-	char *cursor;
 
 	if (!ctx->mcp || fy_str_empty(name)) {
 		sdk_respond(srv, id, fy_invalid, "this session runs no sources");
@@ -3338,19 +3338,14 @@ static void sdk_source_attach(struct sdk_server *srv, fy_generic id,
 	t->next = srv->sources;
 	srv->sources = t;
 	/*
-	 * The answer first: the generator hears initialize after it. It says
-	 * where fyai got to (its cursor), as initialize does too.
+	 * Send attach response (including resume cursor) before MCP initialize.
 	 */
-	cursor = fyai_mcp_attach_cursor(ctx->mcp, name);
-	reply = fy_mapping(gb, "name", name, "branch", fyai_ctx_branch(ctx));
-	if (cursor)
-		reply = fy_assoc(gb, reply, "cursor", (const char *)cursor);
-	free(cursor);
+	reply = fyai_source_attach_reply(ctx, name);
 	sdk_respond(srv, id, reply, NULL);
 	fyai_mcp_attach_begin(ctx->mcp, name);
 }
 
-/* A message of the generator of a source, or the end of the generator. */
+/* Dispatch an inbound fyai_source_mcp or fyai_source_detach frame. */
 static void sdk_source_frame(struct sdk_server *srv, fy_generic frame)
 {
 	struct fyai_ctx *ctx = sdk_server_ctx(srv);
@@ -4816,7 +4811,15 @@ static int sdk_cmd_setup(struct fyai_cmd_call *call, struct sdk_server *srv)
 	}
 	srv->ctx = ctx;
 	srv->tail = &srv->head;
-	/* A worker hands the conversations of its event sources to the server. */
+	/* A session that no server runs takes event sources at its own socket. */
+	if (!srv->at_server && !fyai_agent_delegated(ctx) &&
+	    fyai_source_listen_path(ctx) &&
+	    fyai_source_listen_start(ctx, fyai_source_listen_path(ctx)) &&
+	    ctx->cfg->listen_sources) {
+		rc = -1;
+		goto out;
+	}
+	/* Server-managed workers route event-source conversations via the server. */
 	if (srv->remote_worker) {
 		ctx->mcp->conv_sink = sdk_conv_sink;
 		ctx->mcp->conv_sink_data = srv;

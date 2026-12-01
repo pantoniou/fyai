@@ -71,6 +71,7 @@
 #include "fyai_turn.h"
 #include "fyai_branch.h"
 #include "fyai_remote.h"
+#include "fyai_source_listen.h"
 #include "fyai_skill.h"
 #include "fyai_settings.h"
 #include "fyai_app.h"
@@ -2731,6 +2732,8 @@ void fyai_cleanup(struct fyai_ctx *ctx)
 		free(ctx->jobs->stream);
 		ctx->jobs->stream = NULL;
 	}
+	/* Detach attached event sources before tearing down MCP servers. */
+	fyai_source_listen_stop(ctx);
 	fyai_mcp_cleanup(ctx->mcp);
 	fyai_ui_close(ctx);
 
@@ -3733,6 +3736,7 @@ int fyai_prompt(struct fyai_ctx *ctx)
 {
 	struct fyai_cfg *cfg = ctx->cfg;
 	struct fyai_prompt_args *args = &cfg->cmd.args.prompt;
+	const char *path;
 	int rc;
 
 	(void)args;
@@ -3743,6 +3747,11 @@ int fyai_prompt(struct fyai_ctx *ctx)
 		return -1;
 	}
 
+	/* Open the source-attach listener socket for standalone sessions. */
+	path = fyai_agent_delegated(ctx) ? NULL : fyai_source_listen_path(ctx);
+	/* Explicit --listen-sources is fatal on error; default path is best-effort. */
+	if (path && fyai_source_listen_start(ctx, path) && cfg->listen_sources)
+		return -1;
 	rc = !cfg->interactive ?
 		fyai_prompt_batch(ctx) :
 		fyai_prompt_interactive(ctx);

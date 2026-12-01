@@ -478,6 +478,7 @@ struct fyai_cfg {
 	const char *sandbox_scope;	/* how long its processes live: exchange, session, call */
 	enum fyai_scope_kind sandbox_scope_kind; /* the same, derived from sandbox_scope */
 	const char *cast_path;		/* --cast: the file that records the screen, or NULL */
+	const char *listen_sources;	/* --listen-sources socket path, or NULL */
 	bool cast_compat;		/* --cast-compat: write plain asciicast, nothing of ours */
 	fy_generic ignore_paths;	/* absolute paths that capture and diffs leave out (cfg->gb) */
 	bool interactive;
@@ -843,6 +844,8 @@ struct fyai_ctx {
 	struct fyai_askq *askq;
 	/* Fleet member state watcher, owned by struct fyai_app. */
 	struct fyai_fleet_watch *fleet;
+	/* The sources that attach to this session without a server, or NULL. */
+	struct fyai_source_listen *source_listen;
 	/* ACP worker notifications share the active turn's event loop. */
 	struct jsonrpc_conn *acp_rpc;
 	const char *acp_agent_message_id;

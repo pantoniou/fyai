@@ -3900,7 +3900,8 @@ fy_generic fyai_mcp_status_data(struct fyai_mcp *mc,
 
 	rows = fy_seq_empty;
 	for (mcp = mc->conns; mcp; mcp = mcp->next) {
-		state = mcp->state == MCP_SRV_READY ? "ready" :
+		state = mcp->detached ? "detached" :
+			mcp->state == MCP_SRV_READY ? "ready" :
 			mcp->state == MCP_SRV_CONNECTING ?
 			"connecting" : "failed";
 		if (mcp->auth_mode != MCP_AUTH_OAUTH)
@@ -5516,21 +5517,23 @@ static void mcp_attach_ping_stop(struct fyai_mcp_ctx *mcp)
 }
 
 /*
- * The source of the name @name attaches. Its frames go out through @send,
- * and the owner gives the ones that come to fyai_mcp_attach_receive(). The
- * first claim of a name wins: a name that a source holds, or that the
- * configuration gives to a server that fyai starts, is refused with a
- * reason in @whyp. An entry of mcp/servers with `attach: true` gives the
- * principals, the trust, the route, the grace and the ping of the source;
- * without an entry the source takes the defaults.
+ * Attach an external event source under @name. Outbound frames use @send;
+ * the caller feeds inbound frames to fyai_mcp_attach_receive(). First claim
+ * wins: names already held by an active source or configured as a spawned
+ * server fail with a diagnostic in *@whyp.
  *
- * A source whose generator went keeps its state for the grace. The same name
- * attaches again within it and goes on with that state: the cursor, the ids
- * that fyai saw, the counts. fyai cannot tell the generator that comes back
- * from another that names itself the same, so whoever attaches with the name
- * in the grace resumes it. After the grace only the cursor stays, in the
- * project. @lost is called when fyai gives up on a generator that does not
- * answer its pings: the owner closes the connection of the generator.
+ * Source policy (principals, trust, route, conversation, grace, ping) comes
+ * from `sources.<name>` (or a legacy `mcp.servers.<name>` entry with
+ * `attach: true`). Unconfigured names are accepted with defaults only when
+ * `sources_attach` is `any`.
+ *
+ * If a detached source of the same @name is still within its grace period,
+ * the new attachment inherits its cursor, seen IDs, and counters regardless
+ * of generator identity. After the grace period expires, only the persisted
+ * project cursor remains. Invokes @lost(@userdata) when ping liveness fails
+ * so the caller closes the generator connection.
+ *
+ * Returns 0 on success, or -1 on error (with optional reason in *@whyp).
  */
 int fyai_mcp_attach(struct fyai_mcp *mc, const char *name,
 		    int (*send)(void *userdata, fy_generic frame),
@@ -5538,7 +5541,10 @@ int fyai_mcp_attach(struct fyai_mcp *mc, const char *name,
 		    const char **whyp)
 {
 	fy_generic servers = mc->cfg->mcp_servers, config = fy_map_empty;
+	fy_generic sources = fy_get(mc->cfg->config_doc, "sources", fy_invalid);
+	fy_generic entry, listed;
 	struct fyai_mcp_ctx *mcp, *old, **tail;
+	const char *mode;
 	long long grace, ping;
 
 	*whyp = NULL;
@@ -5550,12 +5556,33 @@ int fyai_mcp_attach(struct fyai_mcp *mc, const char *name,
 		*whyp = "a source of that name runs already";
 		return -1;
 	}
-	if (fy_is_mapping(servers) &&
-	    fy_is_valid(fy_get(servers, name, fy_invalid))) {
-		config = fy_get(servers, name, fy_invalid);
-		if (!fy_is_mapping(config) || !fy_get(config, "attach", false)) {
-			*whyp = "the name belongs to a configured server that "
-				"fyai starts";
+	entry = fy_is_mapping(servers) ? fy_get(servers, name, fy_invalid) :
+					 fy_invalid;
+	if (fy_is_valid(entry) &&
+	    (!fy_is_mapping(entry) || !fy_get(entry, "attach", false))) {
+		*whyp = "the name belongs to a configured server that fyai "
+			"starts";
+		return -1;
+	}
+	/*
+	 * Look up policy in `sources`, falling back to legacy `mcp.servers`
+	 * entries marked `attach: true`.
+	 */
+	listed = fy_is_mapping(sources) ? fy_get(sources, name, fy_invalid) :
+					  fy_invalid;
+	if (fy_is_valid(listed)) {
+		if (!fy_is_mapping(listed) || !fy_get(listed, "attach", true)) {
+			*whyp = "the source is listed with attach: false";
+			return -1;
+		}
+		config = listed;
+	} else if (fy_is_valid(entry)) {
+		config = entry;
+	} else {
+		mode = fy_get(mc->cfg->config_doc, "sources_attach", "listed");
+		if (strcmp(mode, "any")) {
+			*whyp = "the source is not listed in `sources`: list "
+				"it, or set sources_attach: any";
 			return -1;
 		}
 	}

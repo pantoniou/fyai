@@ -3789,34 +3789,12 @@ static void remote_reap(struct fyai_remote_server *server)
 static int remote_bind(struct fyai_remote_server *server, int fd,
 		       const struct sockaddr_un *address)
 {
-	struct stat st;
-	mode_t mask;
-	int probe, rc;
+	bool stale;
+	int rc = fyai_remote_bind(fd, address, &stale);
 
-	mask = umask(0077);
-	rc = bind(fd, (const struct sockaddr *)address, sizeof(*address));
-	if (rc && errno == EADDRINUSE && !lstat(address->sun_path, &st) &&
-	    S_ISSOCK(st.st_mode)) {
-		probe = socket(AF_UNIX, SOCK_STREAM, 0);
-		if (fyai_remote_cloexec(probe)) {
-			close(probe);
-			probe = -1;
-		}
-		if (probe >= 0 &&
-		    connect(probe, (const struct sockaddr *)address,
-			    sizeof(*address)) && errno == ECONNREFUSED &&
-		    !unlink(address->sun_path)) {
-			remote_log(server, "removed the stale endpoint '%s'",
-				   address->sun_path);
-			rc = bind(fd, (const struct sockaddr *)address,
-				  sizeof(*address));
-		} else {
-			errno = EADDRINUSE;
-		}
-		if (probe >= 0)
-			close(probe);
-	}
-	umask(mask);
+	if (stale)
+		remote_log(server, "removed the stale endpoint '%s'",
+			   address->sun_path);
 	return rc;
 }
 

@@ -592,6 +592,24 @@ display:
   stats: false            # Show session token usage.
 
 # --- MCP (Model Context Protocol) server support --------------------------
+# Event sources that attach (doc/event-attach-sdd.md): a generator that dials
+# in to `fyai serve`, or to the socket of --listen-sources or sources_listen,
+# and names its source. An entry lists a name and gives the principals, trust
+# and route of its events, and how long the state of the source stays after
+# its generator went (grace) and how often fyai pings it (ping). A name with
+# no entry attaches only where sources_attach is any.
+sources: {}
+# sources:
+#   slack:
+#     principals: { U0OWNER: owner }
+#     trust: anyone
+#     route: []
+#     grace: 300   # seconds the state is kept after the generator went
+#     ping: 30     # seconds between pings; 3 missed detach the source
+sources_attach: listed
+# The unix socket where generators attach to a session that no server runs
+# (--listen-sources); empty listens on nothing.
+sources_listen: ""
 mcp:
   enabled: false
   # Wait for all servers before the first model request. false permits a
@@ -621,14 +639,8 @@ mcp:
   #     env: { LOG_LEVEL: warn }
   #     cwd: .
   #   slack:
-  #     # A source that attaches: fyai starts nothing. A generator of this
-  #     # name that dials in to `fyai serve` gets these principals, trust and
-  #     # route (doc/event-attach-sdd.md).
+  #     # Old way to list a source that attaches: use `sources` below.
   #     attach: true
-  #     principals: { U0OWNER: owner }
-  #     trust: anyone
-  #     grace: 300   # seconds the state is kept after the generator went
-  #     ping: 30     # seconds between pings; 3 missed detach the source
 
 # fyai maintains the selected model's informational catalogue block on
 # configuration commits. Do not set the derived model information manually.
