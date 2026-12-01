@@ -1628,6 +1628,7 @@ sandbox_profiles:
 - The paths that the sandbox grants under the home, the project among them, are mounted into the tree and stay visible.
 - A path under a `deny` entry is left out.
 - `mounts` makes other binds and overlays. On Linux, `{ kind: tmpfs, target: /path }` covers an existing absolute directory with an initially empty, private tmpfs. Tmpfs mounts have no `source`, are writable by default (`mode: rw`), can be read-only (`mode: ro`), and are set up when a project view starts too.
+- Set `size` to limit a tmpfs, for example `{ kind: tmpfs, target: /tmp, size: 256M }`. The suffixes `k`, `M`, `G`, and `T` use powers of 1024; quote a byte count with no suffix (for example, `size: "268435456"`). The default is 64 MiB, or 1 GiB if the mount also serves as the view scratch directory.
 - Set `if_exists: true` to skip a tmpfs target only if it is missing. The built-ins use this for `/var/run`, which can be a symlink to `/run`. `mounts: []` replaces an inherited mount list. macOS ignores `tmpfs` entries; they do not restrict macOS socket connections.
 - A host that cannot make a namespace cannot make the home. `sandbox_on_failure` then chooses between a warning and a stop.
 
