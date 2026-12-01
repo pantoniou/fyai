@@ -300,10 +300,16 @@ static int session_supervise(struct fyai_cmd_call *call, const char *subtype,
 int fyai_cmd_session_send(struct fyai_cmd_call *call, fy_generic *result)
 {
 	const char *from = fyai_cmd_arg_str(call, "from");
+	bool wait = fyai_cmd_arg_bool(call, "wait");
+	int rc;
 
-	return session_supervise(call, "fyai_session_send", fy_mapping(call->gb,
+	rc = session_supervise(call, "fyai_session_send", fy_mapping(call->gb,
 		"text", fyai_cmd_arg_str(call, "text"),
-		"from", from ? from : "user"), result);
+		"from", from ? from : "user", "wait", wait), result);
+	if (!rc)
+		*result = fy_assoc(call->gb, *result, "published", wait,
+				   "queued", (bool)!wait);
+	return rc;
 }
 
 int fyai_cmd_session_halt(struct fyai_cmd_call *call, fy_generic *result)

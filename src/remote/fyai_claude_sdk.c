@@ -2771,10 +2771,13 @@ static void sdk_message_acked(void *data, bool published)
 	struct sdk_message_ack *ack = data;
 	fy_generic frame;
 
+	/* Only the server reads it: a driving client has no use for it. */
 	if (published) {
 		frame = fy_mapping("type", "fyai_event_ack", "id", ack->id);
-		(void)jsonrpc_conn_send_frame(ack->srv->conn, frame);
-		sdk_reg_send(ack->srv, frame);
+		if (ack->srv->at_server)
+			(void)jsonrpc_conn_send_frame(ack->srv->conn, frame);
+		else
+			sdk_reg_send(ack->srv, frame);
 	}
 	free(ack->id);
 	free(ack);

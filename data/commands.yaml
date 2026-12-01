@@ -4330,19 +4330,24 @@ commands:
               type: boolean
               description: send SIGKILL, with no grace
       - command: send
-        title: send a message to a live session
+        title: send a message to a session
         description: |
-          Send TEXT to the live session NAME (BRANCH, or PROJECT:BRANCH of the
+          Send TEXT to the session NAME (BRANCH, or PROJECT:BRANCH of the
           fleet), also to one that a client drives. The model gets it as the
           event `[message 'FROM']` with the text as its body: an idle session
           runs a turn for it, a running one reads it at its next round. A client
-          of the session sees it as it sees an event.
+          of the session sees it as it sees an event. A stored session that no
+          process runs starts at the server of its project, parked. With
+          `--wait` the command returns when the session has published the turn
+          that holds the message, and fails when the session ends first.
         surfaces: [cli, session]
         handler: session_send
         flags: [no-storage]
         while_busy: run
         render:
-          message: "sent to {branch}"
+          message:
+            - "sent to {branch}{?queued}"
+            - "published in {branch}{?published}"
         arguments:
           type: object
           required: [branch, text]
@@ -4368,6 +4373,9 @@ commands:
               description: who the message is from (default user)
               x-fyai-long: from
               x-fyai-meta: NAME
+            wait:
+              type: boolean
+              description: return when the session has published the message
       - command: interrupt
         title: interrupt the turn of a live session
         description: |

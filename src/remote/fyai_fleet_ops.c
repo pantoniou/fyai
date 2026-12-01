@@ -1325,10 +1325,16 @@ int fyai_fleet_supervise(struct fyai_ctx *ctx, const char *name,
 	if (fleet_name(ctx, name, &dir, &branch))
 		return -1;
 	send = !strcmp(subtype, "fyai_session_send");
-	if (send && fleet_session_stored(ctx, name))
-		rc = fyai_remote_serve_ensure(ctx, dir) ? -1 :
-		     fyai_remote_start(ctx, dir, branch,
-				       fy_get(fields, "text", ""), fy_invalid);
+	/*
+	 * Request `start` so the server spawns a stored session on demand;
+	 * start the server first if none is running.
+	 */
+	if (send)
+		fields = fy_assoc(fyai_ctx_transient_gb(ctx), fields, "start",
+				  true);
+	if (send && fleet_session_stored(ctx, name) &&
+	    fyai_remote_serve_ensure(ctx, dir))
+		rc = -1;
 	else
 		rc = fyai_remote_supervise(ctx, dir, branch, subtype, fields);
 	/* Subscribe root supervision to any member it sends a message to. */

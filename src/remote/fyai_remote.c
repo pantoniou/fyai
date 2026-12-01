@@ -234,6 +234,8 @@ struct remote_client {
 	/* The exit status of a command that ended at the server. */
 	int status;
 	struct fyai_event_source *input;
+	/* Disable request timeout while waiting for a full session turn. */
+	bool unbounded;
 };
 
 /* The context that this object stands on. */
@@ -361,7 +363,8 @@ static int remote_wait(struct remote_client *client)
 
 	while (client->phase == REMOTE_WAITING && !client->failed &&
 	       !jsonrpc_conn_closed(client->peer) &&
-	       fyai_event_now_ms() < deadline && !ctx->loop->terminate_pending &&
+	       (client->unbounded || fyai_event_now_ms() < deadline) &&
+	       !ctx->loop->terminate_pending &&
 	       !fyai_interrupt_check(ctx)) {
 		fyai_event_interrupt_ack(ctx->loop);
 		rc = fyai_event_loop_step(fyai_ctx_loop(ctx), 100);
@@ -2005,6 +2008,8 @@ int fyai_remote_supervise(struct fyai_ctx *ctx, const char *dir,
 	request = fy_is_mapping(fields) ? fy_gb_internalize(gb, fields) : fy_map_empty;
 	request = fy_assoc(gb, fy_assoc(gb, request, "subtype", subtype),
 			   "branch", branch);
+	/* `wait` blocks until turn publish, so disable the RPC timeout. */
+	client.unbounded = fy_get(request, "wait", false);
 	rc = remote_request(&client, "supervise", request);
 out:
 	remote_client_close(&client);
