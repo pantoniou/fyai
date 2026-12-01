@@ -67,6 +67,8 @@
 #define MCP_RESTART_STABLE_MS	30000
 /* Ids of the last events, to drop a resend of one fyai already has. */
 #define MCP_EVENTS_SEEN		256
+/* How many events that a user made may wait at once. */
+#define MCP_EVENTS_MANUAL	8
 #define MCP_EVENT_ID_MAX	128
 #define MCP_EVENT_KIND_MAX	64
 /* The last events of a source that a bound action can answer. */
@@ -155,6 +157,11 @@ struct fyai_mcp_ctx {
 	char *event_cursor;
 	unsigned int event_credits;
 	char *event_seen[MCP_EVENTS_SEEN];
+	/*
+	 * Events that a user made (`/mcp event`): the source never sent them,
+	 * so it hears of neither their acknowledgement nor their rejection.
+	 */
+	char *event_manual[MCP_EVENTS_MANUAL];
 	unsigned int event_seen_next;
 	struct jsonrpc_request *event_relist;
 	fy_generic event_relist_kinds;
@@ -1146,6 +1153,10 @@ static void mcp_events_release(struct fyai_mcp_ctx *mcp)
 		free(mcp->event_seen[i]);
 		mcp->event_seen[i] = NULL;
 	}
+	for (i = 0; i < MCP_EVENTS_MANUAL; i++) {
+		free(mcp->event_manual[i]);
+		mcp->event_manual[i] = NULL;
+	}
 	free(mcp->event_cursor);
 	mcp->event_cursor = NULL;
 	free(mcp->event_last);
@@ -1160,17 +1171,40 @@ static void mcp_events_release(struct fyai_mcp_ctx *mcp)
 }
 
 /* Tell the server that fyai does not take its event, and why. */
+/*
+ * Whether @id is of an event that a user made; with @forget, it is done and
+ * forgotten.
+ */
+static bool mcp_event_manual(struct fyai_mcp_ctx *mcp, const char *id,
+			     bool forget)
+{
+	unsigned int i;
+
+	for (i = 0; id && i < MCP_EVENTS_MANUAL; i++) {
+		if (!mcp->event_manual[i] || strcmp(mcp->event_manual[i], id))
+			continue;
+		if (forget) {
+			free(mcp->event_manual[i]);
+			mcp->event_manual[i] = NULL;
+		}
+		return true;
+	}
+	return false;
+}
+
 static void mcp_event_reject(struct fyai_mcp_ctx *mcp,
 			     struct fy_generic_builder *gb, fy_generic params,
 			     fy_generic problems)
 {
 	struct fyai_mcp *mc = mcp_owner(mcp);
 	fy_generic first = fy_get_at(problems, 0, fy_invalid);
+	fy_generic gid = fy_get(params, "id", fy_invalid);
 
-	(void)jsonrpc_notify(mcp->conn, "notifications/fyai/rejected",
-		fy_mapping(gb, "id", fy_get(params, "id", fy_null),
-			   "kind", fy_get(params, "kind", fy_null),
-			   "problems", problems));
+	if (!mcp_event_manual(mcp, fy_castp(&gid, (const char *)NULL), true))
+		(void)jsonrpc_notify(mcp->conn, "notifications/fyai/rejected",
+			fy_mapping(gb, "id", fy_get(params, "id", fy_null),
+				   "kind", fy_get(params, "kind", fy_null),
+				   "problems", problems));
 	fyai_diag_type(mc->diag, FYAIET_WARNING,
 		       "MCP server '%s' sent an event that was rejected: %s%s",
 		       mcp->name, fy_castp(&first, "?"),
@@ -1185,6 +1219,7 @@ struct mcp_event_ack {
 	char *server;
 	char *id;
 	char *cursor;
+	char *branch;		/* the conversation it went to, or NULL */
 };
 
 /*
@@ -1209,6 +1244,13 @@ static void mcp_event_ack(void *data, bool published)
 		goto out;
 	if (mcp->event_credits < MCP_EVENTS_CREDITS)
 		mcp->event_credits++;
+	/* An event that a user made took a credit of fyai, not the source's. */
+	if (mcp_event_manual(mcp, ack->id, true)) {
+		if (published)
+			mcp->event_delivered++;
+		mcp_sources_publish(ack->mc);
+		goto out;
+	}
 	params = fy_mapping(gb, "credits", 1LL);
 	if (published) {
 		mcp->event_delivered++;
@@ -1219,6 +1261,9 @@ static void mcp_event_ack(void *data, bool published)
 			free(mcp->event_cursor);
 			mcp->event_cursor = strdup(ack->cursor);
 		}
+		if (ack->branch)
+			params = fy_assoc(gb, params, "branch",
+					  (const char *)ack->branch);
 	}
 	(void)jsonrpc_notify(mcp->conn, "notifications/fyai/ack", params);
 	mcp_sources_publish(ack->mc);
@@ -1226,6 +1271,7 @@ out:
 	free(ack->server);
 	free(ack->id);
 	free(ack->cursor);
+	free(ack->branch);
 	free(ack);
 }
 
@@ -1253,6 +1299,41 @@ static const char *mcp_trust_valid(const char *t)
 }
 
 /* Keep the trust and the route of @config; check each rule now. */
+/* A `do` that wakes the session with the conversation of the event. */
+static bool mcp_conversation_rule(fy_generic act)
+{
+	return fy_is_mapping(act) &&
+	       fy_equal(fy_get(act, "wake", fy_invalid),
+			"branch-per-conversation");
+}
+
+/*
+ * `wake` names the action, `from` the branch that a new conversation forks,
+ * `branch` the prefix of the branches of the conversations.
+ */
+static bool mcp_conversation_rule_valid(fy_generic act)
+{
+	fy_generic from = fy_get(act, "from", fy_invalid), key;
+	fy_generic prefix = fy_get(act, "branch", fy_invalid);
+	const char *name;
+
+	if (!mcp_conversation_rule(act))
+		return false;
+	fy_foreach(key, act)
+		if (!fy_equal(key, "wake") && !fy_equal(key, "from") &&
+		    !fy_equal(key, "branch"))
+			return false;
+	if (fy_is_valid(prefix)) {
+		name = fy_is_string(prefix) ? fy_castp(&prefix, "") : "";
+		if (!fyai_branch_name_valid(name))
+			return false;
+	}
+	if (fy_is_invalid(from))
+		return true;
+	name = fy_is_string(from) ? fy_castp(&from, "") : "";
+	return fyai_branch_name_valid(name);
+}
+
 static int mcp_events_policy(struct fyai_mcp_ctx *mcp, fy_generic config)
 {
 	struct fyai_mcp *mc = mcp_owner(mcp);
@@ -1264,6 +1345,7 @@ static int mcp_events_policy(struct fyai_mcp_ctx *mcp, fy_generic config)
 	fy_generic principals, route, rule, when, report, key, v, gtrust;
 	fy_generic decider;
 	const char *what, *why;
+	bool conv;
 	int rc = -1;
 
 	principals = fy_get(config, "principals", fy_map_empty);
@@ -1300,13 +1382,21 @@ static int mcp_events_policy(struct fyai_mcp_ctx *mcp, fy_generic config)
 		when = fy_get(rule, "when", fy_true);
 		v = fy_get(rule, "do", fy_invalid);
 		what = fy_is_string(v) ? fy_castp(&v, "") : "";
+		conv = fy_is_mapping(v);
 		/* A schema the validator cannot check fails now, not later. */
 		report = fyai_schema_validate(tmp, when, fy_null);
 		decider = fy_get(rule, "decide", fy_invalid);
-		if (fy_is_valid(decider) == !!*what) {
+		if (fy_is_valid(decider) == (*what || conv)) {
 			fyai_diag_type(mc->diag, FYAIET_ERROR, "MCP server '%s': "
 				       "a rule does drop or wake, or names a "
 				       "decider with decide", mcp->name);
+			goto out;
+		}
+		if (conv && !mcp_conversation_rule_valid(v)) {
+			fyai_diag_type(mc->diag, FYAIET_ERROR, "MCP server '%s': "
+				       "a rule sends to conversations with do: "
+				       "{wake: branch-per-conversation, from: "
+				       "BRANCH, branch: PREFIX}", mcp->name);
 			goto out;
 		}
 		if (*what && strcmp(what, "drop") && strcmp(what, "wake")) {
@@ -1384,6 +1474,7 @@ enum mcp_route_verdict {
 	MCP_ROUTE_WAKE,
 	MCP_ROUTE_DROP,
 	MCP_ROUTE_DECIDE,	/* the rule in @rulep names a decider */
+	MCP_ROUTE_CONVERSATION,	/* wake into the branch of the conversation */
 };
 
 /* The first rule that matches the record decides; none wakes. */
@@ -1401,6 +1492,8 @@ static enum mcp_route_verdict mcp_event_route(struct fyai_mcp_ctx *mcp,
 		*rulep = rule;
 		if (fy_is_string(fy_get(rule, "decide", fy_invalid)))
 			return MCP_ROUTE_DECIDE;
+		if (mcp_conversation_rule(fy_get(rule, "do", fy_invalid)))
+			return MCP_ROUTE_CONVERSATION;
 		return fy_equal(fy_get(rule, "do", fy_invalid), "drop") ?
 		       MCP_ROUTE_DROP : MCP_ROUTE_WAKE;
 	}
@@ -1795,15 +1888,17 @@ static void mcp_event_last_set(struct fyai_mcp_ctx *mcp,
 }
 
 /*
- * Queue the event of @record for the model; it has taken its credit. With
- * @decision, the line that says what a decider chose stands after the data.
+ * The text for the model and the acknowledgement of the event of @record; it
+ * has taken its credit. With @decision, the line that says what a decider
+ * chose stands after the data. Return 0, or -1 after it warned that the
+ * event is lost and told the source to send it again.
  */
-static void mcp_event_deliver(struct fyai_mcp_ctx *mcp,
-			      struct fy_generic_builder *gb, fy_generic record,
-			      const char *cursor, const char *decision)
+static int mcp_event_make(struct fyai_mcp_ctx *mcp,
+			  struct fy_generic_builder *gb, fy_generic record,
+			  const char *cursor, const char *decision,
+			  char **textp, struct mcp_event_ack **ackp)
 {
 	struct fyai_mcp *mc = mcp_owner(mcp);
-	struct fyai_ctx *ctx = fyai_mcp_state_ctx(mc);
 	fy_generic gkind = fy_get(record, "kind", fy_invalid);
 	fy_generic gid = fy_get(record, "id", fy_invalid);
 	fy_generic gwho = fy_get(record, "principal", fy_invalid);
@@ -1830,12 +1925,115 @@ static void mcp_event_deliver(struct fyai_mcp_ctx *mcp,
 		fyai_diag_type(mc->diag, FYAIET_WARNING,
 			       "an event of MCP server '%s' was lost; the "
 			       "server sends it again", mcp->name);
-		return;
+		return -1;
 	}
+	*textp = text;
+	*ackp = ack;
+	return 0;
+}
+
+/* Queue the event of @record for the model; it has taken its credit. */
+static void mcp_event_deliver(struct fyai_mcp_ctx *mcp,
+			      struct fy_generic_builder *gb, fy_generic record,
+			      const char *cursor, const char *decision)
+{
+	struct fyai_mcp *mc = mcp_owner(mcp);
+	struct fyai_ctx *ctx = fyai_mcp_state_ctx(mc);
+	struct mcp_event_ack *ack;
+	char *text;
+
+	if (mcp_event_make(mcp, gb, record, cursor, decision, &text, &ack))
+		return;
 	if (fyai_event_inject_acked(ctx->waitq, text, mcp_event_ack, ack))
 		fyai_diag_type(mc->diag, FYAIET_WARNING,
 			       "an event of MCP server '%s' was lost; the "
 			       "server sends it again", mcp->name);
+}
+
+/*
+ * The branch of the conversation of an event: the prefix of the route
+ * (`branch`, default `conv`), then the values at the pointers that its kind
+ * names in `conversation`, each a component, as they are. The source chooses
+ * the values, so it knows the branch, and fyai reports it in the
+ * acknowledgement. Return 0, 1 when the kind names no conversation, or -1
+ * with the reason in @why when a value is missing or the name is not a
+ * branch name.
+ */
+static int mcp_conversation_branch(struct fy_generic_builder *gb,
+				   fy_generic kind, fy_generic data,
+				   fy_generic rule, char *buf, size_t size,
+				   char *why, size_t whysize)
+{
+	fy_generic ptrs = fy_get(kind, "conversation", fy_invalid), ptr, v;
+	fy_generic prefix = fy_get(fy_get(rule, "do", fy_invalid), "branch",
+				   fy_invalid);
+	const char *text, *where;
+	size_t n;
+
+	if (!fy_is_sequence(ptrs) || !fy_len(ptrs))
+		return 1;
+	n = snprintf(buf, size, "%s", fy_is_string(prefix) ?
+		     fy_castp(&prefix, "conv") : "conv");
+	fy_foreach(ptr, ptrs) {
+		where = fy_is_string(ptr) ? fy_castp(&ptr, "") : "";
+		v = mcp_json_pointer(data, where);
+		text = fy_is_string(v) ? fy_castp(&v, "") :
+		       fy_is_int(v) ? emit_json_string(gb, v) : NULL;
+		if (!text || !*text) {
+			snprintf(why, whysize, "the conversation has no string "
+				 "or integer at '%.64s'", where);
+			return -1;
+		}
+		if (n < size)
+			n += snprintf(buf + n, size - n, "/%s", text);
+	}
+	if (n >= size || !fyai_branch_name_valid(buf)) {
+		snprintf(why, whysize, "the conversation '%.128s' is not a "
+			 "branch name", buf);
+		return -1;
+	}
+	return 0;
+}
+
+/*
+ * Hand the event of @record to the project server, which runs its
+ * conversation on @branch: @rule says where a new one starts. Return 0 when
+ * the sink took it, or took and lost it; return -1 when this process has no
+ * sink. A sink that has no server to send to declines, and the session wakes
+ * with the event instead.
+ */
+static int mcp_event_deliver_conversation(struct fyai_mcp_ctx *mcp,
+					  struct fy_generic_builder *gb,
+					  fy_generic record, const char *cursor,
+					  fy_generic rule, const char *branch)
+{
+	struct fyai_mcp *mc = mcp_owner(mcp);
+	struct fyai_ctx *ctx = fyai_mcp_state_ctx(mc);
+	fy_generic from = fy_get(fy_get(rule, "do", fy_invalid), "from",
+				 fy_invalid);
+	fy_generic gid = fy_get(record, "id", fy_invalid);
+	struct mcp_event_ack *ack;
+	char *text;
+	int rc;
+
+	if (!mc->conv_sink)
+		return -1;
+	if (mcp_event_make(mcp, gb, record, cursor, NULL, &text, &ack))
+		return 0;
+	ack->branch = strdup(branch);
+	rc = mc->conv_sink(mc->conv_sink_data, mcp->name, fy_castp(&gid, ""),
+			   branch, fy_is_string(from) ? fy_castp(&from, "") : NULL,
+			   text, mcp_event_ack, ack);
+	if (rc <= 0)
+		return 0;
+	/* Declined: the text and the acknowledgement are still ours. */
+	free(ack->branch);
+	ack->branch = NULL;
+	if (fyai_event_inject_acked(ctx->waitq, text, mcp_event_ack, ack))
+		fyai_diag_type(mc->diag, FYAIET_WARNING,
+			       "an event of MCP server '%s' was lost; the "
+			       "server sends it again", mcp->name);
+	return 0;
 }
 
 /*
@@ -1927,7 +2125,8 @@ static void mcp_decision_handled(struct mcp_decision *d, const char *how)
 		mcp->event_credits++;
 	if (!strcmp(how, "dropped"))
 		mcp->event_dropped++;
-	if (gb && fy_is_string(id) && mcp->conn && !jsonrpc_conn_closed(mcp->conn))
+	if (gb && fy_is_string(id) && mcp->conn && !jsonrpc_conn_closed(mcp->conn) &&
+	    !mcp_event_manual(mcp, fy_castp(&id, ""), true))
 		(void)jsonrpc_notify(mcp->conn, "notifications/fyai/ack",
 			fy_mapping(gb, "id", id, "credits", 1LL, how, fy_true));
 	fyai_diag_tracef("event", "%s '%s' of '%s' by the decider '%s'", how,
@@ -2134,6 +2333,8 @@ static void mcp_event_receive(struct fyai_mcp_ctx *mcp,
 	const char *kind_name, *id, *cursor, *problem = NULL;
 	const char *principal, *trust;
 	enum mcp_route_verdict verdict;
+	char branch[FYAI_BRANCH_NAME_MAX + 1], why[256];
+	int conv;
 
 	/* A short string lives in its generic: keep each one in scope. */
 	gkind = fy_get(params, "kind", fy_invalid);
@@ -2185,6 +2386,18 @@ static void mcp_event_receive(struct fyai_mcp_ctx *mcp,
 		"data", data);
 	rule = fy_invalid;
 	verdict = mcp_event_route(mcp, gb, record, &rule);
+	/* The source names the conversation; a name fyai cannot use fails. */
+	if (verdict == MCP_ROUTE_CONVERSATION) {
+		conv = mcp_conversation_branch(gb, kind, data, rule, branch,
+					       sizeof(branch), why, sizeof(why));
+		if (conv < 0) {
+			mcp_event_reject(mcp, gb, params,
+					 fy_sequence(gb, fy_value(gb, why)));
+			return;
+		}
+		if (conv > 0)
+			verdict = MCP_ROUTE_WAKE;
+	}
 	if (verdict == MCP_ROUTE_DECIDE) {
 		mcp_event_remember(mcp, id);
 		mcp_event_record_keep(mcp, gb, id, kind_name, data);
@@ -2202,9 +2415,10 @@ static void mcp_event_receive(struct fyai_mcp_ctx *mcp,
 		 */
 		mcp_event_remember(mcp, id);
 		mcp->event_dropped++;
-		(void)jsonrpc_notify(mcp->conn, "notifications/fyai/ack",
-			fy_mapping(gb, "id", id, "credits", 0LL,
-				   "dropped", fy_true));
+		if (!mcp_event_manual(mcp, id, true))
+			(void)jsonrpc_notify(mcp->conn, "notifications/fyai/ack",
+				fy_mapping(gb, "id", id, "credits", 0LL,
+					   "dropped", fy_true));
 		fyai_diag_tracef("event", "dropped '%s' of '%s' by its route",
 				 id, mcp->name);
 		mcp_sources_publish(mc);
@@ -2216,6 +2430,10 @@ static void mcp_event_receive(struct fyai_mcp_ctx *mcp,
 	mcp->event_received++;
 	mcp_event_last_set(mcp, gb, kind_name, data);
 	mcp_sources_publish(mc);
+	if (verdict == MCP_ROUTE_CONVERSATION &&
+	    !mcp_event_deliver_conversation(mcp, gb, record, cursor, rule,
+					    branch))
+		return;
 	mcp_event_deliver(mcp, gb, record, cursor,
 			  mcp_event_decision_line(gb, params));
 }
@@ -3893,7 +4111,7 @@ static fy_generic mcp_lines_config(struct fyai_mcp *mc, const char *name,
 				   fy_generic config)
 {
 	struct fy_generic_builder *gb = mc->cfg->gb;
-	fy_generic args, schema, v;
+	fy_generic args, schema, v, ptr;
 	const char *s;
 	char exe[PATH_MAX];
 	ssize_t n;
@@ -3924,13 +4142,19 @@ static fy_generic mcp_lines_config(struct fyai_mcp *mc, const char *name,
 	v = fy_get(config, "cursor_file", fy_invalid);
 	if (fy_is_string(v))
 		args = fy_append(gb, args, "--cursor-file", v);
+	v = fy_get(config, "conversation", fy_invalid);
+	if (fy_is_string(v))
+		v = fy_sequence(gb, v);
+	if (fy_is_sequence(v))
+		fy_foreach(ptr, v)
+			args = fy_append(gb, args, "--conversation", ptr);
 	args = fy_append(gb, args, "--", "/bin/sh", "-c",
 			 fy_get(config, "lines", fy_invalid));
 	fyai_diag_check(mc->diag, fy_is_sequence(args), err,
 			"line source '%s': cannot make its command", name);
 	/* What a line source is not: the entry of another server. */
 	config = fy_disassoc(gb, config, "lines", "kind", "json", "schema",
-			     "cursor_file", "endpoint");
+			     "cursor_file", "conversation", "endpoint");
 	config = fy_assoc(gb, config, "transport", "stdio", "command", exe,
 			  "args", args, "events", true);
 	fyai_diag_check(mc->diag, fy_is_mapping(config), err,
@@ -4481,6 +4705,14 @@ int fyai_mcp_start(struct fyai_mcp *mc)
 					     "is not a mapping; skipped", name);
 				continue;
 			}
+			/*
+			 * A server that the controller of a worker gives
+			 * (--mcp-config) takes the place of the configured
+			 * one of the same name.
+			 */
+			if (fy_is_valid(fy_get(mc->cfg->mcp_controller, name,
+					       fy_invalid)))
+				continue;
 			(void)mcp_create_server(mc, name, config);
 		}
 	} else if (mc->cfg->mcp_endpoint && *mc->cfg->mcp_endpoint) {
@@ -4502,6 +4734,132 @@ int fyai_mcp_start(struct fyai_mcp *mc)
 	for (mcp = mc->conns; mcp; mcp = mcp->next)
 		mcp_startup_begin(mcp);
 	return 0;
+}
+
+/*
+ * Build a --mcp-config JSON string exposing this session's active event
+ * sources to a conversation member's controller. Skips sources with non-plain
+ * names. Returns a heap-allocated string (caller frees), or NULL if none.
+ */
+char *fyai_mcp_source_config(const struct fyai_mcp *mc)
+{
+	const struct fyai_mcp_ctx *mcp;
+	const char *p;
+	char *out = NULL, *grown;
+	size_t len = 0;
+
+	for (mcp = mc->conns; mcp; mcp = mcp->next) {
+		if (!mcp->events_wanted || !mcp->name || !*mcp->name)
+			continue;
+		for (p = mcp->name; *p; p++)
+			if (!isalnum((unsigned char)*p) && *p != '_' && *p != '-')
+				break;
+		if (*p)
+			continue;
+		grown = realloc(out, len + strlen(mcp->name) + 48);
+		if (!grown) {
+			free(out);
+			return NULL;
+		}
+		out = grown;
+		if (!len)
+			len = sprintf(out, "{\"mcpServers\":{");
+		len += sprintf(out + len, "%s\"%s\":{\"type\":\"sdk\"}",
+			       out[len - 1] == '{' ? "" : ",", mcp->name);
+	}
+	if (!out)
+		return NULL;
+	strcpy(out + len, "}}");
+	return out;
+}
+
+bool fyai_mcp_is_source(struct fyai_mcp *mc, const char *name)
+{
+	const struct fyai_mcp_ctx *mcp = mcp_find_server(mc, name);
+
+	return mcp && mcp->events_wanted;
+}
+
+int fyai_mcp_event_inject(struct fyai_mcp *mc, const char *name,
+			  const char *kind, const char *id, fy_generic data,
+			  const char **idp)
+{
+	struct fyai_mcp_ctx *mcp = mcp_find_server(mc, name);
+	struct fy_generic_builder *gb = fyai_transient_get(mc->transient);
+	unsigned long rejected;
+	unsigned int i;
+	char made[48];
+	char *copy;
+
+	fyai_diag_check(mc->diag, mcp && mcp->events_listed, err,
+			 "mcp: '%s' is no event source that runs", name);
+	fyai_diag_check(mc->diag, gb, err, "mcp: cannot make the event");
+	if (!id) {
+		snprintf(made, sizeof(made), "manual-%lu-%ld",
+			 mcp->event_received + mcp->event_rejected + 1,
+			 (long)time(NULL));
+		id = made;
+	}
+	fyai_diag_check(mc->diag, !mcp_event_seen(mcp, id), err,
+			 "mcp: '%s' has an event '%s' already", name, id);
+	for (i = 0; i < MCP_EVENTS_MANUAL && mcp->event_manual[i]; i++)
+		;
+	fyai_diag_check(mc->diag, i < MCP_EVENTS_MANUAL, err,
+			 "mcp: %d events that you made wait already",
+			 MCP_EVENTS_MANUAL);
+	copy = strdup(id);
+	fyai_diag_check(mc->diag, copy, err, "mcp: cannot keep the event");
+	mcp->event_manual[i] = copy;
+	rejected = mcp->event_rejected;
+	mcp_event_receive(mcp, gb, fy_mapping(gb, "kind", kind, "id", id,
+					      "data", data));
+	fyai_diag_check(mc->diag, mcp->event_rejected == rejected, err,
+			 "mcp: the event was rejected");
+	*idp = fy_gb_intern_string(gb, id);
+	return 0;
+err:
+	return -1;
+}
+
+bool fyai_mcp_has_sources(const struct fyai_mcp *mc)
+{
+	const struct fyai_mcp_ctx *mcp;
+
+	for (mcp = mc->conns; mcp; mcp = mcp->next)
+		if (mcp->events_wanted)
+			return true;
+	return false;
+}
+
+/*
+ * Return the tool list for server @name in MCP wire format: unprefixed tool
+ * names with kind-bound parameters replaced by the `event` parameter, matching
+ * the model-facing schema.
+ */
+fy_generic fyai_mcp_server_tools(struct fyai_mcp *mc,
+				 struct fy_generic_builder *gb, const char *name)
+{
+	char prefix[128];
+	fy_generic out = fy_seq_empty, tool, fn, gname;
+	const char *full;
+	size_t plen;
+
+	plen = snprintf(prefix, sizeof(prefix), MCP_PREFIX "%s__", name);
+	if (plen >= sizeof(prefix))
+		return out;
+	fy_foreach(tool, fyai_mcp_tools(mc)) {
+		fn = fy_get(tool, "function", fy_invalid);
+		gname = fy_get(fn, "name", fy_invalid);
+		full = fy_is_string(gname) ? fy_castp(&gname, "") : "";
+		if (strncmp(full, prefix, plen))
+			continue;
+		out = fy_append(gb, out, fy_mapping(gb,
+			"name", full + plen,
+			"description", fy_get(fn, "description", ""),
+			"inputSchema", fy_get(fn, "parameters",
+					      fy_mapping("type", "object"))));
+	}
+	return out;
 }
 
 int fyai_mcp_add(struct fyai_mcp *mc, const char *name, fy_generic config)

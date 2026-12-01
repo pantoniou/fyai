@@ -973,6 +973,14 @@ commands:
               description: keep the acknowledged offset of the output in FILE
               x-fyai-meta: FILE
               x-fyai-complete: file
+            conversation:
+              type: array
+              items: {type: string}
+              description: >-
+                name the conversation of a JSON line by the value at this
+                JSON Pointer; repeat it for a key of several values
+              x-fyai-repeat: true
+              x-fyai-meta: POINTER
             command:
               type: array
               items: {type: string}
@@ -3139,8 +3147,9 @@ commands:
   - command: mcp
     title: inspect and control the MCP servers
     description: |
-      In a session, show the MCP servers, sign in to or out of one, or turn
-      them all on or off. A verb imports the OAuth client of a server.
+      In a session, show the MCP servers, sign in to or out of one, turn
+      them all on or off, or make an event of an event source. A verb
+      imports the OAuth client of a server.
     surfaces: [cli, session]
     default: {session: status}
     commands:
@@ -3190,6 +3199,51 @@ commands:
               x-fyai-positional: 0
               x-fyai-meta: NAME
               x-fyai-complete: mcp-server
+      - command: event
+        title: make an event of an event source, to try its routes
+        description: |
+          Make an event of KIND with JSON, a JSON object, as its data, as if
+          the event source NAME had sent it. It is checked against the schema of its
+          kind and goes through the principals and the route of the source as
+          any event, so a route that sends events to their conversations
+          sends it to the branch of its conversation. The source hears neither
+          its acknowledgement nor its rejection, but a bound action that the
+          model calls for it runs on the source as for a real event. The id
+          is `manual-N-TIME` unless `--id` gives one.
+        surfaces: [session]
+        handler: mcp_event
+        render:
+          message: "mcp: event {id} of {server}"
+        arguments:
+          type: object
+          required: [name, kind, data]
+          additionalProperties: false
+          properties:
+            name:
+              type: string
+              minLength: 1
+              description: the event source
+              x-fyai-positional: 0
+              x-fyai-meta: NAME
+              x-fyai-complete: mcp-server
+            kind:
+              type: string
+              minLength: 1
+              description: the kind of the event
+              x-fyai-positional: 1
+              x-fyai-meta: KIND
+            data:
+              type: string
+              minLength: 1
+              description: the data of the event, a JSON object
+              x-fyai-positional: 2
+              x-fyai-rest: true
+              x-fyai-meta: JSON
+            id:
+              type: string
+              minLength: 1
+              description: the id of the event
+              x-fyai-meta: ID
       - command: "on"
         title: turn the MCP servers on
         description: Turn the MCP servers on and store `mcp/enabled`.

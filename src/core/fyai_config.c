@@ -3398,6 +3398,7 @@ void fyai_config_set_defaults(struct fyai_cfg *cfg)
 	cfg->mcp_auth_token_auto = true;
 	cfg->mcp_protocol_version = "2024-11-05";
 	cfg->mcp_servers = fy_invalid;
+	cfg->mcp_controller = fy_invalid;
 	cfg->mcp_timeout = 30;
 	cfg->cmd.run = FYAI_RUN_NONE;
 }

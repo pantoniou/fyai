@@ -175,6 +175,7 @@ int fyai_cmd_init(struct fyai_cmd_call *call, fy_generic *result);
 int fyai_cmd_turn_selection(struct fyai_cmd_call *call,
 			    struct fyai_turn_selector_args *sel);
 int fyai_cmd_mcp_status(struct fyai_cmd_call *call, fy_generic *result);
+int fyai_cmd_mcp_event(struct fyai_cmd_call *call, fy_generic *result);
 int fyai_cmd_mcp_login(struct fyai_cmd_call *call, fy_generic *result);
 int fyai_cmd_mcp_enable(struct fyai_cmd_call *call, fy_generic *result);
 int fyai_cmd_mcp_import_client(struct fyai_cmd_call *call, fy_generic *result);

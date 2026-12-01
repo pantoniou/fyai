@@ -29,6 +29,22 @@ struct fyai_transient;
  * transient builder for the values of one call. The owner is struct
  * fyai_app.
  */
+/*
+ * Where a session hands an event that a route sends to a
+ * conversation: the source, the id of the event, the branch of the
+ * conversation, the branch that a new conversation starts from (NULL: the
+ * current one), the text for the model and its acknowledgement. It returns
+ * 0 when it took @text and @ackdata. On failure it calls @ack(@ackdata,
+ * false), so the source sends the event again, and returns -1. It returns 1,
+ * and takes neither, when no project server runs the conversation: the
+ * session wakes with the event.
+ */
+typedef int (*fyai_mcp_conv_sink_fn)(void *data, const char *source,
+				     const char *id, const char *branch,
+				     const char *from,
+				     char *text, void (*ack)(void *, bool),
+				     void *ackdata);
+
 struct fyai_mcp {
 	/* Dependencies. */
 	struct fyai_loop *loop;
@@ -46,6 +62,9 @@ struct fyai_mcp {
 	bool stopping;
 	/* The invocation added servers: MCP is on whatever the configuration says. */
 	bool invocation;
+	/* Takes the events of a conversation route; NULL wakes the session. */
+	fyai_mcp_conv_sink_fn conv_sink;
+	void *conv_sink_data;
 };
 
 void fyai_mcp_state_init(struct fyai_mcp *mcp, struct fyai_loop *loop,

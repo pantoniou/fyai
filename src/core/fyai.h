@@ -640,6 +640,8 @@ struct fyai_cfg {
 	bool mcp_auth_token_auto;
 	const char *mcp_protocol_version;
 	fy_generic mcp_servers;		/* named server mapping (mapping generic) */
+	/* MCP servers from --mcp-config; override configured entries. */
+	fy_generic mcp_controller;
 	int mcp_timeout;			/* seconds (default 30) */
 
 	/* Invocation-local filesystem view paths; never stored in configuration. */

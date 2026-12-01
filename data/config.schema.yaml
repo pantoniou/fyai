@@ -2190,6 +2190,15 @@ properties:
                 Keep the acknowledged offset of the output of a line source
                 in this file, so that a command that prints its input from
                 the start resumes after it.
+            conversation:
+              description: >-
+                Name the conversation of each JSON line of a line source by
+                the values at these JSON Pointers, for a route that sends
+                events to their conversations: one pointer, or a list.
+              oneOf:
+                - type: string
+                - type: array
+                  items: {type: string}
             principals:
               type: object
               description: >-
@@ -2223,9 +2232,39 @@ properties:
                   when:
                     description: The JSON Schema that the record matches.
                   do:
-                    type: string
-                    enum: [drop, wake]
-                    description: What to do with a matching event.
+                    description: >-
+                      What to do with a matching event: drop it, wake the
+                      session with it, or send it to its conversation,
+                      the branch that the project server runs for it.
+                    oneOf:
+                      - type: string
+                        enum: [drop, wake]
+                      - type: object
+                        properties:
+                          wake:
+                            type: string
+                            enum: [branch-per-conversation]
+                            description: >-
+                              Wake the conversation of the event: the
+                              values that its kind names in conversation
+                              make the branch, below the prefix.
+                          from:
+                            type: string
+                            description: >-
+                              The branch that a new conversation forks:
+                              its model, system prompt and tools, and none
+                              of its conversation. Default: the branch of
+                              the session that runs the source.
+                          branch:
+                            type: string
+                            default: conv
+                            description: >-
+                              The prefix of the branches of the
+                              conversations: the branch is PREFIX/VALUE/...,
+                              the values that the kind names in
+                              conversation, as they are.
+                        required: [wake]
+                        additionalProperties: false
                   decide:
                     type: string
                     description: >-

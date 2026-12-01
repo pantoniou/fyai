@@ -113,6 +113,7 @@ static const struct {
 	{ "decide",		fyai_cmd_decide },
 	{ "init",		fyai_cmd_init },
 	{ "mcp_status",		fyai_cmd_mcp_status },
+	{ "mcp_event",		fyai_cmd_mcp_event },
 	{ "mcp_login",		fyai_cmd_mcp_login },
 	{ "mcp_enable",		fyai_cmd_mcp_enable },
 	{ "mcp_import_client",	fyai_cmd_mcp_import_client },

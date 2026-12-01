@@ -49,6 +49,7 @@ struct source_lines {
 	const char *kind;
 	bool json;
 	fy_generic schema;		/* of the kind; in @keep */
+	fy_generic conversation;	/* JSON pointers; in @keep or invalid */
 	const char *cursor_file;
 	char **argv;
 	struct fy_generic_builder *keep; /* what lives for the run */
@@ -340,16 +341,20 @@ static fy_generic source_initialize(struct source_lines *s, fy_generic params)
 /* The kinds: the one kind of the lines. Listing it starts the command. */
 static fy_generic source_kinds(struct source_lines *s)
 {
+	fy_generic kind;
+
 	if (!s->listed && s->offered) {
 		s->listed = true;
 		if (source_spawn(s))
 			fyai_warning(source_lines_ctx(s), "source: cannot start %s: %s",
 				     s->argv[0], strerror(errno));
 	}
-	return fy_mapping(s->gb, "kinds", fy_sequence(s->gb, fy_mapping(s->gb,
-		"name", s->kind,
+	kind = fy_mapping(s->gb, "name", s->kind,
 		"description", fy_stringf(s->gb, "A line of %s", s->argv[0]),
-		"schema", s->schema)));
+		"schema", s->schema);
+	if (fy_is_sequence(s->conversation))
+		kind = fy_assoc(s->gb, kind, "conversation", s->conversation);
+	return fy_mapping(s->gb, "kinds", fy_sequence(s->gb, kind));
 }
 
 static void source_ack(struct source_lines *s, fy_generic params)
@@ -557,6 +562,16 @@ int fyai_cmd_source_lines(struct fyai_cmd_call *call, fy_generic *result)
 	}
 	if (s.cursor_file)
 		s.saved = source_cursor_load(s.cursor_file);
+	/* --conversation extracts conversation keys from JSON fields. */
+	s.conversation = fy_get(call->args, "conversation", fy_invalid);
+	if (fy_is_sequence(s.conversation) && fy_len(s.conversation)) {
+		fyai_error_check(ctx, s.json, out,
+				 "source lines: --conversation names values "
+				 "of JSON lines; add --json");
+		s.conversation = fy_gb_internalize(s.keep, s.conversation);
+	} else {
+		s.conversation = fy_invalid;
+	}
 
 	(void)signal(SIGPIPE, SIG_IGN);
 	rc = source_lines_run(&s);

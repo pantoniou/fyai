@@ -330,6 +330,24 @@ int fyai_tool_job_group_collect(struct fyai_tool_job_group *group,
 void fyai_tool_job_group_destroy(struct fyai_tool_job_group *group);
 
 int fyai_mcp_refresh(struct fyai_mcp *mc);
+/* Return true if MCP server @name is registered as an event source. */
+bool fyai_mcp_is_source(struct fyai_mcp *mc, const char *name);
+/*
+ * Inject a synthetic event of @kind with @data into MCP source @name, using
+ * @id or generating one (returned in *@idp). Validates and routes the event
+ * locally without notifying the server. Returns 0, or -1 with a diagnostic
+ * if the source is inactive or rejects the event.
+ */
+int fyai_mcp_event_inject(struct fyai_mcp *mc, const char *name,
+			  const char *kind, const char *id, fy_generic data,
+			  const char **idp);
+/* Return true if any MCP server in @mc acts as an event source. */
+bool fyai_mcp_has_sources(const struct fyai_mcp *mc);
+/* Build a malloc'd --mcp-config JSON string exposing event sources to workers. */
+char *fyai_mcp_source_config(const struct fyai_mcp *mc);
+/* Return the MCP tool list for server @name, allocated in @gb. */
+fy_generic fyai_mcp_server_tools(struct fyai_mcp *mc,
+				 struct fy_generic_builder *gb, const char *name);
 /* Fire concurrent server startup without waiting; observe fyai_mcp_settled()
  * then call fyai_mcp_publish_tools(). fyai_mcp_refresh() is the sync wrapper. */
 int fyai_mcp_start(struct fyai_mcp *mc);

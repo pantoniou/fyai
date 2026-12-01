@@ -94,6 +94,26 @@ int fyai_cmd_mcp_login(struct fyai_cmd_call *call, fy_generic *result)
 	return 0;
 }
 
+/* Inject a synthetic event into an MCP event source (`/mcp event`). */
+int fyai_cmd_mcp_event(struct fyai_cmd_call *call, fy_generic *result)
+{
+	struct fyai_ctx *ctx = fyai_cmd_call_ctx(call);
+	const char *name = fyai_cmd_arg_str(call, "name");
+	const char *text = fyai_cmd_arg_str(call, "data"), *id;
+	fy_generic data;
+
+	data = text ? parse_json_string(call->gb, text) : fy_invalid;
+	fyai_error_check(ctx, fy_is_mapping(data), err,
+			 "mcp: the data of an event is a JSON object");
+	if (fyai_mcp_event_inject(ctx->mcp, name, fyai_cmd_arg_str(call, "kind"),
+				  fyai_cmd_arg_str(call, "id"), data, &id))
+		return -1;
+	*result = fy_mapping(call->gb, "server", name, "id", id);
+	return 0;
+err:
+	return -1;
+}
+
 /* Turn the MCP servers of the session on or off, and store the setting. */
 int fyai_cmd_mcp_enable(struct fyai_cmd_call *call, fy_generic *result)
 {
