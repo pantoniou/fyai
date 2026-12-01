@@ -496,26 +496,39 @@ static int view_hide_one(const char *path)
 	return mount(NULL, path, NULL, MS_REMOUNT | MS_BIND | MS_RDONLY | flags, NULL);
 }
 
-static int view_mount_tmpfs(const struct fyai_sandbox_path *paths, size_t n)
+static int view_mount_tmpfs(const struct fyai_sandbox_path *paths, size_t n, const char *scratch)
 {
 	char cwd[PATH_MAX];
+	const char *options;
 	unsigned long flags;
 	size_t i;
 	bool readonly;
 
 	if (!n)
 		return 0;
-	if (!getcwd(cwd, sizeof(cwd)))
+	if (!scratch && !getcwd(cwd, sizeof(cwd)))
 		return -1;
 	for (i = 0; i < n; i++) {
 		readonly = paths[i].mode == FYAI_SB_RO;
 		flags = MS_NOSUID | MS_NODEV | MS_NOEXEC | (readonly ? MS_RDONLY : 0);
-		if (mount("fyai-private-tmpfs", paths[i].path, "tmpfs", flags,
-			  readonly ? "mode=0555,size=64m" : "mode=1777,size=64m"))
+		options = readonly ? "mode=0555,size=64m" : "mode=1777,size=64m";
+		if (scratch && !strcmp(scratch, paths[i].path))
+			options = readonly ? "mode=0555,size=1G" : "mode=1777,size=1G";
+		if (mount("fyai-private-tmpfs", paths[i].path, "tmpfs", flags, options))
 			return -1;
 	}
 	/* Do not retain a working directory below a covered mount. */
-	return chdir(cwd);
+	return scratch ? 0 : chdir(cwd);
+}
+
+static bool view_under_tmpfs(const char *path, const struct fyai_sandbox_path *mounts, size_t n)
+{
+	size_t i;
+
+	for (i = 0; i < n; i++)
+		if (fyai_path_beneath(path, mounts[i].path))
+			return true;
+	return false;
 }
 
 static bool view_private_tmpfs(uint64_t mount_id)
@@ -739,7 +752,7 @@ static int linux_hide(const char *const *paths, size_t n,
 		return -1;
 	if (linux_mounts(mounts, mounts_n, true))
 		_exit(127);
-	if (view_mount_tmpfs(tmpfs, tmpfs_n))
+	if (view_mount_tmpfs(tmpfs, tmpfs_n, NULL))
 		return -1;
 	program = fork();
 	if (program < 0)
@@ -877,7 +890,7 @@ static int linux_holder(const char *const *paths, size_t n, int hold,
 			if (prctl(PR_SET_PDEATHSIG, SIGKILL))
 				_exit(127);
 			rc = mount("proc", "/proc", "proc", MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL);
-			if (tmpfs_n && (rc || view_mount_tmpfs(tmpfs, tmpfs_n)))
+			if (tmpfs_n && (rc || chdir("/") || view_mount_tmpfs(tmpfs, tmpfs_n, NULL)))
 				_exit(127);
 			if (write(ready[1], &byte, 1) != 1)
 				_exit(127);
@@ -1153,6 +1166,7 @@ static int linux_enter(struct fyai_cfg *cfg, const struct fyai_fsview *view,
 	struct fyai_sandbox_path *tmpfs = NULL;
 	size_t tmpfs_n = 0;
 	struct stat project_stat;
+	bool scratch_covered;
 	struct timespec project_times[2];
 	int runtime, rc, saved, status, tree = -1, arena_tree = -1;
 	size_t denied = 0, i, grant_n;
@@ -1268,7 +1282,22 @@ static int linux_enter(struct fyai_cfg *cfg, const struct fyai_fsview *view,
 		allowed[2 + i].path = view->grant[i].path;
 		allowed[2 + i].mode = view->grant[i].mode;
 	}
-	rc = mount("tmpfs", view->scratch, "tmpfs", MS_NOSUID | MS_NODEV, "mode=1777,size=1G");
+	/* Cover host scratch before placing the view's backing and project mounts. */
+	if (view->profile_mounts) {
+		rc = fyai_sandbox_tmpfs_paths(cfg->sandbox, &tmpfs, &tmpfs_n);
+		if (!rc)
+			rc = view_mount_tmpfs(tmpfs, tmpfs_n, view->scratch);
+		if (rc)
+			goto out;
+	}
+	scratch_covered = view_under_tmpfs(view->scratch, tmpfs, tmpfs_n);
+	/* Reuse a cover at the exact scratch path; otherwise make view scratch as usual. */
+	for (i = 0; i < tmpfs_n; i++)
+		if (!strcmp(view->scratch, tmpfs[i].path))
+			break;
+	rc = scratch_covered ? fyai_mkdir_p(view->scratch) : 0;
+	if (!rc && i == tmpfs_n)
+		rc = mount("tmpfs", view->scratch, "tmpfs", MS_NOSUID | MS_NODEV, "mode=1777,size=1G");
 	if (rc)
 		goto out;
 	rc = mkdir(backing, 0700);
@@ -1283,7 +1312,8 @@ static int linux_enter(struct fyai_cfg *cfg, const struct fyai_fsview *view,
 	rc = chdir(backing);
 	if (rc)
 		goto out;
-	if (fyai_path_beneath(view->project, view->scratch)) {
+	if (fyai_path_beneath(view->project, view->scratch) ||
+	    view_under_tmpfs(view->project, tmpfs, tmpfs_n)) {
 		rc = fyai_mkdir_p(view->project);
 		if (rc)
 			goto out;
@@ -1358,13 +1388,6 @@ static int linux_enter(struct fyai_cfg *cfg, const struct fyai_fsview *view,
 	rc = chdir(view->project);
 	if (rc)
 		goto out;
-	if (view->profile_mounts) {
-		rc = fyai_sandbox_tmpfs_paths(cfg->sandbox, &tmpfs, &tmpfs_n);
-		if (!rc)
-			rc = view_mount_tmpfs(tmpfs, tmpfs_n);
-		if (rc)
-			goto out;
-	}
 	sandbox.tmpfs = tmpfs;
 	sandbox.tmpfs_n = tmpfs_n;
 	sandbox.tmpfs_ready = true;

@@ -29,6 +29,7 @@
 #include "fyai_diag.h"
 #include "fyai_fsview.h"
 #include "fyai_home.h"
+#include "fyai_sandbox_profile.h"
 #include "fyai_tools.h"
 
 #define FYAI_MODULE FYAIEM_TOOLS
@@ -343,7 +344,9 @@ static int home_dir_make(struct home_entry *e, fy_generic home, const char *root
 	struct fyai_ctx *ctx = home_entry_ctx(e);
 	fy_generic dir = fy_get(home, "dir", fy_invalid);
 	const char *tmp;
-	char *path;
+	char *path, *resolved;
+	struct fyai_sandbox_path *mounts = NULL;
+	size_t n = 0, i;
 	int r;
 
 	if (private && fy_is_string(dir)) {
@@ -360,6 +363,18 @@ static int home_dir_make(struct home_entry *e, fy_generic home, const char *root
 		tmp = getenv("TMPDIR");
 		if (!tmp || !*tmp)
 			tmp = "/tmp";
+		/* The holder must reach the staging tree after it covers host scratch. */
+		r = fyai_sandbox_tmpfs_paths(ctx->cfg->sandbox, &mounts, &n);
+		fyai_error_check(ctx, !r, err_out,
+				 "sandbox: could not resolve required tmpfs targets: %s", strerror(errno));
+		resolved = realpath(tmp, NULL);
+		for (i = 0; resolved && i < n; i++)
+			if (fyai_path_beneath(resolved, mounts[i].path)) {
+				tmp = e->real;
+				break;
+			}
+		free(resolved);
+		fyai_sandbox_tmpfs_free(mounts, n);
 		r = asprintf(&path, "%s/fyai-home-XXXXXX", tmp);
 		fyai_error_check(ctx, r >= 0, err_out,
 				 "sandbox: could not name the home directory");

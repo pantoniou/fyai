@@ -401,6 +401,7 @@ static int linux_apply(const struct fyai_sandbox_spec *spec)
 #endif
 	uint64_t mask;
 	const char *const *p;
+	const char *tmpdir;
 	size_t i;
 	int abi, fd, rc = -1;
 
@@ -429,6 +430,17 @@ static int linux_apply(const struct fyai_sandbox_spec *spec)
 	/* The processes below are in a namespace: their pids mean nothing outside it. */
 	if (spec->cover_holder > 0 || spec->hide_n || spec->mount_n || (spec->tmpfs_n && !spec->tmpfs_ready))
 		fyai_orphan_namespaced();
+
+	/* A host TMPDIR below a private scratch mount may no longer exist. */
+	tmpdir = getenv("TMPDIR");
+	if (tmpdir && access(tmpdir, F_OK) && errno == ENOENT)
+		for (i = 0; i < spec->tmpfs_n; i++) {
+			if (!fyai_sandbox_path_within(tmpdir, spec->tmpfs[i].path))
+				continue;
+			if (setenv("TMPDIR", "/tmp", 1))
+				return -1;
+			break;
+		}
 
 	mask = fs_mask(abi);
 	attr.handled_access_fs = mask;

@@ -337,6 +337,9 @@ sandbox_profiles:
     mounts:              # Hide host runtime sockets on Linux.
       - { kind: tmpfs, target: /var/run, if_exists: true }
       - { kind: tmpfs, target: /run }
+      - { kind: tmpfs, target: /tmp }
+      - { kind: tmpfs, target: /var/tmp, if_exists: true }
+      - { kind: tmpfs, target: /dev/shm, if_exists: true }
     deny: [~/.ssh]       # The secret locations of the platform.
     allow: []
     network:
@@ -348,6 +351,9 @@ sandbox_profiles:
     mounts:
       - { kind: tmpfs, target: /var/run, if_exists: true }
       - { kind: tmpfs, target: /run }
+      - { kind: tmpfs, target: /tmp }
+      - { kind: tmpfs, target: /var/tmp, if_exists: true }
+      - { kind: tmpfs, target: /dev/shm, if_exists: true }
     list_root: true      # A program that changes to / may open and list it.
     deny:
       - ~/.ssh
@@ -381,7 +387,10 @@ sandbox_profiles:
   docker:
     description: dev with host runtime sockets; the Docker daemon can act outside the sandbox
     extends: dev
-    mounts: []   # Exposes /run, not just the Docker socket. Use only for trusted work.
+    mounts:              # Keep scratch private, but expose host runtime sockets.
+      - { kind: tmpfs, target: /tmp }
+      - { kind: tmpfs, target: /var/tmp, if_exists: true }
+      - { kind: tmpfs, target: /dev/shm, if_exists: true }
   build:
     description: the dev profile, and a program may make a user namespace (BitBake, Yocto)
     extends: dev
