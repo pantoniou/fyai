@@ -1598,6 +1598,14 @@ int fyai_config_load(struct fyai_cfg *cfg,
 	    fyai_config_validate_document(cfg, cfg->config_doc,
 					  "reload config"))
 		return -1;
+	/*
+	 * Treat explicit --config as a process-lifetime CLI override layer
+	 * overlaid above branch configuration on config derive. Reloads
+	 * restore their saved document instead.
+	 */
+	cfg->config_cli = !fy_is_mapping(cfg->reload_state) &&
+			  fy_is_mapping(root_explicit) ?
+			  root_explicit : fy_invalid;
 	if (fyai_config_apply(cfg, cfg->config_doc))
 		return -1;
 
@@ -4045,17 +4053,19 @@ static int config_ops_replay(struct fyai_cfg *cfg, fy_generic *docp)
  * Fold every pending --set into @cfg as the highest-precedence layer, so this
  * invocation sees the edited values. Builds one transient document by replaying
  * every queued set/delete in order, then overlays it via fyai_config_apply.
- * The sets alone are kept as cfg->config_cli: a derive of the configuration
- * puts them over the configuration that a branch holds.
+ * Store the resulting --set ops on top of any explicit --config in
+ * cfg->config_cli so branch config derivation overlays them.
  */
 static int apply_config_set_ops(struct fyai_cfg *cfg)
 {
-	fy_generic doc, cli = fy_map_empty;
+	fy_generic doc, cli;
 
 	if (!cfg->config_op_count)
 		return 0;
 	doc = fy_is_valid(cfg->config_doc) ?
 	      cfg->config_doc : fy_map_empty;
+	/* Layer --set ops over any explicit --config already in config_cli. */
+	cli = fy_is_mapping(cfg->config_cli) ? cfg->config_cli : fy_map_empty;
 	if (config_ops_replay(cfg, &doc) || config_ops_replay(cfg, &cli))
 		return -1;
 	cfg->config_cli = cli;

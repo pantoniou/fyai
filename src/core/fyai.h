@@ -723,7 +723,7 @@ struct fyai_cfg {
 	 * --set, and lives in @gb.
 	 */
 	fy_generic config_session;
-	fy_generic config_cli;		/* the --set and -m layers alone */
+	fy_generic config_cli;		/* CLI override layers (--config, --set, -m) */
 
 	/*
 	 * Collected diagnostics: a dependency, owned by struct fyai_app, which

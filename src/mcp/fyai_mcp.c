@@ -4011,8 +4011,6 @@ int fyai_mcp_start(struct fyai_mcp *mc)
 	const char *name;
 
 	fyai_mcp_cleanup(mc);
-	mc->servers = fy_is_mapping(servers) ?
-		      fy_gb_internalize(mc->arena->gb, servers) : fy_invalid;
 	mc->tools = fy_invalid;
 	mc->active_tools = fy_invalid;
 
@@ -5218,8 +5216,7 @@ int fyai_mcp_attach(struct fyai_mcp *mc, const char *name,
 		    int (*send)(void *userdata, fy_generic frame),
 		    void *userdata, const char **whyp)
 {
-	fy_generic servers = fy_is_mapping(mc->servers) ? mc->servers :
-			     mc->cfg->mcp_servers, config = fy_map_empty;
+	fy_generic servers = mc->cfg->mcp_servers, config = fy_map_empty;
 	struct fyai_mcp_ctx *mcp, **tail;
 
 	*whyp = NULL;
