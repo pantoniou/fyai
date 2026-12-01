@@ -17,6 +17,7 @@ FYAI_TEST_ENTRY(event_wait, unowned_delivered, event_wait_unowned_delivered)
 FYAI_TEST_ENTRY(event_wait, drop_owner, event_wait_drop_owner)
 FYAI_TEST_ENTRY(event_wait, peek_seen, event_wait_peek_seen)
 FYAI_TEST_ENTRY(event_wait, background_reset, event_wait_background_reset)
+FYAI_TEST_ENTRY(event_wait, events_queued, event_wait_events_queued)
 
 static struct fyai_ctx wait_ctx;
 
@@ -159,5 +160,25 @@ int event_wait_background_reset(void)
 	FYAI_TCHECK(!fyai_event_take_live(wait_ctx.waitq));
 	wait_ctx_teardown();
 	printf("ok - a conversation change drops queued events\n");
+	return 0;
+}
+
+/*
+ * Verify that queued or taken-but-unpublished events report pending work so
+ * the server idle probe does not reap the worker prematurely.
+ */
+int event_wait_events_queued(void)
+{
+	struct fyai_event_input input = {};
+
+	wait_ctx_setup();
+	FYAI_TCHECK(!fyai_waitq_events_queued(wait_ctx.waitq));
+	FYAI_TCHECK(!fyai_event_inject(wait_ctx.waitq, strdup("[message 'm']\nhi")));
+	FYAI_TCHECK(fyai_waitq_events_queued(wait_ctx.waitq));
+	FYAI_TCHECK(fyai_event_take_live_input(wait_ctx.waitq, &input));
+	fyai_event_input_clear(&input);
+	FYAI_TCHECK(!fyai_waitq_events_queued(wait_ctx.waitq));
+	wait_ctx_teardown();
+	printf("ok - a queued event keeps the worker from being settled\n");
 	return 0;
 }
