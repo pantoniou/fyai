@@ -1,10 +1,12 @@
 # Software Design Document: Durable event delivery
 
 - **Project:** pantoniou/fyai
-- **Status:** Design. Nothing here is built. It rests on the event core
-  (`src/events/fyai_evcore.[ch]`, `doc/event-sources-sdd.md`), on attached
-  sources (`doc/event-attach-sdd.md`) and on the store: the arena, the CASed
-  root and the ref log (`doc/branching.md`, `fyai_publish_root()`).
+- **Status:** Step 1 is built (section 14): the inbox, the lanes and
+  fences, the replay, the accept commit and the `inbox` command, for the
+  built-in sources. Steps 2 to 4 of section 11 are not. It rests on the event
+  core (`src/events/fyai_evcore.[ch]`, `doc/event-sources-sdd.md`), on
+  attached sources (`doc/event-attach-sdd.md`) and on the store: the arena,
+  the CASed root and the ref log (`doc/branching.md`, `fyai_publish_root()`).
 - **Repository path:** `doc/event-durability-sdd.md`
 - **Verified against the code** (HEAD `4b183f25`): the claims about the store
   that this design relies on were checked, by reading the code and by
@@ -40,142 +42,143 @@ published, with exactly the guarantee that a turn has. If a crash loses the
 last uncommitted writes, the loss is a rollback to a consistent root, and the
 protocol below is built so that a rollback is always safe.
 
-## 3. The inbox
+## 3. Lanes, the inbox and the fence
 
-Each branch gets an **inbox**: a mapping from delivery key to delivery, in the
-arena, committed with the branch by the same root CAS that commits its head.
-It is a member of the branch's **store**, next to `config`, `pending`, `fleet`
-and `tasks`, and not a key of the branch entry:
+A delivery is one event handed to one branch. The deliveries that a session
+accepts for its branch are written in **lanes**.
+
+- A **lane** is one writer of deliveries into a branch: a built-in source of
+  the session (`agents`, `fleet`, `monitor`, `subagents`; a supervisor's
+  message is a delivery of `agents`), and later an owner (the conversation
+  lane of step 3). The name of the lane names its writer, and **a lane has
+  one writer**: two writers must not share one.
+- Each accepted delivery takes the next integer **seq** of its lane,
+  1, 2, 3, ... (61 bits, one inline value). It is numbered when the core
+  accepts it, in memory.
+- The branch holds two members of its **store**, next to `config`, `pending`,
+  `fleet` and `tasks`, and not keys of the branch entry:
 
 ```
-branch entry: { head, updated, op, from, prev, project?,
-                store: { config, catalog, todos, pending, skills, ..., inbox: {
-                         KEY: {source, id, kind, principal, trust, cursor,
-                               received, data} } } }
+store: { ..., inbox: { LANE: { "SEQ": {id, kind, principal, trust,
+                                       received, data, text} } },
+              fence: { LANE: SEQ } }
 ```
+
+- The **fence** of a lane is the seq of the last delivery that a turn took:
+  a delivery whose seq is at most the fence of its lane **is in a turn**, and
+  one past it **waits**. Nothing is removed per id for correctness: the
+  fence alone says what is done.
+- A **turn** records the fence that it passes: its metadata has
+  `fence: {LANE: SEQ}`, the audit copy, so that the head says what it holds
+  without the store.
+
+Why lanes and a fence, and not an inbox that removes each delivery: a turn
+takes several deliveries from several sources, so removing each id would be
+as many edits as the turn has deliveries, and the atomic rule "in the inbox or
+in a turn, never both and never neither" would hold over a set of keys. With a
+fence it is **one integer per lane in the same root CAS that publishes the
+turn**. The two writers of a branch touch different keys, so the generic store
+merge unions them: the session that runs the branch advances `fence/LANE`,
+and the writer of a lane adds `inbox/LANE/SEQ`. A delivery is acked when the
+fence passes its seq, and the cursor handed back is that integer.
 
 The entry itself is built from a fixed list of members
 (`fyai_branch_build()`), so a key added to the entry would be dropped by the
 next publish. The store is open: a member that a fyai does not know is carried
-through every publish and every merge (section 13, items 1, 2 and 4).
+through every publish and every merge (section 13, items 1, 2 and 4). That
+also decided where the members live: moving them to the entry would need the
+merge of the entry extended, and the store merge is already generic.
 
-- **Accept.** The core adds the event to the inbox of the branch that will
-  receive it, and the next publish of that branch commits it. The
-  **accepted** ack goes out after that publish, never before. Events that
-  arrive together are committed by one publish (a batch). A commit costs a
-  barrier (section 8), so it is made only for an event that nobody can
-  resend (section 6).
-- **Publish.** The turn that carries the events is published in the **same
-  root** that removes its deliveries from the inbox and records them in the
-  turn (section 3.1). The CAS makes this atomic: in every committed root an
-  event is in the inbox, or in a turn, and never in both and never in
-  neither. The **published** ack goes out after that publish, as it does
-  today (`fyai_waitq_published()` runs after the publish succeeds).
-- **Crash.** On a restart the last committed root is the state. Events in its
-  inbox were accepted durably and are replayed; events that were only in
-  memory were never acked as accepted, so their source still holds them and
-  resends. For an in-process source nothing is owed: it died with the session
-  and states such as the fleet's are asked for again at attach.
-- **Staged like `pending`.** The session stages the inbox for its publish as
-  `fyai_pending_stage()` stages the pending table, through `bstate->store`,
-  which a publish consumes. Replay at start is the counterpart of
-  `fyai_pending_restore()`.
+- **Accept.** The core numbers the delivery, builds its entry and queues the
+  event. The next publish of the branch stores the entry; if none comes
+  first, a flush of the loop publishes (`fyai_inbox_flush()`, deferred), so
+  events that arrive together are one commit. The **accepted** ack of a
+  message of `agents` goes out after that commit. A commit costs a barrier
+  (section 8), so it is made only for an event that nobody can resend
+  (section 6). A branch that is not stored yet cannot be published to: its
+  deliveries are in memory until the first exchange stores it.
+- **Take.** A turn takes the queued events in accept order, so a lane's
+  deliveries enter the head in seq order, in turns whose metadata records the
+  fence.
+- **Publish.** The root that stores a head holds the fence of every delivery
+  that the head records, and the entries below the fence leave the inbox in
+  that root (a lane's own writer prunes: they are garbage, since the fence
+  already says they are done). The fence of a lane passes only deliveries
+  that the **head of the publish holds**: a turn still in flight is not in
+  the head that a checkpoint or a flush stores, and its deliveries stay. The
+  **published** ack goes out after the publish, as it does today
+  (`fyai_waitq_published()`).
+- **Crash.** On a restart the last committed root is the state. A delivery
+  past the fence of its lane in the inbox was accepted durably and is
+  replayed; a delivery that was only in memory was never acked as accepted.
+  A lane restarts at the larger of its fence and its last stored seq, plus
+  one, so a new delivery never takes the number of one that waits.
 - **A fork starts empty.** `fyai_branch_create()` copies the whole store of
-  its start point, unknown members included, and clears only `created`,
-  `cwd`, `description`, `agent` and `import`. The inbox must be cleared there
-  too, or a branch forked from a conversation with waiting events would replay
-  them. (The same copy carries `pending` and `tasks` today; that is not
-  changed here.)
-- **Code the member needs:** a field `inbox` in `struct fyai_branch` and its
-  decode and store-build lines, and a containment check for it in
-  `fyai_branch_entry_contained()`, which checks the known members only.
+  its start point, unknown members included, and clears `created`, `cwd`,
+  `description`, `agent`, `import` and now `inbox` and `fence`: a branch
+  forked from a conversation with waiting deliveries does not replay them.
+- **Code:** `inbox` and `fence` in `struct fyai_branch` with their decode and
+  store-build lines, a containment check in `fyai_branch_entry_contained()`,
+  the staged deltas `inbox_add` and `fence_adv` in `struct fyai_branch_state`
+  that `fyai_branches_commit()` applies to the store of the entry it builds
+  (`fyai_inbox_apply()`), and the module `src/events/fyai_inbox.[ch]`.
 
-### 3.1 Deliveries: the unit under a turn
+### 3.1 Deliveries, in the turn and in the queue
 
-The unit of durability is a **delivery**, one event handed to one branch. A
-turn carries several: the events that waited when it was built, from several
-sources, in the order they were accepted. The store therefore has three
-levels, and the granularity of each is its own:
+A queued event that is a delivery carries its lane, its seq, the entry the
+inbox stores for it, and whether a stored root holds it. The record is one
+arena value: the entry is the same value in the inbox, in the queue and in
+the arena dedup. A turn that takes an event writes `metadata.fence`
+(`fyai_turn_event_meta()` in `fyai_turn_append_event()`); an event that a
+`wait` call took has no turn node of its own, and the next publish passes it.
 
-```
-branch entry
-  inbox: { DELIVERY-KEY: delivery }          deliveries not yet in a turn
-  head -> turn -> deliveries: [ delivery ]   deliveries that this turn took
-```
-
-A **delivery** is `{source, id, kind, principal, trust, cursor, received,
-data}`. Its key in the inbox is `source` and `id` together, because two
-sources may use the same id. The record is the same in the inbox and in the
-turn: publishing moves the entries, it does not rewrite them.
-
-- **A turn takes a set.** It takes the inbox deliveries in accept order, up to
-  a limit per turn (a safety cap, default 64; the rest wait for the next turn).
-  The order is kept per source, so the cursor of a source moves forward only.
-- **One commit, many acks.** The root that publishes the turn removes all its
-  deliveries from the inbox. After it, each delivery is acked on its own, in
-  order, with its own cursor; the credits come back together. An event whose
-  turn did not publish is not acked, whatever its neighbours did.
-- **Cursor per source.** The cursor of a source is the cursor of its last
-  delivery in the newest turn that has one. It is derived, not stored apart,
-  so the `.cursor` file goes away and the window of item 4 closes.
-- **Dedup after a restart.** The seen ring is rebuilt from the keys of the
-  inbox and of the deliveries of the most recent turns, as far back as the
-  ring is long. A resend of a delivery that is in a turn is dropped.
-- **Audit.** `fyai events` can list the deliveries of a turn and say which
-  source and id each came from.
-- **Several turns, one delivery.** A retry of a turn (a rollback after a
-  failed publish) takes the same deliveries again: they leave the inbox only
-  in the root that publishes the turn, so they cannot be lost between.
-- **Where in the turn.** A turn is `{previous, messages, metadata, ...}`; the
-  deliveries go in `metadata.deliveries`, a sequence, with the index of the
-  message that holds each. `metadata` already carries per-turn provenance, and
-  the merge, rebase and relink code keeps it (it re-assocs `previous` and does
-  not rebuild the turn). A compaction starts a new chain, so the ids of the
-  compacted turns leave the dedup window; that is accepted.
-- **Size.** The arena dedups equal strings and shares equal values, so a
-  delivery that moves from the inbox to the turn is one stored value
-  referenced twice; the repeated `source`, `kind` and `principal` cost
-  nothing.
+- **Replay.** At the start and when the session follows its branch
+  (`fyai_branch_follow()`, every turn start and a 500 ms timer while idle),
+  the entries of the current entry past the fence and not held by the
+  session are queued, in seq order per lane, and `FYAI_FOLLOW_INBOX` is
+  reported. The queue wakes an idle session. A lane that this session starts
+  replays its own entries first, before it numbers a new one, so order inside
+  a lane holds. A one-shot run (`fyai -b B PROMPT`) restores the inbox at its
+  start, but takes no events, so what it finds stays for the next session.
+- **Ids of sources that resend.** The fence does not replace id dedup: a
+  source that sends an event again (an MCP or an attached source, which the
+  ops table marks `resends`) gets a new seq for the resend. Its turns keep
+  the compact id, `metadata.seen: {SOURCE: [ID]}`, and a session reads the
+  ids of its head back, as far back as the ring is long (256 ids, at most 4096
+  nodes), the first time it is asked, so the resend of an event that a stored
+  turn holds is dropped. A built-in source never resends and needs only the
+  fence.
+- **Audit.** `fyai inbox list [BRANCH]` lists what waits, and
+  `fyai inbox list --fences` the fence of each lane, as the published root
+  has them (`--root` pins the state).
 
 ### 3.2 Two writers
 
 A branch can be written by more than one process: the session that runs on it
-and the owner that accepts an event for it. They are independent writers, as a
-second invocation is: each process maps the arena itself, and the CAS of the
-root arbitrates.
+and a writer of another lane. They are independent writers, as a second
+invocation is, and the CAS of the root arbitrates.
 
-- **The session** publishes through `fyai_publish_state()`. On a lost CAS it
-  reconciles: when the other writer left the head alone, the store merges
-  three ways key by key (`publish_store_merge()`, `store_merge3()`), and
-  unknown members are merged and kept. Two writers that each add a key to the
-  inbox give the union, also when the inbox did not exist before; a removal
-  by the session and an add by the owner give both. No `branch/on_conflict`
-  decision is involved unless both changed the same key differently.
-- **The owner** cannot use `fyai_publish_branches()`: on a lost race it
-  reapplies the table delta only if the entry did not change
-  (`branches_delta_apply()`), and otherwise fails with "changed concurrently;
-  nothing was written", which a session that publishes a turn would trigger
-  every time. The owner needs a primitive of its own, `fyai_inbox_add(branch,
-  deliveries)`: read the entry, add the keys to its store, build the entry,
-  publish, and on a lost CAS read again and redo it, a bounded number of
-  times. It never moves the head, so the session's reconcile always takes the
-  merge path.
-- **Ref log.** Each such publish makes an entry in the ref log of the branch.
-  The primitive uses the amend operation (`FYAI_BRANCH_OP_AMEND`, as
-  `pending_publish()` does), which replaces the previous entry and does not
-  lengthen the log.
-- **The session notices** the owner's commit when it follows the branch
-  (`fyai_branch_follow()`): at the start of every turn, and on a 500 ms timer
-  while the session is idle (`interactive_follow_cb`, `sdk_follow_cb`). It
-  rereads the root, sees that the entry of its branch moved, and merges the
-  store into `bstate->store`. Follow reports only the head and the
-  configuration today; it needs a third flag, `FYAI_FOLLOW_INBOX`, so that an
-  idle session wakes for new deliveries. The owner's wake request makes it
-  immediate; the timer is the fallback.
-- **A branch that was never stored** cannot be published to (a publish of a
-  branch with no state is skipped, and a fresh session stores nothing until its
-  first exchange). The owner creates the branch first, as it does for a
-  conversation (`fyai_branch_create_empty()`).
+- **The session** publishes through `fyai_publish_state()`. Its staged
+  changes are deltas, `inbox_add` and `fence_adv`, applied at each attempt to
+  the store of the entry the publish builds on, so a lost CAS that merged
+  another writer's change loses nothing. On a lost CAS it reconciles; the
+  store merges three ways key by key (`publish_store_merge()`,
+  `store_merge3()`), and the unknown members of a store are merged and kept.
+  Two writers that each add a key to the inbox give the union; a fence of the
+  session and an add by another lane are different keys.
+- **A writer outside the session** uses `fyai_inbox_add()`: read the root,
+  take the next seq of the lane from the fence and the lane's stored seqs,
+  add the key, build the entry, publish, and on a lost CAS read again and redo
+  it, up to 16 times. It never moves the head, so the session's reconcile
+  takes the merge path. `fyai inbox add BRANCH LANE TEXT` is that primitive
+  by hand. It cannot use `fyai_publish_branches()`: on a lost race that
+  function reapplies a table delta only if the entry did not change, and
+  otherwise fails with "changed concurrently".
+- **The session notices** the commit when it follows the branch, and takes
+  the delivery as an event.
+- **A branch that was never stored** cannot be published to; the owner
+  creates the branch first, as it does for a conversation
+  (`fyai_branch_create_empty()`).
 
 ## 4. Delivery to a member
 
@@ -200,15 +203,23 @@ session that has a reply channel; the inbox is what makes the event durable.
 
 | Level | When | Durable? |
 |---|---|---|
-| received | the core has the event | no |
-| accepted | a root with the event in the inbox is published | yes |
-| published | a root with the turn, and the event out of the inbox, is published | yes |
+| received | the core has the event and numbered it | no |
+| accepted | a root with the entry in the inbox is published | yes |
+| published | a root with the fence past the seq, and the turn in its head | yes |
 
-The **accepted** commit exists only for the durable kinds of section 6. A
-source that needs to hear only one ack (the `fyai/events` extension, with its
-cursor) gets **published**, as today; the cursor moves then. The two-level
-ack of `session send` (`accepted`, then `--wait` for published) gains a real
-meaning at the first level.
+The **accepted** commit exists only for the durable kinds of section 6. The
+**accepted** ack is the answer of `session send` for a message of `agents`:
+the worker commits before it answers (`fyai_inbox_flush()` in
+`fyai_agents_source_message()`), and `session send --wait` goes on to the
+published ack. A delivery is **published** when the fence of its lane has
+passed its seq, and the ack hands back that seq as the cursor. A source that
+needs to hear only one ack (the `fyai/events` extension, with its cursor)
+gets **published**, as today; the cursor moves then.
+
+If the commit cannot be made (a branch that is not stored yet, or a store
+that refuses the write), the message is still accepted in memory and the
+reason is a diagnostic: the ack degrades to what it was before this design,
+and says nothing false about a root.
 
 ## 6. Which events
 
@@ -223,7 +234,10 @@ can resend:
   hear one ack, as today.
 - A kind may set `durable: false` for events that are only worth delivering
   live, and a source may ask for `durable: true` to get the **accepted** ack
-  of section 5 for its events.
+  of section 5 for its events. **The `lines` of a monitor are `durable:
+  false`**: a monitor that was lost runs again, and its output prints again,
+  so nothing is lost that the command cannot say again, and a burst of lines
+  costs no commit. Its `ended` and `restarted` notices are durable.
 
 The existing `pending` table already stores text of events, but only those
 without an ack (`fyai_events_pending()` skips the events that carry an ack
@@ -268,13 +282,11 @@ barrier is nine tenths of the cost. Therefore:
 
 ## 9. Compatibility
 
-A branch without the member has an empty inbox. An older fyai that does not
-know `inbox` ignores it when it reads, carries it through its own publishes
-(the store is rebuilt from the previous store with only the known members set)
-and through a merge, so it does not lose queued deliveries; it only never
-replays them. The root version does not change, and the root carries no
-checksum that a new member could break (section 13, item 1). A turn with
-`metadata.deliveries` is ignored by an older fyai in the same way.
+None is kept. A branch without the members has an empty inbox and no
+fences. The members are in the store, which carries what a fyai does not know
+through its publishes and merges, so an older fyai does not lose waiting
+deliveries; it only never replays them. The root version did not change: the
+root carries no checksum that a new member could break (section 13, item 1).
 
 ## 10. Tests
 
@@ -296,11 +308,13 @@ Hermetic, with a store that a killed process leaves:
 
 ## 11. Work, in order
 
-1. The inbox field, its commit with `fyai_publish_root()`, the replay at
-   start, and the ids in turns; the dedup ring rebuilt from them. Built-in
-   and in-process sources only.
-2. The two-level ack on the real commits; the cursor of attached sources from
-   the turn; the `.cursor` file removed.
+1. **Built.** The inbox and the fence, their commit with the root, the
+   replay at start and on follow, the ids in turns (for sources that
+   resend); the dedup ring rebuilt from them. Built-in and in-process
+   sources only.
+2. The cursor of attached sources from the fence of their lane; the `.cursor`
+   file removed. (The two-level ack on the real commits is built for
+   `agents`; see section 14.)
 3. Delivery to a member through its inbox, with the wake request.
 4. Age and `durable`/`max_age` per kind.
 
@@ -383,3 +397,78 @@ Each claim the design relies on, with the evidence (`HEAD 4b183f25`).
    (libfyaml `fy_durable_op_refs_publish()`), not by building the root.
    Section 8 has the numbers. One publish per turn today
    (`fyai_publish_state()`), plus the amend publishes of `pending`.
+
+With the lane and fence model the findings hold, and change in these ways:
+
+- **Items 1 and 4 (store members).** `inbox` and `fence` are store members as
+  the first design said; they are decoded and built like `tasks`, checked for
+  containment, and cleared at a fork.
+- **Item 2 (merge).** The two writers of a branch touch different keys: the
+  session sets `fence/LANE` and prunes `inbox/LANE/SEQ`, a writer of another
+  lane adds `inbox/OTHER/SEQ`, so `store_merge3()` unions them with no
+  conflict. The staged changes are deltas applied at each attempt, so a lost
+  CAS loses nothing.
+- **Item 3 (follow).** The gap is closed: `FYAI_FOLLOW_INBOX`, and the replay
+  runs in `fyai_branch_follow()` whether or not the entry moved.
+- **Item 5 (`pending`).** Still not reusable for events with an acknowledgement;
+  the inbox does not use it.
+- **Item 6 (cost).** Unchanged: the accept commit is one publish, and the turn
+  publish carries the fence at no extra cost.
+
+## 14. Step 1, as built
+
+**Layout.** The inbox and the fence are **store members** (`inbox`, `fence`),
+not entry fields: the entry is a fixed list that the next publish rebuilds,
+and the store is open and merged generically (sections 3 and 13). The turn
+records `metadata.fence` and `metadata.seen`. The root version is unchanged.
+
+**Where it is.**
+
+| What | Where |
+|---|---|
+| members, decode, store build, fork clear | `src/store/fyai_branch.[ch]` |
+| containment, `fyai_inbox_add()`, `fyai_inbox_list()`, follow and `FYAI_FOLLOW_INBOX`, the stage and done hooks in `fyai_publish_state()` | `src/store/fyai_storage.[ch]` |
+| staged deltas, publish counter | `src/store/fyai_branch_state.h` |
+| lanes, seq, entries, stage, apply, flush, replay, ids | `src/events/fyai_inbox.[ch]` |
+| lane and delivery in the queue, collect and done | `src/loop/fyai_waitq.[ch]` |
+| `durable` and `resends` in the ops table, the queue path | `src/events/fyai_evcore.[ch]` |
+| `metadata.fence` and `metadata.seen` | `src/core/fyai_turn.c`, `fyai_turn_append_event()` |
+| the `inbox` command | `src/cmd/fyai_cmd_inbox.c`, `data/commands.yaml` |
+
+**Differences from section 3 as first written.**
+
+- The fence replaces the removal of each delivery. Entries below the fence are
+  pruned in the publish that passes it, by the lane's own session, as garbage.
+- The head of the publish decides what the fence may pass: a mid-turn
+  checkpoint or a flush stores the head without the turn in flight, so only
+  deliveries whose turn node is in that head count (`inbox_held()` walks the
+  head back to the head of the previous entry).
+- The ids of resending sources are in the turn, not in the store.
+- The accept commit of `agents` is made at once, in the request that carries
+  the message, because the sender waits for the answer; the other built-in
+  sources are committed by a flush of the loop, so a burst is one commit.
+- A delivery that a `wait` call took is passed by the next publish: its text
+  returns in a tool result, which has no node with the fence.
+
+**Not built, and not tested.**
+
+- Steps 2 to 4 of section 11: the cursor of attached sources from the fence,
+  delivery to a member through its inbox, age and `max_age`.
+- That a burst of events is one commit is by construction (the deferred flush
+  collects every queued entry), and no test counts the commits.
+- That the fence and the turn are in the same root is by construction
+  (`fyai_inbox_apply()` is in `fyai_branches_commit()`); the tests show its
+  effect (the fence passes, the entry leaves, nothing replays twice), and
+  breaking it fails them, but no test reads each root of the ref log.
+- A branch that is not stored yet keeps its deliveries in memory.
+- A flush that fails to publish is a diagnostic; the event is retried by the
+  next publish.
+
+**Tests.** `inbox_replay` (a killed worker leaves the accepted message in the
+inbox; the next session takes it once, before the message that started it,
+and numbers that after it), `inbox_follow` (a second writer in two lanes wakes
+an idle session; each lane has its own fence, numbers go on after it, the turns
+record the fences), `inbox_fork` (a fork starts with no deliveries and no
+fences), `inbox_seen` (the resend of an event that a stored turn holds is
+dropped after a restart). Breaking the fence, the replay (follow and lane
+start), the ring rebuild or the clear at the fork each fails one of them.

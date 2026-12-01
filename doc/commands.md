@@ -2984,6 +2984,84 @@ tokens. Keep the client registration and host ID for later sign-in.
 | `--output FORMAT` | write the result as markdown, json, or yaml; see `help output` |
 | `-h`, `--help` | show this help |
 
+## fyai inbox
+
+list the deliveries that wait in a branch, or add one
+
+**Usage:** `fyai inbox {add|list} ...`
+
+The deliveries that a session accepts for its branch wait in the inbox
+of the branch until a turn takes them (`help events`). Each lane, one
+writer, numbers its deliveries; the fence of a lane is the last that a
+turn took, and a delivery past it waits. `inbox list` shows what waits;
+`inbox add` writes a delivery as another writer of the branch would, so
+that a session that runs the branch, or starts on it later, takes it.
+
+
+### Commands
+
+| Command | Description |
+| --- | --- |
+| `add` | add a delivery to the inbox of a branch |
+| `list` | list the deliveries that wait, or the fences |
+
+With no command, `list` runs.
+
+## fyai inbox list
+
+list the deliveries that wait, or the fences
+
+**Usage:** `fyai inbox list [--fences] [BRANCH]`
+
+List the deliveries of the inbox of BRANCH (the current one) that no
+turn has taken, as the published root has them. With `--fences`,
+list the fence of each lane instead.
+
+
+### Arguments
+
+| Argument | Description |
+| --- | --- |
+| `BRANCH` | the branch (default the current one) |
+
+### Options
+
+| Option | Description |
+| --- | --- |
+| `--fences` | list the fence of each lane |
+| `--output FORMAT` | write the result as markdown, json, or yaml; see `help output` |
+| `-h`, `--help` | show this help |
+
+## fyai inbox add
+
+add a delivery to the inbox of a branch
+
+**Usage:** `fyai inbox add BRANCH LANE TEXT...`
+
+Add TEXT to the inbox of BRANCH, a stored branch, as a delivery of
+the lane LANE, which names the writer. The next seq of the lane is
+taken in the root that the publish wins on; a lost race reads the
+root again. The head of the branch does not move. A session that
+runs the branch takes the delivery as an event the next time it
+follows the branch, and one that starts later takes it at its
+first look.
+
+
+### Arguments
+
+| Argument | Description |
+| --- | --- |
+| `BRANCH` | the stored branch |
+| `LANE` | the lane, which names the writer |
+| `TEXT` | the text for the model |
+
+### Options
+
+| Option | Description |
+| --- | --- |
+| `--output FORMAT` | write the result as markdown, json, or yaml; see `help output` |
+| `-h`, `--help` | show this help |
+
 ## fyai mcp
 
 inspect and control the MCP servers
@@ -6598,6 +6676,82 @@ sign out and remove the credentials
 Revoke the login when the provider allows it, and remove the local
 tokens. Keep the client registration and host ID for later sign-in.
 
+
+### Options
+
+| Option | Description |
+| --- | --- |
+| `-h`, `--help` | show this help |
+
+## /inbox
+
+list the deliveries that wait in a branch, or add one
+
+**Usage:** `/inbox {add|list} ...`
+
+The deliveries that a session accepts for its branch wait in the inbox
+of the branch until a turn takes them (`help events`). Each lane, one
+writer, numbers its deliveries; the fence of a lane is the last that a
+turn took, and a delivery past it waits. `inbox list` shows what waits;
+`inbox add` writes a delivery as another writer of the branch would, so
+that a session that runs the branch, or starts on it later, takes it.
+
+
+### Commands
+
+| Command | Description |
+| --- | --- |
+| `add` | add a delivery to the inbox of a branch |
+| `list` | list the deliveries that wait, or the fences |
+
+With no command, `list` runs.
+
+## /inbox list
+
+list the deliveries that wait, or the fences
+
+**Usage:** `/inbox list [--fences] [BRANCH]`
+
+List the deliveries of the inbox of BRANCH (the current one) that no
+turn has taken, as the published root has them. With `--fences`,
+list the fence of each lane instead.
+
+
+### Arguments
+
+| Argument | Description |
+| --- | --- |
+| `BRANCH` | the branch (default the current one) |
+
+### Options
+
+| Option | Description |
+| --- | --- |
+| `--fences` | list the fence of each lane |
+| `-h`, `--help` | show this help |
+
+## /inbox add
+
+add a delivery to the inbox of a branch
+
+**Usage:** `/inbox add BRANCH LANE TEXT...`
+
+Add TEXT to the inbox of BRANCH, a stored branch, as a delivery of
+the lane LANE, which names the writer. The next seq of the lane is
+taken in the root that the publish wins on; a lost race reads the
+root again. The head of the branch does not move. A session that
+runs the branch takes the delivery as an event the next time it
+follows the branch, and one that starts later takes it at its
+first look.
+
+
+### Arguments
+
+| Argument | Description |
+| --- | --- |
+| `BRANCH` | the stored branch |
+| `LANE` | the lane, which names the writer |
+| `TEXT` | the text for the model |
 
 ### Options
 

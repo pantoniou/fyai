@@ -1220,6 +1220,20 @@ subagents:
         do: drop
 ```
 
+### Durable deliveries
+
+An event of a built-in source is committed to the inbox of the branch when
+the core accepts it, in the lane of its source, and the turn that takes it
+passes the fence of the lane with the root that stores the turn, so a session
+that is lost does not lose it and a restart takes it once
+(`doc/event-durability-sdd.md`). `fyai inbox list` shows what waits; `fyai
+inbox add BRANCH LANE TEXT` adds a delivery as another writer would. The
+`accepted` answer of `session send` follows the commit. An event of a source
+that sends again (MCP, attached) is not committed on accept: the source keeps
+it until the published ack, and the turns keep its id so that a resend after a
+restart is dropped. A kind sets `durable: true` or `false` to override the
+default of its source; the `lines` of a monitor are not durable.
+
 ### What is on the event core, and what is not
 
 Every notice that a session injects as a turn for the model is either an event
