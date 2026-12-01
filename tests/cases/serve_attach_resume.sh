@@ -24,20 +24,15 @@ mkdir -p a/.git
 	fail "cannot make the project and its template"
 
 cat >"$TEST_DIR/serve.yaml" <<YAML
-mcp:
-  enabled: true
-  servers:
-    slack:
-      attach: true
-      route: [{do: {wake: branch-per-conversation, from: template, branch: rooms}}]
-    short:
-      attach: true
-      grace: 1
-      route: [{do: {wake: branch-per-conversation, from: template, branch: rooms}}]
-    mute:
-      attach: true
-      ping: 1
-      route: [{do: {wake: branch-per-conversation, from: template, branch: rooms}}]
+sources:
+  slack:
+    route: [{do: {wake: branch-per-conversation, from: template, branch: rooms}}]
+  short:
+    grace: 1
+    route: [{do: {wake: branch-per-conversation, from: template, branch: rooms}}]
+  mute:
+    ping: 1
+    route: [{do: {wake: branch-per-conversation, from: template, branch: rooms}}]
 YAML
 cd a
 "$FYAI_BIN" --config "$TEST_DIR/serve.yaml" -b owner serve --daemon >"$TEST_DIR/serve.out" 2>&1 ||
