@@ -495,6 +495,11 @@ closes). These translate into root model events:
 [session 'fyai:fleet/x' restarted: its process crashed; ...]
 ```
 
+Each of these is an event of the built-in source `fleet`, kind `session_state`,
+that passes the event core (doc/event-sources-sdd.md, "The fleet as a
+built-in source"): `fleet.events` holds the `route`, `principals` and `trust`
+for it, and with none set the root model gets exactly the text above.
+
 Transitions to `running` do not emit events. Member UI streams and internal
 events stay local to the member; the root model uses `read` when it needs full
 transcript detail.

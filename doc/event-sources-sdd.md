@@ -944,6 +944,7 @@ The transport is `struct fyai_evcore_ops`, which the source supplies:
 
 | Operation | What it is |
 |---|---|
+| `noun`, `text` | what the source is called in a warning (`MCP server`), and, if it has one, its own text of an event for the model in place of the card of the core |
 | `name`, `session`, `transient`, `arena`, `diag`, `cfg` | where the core reaches the session and its builders |
 | `find` | the core of a source by name, or NULL when it is gone or cannot be told; an acknowledgement finds its source this way |
 | `ack` | tell the source that `id` is done: the credit, the cursor, and the branch of the conversation that took it |
@@ -959,6 +960,39 @@ acknowledges in the process, and a line source sends nothing back. The MCP
 client keeps what is its own: the connection, the listing of the kinds, the
 tools that the actions bind, and the decisions, which run a `fyai decide`
 child and may reply with a tool call.
+
+### The fleet as a built-in source
+
+The supervision of fleet members (`src/remote/fyai_fleet_watch.c`) is the
+first source that fyai runs itself. Its core is `ctx->fleet->ev`, and its
+operations acknowledge nothing: there is no connection to tell, the credit
+is local, and an event of a member needs no cursor. The source is `fleet`,
+its one kind is `session_state`, and the principal is the member,
+`PROJECT:BRANCH`, by the pointer `/session`. The data is `{session, branch,
+state, last?, crashed?}` with `state` one of `waiting`, `idle`, `ended` (and
+`running`, which the watcher does not send). The event has the id
+`fleet-N`.
+
+The text for the model is the one that a member has always had, `[session
+'x' idle]` and the reply, `[session 'x' waiting]` and `[session 'x'
+ended]`, which the operation `text` supplies instead of the card of the
+core; without a route nothing changes, an idle change with no reply is still
+not an event, and the fleet panel does not depend on the route. The
+configuration has the keys of any source under `fleet.events`:
+`principals` (a member to owner, known or anyone), `trust` (for a member that
+is not listed, owner by default, unlike a source of MCP), and `route`, whose
+rules do `drop` or `wake`. A change of a member whose trust is not owner
+gets the note that its sender is not the owner. A rule has no `decide` and no
+conversation here: a member has neither a decider nor a project server to
+hand a conversation to.
+
+```yaml
+fleet:
+  events:
+    route:
+      - when: {properties: {data: {properties: {state: {const: idle}}}}}
+        do: drop
+```
 
 ## Line sources
 
