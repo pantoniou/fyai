@@ -5,8 +5,11 @@
  * SPDX-License-Identifier: MIT
  */
 
+#include <errno.h>
+#include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include <libfyaml.h>
@@ -18,6 +21,7 @@
 #include "fyai_test_registry.h"
 
 FYAI_TEST_ENTRY(pending, owner_start, pending_owner_start)
+FYAI_TEST_ENTRY(pending, owner_zombie, pending_owner_zombie)
 
 static int failures;
 
@@ -56,4 +60,49 @@ int pending_owner_start(void)
 	CHECK(!fyai_pending_owner_alive(fy_mapping(gb, "pid", 0LL)));
 	fy_generic_builder_destroy(gb);
 	return failures ? 1 : 0;
+}
+
+int pending_owner_zombie(void)
+{
+#if defined(__linux__) || defined(__APPLE__)
+	struct fy_generic_builder_cfg gbc = { .flags = FYGBCF_SCOPE_LEADER };
+	struct fy_generic_builder *gb;
+	uint64_t start = 0;
+	siginfo_t info;
+	fy_generic row;
+	pid_t pid;
+	int rc;
+
+	failures = 0;
+	gb = fy_generic_builder_create(&gbc);
+	if (!gb)
+		return 1;
+	pid = fork();
+	if (!pid)
+		_exit(0);
+	CHECK(pid > 0);
+	if (pid < 0)
+		goto out;
+	/* Wait for exit without reaping: the owner still has a PID and start time. */
+	do {
+		rc = waitid(P_PID, pid, &info, WEXITED | WNOWAIT);
+	} while (rc < 0 && errno == EINTR);
+	CHECK(!rc);
+	if (!rc) {
+		CHECK(kill(pid, 0) == 0);
+		if (fyai_host_process_start(pid, &start))
+			start = 0;
+		row = fy_mapping(gb, "pid", (long long)pid, "start", (long long)start);
+		CHECK(!fyai_pending_owner_alive(row));
+	}
+	do {
+		rc = waitpid(pid, NULL, 0);
+	} while (rc < 0 && errno == EINTR);
+	CHECK(rc == pid);
+out:
+	fy_generic_builder_destroy(gb);
+	return failures ? 1 : 0;
+#else
+	return 0;
+#endif
 }
