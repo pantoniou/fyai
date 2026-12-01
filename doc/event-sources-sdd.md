@@ -864,20 +864,33 @@ For each event, the owner:
 
 1. makes the branch from `from` when it is new (without `from`, from its own
    branch), with the store of `from` and no conversation;
-2. sends the event to the server as `fyai_conv_send` with the text for the
-   model, the id of its acknowledgement, its lineage (`--fleet-parent`) and
-   its event sources as an `--mcp-config` for a new member.
+2. looks in the branch for the event: a turn that records its id says that a
+   member took it already (the event is acknowledged as published and goes no
+   further), and an entry of its lane says that it waits;
+3. otherwise **commits the event to the inbox of the member's branch**, in the
+   lane `conv.SOURCE` that only the owner writes, with the text for the model
+   (doc/event-durability-sdd.md, section 16); the member need not run;
+4. sends the event to the server as `fyai_conv_send` with the text for the
+   model, the id of its acknowledgement, the lane and seq of the entry, its
+   lineage (`--fleet-parent`) and its event sources as an `--mcp-config` for
+   a new member.
 
 The server finds the member, the worker of the branch, or starts it parked,
-and delivers the event as a supervisor message with the id. The member sends
-`fyai_event_ack` when it has published the turn that holds it; the server
+and delivers the event as a supervisor message with the id, the lane and the
+seq. A member that took the entry from its inbox already joins the message to
+it, and one that did not queues the text as an event of that lane; either way
+one turn holds the event and the deliveries of the lane that come before it
+are read first. The member sends `fyai_event_ack` when it has published the
+turn that holds it and the fence of the lane has passed its seq; the server
 passes it to the owner, which acknowledges the event to the source with
 `branch`, the branch that took it. When a member ends first, or cannot be
-started, the server tells the owner, and the source sends the event again. A
-member idle for `serve/idle_ms` ends; the next event starts it again on the
-stored branch. The owner never reports itself settled while it runs a source.
-With no project server to send to, the route wakes the session as a plain
-`wake` does.
+started, the server tells the owner: the event is in the inbox of the member,
+so the owner asks the server again, which starts the member, up to three
+times, and then tells the source to send the event again, which finds the
+entry and wakes the member. A member idle for `serve/idle_ms` ends; the next
+event starts it again on the stored branch. The owner never reports itself
+settled while it runs a source. With no project server to send to, the route
+wakes the session as a plain `wake` does.
 
 A member has no connection to the source. It starts with the sources of its
 owner as servers of its controller (`--mcp-config`, type `sdk`), and a
@@ -940,7 +953,8 @@ sequenceDiagram
 
     Src->>Own: notifications/fyai/event (id, data)
     Own->>Own: route: conv/C1/1.1, make the branch from `from` if new
-    Own->>Srv: fyai_conv_send (branch, text, ack, mcp_config, parent)
+    Own->>Own: commit the event to the inbox of the member (lane, seq)
+    Own->>Srv: fyai_conv_send (branch, text, ack, lane, seq, mcp_config, parent)
     alt no member on the branch
         Srv->>Mem: start a parked worker<br/>--mcp-config {"src":{"type":"sdk"}}
     end
@@ -958,7 +972,7 @@ sequenceDiagram
     Mem->>Srv: fyai_event_ack (id)
     Srv->>Own: fyai_event_ack (id, published)
     Own->>Src: notifications/fyai/ack (id, credits, branch)
-    Note over Srv,Own: A member that ends unpublished, or cannot start:<br/>published false, and the source sends the event again
+    Note over Srv,Own: A member that ends unpublished, or cannot start:<br/>published false, event stays in inbox and owner retries
 ```
 
 ## Requests from the source

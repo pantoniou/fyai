@@ -347,7 +347,7 @@ Hermetic, with a store that a killed process leaves:
    by the root that stores the turn; the `.cursor` file removed (section 15).
    (The two-level ack on the real commits is built for `agents`; see
    section 14.)
-3. Delivery to a member through its inbox, with the wake request.
+3. **Built.** Delivery to a member through its inbox (section 16).
 4. Age and `durable`/`max_age` per kind.
 
 ## 12. Open questions
@@ -564,3 +564,111 @@ of them.
 - That the cursor and the turn are in one root is by construction (the cursor
   is staged with the fence and applied in `fyai_branches_commit()`); no test
   reads each root of the ref log.
+
+## 16. Step 3, as built
+
+**What it does.** The owner of a conversation commits each event to the inbox
+of the member's branch before it sends the message to the member
+(`sdk_conv_sink()` in `src/remote/fyai_claude_sdk.c`). The lane is
+`conv.SOURCE` (a name outside letters, digits and `-_` becomes `_`), which
+only the owner writes, so the lane keeps one writer. The entry is
+`{id, source, kind: conversation, received, text}`, the text being what the
+member would queue, `[message 'SOURCE']` and the event. The commit is
+`fyai_inbox_deliver()`: it reads the root, adds the entry under the next seq
+of the lane, and publishes, again on a lost race, as `fyai inbox add` does,
+without the member running and without moving its head.
+
+The message (`fyai_conv_send`, then `fyai_message` to the member) names the
+lane, the seq, the source and the id. In the member
+(`fyai_inbox_conversation()`):
+
+- a delivery that the inbox replay queued already gets the message's ack
+  (`fyai_waitq_lane_attach()`), so the event is one turn, not two;
+- a delivery that the fence of the lane has passed is acknowledged as
+  published at once;
+- otherwise the text is queued as a delivery of the lane, committed, and the
+  deliveries of the lane below its seq that the root holds and the session
+  has not read are queued before it (`fyai_inbox_peek()`), so a lane keeps its
+  order whichever of the replay and the message comes first.
+
+**Acks.** The ack that the source sees stays **published**: the member's
+publish that passes the fence of the lane. The owner's commit is the
+**accepted** level; nothing is sent to the source for it, because the source
+needs one ack and `published` is the one that moves its cursor. A member that
+publishes a turn that holds several deliveries of the lane acknowledges each
+in the order of delivery, each with its own ack id (`fyai_waitq_published()`
+walks the list oldest first), and the owner acknowledges each to the source
+with its own cursor.
+
+**A member that ends, an owner that restarts.** When the server reports the
+message lost (the member ended before it published, or could not start), the
+owner sends it again, with the same ack id, up to `SDK_CONV_TRIES` (3) times;
+the server starts the member, which finds the entry in its inbox. After that
+the event stays in the inbox and the owner tells the source to send it again.
+A resend, from the source or after a restart of the owner, is looked up
+first (`fyai_inbox_lookup()`): a turn of the branch that records the id means
+it is done, and the owner acknowledges it as published with no message; an
+entry of the lane means it waits, and the owner sends the message for that
+seq. The lookup reads the ids that the turns keep (`metadata.seen`, as far
+back as 4096 turns), which the member records for an event it takes from the
+inbox or from a message. This closes the window of section 3.3: an owner that
+dies between the member's turn and the flush of the cursor gets the event
+again from its source, and does not deliver it twice.
+
+**Fixes found on the way.**
+
+- `fyai_inbox_deliver()` and `fyai_inbox_add()` publish a root as another
+  writer, so they set the branch table of the session that calls them to the
+  table that they published; without it the next publish of the owner built
+  its root from a table that lacked the delivery and dropped it (the second
+  event of a room got seq 1 again).
+- `fyai_inbox_apply()` removes the entries below the fence in every lane,
+  not only in the lanes that advance: a member that took a delivery from a
+  message while the owner added the entry gets the entry back from the merge,
+  below its own fence.
+
+**Answers to the questions of the review.**
+
+- There is **no cap** on the deliveries that a turn takes. The loop that
+  takes the queued events (`fyai_turn_run_take_pending_user()` and the
+  other takers in `fyai_agent.c` and `fyai_claude_sdk.c`) takes all that are
+  queued; the 64 of the plan was never built. The order is the order of the
+  queue, which is the order in which the events were accepted, and each lane
+  numbers its deliveries in that order.
+- **Replay order.** A lane replays in seq order (`inbox_replay_lane()` sorts
+  by seq). The replay of what the root holds happens at the start of a batch
+  run (`fyai_inbox_restore()`) and at every follow of the branch of a worker
+  or a terminal session (`fyai_branch_follow()`), which is at the start of
+  each turn and on the idle timer; a delivery that reaches a session before
+  that is queued first, so across a restart it is not true that the replay
+  comes before every new event. For the lane of a conversation it is now true
+  by `fyai_inbox_peek()`: a message reads the earlier deliveries of its lane
+  first. Lanes are independent writers, so no order is kept between two
+  lanes. The agents lane is covered by `inbox_replay` (the replayed message
+  before the one that started the session), the lane of a conversation by
+  `serve_conv_inbox_order`.
+
+**Tests.** `serve_conv_inbox` (the events that wait for a busy member are in
+the lane of its inbox with the model's text, one turn takes two, the
+acknowledgements come once and in order), `serve_conv_inbox_kill` (a member
+killed with an event in its inbox takes it once after the server starts it
+again, and the generator does not send it again; after a restart of the
+server a resent event that a turn holds is acknowledged and not read twice),
+`serve_conv_inbox_order`. Disabling the lookup of the turn, the resend of a
+lost message, or the read of earlier deliveries each fails one of them.
+
+**Not tested.**
+
+- The join of a message to a delivery that the replay queued first
+  (`fyai_waitq_lane_attach()`): the message comes before the replay in every
+  test, and disabling the join fails nothing.
+- A crash of the owner exactly between the member's turn and the flush of the
+  cursor; the test restarts the owner after the cursor was stored, and the
+  dedup that it exercises is the one that covers the window.
+- The owner and the member publishing to the branch at the same moment (two
+  writers); the merge is the generic one of section 3.2, and no test forces
+  the race.
+- A conversation of a session with no durable arena: the member falls back to
+  the message path of step 2 (no lane), as before.
+- After three tries the event stays in the inbox until the source sends it
+  again or another event wakes the member.

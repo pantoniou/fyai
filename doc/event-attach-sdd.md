@@ -279,7 +279,7 @@ sessions, a way for a generator to start sessions (a route does that).
 | HTTP and TLS | `fyai_remote_http.c`, `fyai_remote_tls.c` | The same frames over HTTPS, later. |
 | MCP over a control channel | `fyai_claude_sdk.c` (`sdk_conv_mcp`), the `sdk` server type | A client that holds an MCP server talks to a session through control requests. An attached generator is that shape, with the session as the MCP client. |
 | Relay without state | `remote_relay_*` in `fyai_remote_server.c` | `fyai_conv_mcp` and `fyai_event_ack` already pass between a member and an owner. |
-| Delivery with an ack | `remote_deliver` | A conversation event of an attached source reaches its member as it does for any source. |
+| Delivery with an ack | `remote_deliver`, the inbox of the member | A conversation event of an attached source is committed to the inbox of its member's branch and then sent to the member as it is for any source; the member takes it once whether or not it ran (doc/event-durability-sdd.md, section 16). |
 
 What is new is small: a peer role, one attach request, one envelope, a name
 registry in the owner, and a client library.
