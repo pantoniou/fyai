@@ -144,6 +144,10 @@ struct fyai_evcore {
 	fy_generic route;
 	struct fyai_evrecord records[FYAI_EVCORE_RECORDS];
 	unsigned int record_next;
+	/* The first problem of the last rejection, and the events made by hand
+	 * so far (fyai_evcore_inject), for the id of the next. */
+	char problem[192];
+	unsigned long injected;
 };
 
 void fyai_evcore_init(struct fyai_evcore *core,
@@ -171,6 +175,16 @@ int fyai_evcore_policy(struct fyai_evcore *core, fy_generic config);
 /* The event of @params: check it, then queue it for the model. */
 void fyai_evcore_receive(struct fyai_evcore *core,
 			 struct fy_generic_builder *gb, fy_generic params);
+/*
+ * Make an event of @kind with @data by hand, as if the source had sent it
+ * (`/event`): it passes the schema, the principals and the route like any
+ * event, and the source hears neither its acknowledgement nor its rejection.
+ * @id is `manual-N-TIME` when NULL. The credit is local. Return 0 with the id
+ * in @idp, or -1 with the reason in @why of @size bytes.
+ */
+int fyai_evcore_inject(struct fyai_evcore *core, struct fy_generic_builder *gb,
+		       const char *kind, const char *id, fy_generic data,
+		       const char **idp, char *why, size_t size);
 /* The event @id of @core was answered by a bound action. */
 void fyai_evcore_answered(struct fyai_evcore *core, const char *id);
 /* The decision of a route came: its text for the model. */

@@ -622,6 +622,16 @@ static void kind_mcp_server(struct complete_req *r)
 		cand(r, gstr(&key), NULL);
 }
 
+/* Complete event sources: session MCP servers and built-in sources. */
+static void kind_event_source(struct complete_req *r)
+{
+	size_t i;
+
+	kind_mcp_server(r);
+	for (i = 0; fyai_event_builtin_sources[i]; i++)
+		cand(r, fyai_event_builtin_sources[i], NULL);
+}
+
 /* The supporting files of the skill that the previous word names. */
 static void kind_skill_file(struct complete_req *r, const char *name)
 {
@@ -771,6 +781,7 @@ static const struct {
 	{ "catalog-path",	kind_catalog_path,	true },
 	{ "catalog-agent",	kind_catalog_agent,	true },
 	{ "mcp-server",		kind_mcp_server,	true },
+	{ "event-source",	kind_event_source,	true },
 	{ "setting-value",	kind_setting_value,	false },
 	{ "page-layout",	kind_page_layout,	false },
 	{ "skill",		kind_skill,		true },

@@ -874,6 +874,64 @@ properties:
                   type: string
                   enum: [drop, wake]
                   description: Drop the message, or wake the session with it.
+  monitor:
+    x-fyai-model: read
+    type: object
+    additionalProperties: false
+    description: >-
+      How a session takes what its monitors print and how each ends (the
+      `monitor` tool, and a shell call with `background`).
+    properties:
+      events:
+        type: object
+        additionalProperties: false
+        description: >-
+          Route the events of the monitors of this session. Each is an event
+          of the source `monitor`: kind `lines` with the data {monitor,
+          lines}, the complete lines that the command printed, or kind
+          `ended` with {monitor, state, seconds?, events?, status?}, how it
+          ended (state is ended, failed, limit, stopped, or shell for a
+          command in the background). The principal is the name of the
+          monitor, and the record is {source, kind, id, principal, trust,
+          data}. With no setting a monitor is trusted as the owner, as the
+          model started it, and every event reaches the model. A route that
+          drops an event discards it, so the model never reads those lines.
+          See doc/event-sources-sdd.md.
+        properties:
+          principals:
+            type: object
+            description: >-
+              Map the name of a monitor to a trust level. Only an event of an
+              owner reaches the model as a request; any other is marked as
+              data. A monitor that is not here has the trust of `trust`.
+            additionalProperties:
+              type: string
+              enum: [owner, known, anyone]
+              description: The trust level of this monitor.
+          trust:
+            type: string
+            enum: [owner, known, anyone]
+            default: owner
+            description: >-
+              The trust of a monitor that principals does not list.
+          route:
+            type: array
+            description: >-
+              Route each event with rules, in order: the first whose when, a
+              JSON Schema of the record, matches decides. drop discards the
+              event; wake delivers it. No match wakes.
+            items:
+              type: object
+              additionalProperties: false
+              description: One rule of the route.
+              required: [do]
+              properties:
+                when:
+                  description: The JSON Schema that the record matches.
+                do:
+                  type: string
+                  enum: [drop, wake]
+                  description: Drop the event, or wake the session with it.
   title:
     x-fyai-model: read
     type: object

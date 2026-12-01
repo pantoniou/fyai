@@ -3149,6 +3149,57 @@ commands:
         render:
           message: "auth: logged out"
 
+  - command: event
+    title: make an event of an event source, to try its routes
+    description: |
+      Make an event of KIND with JSON, a JSON object, as its data, as if the
+      event source SOURCE had sent it. SOURCE is an event source of the MCP
+      client, one that fyai starts or one that attached, or a built-in
+      source: `fleet` (kind `session_state`), `agents` (kind `message`) or
+      `monitor` (kinds `lines` and `ended`). A source of the MCP client of that name wins over a
+      built-in one. The event is checked against the schema of its kind and
+      goes through the principals and the route of the source as any event,
+      so a route that sends events to their conversations sends it to the
+      branch of its conversation, and `fleet.events`, `agents.events` or
+      `monitor.events` apply to a built-in source. The source hears neither
+      its acknowledgement nor its rejection, but a bound action that the
+      model calls for it runs on the source as for a real event. The id is
+      `manual-N-TIME` unless `--id` gives one.
+    surfaces: [session]
+    handler: event
+    render:
+      message: "event: {id} of {source}"
+    arguments:
+      type: object
+      required: [source, kind, data]
+      additionalProperties: false
+      properties:
+        source:
+          type: string
+          minLength: 1
+          description: the event source, an MCP server or a built-in source
+          x-fyai-positional: 0
+          x-fyai-meta: SOURCE
+          x-fyai-complete: event-source
+        kind:
+          type: string
+          minLength: 1
+          description: the kind of the event
+          x-fyai-positional: 1
+          x-fyai-meta: KIND
+        data:
+          type: string
+          minLength: 1
+          description: the data of the event, a JSON object
+          x-fyai-positional: 2
+          x-fyai-rest: true
+          x-fyai-meta: JSON
+        id:
+          type: string
+          minLength: 1
+          description: the id of the event
+          x-fyai-meta: ID
+
   - command: mcp
     title: inspect and control the MCP servers
     description: |
@@ -3205,8 +3256,11 @@ commands:
               x-fyai-meta: NAME
               x-fyai-complete: mcp-server
       - command: event
-        title: make an event of an event source, to try its routes
+        title: "make an event of an event source (deprecated, use /event)"
         description: |
+          Deprecated: `/event` does this for any source, a built-in one too;
+          this stays as an alias for a source of the MCP client.
+
           Make an event of KIND with JSON, a JSON object, as its data, as if
           the event source NAME had sent it. It is checked against the schema of its
           kind and goes through the principals and the route of the source as

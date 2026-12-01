@@ -237,6 +237,13 @@ static void agents_ready(struct fyai_agents_source *as, struct fyai_ctx *ctx)
 	as->ev.trust = fy_is_string(trust) ? as->ev.trust : "owner";
 }
 
+struct fyai_evcore *fyai_agents_source_core(struct fyai_agents_source *as,
+					    struct fyai_ctx *ctx)
+{
+	agents_ready(as, ctx);
+	return &as->ev;
+}
+
 const char *fyai_agents_source_message(struct fyai_agents_source *as,
 				       struct fyai_ctx *ctx,
 				       const char *principal, const char *from,

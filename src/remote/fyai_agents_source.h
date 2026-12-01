@@ -42,7 +42,14 @@ const char *fyai_agents_source_message(struct fyai_agents_source *as,
 				       void (*published)(void *, const char *),
 				       void *data);
 
-/* Release what the source holds, before its session goes. */
+/*
+ * Return the event core for `agents`, initializing kinds and policy on first
+ * call. Used by `/event` to inject synthetic events.
+ */
+struct fyai_evcore *fyai_agents_source_core(struct fyai_agents_source *as,
+					    struct fyai_ctx *ctx);
+
+/* Release resources held by @as prior to session teardown. */
 void fyai_agents_source_release(struct fyai_agents_source *as);
 
 #endif /* FYAI_AGENTS_SOURCE_H */

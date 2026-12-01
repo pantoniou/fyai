@@ -13,8 +13,10 @@
 
 #include <ctype.h>
 #include <stdarg.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "fyai_host.h"
 #include "fyai_app.h"
@@ -106,6 +108,8 @@ static void evcore_reject(struct fyai_evcore *core,
 
 	if (!fyai_evcore_manual(core, fy_castp(&gid, (const char *)NULL), true))
 		core->ops->reject(core, gb, params, problems);
+	snprintf(core->problem, sizeof(core->problem), "%s",
+		 fy_castp(&first, "rejected"));
 	fyai_diag_type(core->ops->diag(core), FYAIET_WARNING,
 		       "%s '%s' sent an event that was rejected: %s%s",
 		       ev_noun(core), ev_name(core), fy_castp(&first, "?"),
@@ -846,6 +850,48 @@ void fyai_evcore_receive(struct fyai_evcore *core,
 		return;
 	fyai_evcore_deliver(core, gb, record, cursor,
 			    evcore_decision_line(gb, params));
+}
+
+int fyai_evcore_inject(struct fyai_evcore *core, struct fy_generic_builder *gb,
+		       const char *kind, const char *id, fy_generic data,
+		       const char **idp, char *why, size_t size)
+{
+	unsigned long rejected = core->rejected;
+	char made[48];
+	int rc;
+
+	if (!id) {
+		snprintf(made, sizeof(made), "manual-%lu-%ld", ++core->injected,
+			 (long)time(NULL));
+		id = made;
+	}
+	if (fyai_evcore_seen(core, id)) {
+		snprintf(why, size, "'%s' has an event '%s' already",
+			 ev_name(core), id);
+		return -1;
+	}
+	rc = fyai_evcore_manual_add(core, id);
+	if (rc == -1) {
+		snprintf(why, size, "%d events that you made wait already",
+			 FYAI_EVCORE_MANUAL);
+		return -1;
+	}
+	if (rc) {
+		snprintf(why, size, "cannot keep the event");
+		return -1;
+	}
+	core->problem[0] = '\0';
+	/* Synthetic injection uses local credits rather than source credits. */
+	core->credits = FYAI_EVCORE_CREDITS;
+	fyai_evcore_receive(core, gb, fy_mapping(gb, "kind", kind, "id", id,
+						 "data", data));
+	if (core->rejected != rejected) {
+		snprintf(why, size, "the event was rejected: %s",
+			 core->problem[0] ? core->problem : "?");
+		return -1;
+	}
+	*idp = fy_gb_intern_string(gb, id);
+	return 0;
 }
 
 void fyai_evcore_init(struct fyai_evcore *core,

@@ -844,8 +844,13 @@ struct fyai_ctx {
 	struct fyai_askq *askq;
 	/* Fleet member state watcher, owned by struct fyai_app. */
 	struct fyai_fleet_watch *fleet;
-	/* The sources that attach to this session without a server, or NULL. */
+	/* Standalone source-attach socket listener, or NULL. */
 	struct fyai_source_listen *source_listen;
+	/*
+	 * Inter-session message event source active under a server worker
+	 * (also used by `/event` injection), or NULL.
+	 */
+	struct fyai_agents_source *agents_src;
 	/* ACP worker notifications share the active turn's event loop. */
 	struct jsonrpc_conn *acp_rpc;
 	const char *acp_agent_message_id;

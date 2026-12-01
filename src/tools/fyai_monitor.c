@@ -23,6 +23,7 @@
 #include "fyai.h"
 #include "fyai_event.h"
 #include "fyai_monitor.h"
+#include "fyai_monitor_source.h"
 #include "fyai_tool_registry.h"
 #include "fyai_tools.h"
 #include "fyai_wait.h"
@@ -111,22 +112,6 @@ static bool monitor_name_valid(const char *name)
 	return true;
 }
 
-/* Queue a formatted event for the model; the run reports a loss and goes on. */
-static void monitor_event(struct fyai_monitor_run *run, const char *fmt, ...)
-	__attribute__((format(printf, 2, 3)));
-static void monitor_event(struct fyai_monitor_run *run, const char *fmt, ...)
-{
-	va_list ap;
-	int rc;
-
-	va_start(ap, fmt);
-	rc = fyai_event_vinjectf(fyai_monitor_run_ctx(run)->waitq, fmt, ap);
-	va_end(ap);
-	if (rc)
-		fyai_warning(fyai_monitor_run_ctx(run), "an event of the monitor '%s' was lost",
-			     run->name);
-}
-
 void fyai_monitor_output(struct fyai_ctx *ctx, const char *name,
 			 const char *data, size_t len)
 {
@@ -169,14 +154,13 @@ void fyai_monitor_output(struct fyai_ctx *ctx, const char *name,
 	}
 	if (lines.len) {
 		if (++run->events > FYAI_MONITOR_MAX_EVENTS) {
-			monitor_event(run,
-				"[monitor '%s' stopped: more than %d events; "
-				"start it again with a narrower filter]",
-				run->name, FYAI_MONITOR_MAX_EVENTS);
+			fyai_monitor_source_ended(ctx, run->name,
+						  FYAI_MONITOR_STOPPED, 0,
+						  FYAI_MONITOR_MAX_EVENTS,
+						  NULL);
 			fyai_tool_job_group_cancel(run->group);
 		} else {
-			monitor_event(run, "[monitor '%s'] %s", run->name,
-				      lines.data);
+			fyai_monitor_source_lines(ctx, run->name, lines.data);
 		}
 	}
 done:
@@ -223,26 +207,25 @@ static void monitor_finish(void *userdata)
 	rc = fyai_tool_job_group_collect(run->group, 0, &result, &ok);
 	text = fy_is_string(result) ? fy_castp(&result, "") : "";
 	if (run->partial && run->partial_len)
-		monitor_event(run, "[monitor '%s'] %s", run->name,
-			      run->partial);
+		fyai_monitor_source_lines(ctx, run->name, run->partial);
 	if (run->events > FYAI_MONITOR_MAX_EVENTS)
 		goto release;
 	if (run->quiet) {
-		monitor_event(run, "[shell '%s' ended: %s]", run->name,
-			      monitor_status(text, rc || !ok, status,
-					     sizeof(status)));
+		fyai_monitor_source_ended(ctx, run->name, FYAI_MONITOR_SHELL,
+					  0, 0, monitor_status(text, rc || !ok,
+							       status,
+							       sizeof(status)));
 		goto release;
 	}
 	if (strstr(text, "timed out after"))
-		monitor_event(run,
-			"[monitor '%s' ended: its time limit of %lld seconds "
-			"passed; start it again to go on]",
-			run->name, run->limit_ms / 1000);
+		fyai_monitor_source_ended(ctx, run->name, FYAI_MONITOR_LIMIT,
+					  run->limit_ms / 1000, 0, NULL);
 	else if (rc || !ok)
-		monitor_event(run, "[monitor '%s' ended with a failure]",
-			      run->name);
+		fyai_monitor_source_ended(ctx, run->name, FYAI_MONITOR_FAILED,
+					  0, 0, NULL);
 	else
-		monitor_event(run, "[monitor '%s' ended]", run->name);
+		fyai_monitor_source_ended(ctx, run->name, FYAI_MONITOR_ENDED,
+					  0, 0, NULL);
 release:
 	monitor_unlink(run);
 	monitor_free(run);
@@ -575,11 +558,13 @@ void fyai_monitor_close(struct fyai_ctx *ctx)
 		monitor_free(run);
 	}
 	ctx->jobs->monitors = NULL;
+	fyai_monitor_source_release(ctx);
 }
 
 void fyai_monitor_abandon(struct fyai_ctx *ctx)
 {
 	ctx->jobs->monitors = NULL;
+	memset(&ctx->jobs->monitor_src, 0, sizeof(ctx->jobs->monitor_src));
 }
 
 /* The command is a job of the parent, so the tool is a call of the parent. */

@@ -4810,8 +4810,9 @@ static int sdk_cmd_setup(struct fyai_cmd_call *call, struct sdk_server *srv)
 				 "claude-sdk: cannot render for a remote client");
 	}
 	srv->ctx = ctx;
+	ctx->agents_src = &srv->agents_src;
 	srv->tail = &srv->head;
-	/* A session that no server runs takes event sources at its own socket. */
+	/* Standalone sessions open their own attached-source listener if configured. */
 	if (!srv->at_server && !fyai_agent_delegated(ctx) &&
 	    fyai_source_listen_path(ctx) &&
 	    fyai_source_listen_start(ctx, fyai_source_listen_path(ctx)) &&
@@ -5611,6 +5612,9 @@ static void sdk_cmd_cleanup(struct fyai_ctx *ctx, struct sdk_server *srv)
 	}
 	sdk_conv_free(srv);
 	fyai_agents_source_release(&srv->agents_src);
+	if (sdk_server_ctx(srv) &&
+	    sdk_server_ctx(srv)->agents_src == &srv->agents_src)
+		sdk_server_ctx(srv)->agents_src = NULL;
 	sdk_hooks_free(srv);
 	sdk_rules_free(&srv->allow);
 	sdk_rules_free(&srv->deny);

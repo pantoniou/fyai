@@ -101,4 +101,10 @@ char *fyai_fleet_panel_source(fy_generic rows, const char *const *marks,
 /* Drop inherited watcher connections in a forked child without closing fds. */
 void fyai_fleet_watch_abandon(struct fyai_fleet_watch *fw);
 
+/*
+ * The core of the built-in source `fleet` of @ctx, made with its kinds and its
+ * policy the first time: `/event` makes events of it by hand.
+ */
+struct fyai_evcore *fyai_fleet_event_core(struct fyai_ctx *ctx);
+
 #endif

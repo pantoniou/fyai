@@ -205,6 +205,15 @@ fleet:
 #     principals: {}
 #     trust: owner
 #     route: []
+# How a session takes what its monitors print and how each ends: with none,
+# a monitor is trusted as the owner and every event reaches the model. The
+# principal is the name of the monitor; a route that drops an event discards
+# the lines (kind `lines`, data {monitor, lines}) or the end (kind `ended`).
+# monitor:
+#   events:
+#     principals: {}
+#     trust: owner
+#     route: []
 # The title that /title asks the model for; the summary shows with --summary.
 title:
   # Title a new session after its first exchange, unless it has a title.

@@ -411,6 +411,12 @@ static void fleet_ev_ready(struct fyai_ctx *ctx)
 	fw->ev.trust = fy_is_string(trust) ? fw->ev.trust : "owner";
 }
 
+struct fyai_evcore *fyai_fleet_event_core(struct fyai_ctx *ctx)
+{
+	fleet_ev_ready(ctx);
+	return &ctx->fleet->ev;
+}
+
 /*
  * Emit a `fleet` `session_state` event for member @w transitioning to @state
  * (with optional reply @last and @crashed flag).
