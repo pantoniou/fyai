@@ -203,6 +203,44 @@ struct sdk_tunnel {
 	struct jsonrpc_conn *conn;
 };
 
+/* Max recent event IDs tracked per conversation branch. */
+#define SDK_CONV_EVENTS 16
+
+/*
+ * Pending conversation event delegated to a member session: tracks the
+ * delivery ack ID, source ack callback (called once), and inbox retry state.
+ */
+struct sdk_conv_ack {
+	struct sdk_conv_ack *next;
+	char *id;
+	void (*ack)(void *data, bool published);
+	void *data;
+};
+
+/*
+ * A conversation that this session runs on a branch of the project server:
+ * the ids of the last events it sent there, newest first, the only events
+ * the member may answer.
+ */
+struct sdk_conv_member {
+	struct sdk_conv_member *next;
+	char *branch;
+	char *events[SDK_CONV_EVENTS];
+};
+
+/*
+ * In-flight MCP tool call relayed from a member to an event source owned by
+ * this session. Completed entries are reaped by the event loop.
+ */
+struct sdk_conv_call {
+	struct sdk_conv_call *next;
+	struct sdk_server *srv;
+	char *rid;
+	char *rpc_id;
+	struct fyai_mcp_call_request *req;
+	bool done;
+};
+
 struct sdk_server {
 	struct fyai_ctx *ctx;
 	struct jsonrpc_conn *conn;
@@ -285,6 +323,11 @@ struct sdk_server {
 	char *result_text;		/* the text of the last answer */
 	fy_generic denials;		/* the calls it denied, transient */
 	const char *model;		/* the model the session started with */
+	/* The conversations that the event sources of this session start. */
+	struct sdk_conv_ack *conv_acks;
+	struct sdk_conv_member *conv_members;
+	struct sdk_conv_call *conv_calls;
+	unsigned long conv_seq;
 };
 
 /* The context that this object stands on. */
@@ -716,6 +759,8 @@ int fyai_cmd_claude_sdk_early(struct fyai_cfg *cfg, fy_generic args)
 		v = sdk_mcp_servers(cfg->gb, config, &why);
 		fyai_cfg_error_check(cfg, fy_is_valid(v), err,
 				     "claude-sdk: --mcp-config: %s", why);
+		/* Controller-provided servers override configured ones of the same name. */
+		cfg->mcp_controller = v;
 	}
 
 	text = fy_get(args, "json_schema", (const char *)NULL);
@@ -841,9 +886,10 @@ err:
 
 int fyai_cmd_claude_sdk_prepare(struct fyai_cfg *cfg, fy_generic args)
 {
-	(void)args;
 	cfg->interactive = false;
 	cfg->protocol_stdout = true;
+	/* Defer MCP startup until the worker registers its conversation sink. */
+	cfg->mcp_deferred = fy_get(args, "remote_worker", false);
 	return 0;
 }
 
@@ -2218,7 +2264,8 @@ static bool sdk_settled(const struct sdk_server *srv)
 		      fy_seq_empty);
 	return !srv->busy && !sdk_turn_queued(srv) && fy_empty(open) &&
 	       !fyai_jobs_active(ctx->jobs) && !fyai_waits_scheduled(ctx->waitq) &&
-	       !fyai_fleet_watch_live(ctx) && fy_empty(fyai_fleet_tasks_open(ctx));
+	       !fyai_fleet_watch_live(ctx) && fy_empty(fyai_fleet_tasks_open(ctx)) &&
+	       !fyai_mcp_has_sources(ctx->mcp);
 }
 
 static void sdk_model_command(struct sdk_server *srv, fy_generic id,
@@ -2704,21 +2751,482 @@ static const char *sdk_model_answer(struct sdk_server *srv, fy_generic req)
 }
 
 /*
+ * What the acknowledgement of a supervisor message needs: the worker that
+ * sends it and the id that the server gave the message.
+ */
+struct sdk_message_ack {
+	struct sdk_server *srv;
+	char *id;
+};
+
+/*
+ * The turn that holds a supervisor message is published: tell the server, which
+ * passes it to the source of the event. A message that is dropped
+ * unpublished sends nothing: the server sees the worker end, or the worker
+ * is gone, and the source sends the event again. The worker runs when a
+ * turn is published, so @srv stands.
+ */
+static void sdk_message_acked(void *data, bool published)
+{
+	struct sdk_message_ack *ack = data;
+	fy_generic frame;
+
+	if (published) {
+		frame = fy_mapping("type", "fyai_event_ack", "id", ack->id);
+		(void)jsonrpc_conn_send_frame(ack->srv->conn, frame);
+		sdk_reg_send(ack->srv, frame);
+	}
+	free(ack->id);
+	free(ack);
+}
+
+/*
  * Inject a supervisor message as a `[message 'FROM']` event
  * (doc/fyai-fleet-sdd.md, section 7). Starts a turn if idle, or is delivered
- * on the next round if a turn is active.
+ * on the next round if a turn is active. With `ack`, the worker reports the
+ * message published with an fyai_event_ack frame that carries that id.
  */
 static const char *sdk_supervise_message(struct sdk_server *srv, fy_generic req)
 {
 	const char *text = fy_get(req, "text", ""), *from = fy_get(req, "from", "");
+	const char *ack_id = fy_get(req, "ack", "");
+	struct sdk_message_ack *ack;
+	char *event;
 
 	if (fy_str_empty(text))
 		return "the message is empty";
-	if (fyai_event_injectf(sdk_server_ctx(srv)->waitq, "[message '%s']\n%s",
-			       fy_str_empty(from) ? "supervisor" : from, text))
-		return "cannot queue the message";
+	if (fy_str_empty(ack_id)) {
+		if (fyai_event_injectf(sdk_server_ctx(srv)->waitq,
+				       "[message '%s']\n%s",
+				       fy_str_empty(from) ? "supervisor" : from,
+				       text))
+			return "cannot queue the message";
+	} else {
+		ack = calloc(1, sizeof(*ack));
+		if (ack) {
+			ack->srv = srv;
+			ack->id = strdup(ack_id);
+		}
+		if (!ack || !ack->id ||
+		    asprintf(&event, "[message '%s']\n%s",
+			     fy_str_empty(from) ? "supervisor" : from, text) < 0) {
+			if (ack)
+				free(ack->id);
+			free(ack);
+			return "cannot queue the message";
+		}
+		/* fyai_event_inject_acked() invokes sdk_message_acked on error. */
+		if (fyai_event_inject_acked(sdk_server_ctx(srv)->waitq, event,
+					    sdk_message_acked, ack))
+			return "cannot queue the message";
+	}
 	fyai_waiters_kick(sdk_server_ctx(srv));
 	return NULL;
+}
+
+/* ---- event-source conversations --------------------------------------- */
+
+/*
+ * Conversation routing delegates per-conversation events to member workers via
+ * the project server. This owner session retains the event source, receives
+ * member publish acks through the server, and proxies member MCP tool calls
+ * so bound event arguments are injected from local event records.
+ */
+
+/* Return the active uplink connection to the project server, or NULL. */
+static struct jsonrpc_conn *sdk_uplink(struct sdk_server *srv)
+{
+	if (!srv->remote_worker || srv->failed)
+		return NULL;
+	if (srv->at_server)
+		return jsonrpc_conn_closed(srv->conn) ? NULL : srv->conn;
+	if (srv->reg && !srv->reg_lost && !jsonrpc_conn_closed(srv->reg))
+		return srv->reg;
+	return NULL;
+}
+
+static struct sdk_conv_member *sdk_conv_member(struct sdk_server *srv,
+					       const char *branch, bool make)
+{
+	struct sdk_conv_member *m;
+
+	for (m = srv->conv_members; m; m = m->next)
+		if (!strcmp(m->branch, branch))
+			return m;
+	if (!make)
+		return NULL;
+	m = calloc(1, sizeof(*m));
+	if (m)
+		m->branch = strdup(branch);
+	if (!m || !m->branch) {
+		free(m);
+		return NULL;
+	}
+	m->next = srv->conv_members;
+	srv->conv_members = m;
+	return m;
+}
+
+/* Record @event as the most recent event dispatched to member @m. */
+static void sdk_conv_event_add(struct sdk_conv_member *m, const char *event)
+{
+	char *copy = strdup(event);
+	int i;
+
+	if (!copy)
+		return;
+	free(m->events[SDK_CONV_EVENTS - 1]);
+	for (i = SDK_CONV_EVENTS - 1; i > 0; i--)
+		m->events[i] = m->events[i - 1];
+	m->events[0] = copy;
+}
+
+static bool sdk_conv_event_has(const struct sdk_conv_member *m,
+			       const char *event)
+{
+	int i;
+
+	for (i = 0; i < SDK_CONV_EVENTS; i++)
+		if (m->events[i] && !strcmp(m->events[i], event))
+			return true;
+	return false;
+}
+
+/* The member published the event of message @id, or lost it. */
+static void sdk_conv_acked(struct sdk_server *srv, const char *id,
+			   bool published)
+{
+	struct sdk_conv_ack **link, *a;
+
+	for (link = &srv->conv_acks; (a = *link); link = &a->next) {
+		if (strcmp(a->id, id))
+			continue;
+		*link = a->next;
+		a->ack(a->data, published);
+		free(a->id);
+		free(a);
+		return;
+	}
+}
+
+/* Nack all pending conversation deliveries after uplink loss. */
+static void sdk_conv_lost(struct sdk_server *srv)
+{
+	struct sdk_conv_ack *a;
+
+	while ((a = srv->conv_acks)) {
+		srv->conv_acks = a->next;
+		a->ack(a->data, false);
+		free(a->id);
+		free(a);
+	}
+}
+
+/* Format this session's fleet lineage identifier ("PROJECT:BRANCH"). */
+static char *sdk_conv_parent(struct sdk_server *srv)
+{
+	char *cwd = getcwd(NULL, 0), *root = NULL, *home = NULL, *out = NULL;
+
+	if (cwd) {
+		root = fyai_fleet_root_of(cwd);
+		home = fyai_fleet_project_of(cwd);
+	}
+	if (root && home &&
+	    asprintf(&out, "%s:%s", strcmp(home, root) ?
+		     home + strlen(root) + 1 : ".",
+		     fyai_ctx_branch(sdk_server_ctx(srv))) < 0)
+		out = NULL;
+	free(home);
+	free(root);
+	free(cwd);
+	return out;
+}
+
+/*
+ * The sink of the conversation route (fyai_mcp_conv_sink_fn): make the
+ * branch of the conversation when it is new, and send the event to the
+ * project server, which delivers it to the member of the branch.
+ */
+static int sdk_conv_sink(void *data, const char *source, const char *event,
+			 const char *branch, const char *from, char *text,
+			 void (*ack)(void *, bool), void *ackdata)
+{
+	struct sdk_server *srv = data;
+	struct fyai_ctx *ctx = sdk_server_ctx(srv);
+	struct fy_generic_builder *gb = fyai_ctx_transient_gb(ctx);
+	struct jsonrpc_conn *conn = sdk_uplink(srv);
+	struct sdk_conv_member *m;
+	struct sdk_conv_ack *a = NULL;
+	struct fyai_branch b;
+	char *config = NULL, *parent = NULL;
+	fy_generic frame;
+	char id[48];
+	int rc;
+
+	if (!conn)
+		return 1;
+	rc = fyai_branches_refresh(ctx);
+	if (!rc && !fyai_branch_lookup(ctx->bstate->branches, branch, &b)) {
+		rc = fyai_branch_create_empty(ctx, branch, from);
+		if (rc)
+			fyai_warning(ctx, "cannot make the branch '%s' of a "
+				     "conversation of '%s'", branch, source);
+	}
+	if (rc)
+		goto lost;
+	m = sdk_conv_member(srv, branch, true);
+	a = calloc(1, sizeof(*a));
+	snprintf(id, sizeof(id), "fyai-conv-%ld-%lu", (long)getpid(),
+		 ++srv->conv_seq);
+	if (a)
+		a->id = strdup(id);
+	if (!m || !a || !a->id)
+		goto lost;
+	config = fyai_mcp_source_config(ctx->mcp);
+	parent = sdk_conv_parent(srv);
+	frame = fy_mapping(gb, "type", "fyai_conv_send", "branch", branch,
+			   "from", source, "text", text, "ack", id);
+	if (config)
+		frame = fy_assoc(gb, frame, "mcp_config", config);
+	if (parent)
+		frame = fy_assoc(gb, frame, "parent", parent);
+	free(config);
+	free(parent);
+	if (fy_is_invalid(frame) || jsonrpc_conn_send_frame(conn, frame))
+		goto lost;
+	a->ack = ack;
+	a->data = ackdata;
+	a->next = srv->conv_acks;
+	srv->conv_acks = a;
+	sdk_conv_event_add(m, event);
+	free(text);
+	return 0;
+lost:
+	if (a)
+		free(a->id);
+	free(a);
+	free(text);
+	ack(ackdata, false);
+	return -1;
+}
+
+static fy_generic sdk_conv_result(struct fy_generic_builder *gb, fy_generic id,
+				  fy_generic result)
+{
+	return fy_mapping(gb, "jsonrpc", "2.0", "id", id, "result", result);
+}
+
+static fy_generic sdk_conv_error(struct fy_generic_builder *gb, fy_generic id,
+				 long long code, const char *text)
+{
+	return fy_mapping(gb, "jsonrpc", "2.0", "id", id, "error",
+			  fy_mapping(gb, "code", code, "message", text));
+}
+
+/* Build an MCP isError tool result so the model can see and fix the refusal. */
+static fy_generic sdk_conv_refusal(struct fy_generic_builder *gb,
+				   fy_generic id, const char *text)
+{
+	return sdk_conv_result(gb, id, fy_mapping(gb,
+		"content", fy_sequence(gb, fy_mapping(gb, "type", "text",
+						      "text", text)),
+		"isError", true));
+}
+
+/* Send an MCP control response for server request @rid. */
+static void sdk_conv_answer(struct sdk_server *srv, fy_generic rid,
+			    fy_generic msg)
+{
+	struct fy_generic_builder *gb = fyai_ctx_transient_gb(sdk_server_ctx(srv));
+
+	sdk_respond(srv, rid, fy_is_valid(msg) ?
+		    fy_mapping(gb, "mcp_response", msg) : fy_invalid, NULL);
+}
+
+/* Return true if tool @tool of source @name accepts an `event` parameter. */
+static bool sdk_conv_takes_event(struct fyai_ctx *ctx,
+				 struct fy_generic_builder *gb,
+				 const char *name, const char *tool)
+{
+	fy_generic list = fyai_mcp_server_tools(ctx->mcp, gb, name), item;
+
+	fy_foreach(item, list)
+		if (fy_equal(fy_get(item, "name", fy_invalid), tool))
+			return fy_is_valid(fy_get(fy_get(fy_get(item,
+				"inputSchema", fy_invalid), "properties",
+				fy_invalid), "event", fy_invalid));
+	return false;
+}
+
+/* Completion callback for a relayed member tool call; reaped by the loop. */
+static void sdk_conv_call_done(struct fyai_mcp_call_request *req, void *data)
+{
+	struct sdk_conv_call *call = data;
+	struct sdk_server *srv = call->srv;
+	struct fy_generic_builder *gb;
+	fy_generic result, id;
+	const char *text;
+	bool ok = false;
+
+	call->done = true;
+	if (!srv)
+		return;
+	gb = fyai_ctx_transient_gb(sdk_server_ctx(srv));
+	result = fyai_mcp_call_collect(req, &ok);
+	text = fy_is_string(result) ? fy_castp(&result, "") :
+	       fy_is_valid(result) ? emit_json_string(gb, result) : "";
+	id = parse_json_string(gb, call->rpc_id);
+	sdk_conv_answer(srv, fy_value(gb, call->rid), sdk_conv_result(gb, id,
+		fy_mapping(gb, "content", fy_sequence(gb, fy_mapping(gb,
+				"type", "text", "text", text ? text : "")),
+			   "isError", !ok)));
+}
+
+/* Reap completed member tool calls; if @all is true, cancel active ones first. */
+static void sdk_conv_calls_reap(struct sdk_server *srv, bool all)
+{
+	struct sdk_conv_call **link = &srv->conv_calls, *call;
+
+	while ((call = *link)) {
+		if (all && !call->done) {
+			call->srv = NULL;
+			fyai_mcp_call_cancel(call->req);
+			call->done = true;
+		}
+		if (!call->done) {
+			link = &call->next;
+			continue;
+		}
+		*link = call->next;
+		fyai_mcp_call_destroy(call->req);
+		free(call->rid);
+		free(call->rpc_id);
+		free(call);
+	}
+}
+
+/*
+ * Handle an MCP request relayed by the project server from conversation member
+ * @branch to a source owned by this session (configured as a type=sdk server
+ * via --mcp-config on the member).
+ */
+static void sdk_conv_mcp(struct sdk_server *srv, fy_generic rid,
+			 fy_generic req)
+{
+	struct fyai_ctx *ctx = sdk_server_ctx(srv);
+	struct fy_generic_builder *gb = fyai_ctx_transient_gb(ctx);
+	fy_generic msg = fy_get(req, "message", fy_invalid);
+	fy_generic id = fy_get(msg, "id", fy_invalid);
+	fy_generic params = fy_get(msg, "params", fy_invalid);
+	fy_generic args = fy_get(params, "arguments", fy_map_empty);
+	const char *branch = fy_get(req, "branch", "");
+	const char *name = fy_get(req, "server_name", "");
+	const char *method = fy_get(msg, "method", "");
+	const char *tool = fy_get(params, "name", ""), *event, *json;
+	struct sdk_conv_member *m = sdk_conv_member(srv, branch, false);
+	struct sdk_conv_call *call;
+	char full[256];
+
+	/* JSON-RPC notifications have no payload, but the control request expects a reply. */
+	if (fy_is_invalid(id)) {
+		sdk_conv_answer(srv, rid, fy_invalid);
+		return;
+	}
+	if (!fyai_mcp_is_source(ctx->mcp, name)) {
+		sdk_conv_answer(srv, rid, sdk_conv_error(gb, id, -32602LL,
+			"no such event source"));
+		return;
+	}
+	if (!strcmp(method, "initialize")) {
+		sdk_conv_answer(srv, rid, sdk_conv_result(gb, id,
+			fy_mapping(gb, "protocolVersion",
+				   fy_get(params, "protocolVersion", "2024-11-05"),
+				   "capabilities", fy_mapping(gb, "tools",
+							      fy_map_empty),
+				   "serverInfo", fy_mapping(gb, "name", name,
+							    "version", "1"))));
+		return;
+	}
+	if (!strcmp(method, "ping")) {
+		sdk_conv_answer(srv, rid, sdk_conv_result(gb, id, fy_map_empty));
+		return;
+	}
+	if (!strcmp(method, "tools/list")) {
+		sdk_conv_answer(srv, rid, sdk_conv_result(gb, id,
+			fy_mapping(gb, "tools",
+				   fyai_mcp_server_tools(ctx->mcp, gb, name))));
+		return;
+	}
+	if (strcmp(method, "tools/call") || !*tool ||
+	    snprintf(full, sizeof(full), "mcp__%s__%s", name, tool) >=
+	    (int)sizeof(full)) {
+		sdk_conv_answer(srv, rid, sdk_conv_error(gb, id, -32601LL,
+			"method not found"));
+		return;
+	}
+	/*
+	 * Restrict bound-action tool calls to events dispatched to this member
+	 * so it cannot access another conversation's records. Default omitted
+	 * `event` to the member's most recent event.
+	 */
+	if (sdk_conv_takes_event(ctx, gb, name, tool)) {
+		event = fy_get(args, "event", (const char *)NULL);
+		if (fy_is_valid(fy_get(args, "event", fy_invalid)) &&
+		    (!event || !m || !sdk_conv_event_has(m, event))) {
+			sdk_conv_answer(srv, rid, sdk_conv_refusal(gb, id,
+				"that event is not of this conversation"));
+			return;
+		}
+		if (!event && (!m || !m->events[0])) {
+			sdk_conv_answer(srv, rid, sdk_conv_refusal(gb, id,
+				"this conversation has no event to answer"));
+			return;
+		}
+		if (!event)
+			args = fy_assoc(gb, args, "event", m->events[0]);
+	}
+	call = calloc(1, sizeof(*call));
+	json = emit_json_string(gb, id);
+	if (call) {
+		call->srv = srv;
+		call->rid = strdup(fy_castp(&rid, ""));
+		call->rpc_id = json ? strdup(json) : NULL;
+	}
+	if (call && call->rid && call->rpc_id)
+		call->req = fyai_mcp_call_submit(ctx->mcp, full, args,
+						 sdk_conv_call_done, call);
+	if (!call || !call->req) {
+		if (call) {
+			free(call->rid);
+			free(call->rpc_id);
+		}
+		free(call);
+		sdk_conv_answer(srv, rid, sdk_conv_error(gb, id, -32603LL,
+			"cannot call the tool"));
+		return;
+	}
+	call->next = srv->conv_calls;
+	srv->conv_calls = call;
+}
+
+/* Drop the state of the conversations: the session ends. */
+static void sdk_conv_free(struct sdk_server *srv)
+{
+	struct sdk_conv_member *m;
+	int i;
+
+	if (sdk_server_ctx(srv) && sdk_server_ctx(srv)->mcp &&
+	    sdk_server_ctx(srv)->mcp->conv_sink == sdk_conv_sink)
+		sdk_server_ctx(srv)->mcp->conv_sink = NULL;
+	sdk_conv_calls_reap(srv, true);
+	sdk_conv_lost(srv);
+	while ((m = srv->conv_members)) {
+		srv->conv_members = m->next;
+		for (i = 0; i < SDK_CONV_EVENTS; i++)
+			free(m->events[i]);
+		free(m->branch);
+		free(m);
+	}
 }
 
 /*
@@ -3017,6 +3525,10 @@ static void sdk_control(struct sdk_server *srv, fy_generic frame)
 	}
 	if (!strcmp(subtype, "fyai_message")) {
 		sdk_respond(srv, id, fy_invalid, sdk_supervise_message(srv, req));
+		return;
+	}
+	if (!strcmp(subtype, "fyai_conv_mcp")) {
+		sdk_conv_mcp(srv, id, req);
 		return;
 	}
 	if (!strcmp(subtype, "fyai_idle")) {
@@ -3374,6 +3886,9 @@ static void sdk_frame(struct jsonrpc_conn *conn, fy_generic frame, void *data)
 		sdk_user(srv, frame);
 	else if (fy_equal(type, "control_response"))
 		sdk_response(srv, frame);
+	else if (fy_equal(type, "fyai_event_ack"))
+		sdk_conv_acked(srv, fy_get(frame, "id", ""),
+			       fy_get(frame, "published", false));
 	else if (!fy_equal(type, "control_cancel_request"))
 		fyai_debug(sdk_server_ctx(srv), "claude-sdk: a '%s' frame is ignored",
 			   fy_str(type) ? fy_str(type) : "?");
@@ -4138,6 +4653,11 @@ static int sdk_cmd_setup(struct fyai_cmd_call *call, struct sdk_server *srv)
 	}
 	srv->ctx = ctx;
 	srv->tail = &srv->head;
+	/* A worker hands the conversations of its event sources to the server. */
+	if (srv->remote_worker) {
+		ctx->mcp->conv_sink = sdk_conv_sink;
+		ctx->mcp->conv_sink_data = srv;
+	}
 	srv->denials = fy_seq_empty;
 	srv->agents = fy_seq_empty;
 	fyai_error_check(ctx, el, out, "claude-sdk: no event loop");
@@ -4477,6 +4997,9 @@ static void sdk_reg_free(struct sdk_server *srv)
 {
 	if (!srv->reg || (!srv->reg_lost && !jsonrpc_conn_closed(srv->reg)))
 		return;
+	/* Project server disconnected: nack pending member events for retry. */
+	if (!srv->at_server)
+		sdk_conv_lost(srv);
 	jsonrpc_conn_destroy(srv->reg);
 	srv->reg = NULL;
 	close(srv->reg_in);
@@ -4620,6 +5143,21 @@ static int sdk_cmd_tools(struct fyai_cmd_call *call, struct sdk_server *srv)
 	double budget;
 	int rc;
 
+	/*
+	 * Start configured MCP servers after installing the conversation sink
+	 * and opening the server uplink so early conversation events route to
+	 * their member branches instead of waking this worker locally.
+	 */
+	if (ctx->cfg->mcp_deferred && ctx->cfg->mcp_enabled) {
+		rc = fyai_setup_transient_builder(ctx);
+		if (!rc)
+			rc = fyai_mcp_refresh(ctx->mcp);
+		if (!rc)
+			rc = fyai_request_state_apply(ctx);
+		fyai_cleanup_transient_builder(ctx);
+		fyai_error_check(ctx, !rc, out,
+				 "claude-sdk: could not initialize MCP servers");
+	}
 	/* The servers of the SDK answer through the connection, which reads. */
 	text = fyai_cmd_arg_str(call, "mcp_config");
 	if (text) {
@@ -4762,6 +5300,7 @@ static int sdk_cmd_serve(struct sdk_server *srv)
 		}
 		sdk_retired_free(srv);
 		sdk_reg_free(srv);
+		sdk_conv_calls_reap(srv, false);
 		fyai_fleet_watch_reap(ctx);
 		/* Retry server registration between turns on dir-watch. */
 		if (srv->reg_retry) {
@@ -4898,6 +5437,7 @@ static void sdk_cmd_cleanup(struct fyai_ctx *ctx, struct sdk_server *srv)
 		srv->tunnels = t->next;
 		free(t);
 	}
+	sdk_conv_free(srv);
 	sdk_hooks_free(srv);
 	sdk_rules_free(&srv->allow);
 	sdk_rules_free(&srv->deny);

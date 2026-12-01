@@ -3040,7 +3040,7 @@ int fyai_setup(struct fyai_ctx *ctx, struct fyai_app *app)
 		goto err;
 
 	/* Start MCP here for non-interactive modes and apply its tools. */
-	if (!cfg->interactive && !cfg->agent_child) {
+	if (!cfg->interactive && !cfg->agent_child && !cfg->mcp_deferred) {
 		rc = fyai_mcp_bringup(ctx);
 		fyai_error_check(ctx, !rc, err, "could not initialize MCP servers");
 		rc = fyai_request_state_apply(ctx);
@@ -3562,7 +3562,7 @@ int fyai_prompt_interactive(struct fyai_ctx *ctx)
 	}
 
 	/* Start MCP before the synchronous interactive fallback. */
-	if (cfg->mcp_enabled) {
+	if (cfg->mcp_enabled && !cfg->mcp_deferred) {
 		if (fyai_setup_transient_builder(ctx))
 			goto err_out;
 		rc = fyai_mcp_bringup(ctx);

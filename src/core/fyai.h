@@ -588,6 +588,12 @@ struct fyai_cfg {
 	/* True in a sub-agent child. */
 	int transport_ctl_fd;		/* fyai transport: the control channel */
 	bool agent_child;
+	/*
+	 * Defer MCP server startup until the command registers its event
+	 * routing (e.g. a server worker wiring conversation sinks), so early
+	 * events do not route to the wrong target.
+	 */
+	bool mcp_deferred;
 	/* The parent limits a forked tool job. */
 	bool tool_child;
 	/* The command line of this process, kept to run it again in a view. */
