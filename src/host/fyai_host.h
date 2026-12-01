@@ -25,6 +25,8 @@ size_t fyai_host_process_children(pid_t pid, pid_t *out, size_t max);
  * not exist, or -ENOTSUP if unsupported.
  */
 int fyai_host_process_start(pid_t pid, uint64_t *start);
+/* True when @pid is gone or has exited but has not been reaped. */
+bool fyai_host_process_exited(pid_t pid);
 
 /* Make a pipe whose ends close on exec. */
 int fyai_host_pipe(int fd[2]);

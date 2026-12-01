@@ -11,6 +11,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -46,6 +47,21 @@ int fyai_host_process_start(pid_t pid, uint64_t *start)
 	if (!backend->process_start)
 		return -ENOTSUP;
 	return backend->process_start(pid, start);
+}
+
+bool fyai_host_process_exited(pid_t pid)
+{
+	int rc;
+
+	if (pid <= 0)
+		return false;
+	if (backend->process_exited) {
+		rc = backend->process_exited(pid);
+		if (rc >= 0)
+			return rc != 0;
+	}
+	/* A process can be hidden from the platform query. */
+	return kill(pid, 0) < 0 && errno == ESRCH;
 }
 
 size_t fyai_host_process_children(pid_t pid, pid_t *out, size_t max)

@@ -9,7 +9,6 @@
 #endif
 
 #include <errno.h>
-#include <signal.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -47,9 +46,7 @@ bool fyai_pending_owner_alive(fy_generic row)
 	uint64_t now;
 	int rc;
 
-	if (pid <= 0)
-		return false;
-	if (kill((pid_t)pid, 0) && errno == ESRCH)
+	if (pid <= 0 || fyai_host_process_exited((pid_t)pid))
 		return false;
 	rc = fyai_host_process_start((pid_t)pid, &now);
 	if (rc == -ESRCH)

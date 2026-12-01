@@ -17,6 +17,7 @@
 #include <mach-o/dyld.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/proc.h>
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <sys/sysctl.h>
@@ -116,20 +117,38 @@ static int mac_peer_pid(int fd, pid_t *pid)
 	       -errno : 0;
 }
 
-/* Read the parent PID of @pid via KERN_PROC_PID sysctl. */
-static int mac_pid_parent(pid_t pid, pid_t *parent)
+static int mac_process_info(pid_t pid, struct kinfo_proc *kp)
 {
 	int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_PID, (int)pid };
-	struct kinfo_proc kp;
-	size_t len = sizeof(kp);
+	size_t len = sizeof(*kp);
 
-	if (sysctl(mib, 4, &kp, &len, NULL, 0) < 0)
+	if (sysctl(mib, 4, kp, &len, NULL, 0) < 0)
 		return -errno;
 	/* sysctl returns zero bytes when @pid no longer exists. */
-	if (len != sizeof(kp))
-		return -ESRCH;
+	return len == sizeof(*kp) ? 0 : -ESRCH;
+}
+
+static int mac_pid_parent(pid_t pid, pid_t *parent)
+{
+	struct kinfo_proc kp;
+	int rc;
+
+	rc = mac_process_info(pid, &kp);
+	if (rc)
+		return rc;
 	*parent = kp.kp_eproc.e_ppid;
 	return 0;
+}
+
+static int mac_process_exited(pid_t pid)
+{
+	struct kinfo_proc kp;
+	int rc;
+
+	rc = mac_process_info(pid, &kp);
+	if (rc)
+		return rc;
+	return kp.kp_proc.p_stat == SZOMB;
 }
 
 const struct fyai_host_backend fyai_host_backend_macos = {
@@ -143,6 +162,7 @@ const struct fyai_host_backend fyai_host_backend_macos = {
 	.peer_uid = mac_peer_uid,
 	.peer_pid = mac_peer_pid,
 	.pid_parent = mac_pid_parent,
+	.process_exited = mac_process_exited,
 	.open_url = "open",
 };
 

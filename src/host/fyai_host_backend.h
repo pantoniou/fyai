@@ -42,6 +42,8 @@ struct fyai_host_backend {
 	bool (*process_reads_stdin)(pid_t pid);
 	size_t (*process_children)(pid_t pid, pid_t *out, size_t max);
 	int (*process_start)(pid_t pid, uint64_t *start);
+	/* Return 1 if exited, 0 if running, or a negative errno. */
+	int (*process_exited)(pid_t pid);
 	int (*pipe)(int fd[2]);
 	int (*exec_self)(const char *const argv[]);
 	ssize_t (*executable)(char *path, size_t capacity);

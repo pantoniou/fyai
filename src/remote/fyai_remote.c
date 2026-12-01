@@ -1208,7 +1208,7 @@ static int remote_stop_wait(struct fyai_ctx *ctx, const char *path, pid_t pid)
 	fyai_event_ms_t deadline = fyai_event_now_ms() + REMOTE_STOP_WAIT_MS;
 	struct timespec nap = { .tv_nsec = 5 * 1000 * 1000 };
 
-	while (!access(path, F_OK) || (pid > 1 && !kill(pid, 0))) {
+	while (!access(path, F_OK) || (pid > 1 && !fyai_host_process_exited(pid))) {
 		if (fyai_event_now_ms() >= deadline) {
 			fyai_error(ctx, "the server at '%s' did not stop in %d "
 				   "seconds", path, REMOTE_STOP_WAIT_MS / 1000);

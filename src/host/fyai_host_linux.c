@@ -70,28 +70,42 @@ static bool linux_process_reads_stdin(pid_t pid)
 	return (nr == SYS_read || nr == SYS_readv) && fd == 0;
 }
 
-/* Read /proc/@pid/stat field 22 (start time in clock ticks since boot). */
-static int linux_process_start(pid_t pid, uint64_t *start)
+/* Return the offset of the state field in /proc/@pid/stat, or a negative errno. */
+static int linux_process_stat(pid_t pid, char *buf, size_t size)
 {
-	char path[64], buf[1024];
+	char path[64];
 	const char *p;
 	ssize_t n;
-	int f, i;
+	int f;
 
 	snprintf(path, sizeof(path), "/proc/%ld/stat", (long)pid);
 	f = open(path, O_RDONLY | O_CLOEXEC);
 	if (f < 0)
 		return errno == ENOENT ? -ESRCH : -errno;
-	n = read(f, buf, sizeof(buf) - 1);
+	n = read(f, buf, size - 1);
 	close(f);
 	if (n <= 0)
 		return -EIO;
 	buf[n] = 0;
 	/* comm field in (...) may contain spaces/parens; scan from last ')'. */
 	p = strrchr(buf, ')');
-	if (!p)
+	if (!p || p[1] != ' ' || !p[2])
 		return -EIO;
-	for (i = 0, p++; i < 20 && *p; i++) {
+	return p + 2 - buf;
+}
+
+/* Read /proc/@pid/stat field 22 (start time in clock ticks since boot). */
+static int linux_process_start(pid_t pid, uint64_t *start)
+{
+	char buf[1024];
+	const char *p;
+	int i, rc;
+
+	rc = linux_process_stat(pid, buf, sizeof(buf));
+	if (rc < 0)
+		return rc;
+	p = buf + rc;
+	for (i = 0; i < 20 && *p; i++) {
 		while (*p == ' ')
 			p++;
 		if (i == 19)
@@ -103,6 +117,17 @@ static int linux_process_start(pid_t pid, uint64_t *start)
 		return -EIO;
 	*start = strtoull(p, NULL, 10);
 	return 0;
+}
+
+static int linux_process_exited(pid_t pid)
+{
+	char buf[1024];
+	int rc;
+
+	rc = linux_process_stat(pid, buf, sizeof(buf));
+	if (rc < 0)
+		return rc;
+	return buf[rc] == 'Z' || buf[rc] == 'X' || buf[rc] == 'x';
 }
 
 /* The children of @pid, into @out. Returns how many were read. */
@@ -450,6 +475,7 @@ const struct fyai_host_backend fyai_host_backend_linux = {
 	.process_reads_stdin = linux_process_reads_stdin,
 	.process_children = linux_process_children,
 	.process_start = linux_process_start,
+	.process_exited = linux_process_exited,
 	.pipe = linux_pipe,
 	.exec_self = linux_exec_self,
 	.executable = linux_executable,
