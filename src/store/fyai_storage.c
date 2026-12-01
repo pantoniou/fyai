@@ -212,6 +212,7 @@ bool fyai_branch_entry_contained(struct fy_allocator *a, fy_generic entry,
 		    !root_ref_contained(a, b.tasks) ||
 		    !root_ref_contained(a, b.inbox) ||
 		    !root_ref_contained(a, b.fence) ||
+		    !root_ref_contained(a, b.cursor) ||
 		    !root_ref_contained(a, b.op) ||
 		    !root_ref_contained(a, b.from) ||
 		    !root_ref_contained(a, b.project) ||
@@ -1182,6 +1183,12 @@ static bool storage_session_defer(struct fyai_ctx *ctx)
 	/* An explicit reload publishes even a session with no exchange. */
 	if (ctx->cfg->reload_branch)
 		return false;
+	/*
+	 * Pending inbox deliveries and cursors require durable storage even on
+	 * an otherwise empty branch.
+	 */
+	if (fyai_waitq_inbox_dirty(ctx->waitq))
+		return false;
 	if (!ctx->bstate->session_unstored ||
 	    strcmp(ctx->bstate->session_unstored, fyai_ctx_branch(ctx)))
 		return false;
@@ -1994,11 +2001,15 @@ int fyai_publish_state(struct fyai_ctx *ctx)
 		fyai_waitq_published(ctx->waitq);
 		return 0;
 	}
-	/* Skip a branch that has no state. */
+	/*
+	 * Skip empty branches unless pending inbox deliveries or cursors need
+	 * to be persisted.
+	 */
 	if (fy_is_invalid(ctx->turn->last_message) &&
 	    fy_is_invalid(ctx->bstate->config) &&
 	    fy_is_invalid(ctx->bstate->catalog) &&
-	    fy_is_invalid(ctx->bstate->prev)) {
+	    fy_is_invalid(ctx->bstate->prev) &&
+	    !fyai_waitq_inbox_dirty(ctx->waitq)) {
 		fyai_waitq_published(ctx->waitq);
 		return 0;
 	}
@@ -2305,7 +2316,8 @@ err_out:
 }
 
 int fyai_inbox_list(struct fyai_ctx *ctx, struct fy_generic_builder *gb,
-		    const char *branch, bool fences, fy_generic *rowsp)
+		    const char *branch, bool fences, bool cursors,
+		    fy_generic *rowsp)
 {
 	struct fyai_branch cur;
 	struct fyai_root r;
@@ -2318,7 +2330,15 @@ int fyai_inbox_list(struct fyai_ctx *ctx, struct fy_generic_builder *gb,
 		return -1;
 	fyai_error_check(ctx, fyai_branch_lookup(r.branches, branch, &cur),
 			 err_out, "there is no branch '%s'", branch);
-	if (fences) {
+	if (cursors) {
+		if (fy_is_mapping(cur.cursor))
+			fy_foreach_key_value(lname, entry, cur.cursor) {
+				row = fy_mapping(gb, "branch", branch);
+				row = fy_assoc(gb, row, "source", lname);
+				row = fy_assoc(gb, row, "cursor", entry);
+				rows = fy_append(gb, rows, row);
+			}
+	} else if (fences) {
 		if (fy_is_mapping(cur.fence))
 			fy_foreach_key_value(lname, entry, cur.fence) {
 				row = fy_mapping(gb, "branch", branch);

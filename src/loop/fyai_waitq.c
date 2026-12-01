@@ -59,7 +59,7 @@ struct fyai_pending_event {
 	unsigned long long seq;
 	fy_generic entry;
 	bool committed, staged, waiter, fenced;
-	char *seen_source, *seen_id;
+	char *seen_source, *seen_id, *seen_cursor;
 };
 
 /*
@@ -110,6 +110,11 @@ static int fyai_event_inject_queue(struct fyai_waitq *q, char *text,
 		ev->seen_id = strdup(d->seen_id);
 		fyai_diag_check(q->diag, ev->seen_source && ev->seen_id,
 				 err_event, "could not copy the id of an event");
+		if (d->seen_cursor) {
+			ev->seen_cursor = strdup(d->seen_cursor);
+			fyai_diag_check(q->diag, ev->seen_cursor, err_event,
+					"could not copy the cursor of an event");
+		}
 	}
 	if (!q->events_tail)
 		q->events_tail = &q->events;
@@ -125,6 +130,7 @@ err_event:
 	free(ev->lane);
 	free(ev->seen_source);
 	free(ev->seen_id);
+	free(ev->seen_cursor);
 	free(ev);
 err:
 	free(text);
@@ -227,6 +233,7 @@ static void fyai_pending_event_free(struct fyai_pending_event *ev)
 	free(ev->lane);
 	free(ev->seen_source);
 	free(ev->seen_id);
+	free(ev->seen_cursor);
 	free(ev);
 }
 
@@ -329,6 +336,8 @@ bool fyai_waitq_inbox_dirty(const struct fyai_waitq *q)
 {
 	const struct fyai_pending_event *ev;
 
+	if (q && q->cursor_notes)
+		return true;
 	for (ev = q ? q->events : NULL; ev; ev = ev->next)
 		if (ev->lane && !ev->committed && !ev->seen &&
 		    fy_is_valid(ev->entry))
@@ -348,10 +357,12 @@ bool fyai_waitq_inbox_taken(const struct fyai_waitq *q)
 
 bool fyai_waitq_inbox_collect(struct fyai_waitq *q,
 			      struct fy_generic_builder *gb, fy_generic held,
-			      fy_generic *addsp, fy_generic *fencep)
+			      fy_generic *addsp, fy_generic *fencep,
+			      fy_generic *cursorsp)
 {
 	struct fyai_pending_event *ev, *other;
 	fy_generic adds = fy_seq_empty, fence = fy_map_empty, entry;
+	fy_generic cursors = fy_map_empty;
 	long long top;
 	bool any = false, blocked;
 
@@ -389,12 +400,21 @@ bool fyai_waitq_inbox_collect(struct fyai_waitq *q,
 			continue;
 		ev->fenced = true;
 		top = fy_get(fence, ev->lane, 0LL);
-		if ((long long)ev->seq > top)
+		if ((long long)ev->seq > top) {
 			fence = fy_assoc(gb, fence, ev->lane, (long long)ev->seq);
+			/*
+			 * Persist the resume cursor of the highest fenced
+			 * event atomically with the branch root.
+			 */
+			if (ev->seen_cursor)
+				cursors = fy_assoc(gb, cursors, ev->lane,
+						   (const char *)ev->seen_cursor);
+		}
 		any = true;
 	}
 	*addsp = adds;
 	*fencep = fence;
+	*cursorsp = cursors;
 	return any;
 }
 
@@ -404,6 +424,15 @@ void fyai_waitq_inbox_done(struct fyai_waitq *q, bool stored)
 
 	if (!q)
 		return;
+	/* Clear pending cursor notes once committed to a branch root. */
+	while (stored && q->cursor_notes) {
+		struct fyai_cursor_note *note = q->cursor_notes;
+
+		q->cursor_notes = note->next;
+		free(note->source);
+		free(note->cursor);
+		free(note);
+	}
 	for (ev = q->events; ev; ev = ev->next) {
 		if (ev->staged && stored)
 			ev->committed = true;
@@ -576,6 +605,14 @@ void fyai_events_release(struct fyai_waitq *q)
 	}
 	for (i = 0; q && i < q->stored_seen_count; i++)
 		free(q->stored_seen[i]);
+	while (q && q->cursor_notes) {
+		struct fyai_cursor_note *note = q->cursor_notes;
+
+		q->cursor_notes = note->next;
+		free(note->source);
+		free(note->cursor);
+		free(note);
+	}
 	if (q) {
 		q->stored_seen_count = 0;
 		q->stored_seen_booted = false;

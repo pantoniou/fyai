@@ -20,7 +20,8 @@ int fyai_cmd_inbox_list(struct fyai_cmd_call *call, fy_generic *result)
 {
 	return fyai_inbox_list(fyai_cmd_call_ctx(call), call->gb,
 			       fyai_cmd_arg_str(call, "branch"),
-			       fyai_cmd_arg_bool(call, "fences"), result);
+			       fyai_cmd_arg_bool(call, "fences"),
+			       fyai_cmd_arg_bool(call, "cursors"), result);
 }
 
 int fyai_cmd_inbox_add(struct fyai_cmd_call *call, fy_generic *result)

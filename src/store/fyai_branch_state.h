@@ -78,14 +78,15 @@ struct fyai_branch_state {
 	fy_generic fleet;
 	fy_generic tasks;
 	/*
-	 * Deliveries for the next publish (fy_invalid for none; both are
-	 * consumed by it): the entries to add to the inbox, a sequence of
-	 * {lane, seq, entry}, and the lanes whose fence moves, lane -> seq.
-	 * @stores counts the publishes that stored a root, so that a caller
-	 * can tell a publish that stored from one that was skipped.
+	 * Staged inbox mutations consumed by the next publish (fy_invalid when
+	 * empty): inbox_add is a sequence of {lane, seq, entry}; fence_adv
+	 * maps lane -> seq; cursor_adv maps source -> cursor.
+	 * @stores increments on each committed root so callers can detect
+	 * whether a publish actually wrote to storage.
 	 */
 	fy_generic inbox_add;
 	fy_generic fence_adv;
+	fy_generic cursor_adv;
 	unsigned long stores;
 	/*
 	 * The groups of tool calls of this session that changed the project and

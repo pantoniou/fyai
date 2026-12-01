@@ -99,11 +99,13 @@ int fyai_publish_root(struct fyai_ctx *ctx, fy_generic config,
 /*
  * The deliveries of the inbox of @branch (the active branch for NULL) as
  * the published root has them: rows {branch, lane, seq, id, kind, text}, or
- * with @fences, one row {branch, lane, fence} per lane. Returns 0, or -1
- * with a diagnostic.
+ * with @fences, one row {branch, lane, fence} per lane, or with @cursors,
+ * one row {branch, source, cursor} per source. Returns 0, or -1 with a
+ * diagnostic.
  */
 int fyai_inbox_list(struct fyai_ctx *ctx, struct fy_generic_builder *gb,
-		    const char *branch, bool fences, fy_generic *rowsp);
+		    const char *branch, bool fences, bool cursors,
+		    fy_generic *rowsp);
 /*
  * Add a delivery of @text for the model to the inbox of @branch, in the lane
  * @lane, as another writer of that branch does: the seq is the next of the

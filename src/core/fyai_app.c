@@ -75,6 +75,7 @@ void fyai_branch_state_init(struct fyai_branch_state *bs,
 	bs->tasks = fy_invalid;
 	bs->inbox_add = fy_invalid;
 	bs->fence_adv = fy_invalid;
+	bs->cursor_adv = fy_invalid;
 	bs->tool_changes = fy_seq_empty;
 }
 

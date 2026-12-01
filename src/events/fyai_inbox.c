@@ -225,10 +225,13 @@ static fy_generic inbox_held(struct fyai_ctx *ctx, struct fy_generic_builder *gb
 void fyai_inbox_stage(struct fyai_ctx *ctx)
 {
 	struct fy_generic_builder *gb;
-	fy_generic adds, fence, held;
+	struct fyai_cursor_note *note;
+	fy_generic adds = fy_seq_empty, fence = fy_map_empty;
+	fy_generic cursors = fy_map_empty, held;
 
 	ctx->bstate->inbox_add = fy_invalid;
 	ctx->bstate->fence_adv = fy_invalid;
+	ctx->bstate->cursor_adv = fy_invalid;
 	if (!fyai_inbox_enabled(ctx) ||
 	    (!fyai_waitq_inbox_dirty(ctx->waitq) &&
 	     !fyai_waitq_inbox_taken(ctx->waitq)))
@@ -237,12 +240,19 @@ void fyai_inbox_stage(struct fyai_ctx *ctx)
 	if (!gb)
 		return;
 	held = inbox_held(ctx, gb);
-	if (!fyai_waitq_inbox_collect(ctx->waitq, gb, held, &adds, &fence))
-		return;
+	(void)fyai_waitq_inbox_collect(ctx->waitq, gb, held, &adds, &fence,
+				       &cursors);
+	/* Include cursors noted from events published on other branches. */
+	for (note = ctx->waitq->cursor_notes; note; note = note->next)
+		cursors = fy_assoc(gb, cursors, note->source,
+				   (const char *)note->cursor);
 	if (!fy_empty(adds))
 		ctx->bstate->inbox_add = fy_gb_internalize(ctx->arena->gb, adds);
 	if (!fy_empty(fence))
 		ctx->bstate->fence_adv = fy_gb_internalize(ctx->arena->gb, fence);
+	if (!fy_empty(cursors))
+		ctx->bstate->cursor_adv = fy_gb_internalize(ctx->arena->gb,
+							    cursors);
 }
 
 void fyai_inbox_done(struct fyai_ctx *ctx, bool stored)
@@ -250,6 +260,7 @@ void fyai_inbox_done(struct fyai_ctx *ctx, bool stored)
 	fyai_waitq_inbox_done(ctx->waitq, stored);
 	ctx->bstate->inbox_add = fy_invalid;
 	ctx->bstate->fence_adv = fy_invalid;
+	ctx->bstate->cursor_adv = fy_invalid;
 }
 
 void fyai_inbox_apply(struct fyai_ctx *ctx, struct fyai_branch *nb)
@@ -257,7 +268,7 @@ void fyai_inbox_apply(struct fyai_ctx *ctx, struct fyai_branch *nb)
 	struct fy_generic_builder *gb = ctx->arena->gb;
 	fy_generic adds = ctx->bstate->inbox_add, adv = ctx->bstate->fence_adv;
 	fy_generic inbox, fence, add, lane, lkey, seqv, key, entry, name;
-	fy_generic old;
+	fy_generic old, cursors;
 	long long seq, top;
 	char skey[32];
 
@@ -311,6 +322,14 @@ void fyai_inbox_apply(struct fyai_ctx *ctx, struct fyai_branch *nb)
 		}
 	nb->inbox = fy_empty(inbox) ? fy_invalid : inbox;
 	nb->fence = fy_empty(fence) ? fy_invalid : fence;
+	/* Merge updated source cursors atomically with the published branch. */
+	if (fy_is_mapping(ctx->bstate->cursor_adv)) {
+		cursors = fy_is_mapping(nb->cursor) ? nb->cursor : fy_map_empty;
+		fy_foreach_key_value(lkey, seqv, ctx->bstate->cursor_adv)
+			if (fy_is_string(lkey) && fy_is_string(seqv))
+				cursors = fy_assoc(gb, cursors, lkey, seqv);
+		nb->cursor = cursors;
+	}
 }
 
 int fyai_inbox_flush(struct fyai_ctx *ctx)
@@ -394,4 +413,52 @@ bool fyai_inbox_seen(struct fyai_ctx *ctx, const char *source, const char *id)
 		if (!strcmp(q->stored_seen[i], key))
 			return true;
 	return false;
+}
+
+char *fyai_inbox_cursor(struct fyai_ctx *ctx, const char *source)
+{
+	struct fyai_branch cur;
+	struct fyai_cursor_note *note;
+	fy_generic c;
+
+	if (!ctx || !fyai_inbox_enabled(ctx))
+		return NULL;
+	/* Pending cursor notes supersede persisted branch cursors. */
+	for (note = ctx->waitq->cursor_notes; note; note = note->next)
+		if (!strcmp(note->source, source))
+			return strdup(note->cursor);
+	if (!inbox_current(ctx, &cur) || !fy_is_mapping(cur.cursor))
+		return NULL;
+	c = fy_get(cur.cursor, source, fy_invalid);
+	return fy_is_string(c) ? strdup(fy_castp(&c, "")) : NULL;
+}
+
+void fyai_inbox_note_cursor(struct fyai_ctx *ctx, const char *source,
+			    const char *cursor)
+{
+	struct fyai_cursor_note *note;
+
+	if (!fyai_inbox_enabled(ctx) || !source || !cursor || !*cursor ||
+	    strlen(cursor) > 1024)
+		return;
+	for (note = ctx->waitq->cursor_notes; note; note = note->next)
+		if (!strcmp(note->source, source))
+			break;
+	if (!note) {
+		note = calloc(1, sizeof(*note));
+		if (!note)
+			return;
+		note->source = strdup(source);
+		if (!note->source) {
+			free(note);
+			return;
+		}
+		note->next = ctx->waitq->cursor_notes;
+		ctx->waitq->cursor_notes = note;
+	}
+	free(note->cursor);
+	note->cursor = strdup(cursor);
+	if (!note->cursor)
+		note->cursor = strdup("");
+	fyai_inbox_defer(ctx);
 }

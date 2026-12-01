@@ -39,8 +39,14 @@ struct fyai_lane {
 	bool booted;
 };
 
-/* Ids of events of sources that send again, which a stored turn holds. */
+/* Maximum deduplication IDs cached from stored turn metadata. */
 #define FYAI_WAITQ_SEEN	256
+
+struct fyai_cursor_note {
+	struct fyai_cursor_note *next;
+	char *source;
+	char *cursor;
+};
 
 struct fyai_waitq {
 	/* Dependencies. */
@@ -70,6 +76,12 @@ struct fyai_waitq {
 	bool stored_seen_booted;
 	/* A flush of the inbox is queued on the loop. */
 	bool inbox_flush;
+	/*
+	 * Cursors of sources whose events went to another session: the
+	 * member published them, and the next publish of this branch stores
+	 * them (fyai_inbox_note_cursor()).
+	 */
+	struct fyai_cursor_note *cursor_notes;
 	/*
 	 * Called up: a queued event wakes the waiters that hold a call, and
 	 * @owner_live says whether the job or session that an event names is
@@ -138,6 +150,8 @@ struct fyai_event_delivery {
 	bool committed;
 	const char *seen_source;
 	const char *seen_id;
+	/* The cursor that its source gave it, kept in the turn. */
+	const char *seen_cursor;
 };
 /*
  * Queue owned @text with an acknowledgement (which may be NULL) and the
@@ -171,13 +185,16 @@ bool fyai_waitq_lane_holds(const struct fyai_waitq *q, const char *lane,
  * lane -> seq, the last delivery of each lane that the head of the publish
  * holds. @held says which: lane -> the highest seq that a turn of the head
  * records. An event that a wait call took has no turn of its own and is
- * passed by the next publish. The events are marked, so that
+ * passed by the next publish. In *@cursorsp goes a mapping lane -> the cursor
+ * that its source gave the newest event that the fence passes (the lane is
+ * the name of the source). The events are marked, so that
  * fyai_waitq_published() acknowledges only those that the publish stored.
  * Returns whether there is anything.
  */
 bool fyai_waitq_inbox_collect(struct fyai_waitq *q,
 			      struct fy_generic_builder *gb, fy_generic held,
-			      fy_generic *addsp, fy_generic *fencep);
+			      fy_generic *addsp, fy_generic *fencep,
+			      fy_generic *cursorsp);
 /* Whether a queued event waits for an inbox commit. */
 bool fyai_waitq_inbox_dirty(const struct fyai_waitq *q);
 /* Whether an event is taken and its fence is not passed yet. */

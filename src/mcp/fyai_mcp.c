@@ -31,6 +31,7 @@
 #include "fyai_display.h"
 #include "fyai_event.h"
 #include "fyai_evcore.h"
+#include "fyai_inbox.h"
 #include "fyai_jsonrpc.h"
 #include "fyai_log.h"
 #include "fyai_app.h"
@@ -952,8 +953,6 @@ static struct fyai_mcp_ctx *mcp_find_server(struct fyai_mcp *mc,
 					    const char *name);
 static struct fyai_mcp_ctx *mcp_find_detached(struct fyai_mcp *mc,
 					      const char *name);
-static void mcp_attach_cursor_save(struct fyai_mcp_ctx *mcp,
-				   const char *cursor);
 static void mcp_attach_ping_stop(struct fyai_mcp_ctx *mcp);
 
 /* What fyai offers in initialize: events, to a server allowed to send them. */
@@ -966,6 +965,13 @@ static fy_generic mcp_client_capabilities(struct fyai_mcp_ctx *mcp,
 		return fy_map_empty;
 	events = fy_mapping(gb, "version", MCP_EVENTS_VERSION,
 			    "credits", (long long)MCP_EVENTS_CREDITS);
+	/*
+	 * Seed the cursor from the newest published turn stored by the root
+	 * session for this source.
+	 */
+	if (!mcp->ev.cursor && mcp->name)
+		mcp->ev.cursor = fyai_inbox_cursor(
+			fyai_mcp_state_ctx(mcp_owner(mcp)), mcp->name);
 	if (mcp->ev.cursor)
 		events = fy_assoc(gb, events, "cursor",
 				  (const char *)mcp->ev.cursor);
@@ -1716,11 +1722,10 @@ static void mcp_ev_ack(struct fyai_evcore *core, struct fy_generic_builder *gb,
 	struct fyai_mcp_ctx *mcp = mcp_of_core(core);
 	fy_generic params = fy_mapping(gb, "credits", 1LL);
 
-	/* The cursor of an attached source outlives the session. */
-	if (mcp->attached && published && cursor)
-		mcp_attach_cursor_save(mcp, cursor);
-	/* The generator is gone: nobody hears it; it learns the cursor when
-	 * it attaches again. */
+	/*
+	 * Skip notification while detached; the reconnecting generator
+	 * receives the updated cursor on attach.
+	 */
 	if (mcp->detached)
 		return;
 	if (published) {
@@ -3771,103 +3776,6 @@ mcp_find_detached(struct fyai_mcp *mc, const char *name)
 }
 
 /*
- * The cursor of an attached source outlives the session: the file
- * .fyai/sources/NAME.cursor of the project holds the last that fyai
- * acknowledged, written to a new file and renamed into place.
- */
-static char *mcp_attach_cursor_path(const char *name, bool create)
-{
-	char *root = fyai_discover_project_root(), *dir = NULL, *path = NULL;
-
-	if (!root)
-		return NULL;
-	if (asprintf(&dir, "%s/.fyai/sources", root) < 0)
-		dir = NULL;
-	free(root);
-	if (!dir)
-		return NULL;
-	if (create && fyai_mkdir_p(dir)) {
-		free(dir);
-		return NULL;
-	}
-	if (asprintf(&path, "%s/%s.cursor", dir, name) < 0)
-		path = NULL;
-	free(dir);
-	return path;
-}
-
-/* A cursor is opaque to fyai; one line of it can be kept in a file. */
-static bool mcp_cursor_plain(const char *cursor)
-{
-	const unsigned char *p;
-
-	for (p = (const unsigned char *)cursor; *p; p++)
-		if (*p < 0x20 || *p == 0x7f)
-			return false;
-	return true;
-}
-
-static void mcp_attach_cursor_save(struct fyai_mcp_ctx *mcp,
-				   const char *cursor)
-{
-	char *path, *tmp = NULL;
-	FILE *f;
-
-	if (strlen(cursor) > 1024 || !mcp_cursor_plain(cursor))
-		return;
-	path = mcp_attach_cursor_path(mcp->name, true);
-	if (!path)
-		return;
-	if (asprintf(&tmp, "%s.tmp", path) < 0) {
-		free(path);
-		return;
-	}
-	f = fopen(tmp, "we");
-	if (!f || fprintf(f, "%s\n", cursor) < 0 || fflush(f) ||
-	    fsync(fileno(f))) {
-		if (f)
-			fclose(f);
-		fyai_warning(fyai_mcp_state_ctx(mcp_owner(mcp)),
-			     "source '%s': could not write %s", mcp->name, tmp);
-	} else if (fclose(f) || rename(tmp, path)) {
-		fyai_warning(fyai_mcp_state_ctx(mcp_owner(mcp)),
-			     "source '%s': could not keep the cursor",
-			     mcp->name);
-	}
-	free(tmp);
-	free(path);
-}
-
-/* The cursor that the file of @name keeps, malloc'd, or NULL. */
-static char *mcp_attach_cursor_load(const char *name)
-{
-	char *path = mcp_attach_cursor_path(name, false), *line = NULL;
-	size_t cap = 0;
-	ssize_t n;
-	FILE *f;
-
-	if (!path)
-		return NULL;
-	f = fopen(path, "re");
-	free(path);
-	if (!f)
-		return NULL;
-	n = getline(&line, &cap, f);
-	fclose(f);
-	if (n <= 0) {
-		free(line);
-		return NULL;
-	}
-	while (n > 0 && (line[n - 1] == '\n' || line[n - 1] == '\r'))
-		line[--n] = '\0';
-	if (!n || n > 1024 || !mcp_cursor_plain(line)) {
-		free(line);
-		return NULL;
-	}
-	return line;
-}
-
-/*
  * Explicit control commands supersede a browser wait, refresh, or discovery
  * started for the endpoint. In particular, an authorization server can reject
  * the redirect before calling our loopback receiver; without this cancellation
@@ -5631,7 +5539,7 @@ int fyai_mcp_attach(struct fyai_mcp *mc, const char *name,
 	if (old)
 		mcp_attach_inherit(mcp, old);
 	else
-		mcp->ev.cursor = mcp_attach_cursor_load(name);
+		mcp->ev.cursor = fyai_inbox_cursor(fyai_mcp_state_ctx(mc), name);
 	tail = &mc->conns;
 	while (*tail)
 		tail = &(*tail)->next;

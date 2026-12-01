@@ -65,4 +65,18 @@ bool fyai_inbox_restore(struct fyai_ctx *ctx);
  */
 bool fyai_inbox_seen(struct fyai_ctx *ctx, const char *source, const char *id);
 
+/*
+ * The cursor that this branch holds for @source, in malloc'd memory, or
+ * NULL. It is stored by the root that stores the turn that holds the newest
+ * event of the source, so a published turn never lacks its cursor.
+ */
+char *fyai_inbox_cursor(struct fyai_ctx *ctx, const char *source);
+
+/*
+ * The event of @source with @cursor went to another session, which published
+ * it: the next publish of this branch stores the cursor (a flush is queued).
+ */
+void fyai_inbox_note_cursor(struct fyai_ctx *ctx, const char *source,
+			    const char *cursor);
+
 #endif

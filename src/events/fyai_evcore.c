@@ -170,6 +170,13 @@ static void evcore_ack(void *data, bool published)
 			free(core->cursor);
 			core->cursor = strdup(ack->cursor);
 		}
+		/*
+		 * Conversation-routed events commit on another branch, so
+		 * record their cursor for the next publish of this branch.
+		 */
+		if (ack->branch && ack->cursor)
+			fyai_inbox_note_cursor(core->ops->session(core),
+					       ev_name(core), ack->cursor);
 	}
 	core->ops->ack(core, gb, ack->id, ack->cursor, ack->branch, published);
 	core->ops->publish(core);
@@ -673,14 +680,26 @@ static int evcore_queue(struct fyai_evcore *core, fy_generic record,
 		if (!d.seq || fy_is_invalid(d.entry))
 			d.lane = NULL;
 	}
+	/*
+	 * An event of a source that sends again has the seq of a lane too, so
+	 * that the fence and the cursor of its source are stored by the root
+	 * that stores its turn; it is not kept in the inbox, the source holds it.
+	 */
+	if (!d.lane && core->ops->resends && ack->cursor && *ack->cursor &&
+	    fyai_inbox_enabled(ctx)) {
+		d.seq = fyai_inbox_seq(ctx, ev_name(core));
+		if (d.seq)
+			d.lane = ev_name(core);
+	}
 	if (d.lane && !ack->cursor) {
-		/* The cursor of a lane is the seq that the fence passes. */
+		/* Default cursor for a lane is its sequence number. */
 		snprintf(cursor, sizeof(cursor), "%llu", d.seq);
 		ack->cursor = strdup(cursor);
 	}
 	if (core->ops->resends) {
 		d.seen_source = ev_name(core);
 		d.seen_id = id;
+		d.seen_cursor = ack->cursor;
 	}
 	rc = fyai_event_inject_delivered(ctx->waitq, text, evcore_ack, ack, &d);
 	if (!rc && d.lane)

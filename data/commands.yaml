@@ -3167,7 +3167,8 @@ commands:
         description: |
           List the deliveries of the inbox of BRANCH (the current one) that no
           turn has taken, as the published root has them. With `--fences`,
-          list the fence of each lane instead.
+          list the fence of each lane instead; with `--cursors`, the cursor
+          that the branch holds for each source that sends events again.
         handler: inbox_list
         flags: [transient]
         while_busy: run
@@ -3184,13 +3185,18 @@ commands:
             fences:
               type: boolean
               description: list the fence of each lane
+            cursors:
+              type: boolean
+              description: list the cursor of each source
         render:
           table:
             title: Deliveries
             empty: no deliveries wait
-            keys: [lane, seq, fence, id, kind, text]
+            keys: [lane, seq, fence, source, cursor, id, kind, text]
             columns:
               lane: {name: Lane, align: left}
+              source: {name: Source, align: left}
+              cursor: {name: Cursor, align: left}
               seq: {name: Seq}
               fence: {name: Fence}
               id: {name: Id, align: left}

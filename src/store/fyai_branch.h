@@ -79,12 +79,19 @@ struct fyai_branch {
 	fy_generic fleet;	/* fleet session lineage, if any */
 	fy_generic tasks;	/* root session tasks, mapped by id */
 	/*
-	 * Deliveries that wait for the model: lane -> seq -> delivery, and the
-	 * fence of each lane, lane -> seq: a delivery whose seq is at most the
-	 * fence of its lane is in a turn (doc/event-durability-sdd.md).
+	 * Durable event inbox and per-lane delivery fences
+	 * (doc/event-durability-sdd.md):
+	 *   inbox: lane -> seq -> delivery
+	 *   fence: lane -> seq (deliveries with seq <= fence are in a turn)
 	 */
 	fy_generic inbox;
 	fy_generic fence;
+	/*
+	 * Replayable source cursors (source -> cursor), persisted atomically
+	 * with the root storing the turn that consumed the event
+	 * (doc/event-durability-sdd.md, section 3.3).
+	 */
+	fy_generic cursor;
 };
 
 /* Decode the members of @store into @b. */
