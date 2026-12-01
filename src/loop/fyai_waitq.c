@@ -378,6 +378,11 @@ struct fyai_lane *fyai_waitq_lane(struct fyai_waitq *q, const char *name)
 	return lane;
 }
 
+bool fyai_waitq_events_queued(const struct fyai_waitq *q)
+{
+	return q && (q->events || q->delivered);
+}
+
 bool fyai_waitq_inbox_dirty(const struct fyai_waitq *q)
 {
 	const struct fyai_pending_event *ev;

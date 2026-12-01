@@ -187,50 +187,52 @@ struct fyai_event_input {
 	char *message_id;
 	char *reply_to;
 	long long execution;
-	/* The delivery that the event is: its lane and seq, and the id of
-	 * a source that sends again. */
+	/* Durable delivery coordinates and resending-source dedup ID. */
 	char *lane;
 	unsigned long long seq;
 	char *seen_source;
 	char *seen_id;
 };
-/* Whether the event of @lane and @seq is queued, or taken and not stored. */
+/* Return true if (@lane, @seq) is currently queued or awaiting publish. */
 bool fyai_waitq_lane_holds(const struct fyai_waitq *q, const char *lane,
 			   unsigned long long seq);
 /*
- * Give the acknowledgement of a message to the event of @lane and @seq that
- * this queue holds already (replayed from the inbox): @ack is called with
- * true when the publish that passes its fence stores it. Returns false when
- * the queue holds no such event. An event that has an acknowledgement
- * already gets @ack(@data, false) and is left as it was. An event that
- * expired in the queue calls @expire(@data) (@ack(@data, false) without one).
+ * Attach @ack/@expire/@data to an already-queued or in-flight (@lane, @seq)
+ * replayed from the inbox. Returns false if not found. If the entry already
+ * has an ack callback, invokes @ack(@data, false) without modifying it; if
+ * already expired, invokes @expire(@data) (or @ack(@data, false) if NULL).
  */
 bool fyai_waitq_lane_attach(struct fyai_waitq *q, const char *lane,
 			    unsigned long long seq, fyai_event_ack_fn ack,
 			    void (*expire)(void *), void *data);
 /*
- * What the next publish carries: in *@addsp, a sequence of {lane, seq, entry}
- * for the queued events that the stored inbox lacks; in *@fencep, a mapping
- * lane -> seq, the last delivery of each lane that the head of the publish
- * holds. @held says which: lane -> the highest seq that a turn of the head
- * records. An event that a wait call took has no turn of its own and is
- * passed by the next publish. In *@cursorsp goes a mapping lane -> the cursor
- * that its source gave the newest event that the fence passes (the lane is
- * the name of the source). The events are marked, so that
- * fyai_waitq_published() acknowledges only those that the publish stored.
- * Returns whether there is anything.
+ * Collect pending inbox mutations for the next publish into @gb:
+ * - *@addsp: sequence of {lane, seq, entry} for uncommitted queued events;
+ * - *@fencep: mapping (lane -> max seq) for delivered events present in @held
+ *   (or consumed by a waiter/expired), advancing in-order without skipping
+ *   uncommitted earlier sequences;
+ * - *@cursorsp: mapping (lane -> cursor) for the newest fenced event per lane.
+ * Marks collected entries staged/fenced so fyai_waitq_published() only
+ * acknowledges events persisted by this publish. Returns true if non-empty.
  */
 bool fyai_waitq_inbox_collect(struct fyai_waitq *q,
 			      struct fy_generic_builder *gb, fy_generic held,
 			      fy_generic *addsp, fy_generic *fencep,
 			      fy_generic *cursorsp);
-/* Whether a queued event waits for an inbox commit. */
+/*
+ * Return true if any event is queued or awaiting turn publish.
+ */
+bool fyai_waitq_events_queued(const struct fyai_waitq *q);
+/* Return true if dirty inbox entries, expired fences, or cursor notes wait. */
 bool fyai_waitq_inbox_dirty(const struct fyai_waitq *q);
-/* Whether an event is taken and its fence is not passed yet. */
+/* Return true if any lane event is awaiting fence advancement on publish. */
 bool fyai_waitq_inbox_taken(const struct fyai_waitq *q);
-/* The publish stored what was collected (@stored), or did not. */
+/*
+ * Finalize staged inbox state after a publish attempt: promote staged entries
+ * and drop cursor notes if @stored is true, or clear fenced marks otherwise.
+ */
 void fyai_waitq_inbox_done(struct fyai_waitq *q, bool stored);
-/* The lane of @name, made when it is not there. */
+/* Look up or allocate the lane tracking state for @name. */
 struct fyai_lane *fyai_waitq_lane(struct fyai_waitq *q, const char *name);
 int fyai_event_inject_agent(struct fyai_waitq *q, const char *text,
 			    const char *from, long long execution,

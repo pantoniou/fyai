@@ -186,6 +186,12 @@ struct fyai_remote_session {
 	 * and SIGTERM-sent flag. Closing sessions reject new attaches.
 	 */
 	fyai_event_ms_t idle_since;
+	/*
+	 * Deadline until which a `start_only` worker is exempt from idle reap
+	 * while awaiting its follow-up message (prevents reaping before the
+	 * caller attaches a watcher and sends).
+	 */
+	fyai_event_ms_t hold_until;
 	bool asking, closing;
 	unsigned long sent, ask_sent;
 	/*
@@ -447,16 +453,18 @@ static bool remote_session_live(const struct fyai_remote_session *session)
 	return !session->exited && !session->closing;
 }
 
+/* Grace window (ms) holding a `start_only` worker before its message arrives. */
+#define REMOTE_HOLD_MS		30000
+
 /* Request ID prefix for server-originated fyai_idle probes. */
 #define REMOTE_IDLE_PREFIX "fyai-idle-"
-/* A request of the server to the owner of a conversation; a registered
- * owner answers it on its registration. */
+/* Request ID prefix for member-to-owner MCP relays. */
 #define REMOTE_RELAY_PREFIX FYAI_REMOTE_WATCH_PREFIX "relay-"
-/* A message that the server delivers with an acknowledgement. */
+/* Request ID prefix for acknowledged fyai_message deliveries. */
 #define REMOTE_DELIVER_PREFIX FYAI_REMOTE_WATCH_PREFIX "deliver-"
-/* The reason of a message that waited past `events.max_age`: not delivered. */
+/* Error sentinel for messages dropped after exceeding `events.max_age`. */
 #define REMOTE_EXPIRED "expired"
-/* The attach of an event source that the server asks of its owner. */
+/* Request ID prefix for server-to-owner fyai_source_attach requests. */
 #define REMOTE_ATTACH_PREFIX FYAI_REMOTE_WATCH_PREFIX "attach-"
 
 static int remote_to_worker(struct fyai_remote_session *session,
@@ -1317,12 +1325,13 @@ static void remote_session_deliver(struct fyai_remote_peer *peer, fy_generic id,
 	const char *text = fy_get(request, "text", "");
 	const char *from = fy_get(request, "from", "");
 	bool wait = fy_get(request, "wait", false), started = false;
+	bool only = fy_get(request, "start_only", false);
 	struct fyai_remote_session *session;
 	fy_generic rows = fy_invalid;
 	const char *rid;
 	char sender[FYAI_BRANCH_NAME_MAX + 4];
 
-	if (!*text) {
+	if (!*text && !only) {
 		remote_reply(peer, id, "the message is empty", fy_invalid);
 		return;
 	}
@@ -1337,6 +1346,21 @@ static void remote_session_deliver(struct fyai_remote_peer *peer, fy_generic id,
 		remote_reply(peer, id, "no live session on the branch", fy_invalid);
 		return;
 	}
+	/*
+	 * `start_only`: spawn/hold the worker without sending so the caller
+	 * can attach a watcher before dispatching the message.
+	 */
+	if (only) {
+		session->hold_until = fyai_event_now_ms() + REMOTE_HOLD_MS;
+		server->dirty = true;
+		remote_log(server, "client %lu: the worker %ld on branch '%s'%s",
+			   peer->id, (long)session->pid, branch,
+			   started ? " started" : " runs");
+		remote_reply(peer, id, NULL, fy_mapping(gb, "started", started));
+		return;
+	}
+	/* Release any `start_only` idle hold now that the message arrived. */
+	session->hold_until = 0;
 	rid = fy_castp(&id, "");
 	remote_sender(peer, sender, sizeof(sender));
 	if (remote_deliver(session, text,
@@ -2785,7 +2809,7 @@ static bool remote_idle_eligible(const struct fyai_remote_session *session)
 
 	if (!remote_session_live(session) || !session->keep || session->root ||
 	    session->driven || session->peer || session->due ||
-	    session->waiting || session->busy)
+	    session->waiting || session->busy || session->deliveries)
 		return false;
 	/* Supervisors do not pin a parked worker; interactive watchers do. */
 	for (watcher = session->watchers; watcher; watcher = watcher->wnext)
@@ -2813,6 +2837,16 @@ static fyai_event_ms_t remote_idle_check(struct fyai_remote_server *server)
 		return -1;
 	now = fyai_event_now_ms();
 	for (session = server->sessions; session; session = session->next) {
+		/* Exempt sessions held for an expected follow-up message. */
+		if (session->hold_until) {
+			if (now < session->hold_until) {
+				if (!next || session->hold_until < next)
+					next = session->hold_until;
+				session->idle_since = 0;
+				continue;
+			}
+			session->hold_until = 0;
+		}
 		if (!remote_idle_eligible(session)) {
 			session->idle_since = 0;
 			continue;

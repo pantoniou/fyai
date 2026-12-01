@@ -1317,7 +1317,7 @@ int fyai_fleet_supervise(struct fyai_ctx *ctx, const char *name,
 {
 	const char *branch;
 	char *dir = NULL;
-	bool send;
+	bool send, stored, root;
 	int rc;
 
 	if (fleet_name(ctx, name, &dir, &branch))
@@ -1330,16 +1330,24 @@ int fyai_fleet_supervise(struct fyai_ctx *ctx, const char *name,
 	if (send)
 		fields = fy_assoc(fyai_ctx_transient_gb(ctx), fields, "start",
 				  true);
-	if (send && fleet_session_stored(ctx, name) &&
-	    fyai_remote_serve_ensure(ctx, dir))
-		rc = -1;
-	else
-		rc = fyai_remote_supervise(ctx, dir, branch, subtype, fields);
+	stored = send && fleet_session_stored(ctx, name);
+	root = send && fyai_fleet_is_root(ctx);
+	rc = stored ? fyai_remote_serve_ensure(ctx, dir) : 0;
+	/*
+	 * Attach the root watcher before sending so a fast-replying stored
+	 * member cannot publish and complete before the watcher subscribes.
+	 */
+	if (!rc && stored && root)
+		rc = fyai_remote_supervise(ctx, dir, branch, subtype,
+			fy_mapping(fyai_ctx_transient_gb(ctx),
+				   "start", true, "start_only", true));
 	/* Subscribe root supervision to any member it sends a message to. */
-	if (!rc && send && fyai_fleet_is_root(ctx) &&
+	if (!rc && root &&
 	    fleet_member_take(ctx, name, fy_get(fields, "text", "")))
-		fyai_warning(ctx, "fleet: '%s' got the message, but this session "
-			     "does not hear of it", name);
+		fyai_warning(ctx, "fleet: '%s' will send a message, but this "
+			     "session does not hear of it", name);
+	if (!rc)
+		rc = fyai_remote_supervise(ctx, dir, branch, subtype, fields);
 	free(dir);
 	return rc;
 }

@@ -2296,8 +2296,8 @@ static bool sdk_turn_queued(const struct sdk_server *srv)
 }
 
 /*
- * True if the worker has no active turn, queued input, open questions, active
- * jobs, scheduled waits, watched members, or open tasks. The server uses this
+ * True if the worker has no active turn, queued input or event, open
+ * questions, active jobs, scheduled waits, watched members, or open tasks. The server uses this
  * to reap parked workers (doc/fyai-fleet-sdd.md, section 6.2).
  */
 static bool sdk_settled(const struct sdk_server *srv)
@@ -2308,6 +2308,7 @@ static bool sdk_settled(const struct sdk_server *srv)
 	open = fy_get(fyai_uimodel_get(ctx, FYAI_UI_QUESTIONS), "open",
 		      fy_seq_empty);
 	return !srv->busy && !sdk_turn_queued(srv) && fy_empty(open) &&
+	       !fyai_waitq_events_queued(ctx->waitq) &&
 	       !fyai_jobs_active(ctx->jobs) && !fyai_waits_scheduled(ctx->waitq) &&
 	       !fyai_fleet_watch_live(ctx) && fy_empty(fyai_fleet_tasks_open(ctx)) &&
 	       !fyai_mcp_has_sources(ctx->mcp);
