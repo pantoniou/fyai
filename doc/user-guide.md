@@ -1521,6 +1521,8 @@ The top row of the prompt names the profile (`{sandbox}` in `display/prompt_top`
 
 On Linux, `dev`, `lockdown`, and profiles that extend them hide the host `/run` by default, including the system D-Bus and Docker sockets there. This also applies to stored `dev` and `lockdown` profiles that omit `mounts`. The tool does not start if fyai cannot set up the cover. In a project view, fyai sets up the cover when it starts the view.
 
+On Linux, `dev`, `lockdown`, and `docker` also give tools private writable `/tmp`, `/var/tmp`, and `/dev/shm` mounts. The last two are covered only if present. Host files and sockets in those directories are not shared. If a sandboxed command needs the original project path, keep the project outside the covered directories or run it in a project view. A stored profile with an explicit `mounts` list keeps that list; add the scratch entries from the sample if needed.
+
 Use `/session profile docker` to opt in to the standard local Docker socket (`/var/run/docker.sock`). Docker must already be running, and your user must have permission to connect. **This profile also exposes other host sockets under `/run`. The Docker daemon can act outside fyai's sandbox, so do not use this profile for untrusted work.**
 
 `dev` reads and writes the project, runs the toolchains of the user and reads the git configuration.
