@@ -163,13 +163,19 @@ class Source:
         self._thread = None
         self._sock = None
 
-    # ---- the generator's side ----
+    # ---- public generator API ----
 
     def tool(self, name, description="", schema=None):
-        """Decorator: serve the tool @name with the function. It is called
-        with the arguments; it returns a string, a mapping that is the MCP
-        result, or raises (an error result). It runs on a thread of its
-        own."""
+        """Decorator registering an MCP tool handler named `name`.
+
+        The handler executes on a dedicated thread with the argument dict and
+        returns a string or full MCP result dict; raised exceptions become
+        MCP error results.
+
+        Once attached, fyai exposes the tool as `mcp__<source>__<tool>`.
+        Event kinds can bind tool arguments from event fields via `actions`
+        (e.g. `{"reply": {"bind": {"channel": "/channel"}}}`).
+        """
         def register(fn):
             self.tools.append({"name": name, "description": description,
                                "inputSchema": schema or

@@ -53,7 +53,9 @@ event source of the root session. What differs from the design below:
   kinds bind are the ones of a source that fyai starts. The owner answers the
   attach first and then begins the startup, so the generator hears
   `initialize` after the answer. The tools of the generator are published as
-  `mcp__NAME__*` and a call goes through the tunnel; no test calls one yet.
+  `mcp__NAME__*` and a call goes through the tunnel (they were not published
+  until the fix of section 1.5: a call by name worked, but nothing listed the
+  tools).
 - **The name registry is the list of sources of the owner.** The first claim
   wins; a name that a source holds, or that `mcp/servers` gives to a server
   that fyai starts, is refused with a reason. A detach removes the source (it
@@ -132,7 +134,8 @@ The lifetime of section 7, for the sources of step 1.
   stays until its grace ends, and the contexts of the session stay in its
   list until it ends, as for any removed source); the `source` rows do not
   show the age of a detach; a call of the tools of a generator while it is
-  detached is not tested.
+  detached is not tested (the tools of an attached source are covered by
+  section 1.5).
 
 ## 1.3 Step 4, as built: the client library
 
@@ -250,6 +253,41 @@ ported).
   ends after its turn, which is before most generators attach. Section 4
   said `--listen-sources` makes the session "server and owner at once"; it
   is not a project server, and no client of `fyai serve` can use it.
+
+## 1.5 The tools of an attached source, as found live and fixed
+
+The first live run (the Slack bot attached to `fyai -b slack serve`) showed
+that the member of a conversation had **no tools of the source**: asked for
+its tools it listed only the `fyai.*` ones, said that `mcp__slack__reply` was
+not among them, and answered in plain text, so nothing reached Slack. No test
+had called a tool of an attached source (sections 1.1 and 1.2 said so).
+
+**Cause.** `mcp_startup_settle()` folds the tools of a server into the
+catalogue (`fyai_mcp_publish_tools()`) only for a source that the model
+started or that started again, because a source that fyai starts at the
+beginning is folded once for all of them. An attached source is ready in the
+middle of the session, like a model-started one, but it was not in that list.
+The catalogue lacked its tools. The owner's call by name did not use the
+catalogue, so it worked; but the `tools/list` that a member sends to its
+controller is answered from the catalogue (`fyai_mcp_server_tools()`), and so
+is the list that the model of the owner reads.
+
+**Fix.** A source that attached publishes its tools when it is ready, as a
+model-started one does; a detach already publishes them again without it
+(`mcp_remove_keep()`), so its tools go when it does.
+
+**Test.** `serve_attach_tools`: a generator written with the library attaches,
+registers `reply`, and sends an event of a kind that binds `room` of the
+event to its argument; the member lists `mcp__slack__reply` in its first
+request, the model calls it with the event id only, the generator's handler
+receives `{room: r1, text}` (the bound argument filled from the record), and
+the model reads the result. Without the fix the test fails at the first
+request: the tool is not listed.
+
+**Not covered.** A generator that changes its tools while attached
+(`notifications/tools/list_changed` is ignored for any source, started or
+attached; the library does not offer it); a member that started while the
+source was detached has no tools of it, and keeps none after it returns.
 
 ## 2. Goals and non-goals
 
