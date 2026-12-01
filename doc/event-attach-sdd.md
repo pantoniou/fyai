@@ -62,9 +62,11 @@ event source of the root session. What differs from the design below:
   `principals`, `trust` and `route`; `fyai_mcp_start` starts nothing for it.
   A name with no entry attaches with the defaults (`trust: known`, no route);
   the `listed` rule of section 9 is not built. The owner reads the entries
-  from the copy that the last MCP start made (`mc->servers`): a worker derives
-  its configuration again after it started, and a `--config` file does not
-  survive that, so `cfg->mcp_servers` is empty by the time an attach comes.
+  from `cfg->mcp_servers` at the time of the attach. A first version kept a
+  copy from the last MCP start, because a `--config` file did not survive a
+  derive of the configuration; it does now: an explicit `--config` is a
+  layer of the invocation beside `--set` (`cfg->config_cli`), and every
+  derive puts both over the configuration that the branch holds.
 - **Not built:** the grace period and the cursor per name (section 7: a
   detach drops the source and what it did not get acknowledged; the hook is
   `fyai_mcp_detach`), `sources:`, `--listen-sources`, tokens, HTTPS, the
