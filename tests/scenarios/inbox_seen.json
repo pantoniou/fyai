@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "match": {"last_contains": "resend me text"},
+      "repeat": true,
+      "response": {"choices":[{"message":{"role":"assistant","content":"E1 answered."},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":2,"total_tokens":12}}
+    },
+    {
+      "match": {"last_contains": "second event text"},
+      "repeat": true,
+      "response": {"choices":[{"message":{"role":"assistant","content":"E2 answered."},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":2,"total_tokens":12}}
+    }
+  ]
+}
