@@ -1,8 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /*
- * `/event`: make an event of any source by hand, to try its routes. The
- * sources are the event sources of the MCP client (started or attached) and
- * the built-in ones, `fleet`, `agents` and `monitor`.
+ * `/event`: inject a synthetic event into any configured MCP event source or
+ * built-in source (`agents`, `fleet`, `monitor`, `subagents`) to test routing.
  */
 #define FYAI_MODULE FYAIEM_UNKNOWN
 #include "config.h"
@@ -18,17 +17,17 @@
 #include "fyai_evcore.h"
 #include "fyai_fleet_watch.h"
 #include "fyai_monitor_source.h"
+#include "fyai_subagents_source.h"
 #include "fyai_tools.h"
 
-/* The names of the built-in sources, for the completion and the errors. */
+/* Built-in event source names for completion and error reporting. */
 const char *const fyai_event_builtin_sources[] = {
-	"agents", "fleet", "monitor", NULL
+	"agents", "fleet", "monitor", "subagents", NULL
 };
 
 /*
- * The core of the built-in source @name of @ctx, made when it is first
- * wanted; NULL with the reason in @why when the session has none by that
- * name.
+ * Return the event core for built-in source @name on @ctx, initializing it
+ * lazily on first use. Returns NULL and sets *@why if unavailable.
  */
 static struct fyai_evcore *event_builtin(struct fyai_ctx *ctx, const char *name,
 					 const char **why)
@@ -38,6 +37,8 @@ static struct fyai_evcore *event_builtin(struct fyai_ctx *ctx, const char *name,
 	*why = NULL;
 	if (!strcmp(name, "monitor")) {
 		core = fyai_monitor_source_core(ctx);
+	} else if (!strcmp(name, "subagents")) {
+		core = fyai_subagents_source_core(ctx);
 	} else if (!strcmp(name, "fleet")) {
 		core = ctx->fleet ? fyai_fleet_event_core(ctx) : NULL;
 	} else if (!strcmp(name, "agents")) {
@@ -83,7 +84,7 @@ int fyai_cmd_event(struct fyai_cmd_call *call, fy_generic *result)
 			break;
 	fyai_error_check(ctx, fyai_event_builtin_sources[i], err,
 			 "event: '%s' is no event source of this session; the "
-			 "built-in sources are agents, fleet and monitor", name);
+			 "built-in sources are agents, fleet, monitor and subagents", name);
 	core = event_builtin(ctx, name, &why);
 	fyai_error_check(ctx, core, err, "event: %s: %s", name, why);
 	gb = fyai_ctx_transient_gb(ctx);

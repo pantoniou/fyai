@@ -214,6 +214,16 @@ fleet:
 #     principals: {}
 #     trust: owner
 #     route: []
+# How a session takes what became of its sub-agents: with none, a sub-agent is
+# trusted as the owner and every event reaches the model. The principal is the
+# name of the sub-agent; a route that drops an event discards the end of an
+# agent (kind `lifecycle`, data {agent, state, report?}) or a notice of its
+# messages (kind `notice`, data {agent, state, ask?, reason?}).
+# subagents:
+#   events:
+#     principals: {}
+#     trust: owner
+#     route: []
 # The title that /title asks the model for; the summary shows with --summary.
 title:
   # Title a new session after its first exchange, unless it has a title.

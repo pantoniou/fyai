@@ -13,6 +13,7 @@ struct fyai_agent_bg_run;
 struct fyai_btw_run;
 struct fyai_diag;
 #include "fyai_monitor_source.h"
+#include "fyai_subagents_source.h"
 
 struct fyai_fenced_stream;
 struct fyai_loop;
@@ -38,7 +39,8 @@ struct fyai_jobs {
 	struct fyai_btw_run *btw;		/* side questions in this session */
 	struct fyai_agent_bg_run *agent_bg;	/* background sub-agents */
 	struct fyai_monitor_run *monitors;	/* running monitors */
-	struct fyai_monitor_source monitor_src;	/* their events */
+	struct fyai_monitor_source monitor_src;	/* monitor event source */
+	struct fyai_subagents_source subagents_src;	/* sub-agent events */
 	/*
 	 * Named terminal sessions, each one a process of its own. The view of
 	 * a session lives here and so outlives the process that drove it.

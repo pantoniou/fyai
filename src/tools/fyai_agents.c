@@ -12,6 +12,7 @@
 #include "fyai_browser.h"
 #include "fyai_display.h"
 #include "fyai_event.h"
+#include "fyai_subagents_source.h"
 #include "fyai_jsonrpc.h"
 #include "fyai_output.h"
 #include "fyai_session.h"
@@ -895,9 +896,8 @@ static enum agents_served agents_serve_message(struct fyai_ctx *ctx,
 			wait_name = fyai_agent_background_original_name(ctx, leaf);
 			if (!wait_name)
 				wait_name = leaf;
-			(void)fyai_event_injectf(ctx->waitq,
-				"[agent '%s' is waiting for input: ask_parent '%s']",
-				wait_name, msg);
+			fyai_subagents_source_notice(ctx, wait_name,
+				FYAI_SUBAGENT_WAITING, msg, NULL);
 		}
 	}
 	fyai_error_check(ctx, !rc, err_out, "could not queue agent message");
@@ -1481,14 +1481,15 @@ static void agents_message_done(struct jsonrpc_request *request, void *userdata)
 	ack->state = cancelled ? AGENT_ACK_CANCELLED : AGENT_ACK_SETTLED;
 	ack->request = NULL;
 	if (!ack->ask_parent && !agent_message_ack_ctx(ack)->astate->registry->closing && !cancelled)
-		fyai_event_injectf(agent_message_ack_ctx(ack)->waitq, "[agent_message '%s' %s]", ack->name,
-			queued ? "queued" : "not queued");
+		fyai_subagents_source_notice(agent_message_ack_ctx(ack),
+			ack->name, queued ? FYAI_SUBAGENT_QUEUED :
+					    FYAI_SUBAGENT_NOT_QUEUED, NULL, NULL);
 	if (ack->ask_parent && !queued && !agent_message_ack_ctx(ack)->astate->registry->closing) {
 		ask = agents_parent_ask_find(agent_message_ack_ctx(ack)->astate->registry, ack->name);
 		if (ask) {
-			fyai_event_injectf(agent_message_ack_ctx(ack)->waitq,
-				"[ask_parent '%s' not queued]%s%s", ack->name,
-				*reason ? "\n" : "", reason);
+			fyai_subagents_source_notice(agent_message_ack_ctx(ack),
+				ack->name, FYAI_SUBAGENT_ASK_NOT_QUEUED, NULL,
+				reason);
 			agents_parent_ask_remove(agent_message_ack_ctx(ack)->astate->registry, ask);
 		}
 	}
@@ -1499,8 +1500,9 @@ static void agents_message_settle(struct agent_message_ack *ack, bool queued)
 {
 	ack->state = AGENT_ACK_SETTLED;
 	if (!agent_message_ack_ctx(ack)->astate->registry->closing)
-		fyai_event_injectf(agent_message_ack_ctx(ack)->waitq, "[agent_message '%s' %s]",
-			ack->name, queued ? "queued" : "not queued");
+		fyai_subagents_source_notice(agent_message_ack_ctx(ack),
+			ack->name, queued ? FYAI_SUBAGENT_QUEUED :
+					    FYAI_SUBAGENT_NOT_QUEUED, NULL, NULL);
 }
 
 static int agents_message_submit(struct agent_message_ack *ack,

@@ -17,6 +17,7 @@
 #include "fyai_turn.h"
 #include "fyai_output.h"
 #include "fyai_event.h"
+#include "fyai_subagents_source.h"
 #include "fyai_pending.h"
 #include "fyai_jsonrpc.h"
 #include "fyai_provider.h"
@@ -1124,15 +1125,10 @@ static void agent_bg_finish(void *userdata)
 			 run->name);
 	rc = fyai_tool_job_group_collect(run->group, 0, &result, &ok);
 	report = fy_is_string(result) ? fy_castp(&result, "") : "";
-	if (rc || !ok)
-		rc = fyai_event_injectf(ctx->waitq, "[agent '%s' failed: %s]",
-					run->name, *report ? report :
-					"no reason was recorded");
-	else
-		rc = fyai_event_injectf(ctx->waitq, "[agent '%s' finished]\n%s",
-					run->name, report);
-	fyai_error_check(ctx, !rc, release,
-			 "the report of the sub-agent '%s' was lost", run->name);
+	fyai_subagents_source_lifecycle(ctx, run->name,
+					rc || !ok ? FYAI_SUBAGENT_FAILED :
+						    FYAI_SUBAGENT_FINISHED,
+					report);
 release:
 	fyai_tool_job_group_destroy(run->group);
 	run->group = NULL;
@@ -1282,10 +1278,8 @@ int fyai_agent_restore(struct fyai_ctx *ctx, fy_generic record)
 	fyai_error_check(ctx, ok, err, "agent: could not restart '%s': %s",
 			 fy_castp(&name, ""),
 			 fy_is_string(result) ? fy_castp(&result, "") : "failed");
-	(void)fyai_event_injectf(ctx->waitq, "[agent '%s' restarted: the session "
-		"was lost and it goes on from its last stored step; a message "
-		"sent to it or by it before can be lost]",
-		fy_castp(&name, ""));
+	fyai_subagents_source_lifecycle(ctx, fy_castp(&name, ""),
+					FYAI_SUBAGENT_RESTARTED, NULL);
 	return 0;
 err:
 	return -1;
@@ -1301,12 +1295,14 @@ void fyai_agent_background_close(struct fyai_ctx *ctx)
 		agent_bg_free(run);
 	}
 	ctx->jobs->agent_bg = NULL;
+	fyai_subagents_source_release(ctx);
 }
 
 /* The loop sources of the parent are not the child's to remove. */
 void fyai_agent_background_abandon(struct fyai_ctx *ctx)
 {
 	ctx->jobs->agent_bg = NULL;
+	memset(&ctx->jobs->subagents_src, 0, sizeof(ctx->jobs->subagents_src));
 }
 
 /* The `agent` tool: delegate the call, or start it in the background. */
