@@ -142,6 +142,13 @@ Tool calls and results are semantically assistant output. They should be
 appended to the active assistant Markdown document rather than printed by the
 execution layer.
 
+The tools of MCP servers are drawn as structured data, not as a line of JSON
+that runs off the edge of the screen. The arguments of a call are YAML, one key
+to a row, in a fence that folds like any result (`display/tool_detail`). A
+result that is a JSON object or array is YAML too, a long value folded to the
+card, and a result that is plain text is as it was. Only the drawing changes:
+the stored result and the text that the model reads are the tool's own.
+
 ### User output
 
 User input is canonically stored with `role: user`, but its display path
@@ -157,6 +164,12 @@ bypasses the normal progressive Markdown renderer.
 
 The reverse bubble is therefore encoded in a special printing routine rather
 than selected by a `user` output tag.
+
+An event of a source (`[event 'SRC/KIND'] ...`) is a user turn for the model and
+is drawn as a card of its own, in Markdown, by `fyai_event_pretty()`: a header,
+the title and the text block of the render template of its kind, and the data
+as YAML. See "How the user sees an event" in `doc/event-sources-sdd.md`. With
+Markdown off, the text is shown as it is.
 
 ### Separators and blank lines
 

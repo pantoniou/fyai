@@ -182,6 +182,7 @@ Per kind:
 | `principal` | JSON Pointer to who caused the event. Config maps it to a trust level. |
 | `conversation` | Pointers whose values together name the conversation the event belongs to. Used for routing and for threads. |
 | `summary` | A template for the card and for a one-line view of the event. |
+| `render` | How the transcript draws the data of the event: see "How the user sees an event". |
 | `actions` | Tools of this server that answer this kind, with arguments bound from the event. |
 
 A kind schema is a contract. fyai rejects a server whose schema uses a keyword
@@ -334,6 +335,45 @@ Answer with: slack_reply, slack_react (the thread is already bound).
 
 Events that arrive during a turn are delivered together at the next model
 request, as now.
+
+### How the user sees an event
+
+The text above is for the model; the transcript draws the same event for the
+user, and only draws: nothing here changes what the model reads. The card has
+a header (`event`, source and kind, id, the principal and its trust), then
+the data as YAML, one key to a row, and a long string folded to the card (at
+80 columns, or 132 when the card holds them) with its value unchanged. A
+string with line breaks is a YAML block. The YAML stands in a block with no
+language, so it has no label. Data that is a string, a number or a boolean,
+and no mapping or list, reads as text. Data that is no JSON is shown as it
+came. The transcript that is drawn again when a session ends or is read later
+shows the same rows as the live draw, for a result of an MCP tool too. Without Markdown the transcript shows the text of the event as it was.
+
+A kind can say how its data reads best with `render`, next to its schema:
+
+```json
+"render": {"title": "{user} in {channel}", "text": "text", "wrap": true,
+           "hide": ["ts"]}
+```
+
+| Key | Meaning |
+|---|---|
+| `title` | A line over the data. `{field}` is the value of a field of the data (a string, an integer or a boolean). At most 160 bytes, one line, and no Markdown of its own. |
+| `text` | A string field drawn as a block of its own, with its line breaks, and broken between words at the card width when `wrap` is true (the default). |
+| `hide` | Up to 16 fields that are not drawn; `text` is not drawn twice. |
+
+The rest of the fields are drawn as YAML. A template of another shape is none:
+the data is drawn as YAML without it.
+
+The template travels with the record. The frame of the event carries it as an
+attribute, `render='{...}'`, in the same JSON as above, with `'`, `<`, `>` and
+`&` written as `\uXXXX` so that nothing of it can leave the tag, and at most
+512 bytes (a longer template is left out). A transcript read after a restart,
+or on another branch while the source does not run, draws the same card; the
+store keeps a template that never changes once. A kind without `render` gets
+the frame as before, byte for byte. The template is the source's, so it is
+only used for the eye: fyai reads it with fixed limits, and the model has the
+same text it would have without a card.
 
 ## Bound actions
 
