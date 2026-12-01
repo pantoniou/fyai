@@ -48,7 +48,7 @@ for screen in primary fullscreen; do
         "$FYAI_BIN" -k test-key --theme dark -m mock-model \
         --set display/markdown=true --set display/stream=true \
         --set display/screen=$screen --set display/tool_display=inline \
-        --set display/tool_update_interval_ms=0 --set tools=true --set sandbox_profile=dev \
+        --set display/tool_update_interval_ms=0 --set tools=true --set sandbox_profile=dev --set 'sandbox_profiles/dev/mounts=[]' \
         --set view/tool_diff=true --set "$IGNORE" \
         --set api=chat-completions \
         --set "api_url=$MOCK_URL/v1/chat/completions" -i <<PTY

@@ -14,7 +14,7 @@ mkdir work
 for cover in auto none; do
 	rm -f work/term.done work/term.pid
 	mock_start sandbox_scope_term.json
-	run_fyai --set sandbox_profile=dev --set api=chat-completions --set display/stream=false \
+	run_fyai --set sandbox_profile=dev --set 'sandbox_profiles/dev/mounts=[]' --set api=chat-completions --set display/stream=false \
 		 --set tools=true --set "api_url=$MOCK_URL/v1/chat/completions" -m mock-model \
 		 --set "sandbox_cover=$cover" --set sandbox_scope=exchange --new "go"
 	assert_status 0

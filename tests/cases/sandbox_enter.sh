@@ -9,6 +9,14 @@ set -eu
 fyai_test_setup_bare
 # The bare setup runs no `fyai init`: there is no project and no arena.
 [ ! -e .fyai ]
+run_fyai sandbox enter --profile dev -- true
+if [ "$FYAI_STATUS" -ne 0 ]; then
+	if ! unshare -Urmpf --mount-proc true 2>/dev/null &&
+	   ! bwrap --unshare-user --unshare-pid --bind / / --proc /proc -- true 2>/dev/null; then
+		exit 77
+	fi
+	assert_status 0
+fi
 
 mkdir -p "$HOME/.ssh"
 printf 'classified\n' >"$HOME/.ssh/id_test"

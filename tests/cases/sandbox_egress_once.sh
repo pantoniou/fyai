@@ -21,14 +21,14 @@ count_reports() {
 # One start of the process with the profile: the report that this kernel gives, 0 or 1.
 # A kernel that can restrict every operation gives none, and the case then checks
 # that the later runs give none too.
-run_fyai --set sandbox_profile=dev tool shell '{"command": "true"}'
+run_fyai --set sandbox_profile=dev --set 'sandbox_profiles/dev/mounts=[]' tool shell '{"command": "true"}'
 assert_status 0
 EXPECTED="$(count_reports)"
 [ "$EXPECTED" -le 1 ] || fail "one start reports $EXPECTED times"
 
 # A session of several tool calls, one of them in a sub-agent, reports as one start does.
 mock_start agent_sandbox.json
-run_fyai --set sandbox_profile=dev --set api=chat-completions \
+run_fyai --set sandbox_profile=dev --set 'sandbox_profiles/dev/mounts=[]' --set api=chat-completions \
 	 --set display/stream=false --set tools=true \
 	 --set api_url="$MOCK_URL/v1/chat/completions" -m mock-model \
 	 "delegate an edit"
@@ -41,7 +41,7 @@ mock_stop 4
 # A sub-agent that is forked, not executed, inherits the diagnostics that its parent has
 # not drained yet. It must not give them back as its own.
 mock_start agent_sandbox.json
-run_fyai --set sandbox_profile=dev --set agent/spawn=fork --set api=chat-completions \
+run_fyai --set sandbox_profile=dev --set 'sandbox_profiles/dev/mounts=[]' --set agent/spawn=fork --set api=chat-completions \
 	 --set display/stream=false --set tools=true \
 	 --set api_url="$MOCK_URL/v1/chat/completions" -m mock-model \
 	 "delegate an edit"

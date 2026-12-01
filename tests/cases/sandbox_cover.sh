@@ -21,7 +21,8 @@ cover_shell() {
 	local mode="$1" command="$2"
 
 	shift 2
-	printf 'sandbox_profile: dev\nsandbox_cover: %s\n' "$mode" >"$TEST_DIR/cover.yaml"
+	printf 'sandbox_profile: dev\nsandbox_cover: %s\nsandbox_profiles: {dev: {extends: dev, mounts: []}}\n' \
+		"$mode" >"$TEST_DIR/cover.yaml"
 	set +e
 	"$@" "$FYAI_BIN" -k test-key --color off --config "$TEST_DIR/cover.yaml" \
 		tool shell '{"command": "'"$command"'"}' \

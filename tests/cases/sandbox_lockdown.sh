@@ -10,6 +10,11 @@ set -eu
 
 fyai_test_setup
 unset FYAI_TEST_NO_HOST_WARNINGS
+run_fyai --set sandbox_profile=lockdown tool shell '{"command": "true"}'
+if [ "$FYAI_STATUS" -ne 0 ]; then
+	if grep -Eq "requires tmpfs mounts|requires Landlock" "$TEST_DIR/stderr"; then exit 77; fi
+	assert_status 0
+fi
 mock_start tool_diff.json
 PORT="${MOCK_URL##*:}"
 PORT="${PORT%%/*}"

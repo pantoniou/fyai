@@ -24,7 +24,7 @@ PYEOF
 }
 
 mock_start shell_background_stop.json
-run_fyai --set sandbox_profile=dev --set api=chat-completions --set display/stream=false \
+run_fyai --set sandbox_profile=dev --set 'sandbox_profiles/dev/mounts=[]' --set api=chat-completions --set display/stream=false \
 	 --set tools=true --set "api_url=$MOCK_URL/v1/chat/completions" -m mock-model \
 	 --new "go"
 assert_status 0

@@ -18,6 +18,7 @@ sandbox_on_failure: $1
 sandbox_profiles:
   broken:
     extends: dev
+    mounts: []
     home:
       private: true
       method: overlay

@@ -11,7 +11,7 @@ fyai_test_setup
 mock_start scope_holder_reap.json
 export MOCK_KEY=test-key
 set_common=(--set api=chat-completions --set display/stream=false --set tools=true
-	    --set sandbox_profile=dev --set sandbox_cover=auto --set sandbox_scope=exchange
+	    --set sandbox_profile=dev --set 'sandbox_profiles/dev/mounts=[]' --set sandbox_cover=auto --set sandbox_scope=exchange
 	    --set "api_url=$MOCK_URL/v1/chat/completions" --set model=mock-model
 	    --set 'api_key={type: env, value: MOCK_KEY}')
 "$FYAI_BIN" "${set_common[@]}" >/dev/null 2>&1

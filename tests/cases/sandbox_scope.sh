@@ -16,7 +16,7 @@ fyai_test_setup
 # A host with no namespace cannot create entries in the project root: use a directory.
 mkdir work
 
-OPTS=(--set sandbox_profile=dev --set api=chat-completions --set display/stream=false
+OPTS=(--set sandbox_profile=dev --set 'sandbox_profiles/dev/mounts=[]' --set api=chat-completions --set display/stream=false
       --set tools=true)
 
 # tool_results: the results of the tools in the last request, one for each line.
