@@ -321,6 +321,14 @@ message, fails the request. `session send` and the `fleet` tool send with
 `start`, so a stored member starts for a message and gets it as a message;
 `session send --wait` waits for the publish.
 
+The message is an event of the built-in source `agents` of the receiving
+session, kind `message` (doc/event-sources-sdd.md, "The agents as a built-in
+source"): the server stamps the sender, the event core checks the message,
+and `agents.events` can route it. The answer of the server comes when the
+core has taken the message, not when the request left the client: a message
+that a route drops or the schema rejects fails the send with the reason, and
+`session send` reports `accepted` and, with `--wait`, `published`.
+
 The server forwards supervisor requests using a watcher prefix so responses
 return only to the supervisor; the supervisor connection does not receive the
 session's UI frame stream. Any attached driver sees the effects directly in its

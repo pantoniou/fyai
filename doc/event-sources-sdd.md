@@ -1034,6 +1034,72 @@ fleet:
         do: drop
 ```
 
+### The agents as a built-in source
+
+A message that a session or the user sends to a session (`fyai session send`,
+the `send` action of the `fleet` tool, a watching client that types) is an
+event of the source `agents`, kind `message`
+(`src/remote/fyai_agents_source.c`). The core runs in the **receiving**
+session, as the core of the fleet does in a root session; the project server
+stays the transport and the relay, `remote_deliver`, and keeps no event state.
+Its operations acknowledge in the process, and the one thing that leaves the
+session is the ack that the server waits for.
+
+The data is `{principal, from, text}`. The id is the ack id that the server
+gave the delivery, so a resend of the same id is dropped by the ring of the
+core, or `agents-N` for a message with no ack. The text for the model is the
+one it has always had, `[message 'FROM']` and the text as the body; the
+operation `text` supplies it instead of the card of the core.
+
+**Who sent it.** The principal is stamped by the server and never by the
+sender. The server takes the process of the client from its socket
+(`SO_PEERCRED`, `fyai_host_peer_pid`), and goes up its parents
+(`fyai_host_pid_parent`) until it finds a worker of the server. A client that
+is, or runs below, a session of the server (the shell of a tool that session
+runs) is `.:BRANCH`, with `.` for the project of the receiving session; any
+other client is `user`. A host that cannot tell the process makes every client
+`user`. The name `FROM` that the model reads is what the client said, unless
+the server knows it is a session, which is then named as it is: a session
+cannot sign as another, and a terminal that says `--from .:main` stays the
+user for the route and for the trust, while the model reads the name it said.
+A session of another project server, such as the root of a fleet that sends
+to a member, is not a worker of this server and is `user` here.
+
+**Policy.** The configuration has the keys of any source under
+`agents.events`: `principals` (a sender, `.:BRANCH` or `user`, to owner, known
+or anyone), `trust` (for a sender that is not listed, owner by default, so
+with no setting nothing changes) and `route`, whose rules do `drop` or `wake`.
+A message of a sender whose trust is not owner gets the note that its sender
+is not the owner. A rule has no `decide` and no conversation: a message has
+neither a decider nor a project server to hand a conversation to.
+
+**Two acknowledgements.** The sender is told twice. *Accepted*: the core
+checked the message (schema, route) and queued it, and the worker answers the
+request of the server; the server then answers `session send`, which reports
+`accepted`. *Published*: the turn that holds the message is published, the
+worker sends `fyai_event_ack`, and `session send --wait` returns. A message
+that the core does not take is not queued, and the worker answers the request
+with the reason; the server hands it to the sender, and the send fails. A
+route that drops a message is such a refusal, `dropped by a route of
+agents.events`, and not a silent drop: the sender must know that nobody read
+it. The credit is local, as for the fleet, so a flood of messages is not
+refused for lack of credit; the model reads them in order.
+
+An event that a conversation route of another source sends to a member
+(`fyai_conv_send`) is not a message of `agents`: its owner has already run it
+through its own core, so the frame carries no principal and the member queues
+it as it is.
+
+```yaml
+agents:
+  events:
+    principals:
+      user: known
+    route:
+      - when: {properties: {principal: {const: ".:main"}}}
+        do: drop
+```
+
 ## Line sources
 
 A program that prints lines and speaks no JSON-RPC:

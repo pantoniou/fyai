@@ -3722,7 +3722,10 @@ runs a turn for it, a running one reads it at its next round. A client
 of the session sees it as it sees an event. A stored session that no
 process runs starts at the server of its project, parked. With
 `--wait` the command returns when the session has published the turn
-that holds the message, and fails when the session ends first.
+that holds the message, and fails when the session ends first. The
+message is an event of the source `agents`: `agents.events` can
+route it, and a message that the route drops or the schema rejects
+fails the command with the reason.
 
 
 ### Arguments
@@ -7752,7 +7755,10 @@ runs a turn for it, a running one reads it at its next round. A client
 of the session sees it as it sees an event. A stored session that no
 process runs starts at the server of its project, parked. With
 `--wait` the command returns when the session has published the turn
-that holds the message, and fails when the session ends first.
+that holds the message, and fails when the session ends first. The
+message is an event of the source `agents`: `agents.events` can
+route it, and a message that the route drops or the schema rejects
+fails the command with the reason.
 
 
 ### Arguments
