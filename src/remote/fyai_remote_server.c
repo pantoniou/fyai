@@ -1196,8 +1196,10 @@ static int remote_deliver(struct fyai_remote_session *session,
 	d->peer = peer ? peer->id : 0;
 	order = fy_mapping(gb, "subtype", "fyai_message", "text", text,
 			   "from", from, "ack", ack);
-	if (principal)
-		order = fy_assoc(gb, order, "principal", principal);
+	/* An event that its owner ran through its core is no message of a
+	 * session: the worker queues it as it is. */
+	order = principal ? fy_assoc(gb, order, "principal", principal) :
+			    fy_assoc(gb, order, "conversation", true);
 	if (!d->ack || (owner && !d->owner) || (rid && !d->rid) ||
 	    remote_to_worker(session, fy_mapping(gb,
 			"type", "control_request",

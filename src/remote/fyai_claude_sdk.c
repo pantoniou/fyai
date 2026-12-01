@@ -2813,10 +2813,10 @@ static void sdk_agents_published(void *data, const char *id)
  * `agents`: the server stamped the sender, the core checks the message and
  * its route decides. NULL when it was taken, or why it was not.
  */
-static const char *sdk_agents_message(struct sdk_server *srv, fy_generic req)
+static const char *sdk_agents_message(struct sdk_server *srv, fy_generic req,
+				      const char *principal)
 {
 	const char *text = fy_get(req, "text", ""), *from = fy_get(req, "from", "");
-	const char *principal = fy_get(req, "principal", "");
 	const char *ack_id = fy_get(req, "ack", "");
 
 	return fyai_agents_source_message(&srv->agents_src, sdk_server_ctx(srv),
@@ -2831,21 +2831,25 @@ static const char *sdk_agents_message(struct sdk_server *srv, fy_generic req)
  * on the next round if a turn is active. With `ack`, the worker reports the
  * message published with an fyai_event_ack frame that carries that id. A
  * message that the server stamped with a `principal` is an event of the
- * source `agents`; one without is an event that its owner already ran through
- * its own core (a conversation), and is queued as it is.
+ * source `agents`; so is one from the client that drives this worker, a
+ * supervisor, whose principal is `supervisor`. Only an event that its owner
+ * already ran through its own core (a conversation, which the server marks)
+ * is queued as it is.
  */
 static const char *sdk_supervise_message(struct sdk_server *srv, fy_generic req)
 {
 	const char *text = fy_get(req, "text", ""), *from = fy_get(req, "from", "");
-	const char *ack_id = fy_get(req, "ack", "");
+	const char *ack_id = fy_get(req, "ack", ""), *principal;
 	struct sdk_message_ack *ack;
 	char *event;
 	const char *why;
 
 	if (fy_str_empty(text))
 		return "the message is empty";
-	if (!fy_str_empty(fy_get(req, "principal", ""))) {
-		why = sdk_agents_message(srv, req);
+	principal = fy_get(req, "principal", "");
+	if (!fy_str_empty(principal) || !fy_get(req, "conversation", false)) {
+		why = sdk_agents_message(srv, req, fy_str_empty(principal) ?
+					 "supervisor" : principal);
 		if (!why)
 			fyai_waiters_kick(sdk_server_ctx(srv));
 		return why;
