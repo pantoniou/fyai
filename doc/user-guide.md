@@ -1467,7 +1467,7 @@ sandbox_profiles:
 - The `.fyai` arena is always denied to sandboxed tools.
 - Path modes are `rw`, `ro`, `edit` and `append`.
 - `network.tcp.ports` and `network.udp.ports` list the permitted destination ports. `bind_ports` lists the permitted local ports. An empty list denies the operation. A protocol that is not listed is unrestricted.
-- A UDP send also permits an ephemeral source bind. Local Unix sockets stay available.
+- A UDP send also permits an ephemeral source bind. These network rules do not restrict Unix sockets. See the `tmpfs` mount kind below for host runtime sockets.
 - TCP limits need Landlock ABI 4. UDP limits need ABI 10. On an older ABI, fyai reports that the restriction is not available. A kernel with no network rights leaves egress open, and fyai warns once for each process.
 - On a kernel below ABI 10, a profile that permits no UDP port is enforced with a seccomp filter instead, and fyai does not warn. The filter denies datagram and raw IP sockets and `io_uring_setup()`. It cannot test a port, so a profile that lists a UDP port, such as `dev` with port 53, keeps UDP open there. A run does not report this; `fyai sandbox show`, `fyai sandbox enter` and `fyai view enter --profile` do. `doc/seccomp-network-filter.md` describes the filter.
 - On a system without Landlock, the portable tool policy stays in force.
@@ -1476,7 +1476,7 @@ sandbox_profiles:
 
 `sandbox_profile` names the policy. `none` confines nothing. Any other name is a profile. The default is `dev`.
 
-Profiles are the `sandbox_profiles` key. `config.yaml.sample` has `dev` and `lockdown`. An arena that starts from the sample stores them, and `fyai config show` lists them. An arena that stores none of them uses those of the sample.
+Profiles are the `sandbox_profiles` key. An arena that starts from `config.yaml.sample` stores the built-in profiles, and `fyai config show` lists them. The sample supplies any missing built-in profile.
 
 A profile has these keys:
 
@@ -1517,6 +1517,11 @@ The top row of the prompt names the profile (`{sandbox}` in `display/prompt_top`
 | `lockdown` | The project and nothing else, no network, session in a view. |
 | `build` | `dev` with `expose: [userns]`, for BitBake and tools that make a namespace for each task. |
 | `yocto` | `build` with a private home that holds a copy of `~/.gitconfig`. |
+| `docker` | `dev` with host runtime sockets visible. For trusted work only. |
+
+On Linux, `dev`, `lockdown`, and profiles that extend them hide the host `/run` by default, including the system D-Bus and Docker sockets there. This also applies to stored `dev` and `lockdown` profiles that omit `mounts`. The tool does not start if fyai cannot set up the cover. In a project view, fyai sets up the cover when it starts the view.
+
+Use `/session profile docker` to opt in to the standard local Docker socket (`/var/run/docker.sock`). Docker must already be running, and your user must have permission to connect. **This profile also exposes other host sockets under `/run`. The Docker daemon can act outside fyai's sandbox, so do not use this profile for untrusted work.**
 
 `dev` reads and writes the project, runs the toolchains of the user and reads the git configuration.
 
@@ -1566,7 +1571,7 @@ Landlock cannot hide `.fyai` from a tool and still let the tool create files in 
 | `bwrap` | fyai starts one bubblewrap process that holds the namespaces. Each tool joins them. |
 | `none` | Landlock denies the arena. A tool cannot create files directly in the project root. |
 
-If neither works, fyai warns at the start and when the profile changes, and falls back to Landlock for the arena. Ubuntu 24.04 and later restrict user namespaces with AppArmor, so a stock install is in this case. Either of these fixes is enough.
+If neither works, fyai falls back to Landlock for the arena only when the profile does not require tmpfs mounts. Ubuntu 24.04 and later restrict user namespaces with AppArmor. Use one of these fixes to enable covers.
 
 Install the AppArmor profile of fyai:
 
@@ -1620,7 +1625,8 @@ sandbox_profiles:
 - A directory is an overlay of the original. Nothing is copied, and the original does not change. With `method: copy` it is a copy that shares blocks with the original where the file system can.
 - The paths that the sandbox grants under the home, the project among them, are mounted into the tree and stay visible.
 - A path under a `deny` entry is left out.
-- `mounts` makes other binds and overlays.
+- `mounts` makes other binds and overlays. On Linux, `{ kind: tmpfs, target: /path }` covers an existing absolute directory with an initially empty, private tmpfs. Tmpfs mounts have no `source`, are writable by default (`mode: rw`), can be read-only (`mode: ro`), and are set up when a project view starts too.
+- Set `if_exists: true` to skip a tmpfs target only if it is missing. The built-ins use this for `/var/run`, which can be a symlink to `/run`. `mounts: []` replaces an inherited mount list. macOS ignores `tmpfs` entries; they do not restrict macOS socket connections.
 - A host that cannot make a namespace cannot make the home. `sandbox_on_failure` then chooses between a warning and a stop.
 
 ### Exposures
@@ -1641,6 +1647,8 @@ The `yocto` profile has a private home, so a program that reads `~/.netrc` gets 
 
 - `warn` (default) reports the cause once, with the fix, and runs the tool without the sandbox.
 - `fail` stops the tool and says why. Use it where an unconfined tool is not acceptable.
+
+On Linux, a profile with required tmpfs mounts always stops the tool if confinement cannot be set up, even with `warn`.
 
 ### PATH
 

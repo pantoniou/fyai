@@ -72,12 +72,15 @@ the restriction for every program of the host, so prefer the profile.
 
 ## What fyai says
 
-When the sandbox is on, the project has a `.fyai` directory, and neither `userns`
-nor `bwrap` works, fyai warns one time at the start and when the sandbox profile
-changes:
+When the sandbox is on and neither `userns` nor `bwrap` works, profiles that
+require tmpfs mounts (including `dev` and `lockdown`) refuse to start tools
+outside a view. Enable one of the cover methods above.
+
+For other profiles, if the project has a `.fyai` directory, fyai warns at the
+start and when the sandbox profile changes:
 
 ```
-sandbox 'dev': this host does not let fyai hide the project arena in a namespace, so a tool cannot create files in the project root. User namespaces are restricted (Ubuntu 24.04 and later) and bubblewrap is not usable
+sandbox 'PROFILE': this host does not let fyai hide the project arena in a namespace, so a tool cannot create files in the project root. User namespaces are restricted (Ubuntu 24.04 and later) and bubblewrap is not usable
 to fix it, install the AppArmor profile: `fyai sandbox apparmor | sudo tee /etc/apparmor.d/fyai >/dev/null && sudo apparmor_parser -r /etc/apparmor.d/fyai`; or install bubblewrap with its AppArmor profile (doc/apparmor-userns.md); or set `sandbox_cover: none` to keep this and say no more
 ```
 

@@ -97,7 +97,7 @@ terminal](doc/img/demo.gif)
 
 - Landlock confinement of tool commands: project grant, extra paths, denied
   paths and TCP and UDP port limits.
-- Profiles: `dev` (default), `lockdown`, `build`, `yocto` and your own.
+- Profiles: `dev` (default), `lockdown`, `build`, `yocto`, `docker` (trusted work only) and your own.
   Profiles can extend each other.
 - A private home for tools, with copied files and extra mounts.
 - Cover of the project arena in a mount namespace (user namespace or
