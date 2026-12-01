@@ -852,6 +852,10 @@ conversation", which the model can read and correct; one that names none gets
 the newest event of the member. When the owner is gone, a member's calls get
 an error that the source is not connected.
 
+The delivery with an acknowledgement is the server's, not the
+conversations': `fyai session send` with `start` or `wait` uses it too
+(doc/fyai-fleet-sdd.md, section 7).
+
 A line source names conversations from its JSON lines: `conversation: /room`
 (or a list) on a `lines:` entry, `--conversation POINTER` of `fyai source
 lines`.

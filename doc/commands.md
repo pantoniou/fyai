@@ -3655,7 +3655,7 @@ its view and the project: `push` writes its changes into the project, and
 | `interrupt` | interrupt the turn of a live session |
 | `kill` | end a live session |
 | `list`, `ps` | list the live sessions of the project |
-| `send` | send a message to a live session |
+| `send` | send a message to a session |
 
 With no command, `status` runs.
 
@@ -3711,15 +3711,18 @@ of the fleet (`fleet list`).
 
 ## fyai session send
 
-send a message to a live session
+send a message to a session
 
-**Usage:** `fyai session send [--from NAME] NAME TEXT...`
+**Usage:** `fyai session send [--from NAME] [--wait] NAME TEXT...`
 
-Send TEXT to the live session NAME (BRANCH, or PROJECT:BRANCH of the
+Send TEXT to the session NAME (BRANCH, or PROJECT:BRANCH of the
 fleet), also to one that a client drives. The model gets it as the
 event `[message 'FROM']` with the text as its body: an idle session
 runs a turn for it, a running one reads it at its next round. A client
-of the session sees it as it sees an event.
+of the session sees it as it sees an event. A stored session that no
+process runs starts at the server of its project, parked. With
+`--wait` the command returns when the session has published the turn
+that holds the message, and fails when the session ends first.
 
 
 ### Arguments
@@ -3734,6 +3737,7 @@ of the session sees it as it sees an event.
 | Option | Description |
 | --- | --- |
 | `--from NAME` | who the message is from (default user) |
+| `--wait` | return when the session has published the message |
 | `--output FORMAT` | write the result as markdown, json, or yaml; see `help output` |
 | `-h`, `--help` | show this help |
 
@@ -7681,7 +7685,7 @@ its view and the project: `push` writes its changes into the project, and
 | `profile` | select the sandbox profile of the tools, or list the profiles |
 | `pull` | take the project as it is now into the session |
 | `push` | apply the changes of the session to the project |
-| `send` | send a message to a live session |
+| `send` | send a message to a session |
 | `status` | show the isolation of this session |
 | `yolo` | take off the isolation of the session |
 
@@ -7737,15 +7741,18 @@ of the fleet (`fleet list`).
 
 ## /session send
 
-send a message to a live session
+send a message to a session
 
-**Usage:** `/session send [--from NAME] NAME TEXT...`
+**Usage:** `/session send [--from NAME] [--wait] NAME TEXT...`
 
-Send TEXT to the live session NAME (BRANCH, or PROJECT:BRANCH of the
+Send TEXT to the session NAME (BRANCH, or PROJECT:BRANCH of the
 fleet), also to one that a client drives. The model gets it as the
 event `[message 'FROM']` with the text as its body: an idle session
 runs a turn for it, a running one reads it at its next round. A client
-of the session sees it as it sees an event.
+of the session sees it as it sees an event. A stored session that no
+process runs starts at the server of its project, parked. With
+`--wait` the command returns when the session has published the turn
+that holds the message, and fails when the session ends first.
 
 
 ### Arguments
@@ -7760,6 +7767,7 @@ of the session sees it as it sees an event.
 | Option | Description |
 | --- | --- |
 | `--from NAME` | who the message is from (default user) |
+| `--wait` | return when the session has published the message |
 | `-h`, `--help` | show this help |
 
 ## /session interrupt

@@ -307,10 +307,19 @@ hello capability and target the project's server:
 
 | Server request | Forwarded worker request | Behavior |
 | --- | --- | --- |
-| `fyai_session_send {branch, text, from}` | `fyai_message` | Delivers `[message 'FROM']` with `text` as the body. Starts a new turn if idle, or queues for the next model round if busy. |
+| `fyai_session_send {branch, text, from, start, wait}` | `fyai_message` | Delivers `[message 'FROM']` with `text` as the body. Starts a new turn if idle, or queues for the next model round if busy. With `start`, a stored session that no process runs starts parked first. With `wait`, the answer comes when the session has published the turn that holds the message. |
 | `fyai_session_interrupt {branch}` | `interrupt` | Interrupts the active turn (equivalent to pressing Escape). |
 | `fyai_session_answer {branch, answer}` | `fyai_supervise_answer` | Resolves the first open question using a 1-based option index or free-form text. Multi-question batches are rejected. |
 | `fyai_session_close {branch, force}` | `SIGTERM` or `SIGKILL` | Terminates the worker (`session kill`). |
+
+A send with `start` or `wait` goes the way of an event of a conversation
+(doc/event-sources-sdd.md, "Conversations in the project server, as
+built"): the server delivers the message with an acknowledgement id, the
+worker reports it with `fyai_event_ack` once the turn is published, and the
+server answers the client then; a worker that ends first, or refuses the
+message, fails the request. `session send` and the `fleet` tool send with
+`start`, so a stored member starts for a message and gets it as a message;
+`session send --wait` waits for the publish.
 
 The server forwards supervisor requests using a watcher prefix so responses
 return only to the supervisor; the supervisor connection does not receive the
@@ -375,9 +384,10 @@ arena; subsequent processes opening that arena map it at that recorded base.
 When `TASK` is provided, `fleet create` immediately starts a session following
 the same rules as `fleet start` and returns both results.
 
-Deferred: commands targeting `stored` or `lost` sessions directly (currently
-they require a live session; use `fleet start` or `resume` first), `--view` on
-`fleet start`, and a `session watch` alias.
+`session send` starts a `stored` or `lost` session at its server (section
+7). Deferred: the other commands targeting `stored` or `lost` sessions
+directly (they require a live session; use `fleet start` or `resume` first),
+`--view` on `fleet start`, and a `session watch` alias.
 
 ## 9. Lineage and tasks
 
