@@ -190,7 +190,14 @@ fyai serve                                   (front: listener, registry, fan-out
 - **End.** `fyai serve` stops on SIGINT or SIGTERM, on `fyai serve stop` through
   its socket, or, if configured, after an idle time. It ends each worker as an
   invocation ends its children. A turn in flight is interrupted and keeps its
-  completed steps.
+  completed steps. A worker ends its event sources first, so it has five
+  seconds to end before it is killed (a source that does not end at the end of
+  its input has a second and a half). `fyai serve stop` returns when the
+  server is gone: the server answers the request first, ends its workers, and
+  removes its socket last, and the command waits for that and for the end of
+  the server process (15 seconds at the most; a build that checks for leaks
+  at exit ends later than it removes its socket), so nothing of the server
+  writes into the project after it returns.
 
 The infrastructure of serve - registry, admission, fan-out, workers - is the
 base for later work that needs several sessions in one process, such as an
