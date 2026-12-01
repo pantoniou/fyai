@@ -13,7 +13,7 @@
 int sandbox_path_visible(void)
 {
 	static const struct fyai_sandbox_path allow[] = {
-		{ "/home/u/.cargo/bin", FYAI_SB_RO },
+		{ .path = "/home/u/.cargo/bin", .mode = FYAI_SB_RO },
 	};
 	static const char *const deny[] = { "/home/u/proj/secret" };
 	static const char *const hide[] = { "/home/u/proj/.fyai" };

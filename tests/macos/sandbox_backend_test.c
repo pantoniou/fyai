@@ -19,7 +19,7 @@ int main(void)
 	char compiler[4096], sdk[4096];
 	const char *deny[1];
 	struct fyai_sandbox_spec spec = { .strict = true };
-	struct fyai_sandbox_path grant = { "/tmp", FYAI_SB_EDIT };
+	struct fyai_sandbox_path grant = { .path = "/tmp", .mode = FYAI_SB_EDIT };
 	pid_t child;
 	int fd, status;
 	FILE *stream;
