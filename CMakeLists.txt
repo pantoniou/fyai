@@ -1146,6 +1146,9 @@ install(FILES
     DESTINATION share/doc/fyai
 )
 
+# The Python client library of event generators (doc/event-attach-sdd.md)
+install(FILES python/fyai_source.py DESTINATION share/fyai/python)
+
 # tags and cscope support
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/tags.cmake)
 
