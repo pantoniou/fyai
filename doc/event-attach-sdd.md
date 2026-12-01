@@ -1,8 +1,8 @@
 # Software Design Document: Attached event sources
 
 - **Project:** pantoniou/fyai
-- **Status:** Steps 1 and 2 of section 13 are built (see "Step 1, as built"
-  and "Step 2, as built"); the rest is design. It rests on the event core (`src/events/fyai_evcore.[ch]`,
+- **Status:** Steps 1, 2 and 4 of section 13 are built (see "Step 1, as
+  built", "Step 2, as built" and "Step 4, as built"); the rest is design. It rests on the event core (`src/events/fyai_evcore.[ch]`,
   see `doc/event-sources-sdd.md`, "The event core, as built") and on the
   project server (`doc/remote-sessions-sdd.md`, `doc/fyai-fleet-sdd.md`).
 - **Repository path:** `doc/event-attach-sdd.md`
@@ -129,6 +129,66 @@ The lifetime of section 7, for the sources of step 1.
   list until it ends, as for any removed source); the `source` rows do not
   show the age of a detach; a call of the tools of a generator while it is
   detached is not tested.
+
+## 1.3 Step 4, as built: the client library
+
+`python/fyai_source.py` (stdlib and threads; installed to
+`share/fyai/python`) is the client of section 10. One `Source(name, kinds,
+tools)` is an event source two ways: `run_attach(socket_path=None,
+project=None)` attaches to the project server, `run_stdio()` serves the same
+MCP messages on stdin and stdout for a source that fyai starts, so a source
+runs either way from the same code (tested with a pipe; `slack-source.py`, the
+stdio variant of the Slack source, still has its own protocol code and was not
+ported).
+
+- **API.** `send(kind, id, data, cursor=None, **extra)` queues an event
+  (bounded, `QueueFull`; the cursor is a counter by default) and sends it
+  within the credit that `initialize` and the acks give. `tool(name,
+  description, schema)` is a decorator for the handler of a bound action: it
+  returns a string or an MCP result, and an exception is an error result; it
+  runs on a thread of its own, so a slow Slack call does not delay a ping.
+  Callbacks: `on_ack(ack)` (an `Ack`: `id`, `cursor`, `credits`, `branch`,
+  `dropped`, `answered`, `published`), `on_rejected(id, problems)`,
+  `on_resume(info, forgotten_ids)`, `on_attached(info)`; `healthy()` makes
+  `ping` an error while the generator's own connection is down.
+  `start_attach` runs the attach on a thread and waits for the first one.
+- **Finding the server.** An explicit path, `FYAI_SOCKET`, or
+  `.fyai/unix/remote.sock` of a project directory or of the nearest directory
+  above the current one.
+- **Reconnect.** A connection that ends, a server that is not there, an
+  attach refused with `no session` or `runs already`, and a `fyai_source_close`
+  attach again after 500 ms, doubling to 30 s; the wait starts over after a
+  connection that served. Any other refusal (a configured server of that name)
+  raises `AttachRefused`.
+- **Resend after the cursor.** The queue of events that fyai has not
+  acknowledged survives the connection. After an attach the events up to the
+  one whose cursor equals the cursor of the answer are forgotten (fyai has
+  them; `on_resume` names them), and the rest are sent again, in order, once
+  the kinds are listed. A cursor that matches no queued event forgets nothing:
+  all are sent again, and fyai's ring drops what it has. Credit and the
+  listed state start over with each connection. The library keeps no file; a
+  generator that must survive its own restart keeps the events itself until
+  `on_ack`, `on_rejected` or `on_resume` says to forget them, and `send`s them
+  again (the Slack variant's journal).
+- **Tests.** `tests/fyai_source_test.py` against a fake project server
+  (16 tests: the attach frames and answers, ping and an unhealthy ping, a
+  refusal for good and transient refusals, finding the socket, credits, ack,
+  rejected and dropped callbacks, the bounded queue, tools, reattach, the
+  growth and the cap of the backoff, resend after the cursor and after an
+  unknown cursor, credit that starts over, and stdio), run by the case
+  `fyai_source_library`; `serve_attach_library` runs a generator written with
+  the library (`tests/mock/mock_attach_lib.py`) against a real server: acks
+  with the cursor and the branch, rejections with their reasons, and a
+  generator that starts again with a queue that holds an event fyai has, which
+  the library does not send.
+- **Slack.** `slack-source-attach.py` in the Slack project is the Slack side
+  of `slack-source.py` on this library, with its README section and a test of
+  the mapping with a fake Slack. It has not run against real Slack.
+- **Deviations from section 10.** The raw `mock_attach_source.py` stays: it
+  tests frames and refusals that the library hides (a second attach by hand,
+  a mute generator). `list_changed` (a source that changes its kinds while
+  attached) is not offered, and `initialize` does not hand the cursor to the
+  generator: the attach answer does. There is no asyncio variant.
 
 ## 2. Goals and non-goals
 
@@ -390,7 +450,7 @@ Hermetic, with a mock generator over a socket pair:
 3. The `sources:` configuration with `attach: true`, and
    `--listen-sources`.
 4. The Python client library, and the Slack source moved to it (the file
-   that `fyai/slack-source.py` is today).
+   that `fyai/slack-source.py` is today). Built, section 1.3.
 5. HTTPS, tokens, the trust ceiling, `fyai source token`.
 
 ## 14. Open questions
