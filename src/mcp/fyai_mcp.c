@@ -1732,6 +1732,7 @@ static void mcp_ev_answer_line(struct fyai_evcore *core, FILE *mf,
 }
 
 static const struct fyai_evcore_ops mcp_ev_ops = {
+	.noun = "MCP server",
 	.name = mcp_ev_name,
 	.session = mcp_ev_ctx,
 	.transient = mcp_ev_transient,

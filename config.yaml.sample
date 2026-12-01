@@ -189,6 +189,13 @@ fleet:
   approve: start
   # The most members that a root session supervises at once (0: no limit).
   max_live: 8
+  # Route the changes of the members that a root session supervises, as
+  # events of the source fleet: with none, a member is trusted as the owner
+  # and every change reaches the model.
+  # events:
+  #   principals: {}
+  #   trust: owner
+  #   route: []
 # The title that /title asks the model for; the summary shows with --summary.
 title:
   # Title a new session after its first exchange, unless it has a title.

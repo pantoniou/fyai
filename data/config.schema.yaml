@@ -768,6 +768,52 @@ properties:
           The most members that a root session supervises at one time; a
           start above it waits as a queued task and starts when a member
           ends. 0 sets no limit.
+      events:
+        type: object
+        additionalProperties: false
+        description: >-
+          Route the changes of the members that a root session supervises.
+          Each change is an event of the source `fleet`, kind
+          `session_state`, with the record {source, kind, id, principal,
+          trust, data}: the principal is the member, PROJECT:BRANCH, and the
+          data is {session, branch, state: waiting|idle|ended, last?,
+          crashed?}. With no setting a member is trusted as the owner and
+          each change reaches the model. See doc/event-sources-sdd.md.
+        properties:
+          principals:
+            type: object
+            description: >-
+              Map a member, PROJECT:BRANCH, to a trust level. Only a change
+              of an owner reaches the model as a report; any other is marked
+              as data. A member that is not here has the trust of `trust`.
+            additionalProperties:
+              type: string
+              enum: [owner, known, anyone]
+              description: The trust level of this member.
+          trust:
+            type: string
+            enum: [owner, known, anyone]
+            default: owner
+            description: >-
+              The trust of a member that principals does not list.
+          route:
+            type: array
+            description: >-
+              Route each change with rules, in order: the first whose when,
+              a JSON Schema of the record, matches decides. drop wakes
+              nobody; wake delivers the change. No match wakes.
+            items:
+              type: object
+              additionalProperties: false
+              description: One rule of the route.
+              required: [do]
+              properties:
+                when:
+                  description: The JSON Schema that the record matches.
+                do:
+                  type: string
+                  enum: [drop, wake]
+                  description: Drop the change, or wake the session with it.
   title:
     x-fyai-model: read
     type: object

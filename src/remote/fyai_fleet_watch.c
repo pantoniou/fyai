@@ -12,6 +12,7 @@
 #include "fyai_app.h"
 #include "fyai_buf.h"
 #include "fyai_config.h"
+#include "fyai_evcore.h"
 #include "fyai_fleet.h"
 #include "fyai_fleet_ops.h"
 #include "fyai_fleet_watch.h"
@@ -206,7 +207,241 @@ static void fleet_watch_titles(struct fyai_ctx *ctx)
 	}
 }
 
-/* Handle a session_state frame and inject a model event when actionable. */
+/*
+ * In-process `fleet` event source: no external ack/reject peer and no
+ * persisted cursor.
+ */
+#define FLEET_SOURCE "fleet"
+#define FLEET_KIND "session_state"
+
+static struct fyai_fleet_watch *fleet_of_core(const struct fyai_evcore *core)
+{
+	return container_of(core, struct fyai_fleet_watch, ev);
+}
+
+static const char *fleet_ev_name(const struct fyai_evcore *core)
+{
+	(void)core;
+	return FLEET_SOURCE;
+}
+
+static struct fyai_ctx *fleet_ev_ctx(struct fyai_evcore *core)
+{
+	return fyai_fleet_watch_ctx(fleet_of_core(core));
+}
+
+static struct fy_generic_builder *fleet_ev_transient(struct fyai_evcore *core)
+{
+	return fyai_ctx_transient_gb(fleet_ev_ctx(core));
+}
+
+static struct fy_generic_builder *fleet_ev_arena(struct fyai_evcore *core)
+{
+	return fleet_ev_ctx(core)->cfg->gb;
+}
+
+static struct fyai_diag *fleet_ev_diag(struct fyai_evcore *core)
+{
+	return fleet_ev_ctx(core)->cfg->diag;
+}
+
+static struct fyai_cfg *fleet_ev_cfg(struct fyai_evcore *core)
+{
+	return fleet_ev_ctx(core)->cfg;
+}
+
+static struct fyai_evcore *fleet_ev_find(void *owner, const char *name)
+{
+	struct fyai_fleet_watch *fw = owner;
+
+	return strcmp(name, FLEET_SOURCE) ? NULL : &fw->ev;
+}
+
+static void fleet_ev_ack(struct fyai_evcore *core,
+			 struct fy_generic_builder *gb, const char *id,
+			 const char *cursor, const char *branch, bool published)
+{
+	(void)core, (void)gb, (void)id, (void)cursor, (void)branch;
+	(void)published;
+}
+
+static void fleet_ev_reject(struct fyai_evcore *core,
+			    struct fy_generic_builder *gb, fy_generic params,
+			    fy_generic problems)
+{
+	(void)core, (void)gb, (void)params, (void)problems;
+}
+
+static void fleet_ev_handled(struct fyai_evcore *core,
+			     struct fy_generic_builder *gb, const char *id,
+			     long long credits, const char *how)
+{
+	(void)core, (void)gb, (void)id, (void)credits, (void)how;
+}
+
+static void fleet_ev_publish(struct fyai_evcore *core)
+{
+	(void)core;
+}
+
+static bool fleet_ev_has_conv(struct fyai_evcore *core)
+{
+	(void)core;
+	return false;
+}
+
+static int fleet_ev_conv_sink(struct fyai_evcore *core, const char *id,
+			      const char *branch, const char *from, char *text,
+			      void (*ack)(void *, bool), void *ackdata)
+{
+	(void)core, (void)id, (void)branch, (void)from, (void)text;
+	(void)ack, (void)ackdata;
+	return 1;
+}
+
+/* Fleet routes allow drop/wake only; no decider is configured. */
+static void fleet_ev_decide(struct fyai_evcore *core,
+			    struct fy_generic_builder *gb, fy_generic rule,
+			    fy_generic record, const char *cursor)
+{
+	(void)rule;
+	fyai_evcore_deliver(core, gb, record, cursor, NULL);
+}
+
+static void fleet_ev_answer_line(struct fyai_evcore *core, FILE *mf,
+				 const char *kind, const char *id)
+{
+	(void)core, (void)mf, (void)kind, (void)id;
+}
+
+/* Format a member state transition or lifecycle notice for the model. */
+static char *fleet_ev_text(struct fyai_evcore *core,
+			   struct fy_generic_builder *gb, const char *kind,
+			   const char *id, fy_generic data)
+{
+	fy_generic session = fy_get(data, "session", fy_invalid);
+	fy_generic state = fy_get(data, "state", fy_invalid);
+	fy_generic last = fy_get(data, "last", fy_invalid);
+	const char *name = fy_is_string(session) ? fy_castp(&session, "") : "?";
+	char *out = NULL;
+	int rc;
+
+	(void)core, (void)gb, (void)id;
+	if (strcmp(kind, FLEET_KIND))
+		return NULL;
+	if (fy_equal(state, "idle"))
+		rc = asprintf(&out, "[session '%s' idle]\n%s", name,
+			      fy_is_string(last) ? fy_castp(&last, "") : "");
+	else if (fy_equal(state, "waiting"))
+		rc = asprintf(&out, "[session '%s' waiting]\nA question of "
+			      "the session waits for an answer.", name);
+	else
+		rc = asprintf(&out, "[session '%s' %s]", name,
+			      fy_equal(state, "ended") ? "ended" : "running");
+	return rc < 0 ? NULL : out;
+}
+
+static const struct fyai_evcore_ops fleet_ev_ops = {
+	.noun = "built-in source",
+	.text = fleet_ev_text,
+	.name = fleet_ev_name,
+	.session = fleet_ev_ctx,
+	.transient = fleet_ev_transient,
+	.arena = fleet_ev_arena,
+	.diag = fleet_ev_diag,
+	.cfg = fleet_ev_cfg,
+	.find = fleet_ev_find,
+	.ack = fleet_ev_ack,
+	.reject = fleet_ev_reject,
+	.handled = fleet_ev_handled,
+	.publish = fleet_ev_publish,
+	.has_conv = fleet_ev_has_conv,
+	.conv_sink = fleet_ev_conv_sink,
+	.decide = fleet_ev_decide,
+	.answer_line = fleet_ev_answer_line,
+};
+
+/*
+ * Register `session_state` and `session_notice` schemas. Both use
+ * `/session` (PROJECT:BRANCH) as principal for `fleet.events.principals`.
+ */
+static fy_generic fleet_ev_kinds(struct fy_generic_builder *gb)
+{
+	fy_generic string = fy_mapping(gb, "type", "string");
+	fy_generic states = fy_sequence(gb, "running", "waiting", "idle", "ended");
+	fy_generic props, schema;
+
+	props = fy_mapping(gb, "session", string);
+	props = fy_assoc(gb, props, "branch", string);
+	props = fy_assoc(gb, props, "state", fy_mapping(gb, "enum", states));
+	props = fy_assoc(gb, props, "last", string);
+	props = fy_assoc(gb, props, "crashed", fy_mapping(gb, "type", "boolean"));
+	schema = fy_mapping(gb, "type", "object");
+	schema = fy_assoc(gb, schema, "required",
+			  fy_sequence(gb, "session", "branch", "state"));
+	schema = fy_assoc(gb, schema, "properties", props);
+	return fy_mapping(gb, FLEET_KIND, fy_mapping(gb, "principal", "/session",
+						     "schema", schema));
+}
+
+/*
+ * Initialize `fleet` event kinds and `fleet.events` policy once. Defaults to
+ * owner trust and wake-all routing when unconfigured; invalid policy config
+ * is logged and falls back to empty policy.
+ */
+static void fleet_ev_ready(struct fyai_ctx *ctx)
+{
+	struct fyai_fleet_watch *fw = ctx->fleet;
+	struct fy_generic_builder *arena = ctx->cfg->gb;
+	fy_generic config = fy_get(fy_get(ctx->cfg->config_doc, "fleet",
+					  fy_invalid), "events", fy_invalid);
+	fy_generic trust;
+
+	if (fw->ev_ready)
+		return;
+	fw->ev_ready = true;
+	fyai_evcore_init(&fw->ev, &fleet_ev_ops, fw);
+	fw->ev.kinds = fleet_ev_kinds(arena);
+	fw->ev.listed = true;
+	if (fy_is_mapping(config) && fyai_evcore_policy(&fw->ev, config))
+		(void)fyai_evcore_policy(&fw->ev, fy_map_empty);
+	/* Unlisted members inherit source default trust (owner unless set). */
+	trust = fy_get(config, "trust", fy_invalid);
+	fw->ev.unlisted = fy_is_string(trust) ? fw->ev.trust : "owner";
+	fw->ev.trust = fy_is_string(trust) ? fw->ev.trust : "owner";
+}
+
+/*
+ * Emit a `fleet` `session_state` event for member @w transitioning to @state
+ * (with optional reply @last and @crashed flag).
+ */
+static void fleet_ev_send(struct fyai_ctx *ctx, const struct fyai_fleet_watcher *w,
+			  const char *state, const char *last, bool crashed)
+{
+	struct fyai_fleet_watch *fw = ctx->fleet;
+	struct fy_generic_builder *gb = fyai_ctx_transient_gb(ctx);
+	const char *branch = strchr(w->name, ':');
+	fy_generic data;
+	char id[48];
+
+	fleet_ev_ready(ctx);
+	if (!gb)
+		return;
+	data = fy_mapping(gb, "session", (const char *)w->name,
+			  "branch", branch ? branch + 1 : w->name,
+			  "state", state);
+	if (last)
+		data = fy_assoc(gb, data, "last", last);
+	if (crashed)
+		data = fy_assoc(gb, data, "crashed", true);
+	snprintf(id, sizeof(id), "fleet-%lu", ++fw->ev_seq);
+	/* Local source: replenish credit unconditionally. */
+	fw->ev.credits = FYAI_EVCORE_CREDITS;
+	fyai_evcore_receive(&fw->ev, gb, fy_mapping(gb, "kind", FLEET_KIND,
+						    "id", id, "data", data));
+}
+
+/* Handle a session_state frame and emit a `fleet` event when actionable. */
 static void fleet_watch_frame(struct jsonrpc_conn *conn, fy_generic frame,
 			      void *data)
 {
@@ -214,7 +449,6 @@ static void fleet_watch_frame(struct jsonrpc_conn *conn, fy_generic frame,
 	struct fyai_ctx *ctx = fyai_fleet_watch_ctx(w->owner);
 	fy_generic state = fy_get(frame, "state", fy_invalid);
 	fy_generic last = fy_get(frame, "last", fy_invalid);
-	int rc = 0;
 
 	(void)conn;
 	if (!fy_equal(fy_get(frame, "type", fy_invalid), "fyai") ||
@@ -230,22 +464,16 @@ static void fleet_watch_frame(struct jsonrpc_conn *conn, fy_generic frame,
 	fleet_watch_panel(ctx);
 	/* Suppress idle transitions without a reply payload. */
 	if (fy_equal(state, "idle") && fy_is_string(last))
-		rc = fyai_event_injectf(w->owner->waitq, "[session '%s' idle]\n%s",
-					w->name, fy_castp(&last, ""));
+		fleet_ev_send(ctx, w, "idle", fy_castp(&last, ""), false);
 	else if (fy_equal(state, "waiting"))
-		rc = fyai_event_injectf(w->owner->waitq, "[session '%s' waiting]\n"
-					"A question of the session waits for an "
-					"answer.", w->name);
+		fleet_ev_send(ctx, w, "waiting", NULL, false);
 	else if (fy_equal(state, "ended")) {
-		rc = fyai_event_injectf(w->owner->waitq, "[session '%s' ended]",
-					w->name);
 		w->ended = true;
 		w->crashed = fy_get(frame, "crashed", false);
+		fleet_ev_send(ctx, w, "ended", NULL, w->crashed);
 	} else {
 		return;
 	}
-	if (rc)
-		fyai_warning(ctx, "fleet: the change of '%s' was lost", w->name);
 	fyai_waiters_kick(ctx);
 }
 
@@ -318,10 +546,10 @@ int fyai_fleet_watch_add(struct fyai_ctx *ctx, const char *name)
 	fleet_watch_titles(ctx);
 	fleet_watch_panel(ctx);
 	/* Emit waiting event immediately if already blocked on input. */
-	if (!strcmp(state, "waiting") &&
-	    !fyai_event_injectf(fw->waitq, "[session '%s' waiting]\nA question of "
-				"the session waits for an answer.", name))
+	if (!strcmp(state, "waiting")) {
+		fleet_ev_send(ctx, fw->watchers, "waiting", NULL, false);
 		fyai_waiters_kick(ctx);
+	}
 	rc = 0;
 out:
 	if (w)
@@ -508,6 +736,9 @@ void fyai_fleet_watch_cleanup(struct fyai_fleet_watch *fw)
 		fw->watchers = w->next;
 		fleet_watcher_free(w);
 	}
+	if (fw->ev_ready)
+		fyai_evcore_release(&fw->ev);
+	fw->ev_ready = false;
 }
 
 void fyai_fleet_watch_abandon(struct fyai_fleet_watch *fw)

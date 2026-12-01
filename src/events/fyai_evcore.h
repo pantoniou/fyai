@@ -47,6 +47,13 @@ enum fyai_evcore_verdict {
  * sends nothing back.
  */
 struct fyai_evcore_ops {
+	/* What the source is called in a warning: "MCP server", for one. */
+	const char *noun;
+	/* The text of an event for the model in place of the card of the
+	 * core (malloc'd), or NULL for the card. The note that the sender is
+	 * not the owner stays with the core. */
+	char *(*text)(struct fyai_evcore *core, struct fy_generic_builder *gb,
+		      const char *kind, const char *id, fy_generic data);
 	/* The name of the source, for the header of an event and the log. */
 	const char *(*name)(const struct fyai_evcore *core);
 	/* The session, a builder for the values of one event, the one that
@@ -131,6 +138,9 @@ struct fyai_evcore {
 	 * names no principal, and the rules, [{when: schema, do: ...}]. */
 	fy_generic principals;
 	const char *trust;
+	/* The trust of a principal that principals does not list; NULL is
+	 * anyone. */
+	const char *unlisted;
 	fy_generic route;
 	struct fyai_evrecord records[FYAI_EVCORE_RECORDS];
 	unsigned int record_next;

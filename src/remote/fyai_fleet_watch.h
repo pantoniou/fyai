@@ -8,6 +8,8 @@
 #include <libfyaml.h>
 #include <libfyaml/libfyaml-generic.h>
 
+#include "fyai_evcore.h"
+
 struct fyai_ctx;
 struct fyai_loop;
 struct fyai_waitq;
@@ -16,7 +18,8 @@ struct fyai_fleet_watcher;
 /*
  * Root-session supervision of fleet members (doc/fyai-fleet-sdd.md, sec. 10).
  * Keeps one server connection per member started for an open task and delivers
- * member state transitions to the model as events:
+ * member state transitions to the model as `fleet` source events (kind
+ * `session_state`). Default formatting when `fleet.events` is unconfigured:
  *
  *   [session 'NAME' idle]      body contains the last assistant reply
  *   [session 'NAME' waiting]   a prompt awaits an answer
@@ -31,6 +34,15 @@ struct fyai_fleet_watch {
 
 	struct fyai_fleet_watcher *watchers;
 	bool restored;			/* open tasks already restored */
+
+	/*
+	 * Built-in `fleet` event source: routes member state transitions
+	 * (`session_state`) and lifecycle notices (`session_notice`) through
+	 * `fleet.events` policy.
+	 */
+	struct fyai_evcore ev;
+	bool ev_ready;			/* kinds and policy initialized */
+	unsigned long ev_seq;		/* monotonic event ID counter */
 };
 
 void fyai_fleet_watch_init(struct fyai_fleet_watch *fw, struct fyai_loop *loop,

@@ -26,14 +26,18 @@
 #include "utils.h"
 
 /*
- * The event source: an MCP server of the fyai/events extension, or any
- * other source that the session runs. A source lists its kinds, each with a
- * schema, and sends events. The core checks an event against the schema of
- * its kind, decides by the route of the configuration what becomes of it,
- * and queues it for the model or hands it to a conversation. When the turn
- * that takes it is published, the source is acknowledged and the credit
- * returns. See doc/event-sources-sdd.md.
+ * Event source core for MCP fyai/events servers and built-in sources.
+ * Validates incoming events against kind schemas, resolves principal trust,
+ * evaluates routing rules, and dispatches accepted events to the model queue
+ * or a conversation sink. Publishing the consuming turn acknowledges the
+ * source and returns its credit.
+ * See doc/event-sources-sdd.md.
  */
+
+static const char *ev_noun(const struct fyai_evcore *core)
+{
+	return core->ops->noun ? core->ops->noun : "event source";
+}
 
 static const char *ev_name(const struct fyai_evcore *core)
 {
@@ -103,8 +107,8 @@ static void evcore_reject(struct fyai_evcore *core,
 	if (!fyai_evcore_manual(core, fy_castp(&gid, (const char *)NULL), true))
 		core->ops->reject(core, gb, params, problems);
 	fyai_diag_type(core->ops->diag(core), FYAIET_WARNING,
-		       "MCP server '%s' sent an event that was rejected: %s%s",
-		       ev_name(core), fy_castp(&first, "?"),
+		       "%s '%s' sent an event that was rejected: %s%s",
+		       ev_noun(core), ev_name(core), fy_castp(&first, "?"),
 		       fy_len(problems) > 1 ? " (and more)" : "");
 	core->rejected++;
 	core->ops->publish(core);
@@ -240,23 +244,23 @@ int fyai_evcore_policy(struct fyai_evcore *core, fy_generic config)
 	if (fy_is_string(gtrust)) {
 		core->trust = evcore_trust_valid(fy_castp(&gtrust, ""));
 		if (!core->trust) {
-			fyai_diag_type(core->ops->diag(core), FYAIET_ERROR, "MCP server '%s': "
+			fyai_diag_type(core->ops->diag(core), FYAIET_ERROR, "%s '%s': "
 				       "trust is owner, known or anyone",
-				       ev_name(core));
+				       ev_noun(core), ev_name(core));
 			return -1;
 		}
 	}
 	if (!fy_is_mapping(principals) || !fy_is_sequence(route)) {
-		fyai_diag_type(core->ops->diag(core), FYAIET_ERROR, "MCP server '%s': "
+		fyai_diag_type(core->ops->diag(core), FYAIET_ERROR, "%s '%s': "
 			       "principals is a mapping and route a list",
-			       ev_name(core));
+			       ev_noun(core), ev_name(core));
 		return -1;
 	}
 	fy_foreach_key_value(key, v, principals)
 		if (!fy_is_string(v) || !evcore_trust_valid(fy_castp(&v, ""))) {
-			fyai_diag_type(core->ops->diag(core), FYAIET_ERROR, "MCP server "
+			fyai_diag_type(core->ops->diag(core), FYAIET_ERROR, "%s "
 				       "'%s': principal '%s' is owner, known "
-				       "or anyone", ev_name(core),
+				       "or anyone", ev_noun(core), ev_name(core),
 				       fy_castp(&key, "?"));
 			return -1;
 		}
@@ -272,21 +276,21 @@ int fyai_evcore_policy(struct fyai_evcore *core, fy_generic config)
 		report = fyai_schema_validate(tmp, when, fy_null);
 		decider = fy_get(rule, "decide", fy_invalid);
 		if (fy_is_valid(decider) == (*what || conv)) {
-			fyai_diag_type(core->ops->diag(core), FYAIET_ERROR, "MCP server '%s': "
+			fyai_diag_type(core->ops->diag(core), FYAIET_ERROR, "%s '%s': "
 				       "a rule does drop or wake, or names a "
-				       "decider with decide", ev_name(core));
+				       "decider with decide", ev_noun(core), ev_name(core));
 			goto out;
 		}
 		if (conv && !evcore_conversation_rule_valid(v)) {
-			fyai_diag_type(core->ops->diag(core), FYAIET_ERROR, "MCP server '%s': "
+			fyai_diag_type(core->ops->diag(core), FYAIET_ERROR, "%s '%s': "
 				       "a rule sends to conversations with do: "
 				       "{wake: branch-per-conversation, from: "
-				       "BRANCH, branch: PREFIX}", ev_name(core));
+				       "BRANCH, branch: PREFIX}", ev_noun(core), ev_name(core));
 			goto out;
 		}
 		if (*what && strcmp(what, "drop") && strcmp(what, "wake")) {
-			fyai_diag_type(core->ops->diag(core), FYAIET_ERROR, "MCP server '%s': "
-				       "a rule does drop or wake", ev_name(core));
+			fyai_diag_type(core->ops->diag(core), FYAIET_ERROR, "%s '%s': "
+				       "a rule does drop or wake", ev_noun(core), ev_name(core));
 			goto out;
 		}
 		why = NULL;
@@ -294,16 +298,16 @@ int fyai_evcore_policy(struct fyai_evcore *core, fy_generic config)
 		    (!fy_is_string(decider) ||
 		     fy_is_invalid(fyai_decider_get(core->ops->cfg(core), tmp,
 				fy_castp(&decider, ""), &why)))) {
-			fyai_diag_type(core->ops->diag(core), FYAIET_ERROR, "MCP server '%s': "
-				       "the decider of a rule: %s", ev_name(core),
+			fyai_diag_type(core->ops->diag(core), FYAIET_ERROR, "%s '%s': "
+				       "the decider of a rule: %s", ev_noun(core), ev_name(core),
 				       why ? why : "not a name");
 			goto out;
 		}
 		if (!(fy_is_mapping(when) || fy_is_bool(when)) ||
 		    fy_is_invalid(report)) {
-			fyai_diag_type(core->ops->diag(core), FYAIET_ERROR, "MCP server '%s': "
+			fyai_diag_type(core->ops->diag(core), FYAIET_ERROR, "%s '%s': "
 				       "a rule matches with a JSON Schema in "
-				       "when", ev_name(core));
+				       "when", ev_noun(core), ev_name(core));
 			goto out;
 		}
 	}
@@ -348,6 +352,8 @@ static const char *evcore_principal(struct fyai_evcore *core,
 			*p = '?';
 	who = fy_gb_intern_string(gb, safe);
 	free(safe);
+	if (core->unlisted)
+		*trustp = core->unlisted;
 	t = fy_get(core->principals, who, fy_invalid);
 	if (fy_is_string(t) && evcore_trust_valid(fy_castp(&t, "")))
 		*trustp = evcore_trust_valid(fy_castp(&t, ""));
@@ -461,7 +467,7 @@ static char *evcore_text(struct fyai_evcore *core,
 			 const char *decision)
 {
 	const char *json = emit_json_string(gb, data), *p;
-	char *out = NULL;
+	char *out = NULL, *own;
 	size_t len = 0;
 	FILE *mf;
 
@@ -470,18 +476,25 @@ static char *evcore_text(struct fyai_evcore *core,
 	mf = open_memstream(&out, &len);
 	if (!mf)
 		return NULL;
-	fprintf(mf, "[event '%s/%s'] %s", ev_name(core), kind, id);
-	if (principal)
-		fprintf(mf, " from %s (%s)", principal, trust);
-	fprintf(mf, "\n<external-data source=\"%s\" kind=\"%s\" id=\"%s\">\n",
-		ev_name(core), kind, id);
-	for (p = json; *p; p++) {
-		if (p[0] == '<' && p[1] == '/')
-			fputs("<\\", mf);
-		else if (*p != '\n' || p[1])
-			fputc(*p, mf);
+	own = core->ops->text ? core->ops->text(core, gb, kind, id, data) :
+	      NULL;
+	if (own) {
+		fputs(own, mf);
+		free(own);
+	} else {
+		fprintf(mf, "[event '%s/%s'] %s", ev_name(core), kind, id);
+		if (principal)
+			fprintf(mf, " from %s (%s)", principal, trust);
+		fprintf(mf, "\n<external-data source=\"%s\" kind=\"%s\" "
+			"id=\"%s\">\n", ev_name(core), kind, id);
+		for (p = json; *p; p++) {
+			if (p[0] == '<' && p[1] == '/')
+				fputs("<\\", mf);
+			else if (*p != '\n' || p[1])
+				fputc(*p, mf);
+		}
+		fputs("\n</external-data>", mf);
 	}
-	fputs("\n</external-data>", mf);
 	if (decision)
 		fprintf(mf, "\n%s", decision);
 	if (strcmp(trust, "owner"))
@@ -553,8 +566,8 @@ static int evcore_make(struct fyai_evcore *core,
 		if (ack)
 			evcore_ack(ack, false);
 		fyai_diag_type(core->ops->diag(core), FYAIET_WARNING,
-			       "an event of MCP server '%s' was lost; the "
-			       "server sends it again", ev_name(core));
+			       "an event of %s '%s' was lost; the "
+			       "server sends it again", ev_noun(core), ev_name(core));
 		return -1;
 	}
 	*textp = text;
@@ -575,8 +588,8 @@ void fyai_evcore_deliver(struct fyai_evcore *core,
 		return;
 	if (fyai_event_inject_acked(ctx->waitq, text, evcore_ack, ack))
 		fyai_diag_type(core->ops->diag(core), FYAIET_WARNING,
-			       "an event of MCP server '%s' was lost; the "
-			       "server sends it again", ev_name(core));
+			       "an event of %s '%s' was lost; the "
+			       "server sends it again", ev_noun(core), ev_name(core));
 }
 
 /*
@@ -656,8 +669,8 @@ static int evcore_deliver_conversation(struct fyai_evcore *core,
 	ack->branch = NULL;
 	if (fyai_event_inject_acked(ctx->waitq, text, evcore_ack, ack))
 		fyai_diag_type(core->ops->diag(core), FYAIET_WARNING,
-			       "an event of MCP server '%s' was lost; the "
-			       "server sends it again", ev_name(core));
+			       "an event of %s '%s' was lost; the "
+			       "server sends it again", ev_noun(core), ev_name(core));
 	return 0;
 }
 
