@@ -25,6 +25,13 @@ Implemented:
   tool.
 - For conversations: an idle session follows its branch (step 1 of
   "Conversations and active branches").
+- Conversations in the project server: the route `do: {wake:
+  branch-per-conversation, from: BRANCH}` gives each conversation a branch
+  that the source names and a member of the project server; the session that
+  runs the source (the owner, such as the root session of `fyai -b BRANCH
+  serve`) keeps the source, and members answer through the server and the
+  owner ("Conversations in the project server, as built"). Line sources name
+  conversations too, and `/mcp event` makes an event by hand.
 
 The rest is design; "Work, in order" says what is left.
 
@@ -749,33 +756,40 @@ fyai adds no coordination by default:
 1. A kind names its conversation with JSON pointers
    (`conversation: ["/channel", "/thread_ts"]`); their values in an event
    are the key.
-2. The route `do: {wake: branch-per-conversation}` maps the key to a branch
-   below the session's (`main/conv:KEY`, made safe as agent names are). A
-   new key forks a branch; a known key resumes it.
-3. The branch is run by a background sub-agent of the session, by name, as
-   `agent` resumes a named sub-agent. An event for a conversation whose
-   agent is running goes to it as a message (`agent_message`); one for an
-   idle conversation starts its next turn. Hosting the runner in a fleet
-   worker instead lets conversations outlive the session (durable hosting).
-4. The branch name is derived from the key, so a restart and a later
-   event of the same thread find the branch by name; nothing is stored.
-   A key too long for a name, or two keys that make the same safe name,
-   take a short hash of the key as a suffix. What a conversation means is
+2. The route `do: {wake: branch-per-conversation, from: BRANCH, branch:
+   PREFIX}` maps the key to the branch `PREFIX/VALUE/...` (`conv` by
+   default), the values as they are: the source chooses them, so it knows
+   the branch. A new key forks a branch from `from` with its store and none
+   of its conversation, so it has the model, the system prompt and the tools
+   of that branch; a known key resumes it.
+3. The branch is run by a worker of the project server, one for each
+   branch (`doc/fyai-fleet-sdd.md`). A sub-agent cannot run it: a sub-agent
+   has no MCP servers, so it could not call the bound actions. An event for
+   a conversation whose worker runs goes to it as a message; one for an
+   idle conversation starts its next turn. See "Conversations in the
+   project server, as built".
+4. The branch name is the key, so a restart and a later event of the same
+   thread find the branch by name; nothing is stored. A key that makes no
+   branch name is the source's mistake: the event is rejected and says
+   why. What a conversation means is
    the application's (a Slack bot is one example); fyai keeps no map of
    its own. User-defined entries in the store of a ref, readable by the
    model and the user, may later hold such data; not yet.
 5. No limit on how many conversations run at once. A queue in front of
    them belongs to the ticketing work that comes later.
-6. A conversation idle for `idle_branch` has its agent ended; its branch and
-   its head stay, and a new event resumes it.
+6. A conversation idle for `idle_branch` has its worker ended; its branch and
+   its head stay, and a new event resumes it. Not built: `serve/idle_ms`
+   ends an idle worker, and `idle_branch` is not read.
 7. Bound actions of a record answer from the conversation's branch, as they
-   do from the session.
+   do from the session. In the server, the worker calls them through the
+   server.
 8. The session sees a line for each live conversation in the live panel,
    and a report when one ends.
 
 Work, in order: idle sessions follow their branch (needed by watchers of a
 conversation too); the conversation key and the route; idle close; then
-views on request. Several runners active on one branch at once, with
+views on request. The key, the route and the workers are built, in the project
+server. Several runners active on one branch at once, with
 claims per event and leases at turn start, are left until a use needs
 them.
 
@@ -789,6 +803,116 @@ does not, as it keeps the rows it wrote. A re-read of the branch table no
 longer moves the entry that the next publish builds on: a publish onto a
 branch that moved meets `branch/on_conflict` instead of overwriting it.
 The same tick shows the warnings that came while the session was idle.
+
+**Conversations in the project server, as built.** The project server
+runs the conversations; the session that runs the event source keeps it.
+That session, the *owner*, is any session of the project at the server: a
+worker that the server started, or a terminal session that registered with
+it. `fyai -b BRANCH serve` starts a parked worker on BRANCH, the *root
+session*, and starts it again when it ends (three times a minute at most); it
+does not idle out. `-b` before `serve` names the root session only: the
+server does not pass it to its other workers.
+
+The route `do: {wake: branch-per-conversation, from: BRANCH, branch: PREFIX}`
+sends an event to its conversation. The kind names it with `conversation`,
+JSON Pointers into the data; the branch is PREFIX (`conv` by default) and the
+values, one component each, as they are: a string or an integer. An event
+whose values are missing or make no branch name is rejected with the reason.
+For each event, the owner:
+
+1. makes the branch from `from` when it is new (without `from`, from its own
+   branch), with the store of `from` and no conversation;
+2. sends the event to the server as `fyai_conv_send` with the text for the
+   model, the id of its acknowledgement, its lineage (`--fleet-parent`) and
+   its event sources as an `--mcp-config` for a new member.
+
+The server finds the member, the worker of the branch, or starts it parked,
+and delivers the event as a supervisor message with the id. The member sends
+`fyai_event_ack` when it has published the turn that holds it; the server
+passes it to the owner, which acknowledges the event to the source with
+`branch`, the branch that took it. When a member ends first, or cannot be
+started, the server tells the owner, and the source sends the event again. A
+member idle for `serve/idle_ms` ends; the next event starts it again on the
+stored branch. The owner never reports itself settled while it runs a source.
+With no project server to send to, the route wakes the session as a plain
+`wake` does.
+
+A member has no connection to the source. It starts with the sources of its
+owner as servers of its controller (`--mcp-config`, type `sdk`), and a
+configured server of the same name does not start in it, so a member that
+inherited the configuration of the source does not open a second
+connection. Its MCP messages go to the server, which passes them to the owner
+(`fyai_conv_mcp`); the owner answers `initialize`, `ping` and `tools/list`
+with the tools that the model sees (the arguments that the kind binds
+removed, `event` added) and runs `tools/call` through its own MCP client, so
+the arguments that the event binds are filled from its record there. The owner
+keeps the ids of the last 16 events that it sent to each member. A call that
+names another event gets a tool error, "that event is not of this
+conversation", which the model can read and correct; one that names none gets
+the newest event of the member. When the owner is gone, a member's calls get
+an error that the source is not connected.
+
+A line source names conversations from its JSON lines: `conversation: /room`
+(or a list) on a `lines:` entry, `--conversation POINTER` of `fyai source
+lines`.
+
+`/mcp event NAME KIND JSON [--id ID]` makes an event as if the source NAME had
+sent it, to try the routes: it is checked and routed as any event, and the
+source hears neither its acknowledgement nor its rejection. A bound action
+that the model calls for it runs on the source as for a real event.
+
+Where an event goes (`mcp_event_receive`, `mcp_event_route`,
+`mcp_conversation_branch`):
+
+```mermaid
+flowchart TD
+    E[notifications/fyai/event or /mcp event] --> V{schema and principal pass?}
+    V -- no --> X[rejected]
+    V -- yes --> R{first matching rule}
+    R -- drop --> D[dropped, acknowledged]
+    R -- decide --> DM[decider chooses drop or wake]
+    R -- wake / no rule --> W[wake this session]
+    R -- "wake: branch-per-conversation" --> K{kind names a conversation?}
+    K -- no --> W
+    K -- yes --> B{"PREFIX/VALUE/... a branch name?"}
+    B -- no --> X
+    B -- yes --> S{a project server to send to?}
+    S -- no --> W
+    S -- yes --> O[owner: make the branch, send fyai_conv_send]
+```
+
+One event, from the source to the reply:
+
+```mermaid
+sequenceDiagram
+    participant Src as Source
+    participant Own as Owner session (root on BRANCH)
+    participant Srv as Project server
+    participant Mem as Member on conv/C1/1.1
+    participant M as Model
+
+    Src->>Own: notifications/fyai/event (id, data)
+    Own->>Own: route: conv/C1/1.1, make the branch from `from` if new
+    Own->>Srv: fyai_conv_send (branch, text, ack, mcp_config, parent)
+    alt no member on the branch
+        Srv->>Mem: start a parked worker<br/>--mcp-config {"src":{"type":"sdk"}}
+    end
+    Srv->>Mem: control_request fyai_message (text, ack)
+    Mem->>M: [message 'src'] event text
+    M->>Mem: reply(text) or reply(event, text)
+    Mem->>Srv: control_request mcp_message tools/call
+    Srv->>Own: control_request fyai_conv_mcp (branch, message)
+    Own->>Own: event of this member? none named: its newest
+    Own->>Src: tools/call reply(channel, thread_ts, text)<br/>bound arguments from the record
+    Src-->>Own: result
+    Own-->>Srv: control_response mcp_response
+    Srv-->>Mem: control_response mcp_response
+    Mem->>Mem: turn published
+    Mem->>Srv: fyai_event_ack (id)
+    Srv->>Own: fyai_event_ack (id, published)
+    Own->>Src: notifications/fyai/ack (id, credits, branch)
+    Note over Srv,Own: A member that ends unpublished, or cannot start:<br/>published false, and the source sends the event again
+```
 
 ## Requests from the source
 
@@ -1036,9 +1160,12 @@ polling for liveness, and the token loading in every reply go away.
 12. GC beside a live session; durable hosting in `serve` or the fleet.
 
 State: 1 to 7 and 9 are built, and 2 but for `ping` on an interval
-(restart is built). Of 10, idle sessions follow their branch; the
-conversation key, the route, idle close and views are next. 8, 11 and 12
-are not started.
+(restart is built). Of 10, idle sessions follow their branch, and the
+conversation key, the route, the template branch and the workers are built in
+the project server, with the source in the owner session; idle close by
+`idle_branch` and views are next. 8, 11 and 12 are not started. Of 12, the
+root session of `fyai -b BRANCH serve` keeps a source running; GC beside a
+live server is not built.
 
 Gaps of what is built:
 
@@ -1048,7 +1175,7 @@ Gaps of what is built:
   restart of fyai forgets them ("Records").
 - `fyai source decide` calls no action of the source for a decision (see
   below).
-- Sub-agents get neither `source_start` nor `decide`.
+- Sub-agents get neither `source_start` nor `decide`, and no MCP servers.
 - Decisions: no images by https URL; no MCP tools in tool steps; the key
   of a decision model only from its environment variable under credential
   isolation; the `decide` tool passes its input as text only.

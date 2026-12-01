@@ -608,7 +608,7 @@ with `events: true`. See doc/event-sources-sdd.md.
 
 serve the lines of a command as events
 
-**Usage:** `fyai source lines [--kind KIND] [--json] [--schema FILE] [--schema-json JSON] [--cursor-file FILE] COMMAND...`
+**Usage:** `fyai source lines [--kind KIND] [--json] [--schema FILE] [--schema-json JSON] [--cursor-file FILE] [--conversation POINTER] COMMAND...`
 
 Run COMMAND once the client lists the kinds, and serve each line
 that it prints as an event of KIND (default `line`). With `--json`
@@ -639,6 +639,7 @@ reports it in its log and stays until the client goes.
 | `--schema FILE` | check each JSON line against this JSON Schema |
 | `--schema-json JSON` | check each JSON line against this JSON Schema, given as JSON |
 | `--cursor-file FILE` | keep the acknowledged offset of the output in FILE |
+| `--conversation POINTER` | name the conversation of a JSON line by the value at this JSON Pointer; repeat it for a key of several values |
 | `--output FORMAT` | write the result as markdown, json, or yaml; see `help output` |
 | `-h`, `--help` | show this help |
 
@@ -2988,8 +2989,9 @@ inspect and control the MCP servers
 
 **Usage:** `fyai mcp {oauth} ...`
 
-In a session, show the MCP servers, sign in to or out of one, or turn
-them all on or off. A verb imports the OAuth client of a server.
+In a session, show the MCP servers, sign in to or out of one, turn
+them all on or off, or make an event of an event source. A verb
+imports the OAuth client of a server.
 
 
 ### Commands
@@ -6599,16 +6601,18 @@ tokens. Keep the client registration and host ID for later sign-in.
 
 inspect and control the MCP servers
 
-**Usage:** `/mcp {login|logout|off|on|status} ...`
+**Usage:** `/mcp {event|login|logout|off|on|status} ...`
 
-In a session, show the MCP servers, sign in to or out of one, or turn
-them all on or off. A verb imports the OAuth client of a server.
+In a session, show the MCP servers, sign in to or out of one, turn
+them all on or off, or make an event of an event source. A verb
+imports the OAuth client of a server.
 
 
 ### Commands
 
 | Command | Description |
 | --- | --- |
+| `event` | make an event of an event source, to try its routes |
 | `login` | sign in to an MCP server |
 | `logout` | sign out of an MCP server |
 | `off` | turn the MCP servers off |
@@ -6671,6 +6675,37 @@ Remove the credentials of the server NAME.
 
 | Option | Description |
 | --- | --- |
+| `-h`, `--help` | show this help |
+
+## /mcp event
+
+make an event of an event source, to try its routes
+
+**Usage:** `/mcp event [--id ID] NAME KIND JSON...`
+
+Make an event of KIND with JSON, a JSON object, as its data, as if
+the event source NAME had sent it. It is checked against the schema of its
+kind and goes through the principals and the route of the source as
+any event, so a route that sends events to their conversations
+sends it to the branch of its conversation. The source hears neither
+its acknowledgement nor its rejection, but a bound action that the
+model calls for it runs on the source as for a real event. The id
+is `manual-N-TIME` unless `--id` gives one.
+
+
+### Arguments
+
+| Argument | Description |
+| --- | --- |
+| `NAME` | the event source |
+| `KIND` | the kind of the event |
+| `JSON` | the data of the event, a JSON object |
+
+### Options
+
+| Option | Description |
+| --- | --- |
+| `--id ID` | the id of the event |
 | `-h`, `--help` | show this help |
 
 ## /mcp on
