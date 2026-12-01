@@ -272,10 +272,11 @@ stopping the root server is left to the user.
 
 The server tracks eligibility: a session is eligible for idle timeout when it
 has no attached client, no active watcher (persistent supervisors do not
-prevent timeout), no active turn, and no open question. After `idle_ms` of
+prevent timeout), no active turn, no open question, and no message that waits
+for its acknowledgement. After `idle_ms` of
 eligibility, the server queries the worker with `fyai_idle`. The worker reports
-`settled` only if it has no active turn, queued input, running tool job, side
-question, sub-agent, monitor, terminal session, supervised member, or open
+`settled` only if it has no active turn, queued input or event, running tool
+job, side question, sub-agent, monitor, terminal session, supervised member, or open
 fleet task. A root session with open tasks never times out because it maintains
 member subscriptions.
 
@@ -319,7 +320,15 @@ worker reports it with `fyai_event_ack` once the turn is published, and the
 server answers the client then; a worker that ends first, or refuses the
 message, fails the request. `session send` and the `fleet` tool send with
 `start`, so a stored member starts for a message and gets it as a message;
-`session send --wait` waits for the publish.
+`session send --wait` waits for the publish. A root session that sends to a
+stored member listens to it before the message goes: it asks the server to
+start the member (`start_only`, which sends nothing), attaches its watcher,
+and then sends. A member that is quick can publish its reply before a
+watcher that attached after the send, and the reply would be lost. The
+server holds a session that `start_only` started for thirty seconds, or until
+its message arrives, and does not probe it as idle in that time: an idle limit
+that passes between the start and the send would end the worker that the root
+listens to, and the send would start another that it does not.
 
 The message is an event of the built-in source `agents` of the receiving
 session, kind `message` (doc/event-sources-sdd.md, "The agents as a built-in
