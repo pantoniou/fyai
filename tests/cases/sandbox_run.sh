@@ -53,8 +53,27 @@ sandbox_on_failure: warn
 sandbox_profile: custom
 sandbox_profiles:
   custom:
-    mounts: [{kind: tmpfs, target: '$TEST_DIR/cover-me'}]
+    mounts: [{kind: tmpfs, target: '$TEST_DIR/cover-me', size: 8M}]
 YAML
+run_fyai --config "$TEST_DIR/custom.yaml" sandbox show custom
+assert_status 0
+assert_stdout_contains 'size: 8M'
+run_fyai --config "$TEST_DIR/custom.yaml" \
+	--set "sandbox_profiles/custom/mounts=[{kind: tmpfs, target: '$TEST_DIR/cover-me', size: 0M}]" \
+	sandbox show custom
+assert_status_nonzero
+for size in 8192k 1G 1T; do
+	run_fyai --config "$TEST_DIR/custom.yaml" \
+		--set "sandbox_profiles/custom/mounts=[{kind: tmpfs, target: '$TEST_DIR/cover-me', size: $size}]" \
+		sandbox show custom
+	assert_status 0
+	assert_stdout_contains "size: $size"
+done
+run_fyai --config "$TEST_DIR/custom.yaml" \
+	--set "sandbox_profiles/custom/mounts=[{kind: tmpfs, target: '$TEST_DIR/cover-me', size: 8388608T}]" \
+	sandbox show custom
+assert_status_nonzero
+assert_stderr_contains 'invalid tmpfs size'
 run_fyai --config "$TEST_DIR/custom.yaml" tool shell '{"command": "echo tool-ran-7812"}'
 assert_status_nonzero
 assert_stdout_not_contains tool-ran-7812
@@ -95,7 +114,7 @@ if unshare -Urmpf --mount-proc true 2>/dev/null; then
 	mkdir "$TEST_DIR/cover-me"
 	printf 'host data\n' >"$TEST_DIR/cover-me/host-marker"
 	run_fyai --config "$TEST_DIR/custom.yaml" --set sandbox_cover=userns \
-		tool shell '{"command": "test -d cover-me && test ! -e cover-me/host-marker && echo custom-empty"}'
+		tool shell '{"command": "test -d cover-me && test ! -e cover-me/host-marker && set -- $(stat -f -c \"%S %b\" cover-me) && test \"$(( $1 * $2 ))\" = 8388608 && echo custom-empty"}'
 	assert_status 0
 	assert_stdout_contains custom-empty
 	run_fyai --config "$TEST_DIR/custom.yaml" --set sandbox_cover=userns \
