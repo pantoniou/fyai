@@ -21,6 +21,7 @@
 #include <fcntl.h>
 #include <limits.h>
 #include <signal.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -186,19 +187,23 @@ static char *tmpfs_list(const struct fyai_sandbox_path *paths, size_t n)
 {
 	size_t i, len = 1;
 	char *list, *p;
+	int count;
+	const char *fmt = "%c%llu:%s\n";
 
-	for (i = 0; i < n; i++)
-		len += strlen(paths[i].path) + 24;
+	for (i = 0; i < n; i++) {
+		count = snprintf(NULL, 0, fmt, paths[i].mode == FYAI_SB_RO ? 'r' : 'w',
+				 paths[i].size_bytes, paths[i].path);
+		if (count < 0 || (size_t)count > SIZE_MAX - len)
+			return NULL;
+		len += (size_t)count;
+	}
 	list = malloc(len);
 	if (!list)
 		return NULL;
 	p = list;
-	for (i = 0; i < n; i++) {
-		p += sprintf(p, "%c%llu:", paths[i].mode == FYAI_SB_RO ? 'r' : 'w',
-		             paths[i].size_bytes);
-		p = stpcpy(p, paths[i].path);
-		*p++ = '\n';
-	}
+	for (i = 0; i < n; i++)
+		p += sprintf(p, fmt, paths[i].mode == FYAI_SB_RO ? 'r' : 'w',
+			     paths[i].size_bytes, paths[i].path);
 	*p = '\0';
 	return list;
 }
@@ -414,65 +419,74 @@ static int holder_argv(const char *bwrap, const char *const *paths, size_t n,
 		       char *script, size_t script_size, char ***argvp,
 		       const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n)
 {
-	char **argv;
+	char *prefix[] = {
+		(char *)bwrap, "--unshare-user", "--unshare-pid", "--bind", "/", "/",
+		"--dev-bind", "/dev", "/dev", "--proc", "/proc",
+	};
+	char *suffix[] = { "--die-with-parent", "--info-fd", num, "--", "sh", "-c", script, NULL };
+	char *dir_cover[] = { "--tmpfs", NULL, "--remount-ro", NULL };
+	char *file_cover[] = { "--ro-bind", "/dev/null", NULL };
+	char *tmpfs_args[] = { "--size", NULL, "--perms", NULL, "--tmpfs", NULL };
+	char *readonly_args[] = { "--remount-ro", NULL };
+	/* One decimal digit per bit is a safe bound, plus the terminator. */
+	typedef char size_text[sizeof(unsigned long long) * CHAR_BIT + 1];
+	char **argv, **next;
+	size_text *sizes;
 	struct stat st;
-	size_t i, argc = 0, slots = 24 + 5 * n + 8 * tmpfs_n;
-	char *sizes;
+	size_t i, slots, bytes;
+	const size_t fixed = (sizeof(prefix) + sizeof(suffix)) / sizeof(*argv);
+	const size_t cover_slots = (sizeof(dir_cover) > sizeof(file_cover) ?
+				    sizeof(dir_cover) : sizeof(file_cover)) / sizeof(*argv);
+	const size_t tmpfs_slots = (sizeof(tmpfs_args) + sizeof(readonly_args)) / sizeof(*argv);
 
-	argv = calloc(1, slots * sizeof(*argv) + 24 * tmpfs_n);
+	if (n > (SIZE_MAX - fixed) / cover_slots)
+		return -1;
+	slots = fixed + n * cover_slots;
+	if (tmpfs_n > (SIZE_MAX - slots) / tmpfs_slots)
+		return -1;
+	slots += tmpfs_n * tmpfs_slots;
+	if (slots > SIZE_MAX / sizeof(*argv))
+		return -1;
+	bytes = slots * sizeof(*argv);
+	if (tmpfs_n > (SIZE_MAX - bytes) / sizeof(*sizes))
+		return -1;
+	argv = malloc(bytes + tmpfs_n * sizeof(*sizes));
 	if (!argv)
 		return -1;
-	sizes = (char *)(argv + slots);
+	sizes = (size_text *)(argv + slots);
 	snprintf(num, num_size, "%d", info_fd);
 	/* The program runs when the mounts stand: it says so, and then waits on the pipe. */
 	snprintf(script, script_size, "echo >&%d; exec cat", ready_fd);
-	argv[argc++] = (char *)bwrap;
-	argv[argc++] = "--unshare-user";
-	argv[argc++] = "--unshare-pid";
-	argv[argc++] = "--bind";
-	argv[argc++] = "/";
-	argv[argc++] = "/";
-	argv[argc++] = "--dev-bind";
-	argv[argc++] = "/dev";
-	argv[argc++] = "/dev";
-	argv[argc++] = "--proc";
-	argv[argc++] = "/proc";
+	next = memcpy(argv, prefix, sizeof(prefix));
+	next += sizeof(prefix) / sizeof(*next);
 	for (i = 0; i < n; i++) {
 		if (stat(paths[i], &st))
 			continue;
 		if (S_ISDIR(st.st_mode)) {
-			argv[argc++] = "--tmpfs";
-			argv[argc++] = (char *)paths[i];
-			argv[argc++] = "--remount-ro";
-			argv[argc++] = (char *)paths[i];
+			dir_cover[1] = dir_cover[3] = (char *)paths[i];
+			memcpy(next, dir_cover, sizeof(dir_cover));
+			next += sizeof(dir_cover) / sizeof(*next);
 		} else {
-			argv[argc++] = "--ro-bind";
-			argv[argc++] = "/dev/null";
-			argv[argc++] = (char *)paths[i];
+			file_cover[2] = (char *)paths[i];
+			memcpy(next, file_cover, sizeof(file_cover));
+			next += sizeof(file_cover) / sizeof(*next);
 		}
 	}
 	for (i = 0; i < tmpfs_n; i++) {
-		argv[argc++] = "--size";
-		snprintf(sizes, 24, "%llu", tmpfs[i].size_bytes ? tmpfs[i].size_bytes : FYAI_TMPFS_SIZE);
-		argv[argc++] = sizes;
-		sizes += 24;
-		argv[argc++] = "--perms";
-		argv[argc++] = tmpfs[i].mode == FYAI_SB_RO ? "0555" : "1777";
-		argv[argc++] = "--tmpfs";
-		argv[argc++] = (char *)tmpfs[i].path;
+		snprintf(sizes[i], sizeof(sizes[i]), "%llu",
+			 tmpfs[i].size_bytes ? tmpfs[i].size_bytes : FYAI_TMPFS_SIZE);
+		tmpfs_args[1] = sizes[i];
+		tmpfs_args[3] = tmpfs[i].mode == FYAI_SB_RO ? "0555" : "1777";
+		tmpfs_args[5] = (char *)tmpfs[i].path;
+		memcpy(next, tmpfs_args, sizeof(tmpfs_args));
+		next += sizeof(tmpfs_args) / sizeof(*next);
 		if (tmpfs[i].mode == FYAI_SB_RO) {
-			argv[argc++] = "--remount-ro";
-			argv[argc++] = (char *)tmpfs[i].path;
+			readonly_args[1] = (char *)tmpfs[i].path;
+			memcpy(next, readonly_args, sizeof(readonly_args));
+			next += sizeof(readonly_args) / sizeof(*next);
 		}
 	}
-	argv[argc++] = "--die-with-parent";
-	argv[argc++] = "--info-fd";
-	argv[argc++] = num;
-	argv[argc++] = "--";
-	argv[argc++] = "sh";
-	argv[argc++] = "-c";
-	argv[argc++] = script;
-	argv[argc] = NULL;
+	memcpy(next, suffix, sizeof(suffix));
 	*argvp = argv;
 	return 0;
 }
