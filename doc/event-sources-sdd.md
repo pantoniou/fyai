@@ -926,6 +926,40 @@ source's config, under its cost cap, or asks the user when the config says
 so. Example: the Slack source asks whether to follow a thread that a stranger
 started. This is the same decision machinery run in the other direction.
 
+## The event core, as built
+
+What an event source is to the session lives in `src/events/fyai_evcore.c`,
+apart from the MCP client. `struct fyai_evcore` holds the state of one
+source: its kinds, the cursor that fyai acknowledged last, the credits, the
+ring of ids that were seen (a resend is dropped), the ids of events that a
+user made, the principals, the trust and the route of the configuration, the
+counters of the live view and the last events that a bound action can
+answer. The pipeline works on it and does not know the transport:
+`fyai_evcore_receive` checks the id, the schema of the kind and the credit,
+finds the principal and the trust, applies the route, keeps the record, and
+delivers the event to the model or to a conversation; the acknowledgement
+of a published turn, a rejection and a drop are accounted there too.
+
+The transport is `struct fyai_evcore_ops`, which the source supplies:
+
+| Operation | What it is |
+|---|---|
+| `name`, `session`, `transient`, `arena`, `diag`, `cfg` | where the core reaches the session and its builders |
+| `find` | the core of a source by name, or NULL when it is gone or cannot be told; an acknowledgement finds its source this way |
+| `ack` | tell the source that `id` is done: the credit, the cursor, and the branch of the conversation that took it |
+| `reject` | tell the source that its event is not taken, with the problems |
+| `handled` | tell the source that `id` was dropped or answered without the model |
+| `publish` | the live view has new counts |
+| `has_conv`, `conv_sink` | whether this process hands conversations to a sink, and the hand-over |
+| `decide`, `answer_line` | start the decider of a route; say how to answer the event |
+
+An MCP server implements them with notifications on its connection
+(`notifications/fyai/ack`, `rejected`). A source that fyai runs itself
+acknowledges in the process, and a line source sends nothing back. The MCP
+client keeps what is its own: the connection, the listing of the kinds, the
+tools that the actions bind, and the decisions, which run a `fyai decide`
+child and may reply with a tool call.
+
 ## Line sources
 
 A program that prints lines and speaks no JSON-RPC:
