@@ -367,14 +367,17 @@ int fyai_mcp_add_tunnel(struct fyai_mcp *mc, const char *name,
 			int (*send)(void *userdata, fy_generic frame),
 			void *userdata, struct jsonrpc_conn **connp);
 /*
- * Attached sources (doc/event-attach-sdd.md): a source that dials in. The
- * first claim of @name wins, or the refusal has a reason in *@whyp. Its frames
- * go out through @send; the owner gives the ones that come to
- * fyai_mcp_attach_receive(), after fyai_mcp_attach_begin() made it talk.
+ * Register an externally attached event source (doc/event-attach-sdd.md).
+ * Fails with a reason in *@whyp if @name is already claimed. Outbound frames
+ * use @send; call fyai_mcp_attach_begin() to start the handshake and feed
+ * inbound frames via fyai_mcp_attach_receive().
  */
 int fyai_mcp_attach(struct fyai_mcp *mc, const char *name,
 		    int (*send)(void *userdata, fy_generic frame),
-		    void *userdata, const char **whyp);
+		    void (*lost)(void *userdata), void *userdata,
+		    const char **whyp);
+/* Return a malloc'd copy of the persisted cursor for source @name, or NULL. */
+char *fyai_mcp_attach_cursor(struct fyai_mcp *mc, const char *name);
 void fyai_mcp_attach_begin(struct fyai_mcp *mc, const char *name);
 void fyai_mcp_attach_receive(struct fyai_mcp *mc, const char *name,
 			     fy_generic frame);

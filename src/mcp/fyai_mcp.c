@@ -25,6 +25,7 @@
 
 #include "fyai_host.h"
 #include "fyai_sink.h"
+#include "fyai_config.h"
 #include "fyai_curl.h"
 #include "fyai_auth_util.h"
 #include "fyai_display.h"
@@ -70,6 +71,14 @@
 #define MCP_DECIDE_TIMEOUT	120
 /* The longest that a deferred event waits, in seconds. */
 #define MCP_DEFER_MAX		(24 * 3600)
+/*
+ * Defaults for attached event sources: state retention grace period (seconds)
+ * after disconnect, ping interval (seconds), and consecutive missed pings
+ * before disconnecting the generator.
+ */
+#define MCP_ATTACH_GRACE	300
+#define MCP_ATTACH_PING		30
+#define MCP_ATTACH_MISSES	3
 
 enum mcp_transport {
 	MCP_TRANSPORT_HTTP,
@@ -135,10 +144,26 @@ struct fyai_mcp_ctx {
 	bool by_model;
 	bool removed;
 	/*
-	 * A source that attached: it dials in to a session that runs the
-	 * sources, and its frames travel through a tunnel (fyai_mcp_attach).
+	 * True for an attached source whose generator connects in and exchanges
+	 * frames over a tunnel (see fyai_mcp_attach()).
 	 */
 	bool attached;
+	/*
+	 * True for an attached source whose generator disconnected while its
+	 * grace period is still active. Removed from active lookups, but
+	 * retains cursor, seen IDs, and counters so a reconnecting generator
+	 * resumes state and late acknowledgements still apply. @grace_s and
+	 * @ping_s come from the source config entry (in seconds).
+	 */
+	bool detached;
+	void (*lost)(void *userdata);
+	void *lost_data;
+	long long grace_s;
+	long long ping_s;
+	unsigned int ping_missed;
+	struct fyai_event_source *grace_timer;
+	struct fyai_event_source *ping_timer;
+	struct jsonrpc_request *ping_req;
 	struct fyai_scope_pin pin;
 	/*
 	 * A configured source over stdio is started again when its process
@@ -925,6 +950,11 @@ static const char *mcp_startup_phase_name(enum mcp_startup_phase phase)
 
 static struct fyai_mcp_ctx *mcp_find_server(struct fyai_mcp *mc,
 					    const char *name);
+static struct fyai_mcp_ctx *mcp_find_detached(struct fyai_mcp *mc,
+					      const char *name);
+static void mcp_attach_cursor_save(struct fyai_mcp_ctx *mcp,
+				   const char *cursor);
+static void mcp_attach_ping_stop(struct fyai_mcp_ctx *mcp);
 
 /* What fyai offers in initialize: events, to a server allowed to send them. */
 static fy_generic mcp_client_capabilities(struct fyai_mcp_ctx *mcp,
@@ -1073,7 +1103,11 @@ static void mcp_events_relist(struct fyai_mcp_ctx *mcp)
 /* Release what the event source holds, before the connection goes. */
 static void mcp_decisions_release(struct fyai_mcp_ctx *mcp);
 
-static void mcp_events_release(struct fyai_mcp_ctx *mcp)
+/*
+ * Release connection-scoped event state. When @keep is true (attached source
+ * entering its grace period), preserve the cursor, seen IDs, and counters.
+ */
+static void mcp_events_release_keep(struct fyai_mcp_ctx *mcp, bool keep)
 {
 	if (mcp->event_relist) {
 		jsonrpc_request_destroy(mcp->event_relist);
@@ -1081,7 +1115,13 @@ static void mcp_events_release(struct fyai_mcp_ctx *mcp)
 	}
 	/* An event that waits for its decision is sent again next time. */
 	mcp_decisions_release(mcp);
-	fyai_evcore_release(&mcp->ev);
+	if (!keep)
+		fyai_evcore_release(&mcp->ev);
+}
+
+static void mcp_events_release(struct fyai_mcp_ctx *mcp)
+{
+	mcp_events_release_keep(mcp, false);
 }
 
 
@@ -1653,11 +1693,16 @@ static struct fyai_cfg *mcp_ev_cfg(struct fyai_evcore *core)
 	return mcp_owner(mcp_of_core(core))->cfg;
 }
 
-/* A source that runs, with a connection that is open. */
+/* Find the event core for @name (active or in detached grace period). */
 static struct fyai_evcore *mcp_ev_find(void *owner, const char *name)
 {
 	struct fyai_mcp_ctx *mcp = mcp_find_server(owner, name);
 
+	/* Late acknowledgements still apply during the detached grace period. */
+	if (!mcp)
+		mcp = mcp_find_detached(owner, name);
+	if (mcp && mcp->detached)
+		return &mcp->ev;
 	if (!mcp || !mcp->events_supported || !mcp->conn ||
 	    jsonrpc_conn_closed(mcp->conn))
 		return NULL;
@@ -1671,6 +1716,13 @@ static void mcp_ev_ack(struct fyai_evcore *core, struct fy_generic_builder *gb,
 	struct fyai_mcp_ctx *mcp = mcp_of_core(core);
 	fy_generic params = fy_mapping(gb, "credits", 1LL);
 
+	/* The cursor of an attached source outlives the session. */
+	if (mcp->attached && published && cursor)
+		mcp_attach_cursor_save(mcp, cursor);
+	/* The generator is gone: nobody hears it; it learns the cursor when
+	 * it attaches again. */
+	if (mcp->detached)
+		return;
 	if (published) {
 		params = fy_assoc(gb, params, "id", id);
 		if (cursor)
@@ -1685,6 +1737,8 @@ static void mcp_ev_reject(struct fyai_evcore *core,
 			  struct fy_generic_builder *gb, fy_generic params,
 			  fy_generic problems)
 {
+	if (mcp_of_core(core)->detached)
+		return;
 	(void)jsonrpc_notify(mcp_of_core(core)->conn,
 		"notifications/fyai/rejected",
 		fy_mapping(gb, "id", fy_get(params, "id", fy_null),
@@ -1698,6 +1752,8 @@ static void mcp_ev_handled(struct fyai_evcore *core,
 {
 	fy_generic params = fy_mapping(gb, "id", id, "credits", credits);
 
+	if (mcp_of_core(core)->detached)
+		return;
 	params = fy_assoc(gb, params, how, fy_true);
 	(void)jsonrpc_notify(mcp_of_core(core)->conn,
 			     "notifications/fyai/ack", params);
@@ -3701,6 +3757,115 @@ mcp_find_server(struct fyai_mcp *mc, const char *name)
 	return NULL;
 }
 
+/* Find detached source @name still within its grace period, or NULL. */
+static struct fyai_mcp_ctx *
+mcp_find_detached(struct fyai_mcp *mc, const char *name)
+{
+	struct fyai_mcp_ctx *mcp;
+
+	for (mcp = mc->conns; mcp; mcp = mcp->next)
+		if (mcp->detached && !strcmp(mcp->name, name))
+			return mcp;
+	return NULL;
+}
+
+/*
+ * The cursor of an attached source outlives the session: the file
+ * .fyai/sources/NAME.cursor of the project holds the last that fyai
+ * acknowledged, written to a new file and renamed into place.
+ */
+static char *mcp_attach_cursor_path(const char *name, bool create)
+{
+	char *root = fyai_discover_project_root(), *dir = NULL, *path = NULL;
+
+	if (!root)
+		return NULL;
+	if (asprintf(&dir, "%s/.fyai/sources", root) < 0)
+		dir = NULL;
+	free(root);
+	if (!dir)
+		return NULL;
+	if (create && fyai_mkdir_p(dir)) {
+		free(dir);
+		return NULL;
+	}
+	if (asprintf(&path, "%s/%s.cursor", dir, name) < 0)
+		path = NULL;
+	free(dir);
+	return path;
+}
+
+/* A cursor is opaque to fyai; one line of it can be kept in a file. */
+static bool mcp_cursor_plain(const char *cursor)
+{
+	const unsigned char *p;
+
+	for (p = (const unsigned char *)cursor; *p; p++)
+		if (*p < 0x20 || *p == 0x7f)
+			return false;
+	return true;
+}
+
+static void mcp_attach_cursor_save(struct fyai_mcp_ctx *mcp,
+				   const char *cursor)
+{
+	char *path, *tmp = NULL;
+	FILE *f;
+
+	if (strlen(cursor) > 1024 || !mcp_cursor_plain(cursor))
+		return;
+	path = mcp_attach_cursor_path(mcp->name, true);
+	if (!path)
+		return;
+	if (asprintf(&tmp, "%s.tmp", path) < 0) {
+		free(path);
+		return;
+	}
+	f = fopen(tmp, "we");
+	if (!f || fprintf(f, "%s\n", cursor) < 0 || fflush(f) ||
+	    fsync(fileno(f))) {
+		if (f)
+			fclose(f);
+		fyai_warning(fyai_mcp_state_ctx(mcp_owner(mcp)),
+			     "source '%s': could not write %s", mcp->name, tmp);
+	} else if (fclose(f) || rename(tmp, path)) {
+		fyai_warning(fyai_mcp_state_ctx(mcp_owner(mcp)),
+			     "source '%s': could not keep the cursor",
+			     mcp->name);
+	}
+	free(tmp);
+	free(path);
+}
+
+/* The cursor that the file of @name keeps, malloc'd, or NULL. */
+static char *mcp_attach_cursor_load(const char *name)
+{
+	char *path = mcp_attach_cursor_path(name, false), *line = NULL;
+	size_t cap = 0;
+	ssize_t n;
+	FILE *f;
+
+	if (!path)
+		return NULL;
+	f = fopen(path, "re");
+	free(path);
+	if (!f)
+		return NULL;
+	n = getline(&line, &cap, f);
+	fclose(f);
+	if (n <= 0) {
+		free(line);
+		return NULL;
+	}
+	while (n > 0 && (line[n - 1] == '\n' || line[n - 1] == '\r'))
+		line[--n] = '\0';
+	if (!n || n > 1024 || !mcp_cursor_plain(line)) {
+		free(line);
+		return NULL;
+	}
+	return line;
+}
+
 /*
  * Explicit control commands supersede a browser wait, refresh, or discovery
  * started for the endpoint. In particular, an authorization server can reject
@@ -3772,6 +3937,8 @@ fy_generic fyai_mcp_status_data(struct fyai_mcp *mc,
 /* The state of an event source, as the live view and `list` name it. */
 static const char *mcp_source_state(const struct fyai_mcp_ctx *mcp)
 {
+	if (mcp->detached)
+		return "detached";
 	if (mcp->state == MCP_SRV_CONNECTING)
 		return "starting";
 	if (mcp->state == MCP_SRV_FAILED)
@@ -3802,7 +3969,7 @@ fy_generic fyai_mcp_sources_rows(struct fyai_mcp *mc,
 	fy_generic rows = fy_seq_empty;
 
 	for (mcp = mc ? mc->conns : NULL; mcp; mcp = mcp->next) {
-		if (!mcp->events_wanted || mcp->removed)
+		if (!mcp->events_wanted || (mcp->removed && !mcp->detached))
 			continue;
 		rows = fy_append(gb, rows, fy_null_filtered_mapping(gb,
 			"name", mcp->name,
@@ -4073,7 +4240,12 @@ char *fyai_mcp_source_config(const struct fyai_mcp *mc)
 	size_t len = 0;
 
 	for (mcp = mc->conns; mcp; mcp = mcp->next) {
-		if (!mcp->events_wanted || !mcp->name || !*mcp->name)
+		/*
+		 * Exclude removed or detached sources so a reattached source
+		 * with the same name does not produce duplicate entries.
+		 */
+		if (!mcp->events_wanted || mcp->removed || !mcp->name ||
+		    !*mcp->name)
 			continue;
 		for (p = mcp->name; *p; p++)
 			if (!isalnum((unsigned char)*p) && *p != '_' && *p != '-')
@@ -5013,6 +5185,11 @@ int fyai_mcp_stop(struct fyai_mcp *mc)
 			fyai_event_source_remove(mcp->restart_timer);
 			mcp->restart_timer = NULL;
 		}
+		if (mcp->grace_timer) {
+			fyai_event_source_remove(mcp->grace_timer);
+			mcp->grace_timer = NULL;
+		}
+		mcp_attach_ping_stop(mcp);
 		if (mcp->oauth_refresh_timer) {
 			fyai_event_source_remove(mcp->oauth_refresh_timer);
 			mcp->oauth_refresh_timer = NULL;
@@ -5155,17 +5332,18 @@ static fy_generic mcp_source_start_tool(struct fyai_ctx *ctx, fy_generic args,
 }
 
 /*
- * Take the source @mcp out of every lookup: what waits on it fails now, and
- * its pipes close after. It stays in the list until the session ends, as a
- * request in flight on its connection may still finish.
+ * Remove @mcp from active lookups, fail pending waiters, and close its pipes.
+ * Retain the struct in @mc->conns until session teardown so in-flight
+ * connection callbacks can finish safely.
  */
-static void mcp_remove(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp,
-		       const char *why)
+static void mcp_remove_keep(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp,
+			    const char *why, bool keep)
 {
 	struct fyai_ctx *ctx = fyai_mcp_state_ctx(mc);
 
+	mcp_attach_ping_stop(mcp);
 	/* An event that waits for its decision is not taken. */
-	mcp_events_release(mcp);
+	mcp_events_release_keep(mcp, keep);
 	if (mcp->startup) {
 		if (mcp->startup->timer)
 			fyai_event_source_remove(mcp->startup->timer);
@@ -5187,6 +5365,12 @@ static void mcp_remove(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp,
 	mcp_sources_publish(mc);
 }
 
+static void mcp_remove(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp,
+		       const char *why)
+{
+	mcp_remove_keep(mc, mcp, why, false);
+}
+
 bool fyai_mcp_source_stop(struct fyai_mcp *mc, const char *name,
 			  const char **whyp)
 {
@@ -5204,20 +5388,158 @@ bool fyai_mcp_source_stop(struct fyai_mcp *mc, const char *name,
 }
 
 /*
+ * Grace timer callback for a detached source. Drops in-memory state (only the
+ * persisted project cursor remains); subsequent late acknowledgements are
+ * ignored and the generator replays unacknowledged events.
+ */
+static enum fyai_event_action mcp_attach_grace_over(const struct fyai_event *ev)
+{
+	struct fyai_mcp_ctx *mcp = ev->userdata;
+
+	mcp->grace_timer = NULL;
+	if (!mcp->detached)
+		return FYAIEA_CONTINUE;
+	mcp->detached = false;
+	fyai_evcore_release(&mcp->ev);
+	mcp_sources_publish(mcp_owner(mcp));
+	return FYAIEA_CONTINUE;
+}
+
+/*
+ * Transfer cursor, seen event IDs, and counters from detached source @old to
+ * newly attached @mcp, and expire @old.
+ */
+static void mcp_attach_inherit(struct fyai_mcp_ctx *mcp,
+			       struct fyai_mcp_ctx *old)
+{
+	unsigned int i;
+
+	free(mcp->ev.cursor);
+	mcp->ev.cursor = old->ev.cursor;
+	old->ev.cursor = NULL;
+	for (i = 0; i < FYAI_EVCORE_SEEN; i++) {
+		mcp->ev.seen[i] = old->ev.seen[i];
+		old->ev.seen[i] = NULL;
+	}
+	mcp->ev.seen_next = old->ev.seen_next;
+	mcp->ev.received = old->ev.received;
+	mcp->ev.delivered = old->ev.delivered;
+	mcp->ev.rejected = old->ev.rejected;
+	mcp->ev.resent = old->ev.resent;
+	mcp->ev.dropped = old->ev.dropped;
+	mcp->ev.decided = old->ev.decided;
+	free(mcp->ev.last);
+	mcp->ev.last = old->ev.last;
+	old->ev.last = NULL;
+	if (old->grace_timer) {
+		fyai_event_source_remove(old->grace_timer);
+		old->grace_timer = NULL;
+	}
+	old->detached = false;
+}
+
+/* Ping response callback: reset the missed-ping counter. */
+static void mcp_attach_pong(struct jsonrpc_request *req, void *userdata)
+{
+	struct fyai_mcp_ctx *mcp = userdata;
+
+	if (jsonrpc_request_ok(req))
+		mcp->ping_missed = 0;
+	jsonrpc_request_destroy(req);
+	mcp->ping_req = NULL;
+}
+
+/*
+ * Periodic liveness check (every @ping_s seconds). Counts an unanswered ping
+ * as a miss; after MCP_ATTACH_MISSES consecutive misses, disconnects and
+ * detaches the source. Otherwise sends the next ping.
+ */
+static enum fyai_event_action mcp_attach_ping_tick(const struct fyai_event *ev)
+{
+	struct fyai_mcp_ctx *mcp = ev->userdata;
+	struct fyai_mcp *mc = mcp_owner(mcp);
+	void (*lost)(void *) = mcp->lost;
+	void *lost_data = mcp->lost_data;
+	char *name;
+
+	if (mcp->removed || mc->stopping || !mcp->conn ||
+	    jsonrpc_conn_closed(mcp->conn))
+		return FYAIEA_CONTINUE;
+	if (mcp->ping_req) {
+		jsonrpc_request_destroy(mcp->ping_req);
+		mcp->ping_req = NULL;
+		mcp->ping_missed++;
+	}
+	if (mcp->ping_missed >= MCP_ATTACH_MISSES) {
+		fyai_diag_type(mc->diag, FYAIET_WARNING,
+			       "source '%s' did not answer %d pings: it is "
+			       "detached", mcp->name, MCP_ATTACH_MISSES);
+		name = strdup(mcp->name);
+		if (!name)
+			return FYAIEA_CONTINUE;
+		/* Notify owner to close the generator's connection. */
+		if (lost)
+			lost(lost_data);
+		fyai_mcp_detach(mc, name);
+		free(name);
+		return FYAIEA_CONTINUE;
+	}
+	mcp->ping_req = jsonrpc_request_submit(mcp->conn, "ping", fy_map_empty,
+					       jsonrpc_conn_next_id(mcp->conn),
+					       false, mcp_attach_pong, mcp);
+	return FYAIEA_CONTINUE;
+}
+
+static void mcp_attach_ping_start(struct fyai_mcp_ctx *mcp)
+{
+	struct fyai_event_loop *el = fyai_loop_get(mcp_owner(mcp)->loop);
+
+	if (!mcp->ping_s || !el || mcp->ping_timer)
+		return;
+	if (fyai_event_add_timer(el, mcp->ping_s * 1000, mcp->ping_s * 1000,
+				 mcp_attach_ping_tick, mcp, &mcp->ping_timer))
+		fyai_diag_type(mcp_owner(mcp)->diag, FYAIET_WARNING,
+			       "source '%s' cannot be pinged", mcp->name);
+}
+
+static void mcp_attach_ping_stop(struct fyai_mcp_ctx *mcp)
+{
+	if (mcp->ping_timer) {
+		fyai_event_source_remove(mcp->ping_timer);
+		mcp->ping_timer = NULL;
+	}
+	if (mcp->ping_req) {
+		jsonrpc_request_destroy(mcp->ping_req);
+		mcp->ping_req = NULL;
+	}
+	mcp->ping_missed = 0;
+}
+
+/*
  * The source of the name @name attaches. Its frames go out through @send,
  * and the owner gives the ones that come to fyai_mcp_attach_receive(). The
  * first claim of a name wins: a name that a source holds, or that the
  * configuration gives to a server that fyai starts, is refused with a
  * reason in @whyp. An entry of mcp/servers with `attach: true` gives the
- * principals, the trust and the route of the source; without an entry the
- * source takes the defaults.
+ * principals, the trust, the route, the grace and the ping of the source;
+ * without an entry the source takes the defaults.
+ *
+ * A source whose generator went keeps its state for the grace. The same name
+ * attaches again within it and goes on with that state: the cursor, the ids
+ * that fyai saw, the counts. fyai cannot tell the generator that comes back
+ * from another that names itself the same, so whoever attaches with the name
+ * in the grace resumes it. After the grace only the cursor stays, in the
+ * project. @lost is called when fyai gives up on a generator that does not
+ * answer its pings: the owner closes the connection of the generator.
  */
 int fyai_mcp_attach(struct fyai_mcp *mc, const char *name,
 		    int (*send)(void *userdata, fy_generic frame),
-		    void *userdata, const char **whyp)
+		    void (*lost)(void *userdata), void *userdata,
+		    const char **whyp)
 {
 	fy_generic servers = mc->cfg->mcp_servers, config = fy_map_empty;
-	struct fyai_mcp_ctx *mcp, **tail;
+	struct fyai_mcp_ctx *mcp, *old, **tail;
+	long long grace, ping;
 
 	*whyp = NULL;
 	if (!mcp_server_name_valid(name)) {
@@ -5259,6 +5581,12 @@ int fyai_mcp_attach(struct fyai_mcp *mc, const char *name,
 	mcp->protocol_version = fy_gb_intern_string(mc->cfg->gb,
 					mc->cfg->mcp_protocol_version);
 	mcp->timeout = mc->cfg->mcp_timeout;
+	grace = fy_get(config, "grace", (long long)MCP_ATTACH_GRACE);
+	ping = fy_get(config, "ping", (long long)MCP_ATTACH_PING);
+	mcp->grace_s = grace < 0 ? 0 : grace;
+	mcp->ping_s = ping < 0 ? 0 : ping;
+	mcp->lost = lost;
+	mcp->lost_data = userdata;
 	if (mcp->name && mcp->protocol_version && !fyai_evcore_policy(&mcp->ev,
 								      config))
 		mcp->conn = jsonrpc_conn_tunnel(fyai_mcp_state_ctx(mc),
@@ -5270,6 +5598,12 @@ int fyai_mcp_attach(struct fyai_mcp *mc, const char *name,
 		free(mcp);
 		return -1;
 	}
+	/* Resume state from a detached grace-period entry, or load stored cursor. */
+	old = mcp_find_detached(mc, name);
+	if (old)
+		mcp_attach_inherit(mcp, old);
+	else
+		mcp->ev.cursor = mcp_attach_cursor_load(name);
 	tail = &mc->conns;
 	while (*tail)
 		tail = &(*tail)->next;
@@ -5278,16 +5612,26 @@ int fyai_mcp_attach(struct fyai_mcp *mc, const char *name,
 	return 0;
 }
 
-/* The source @name that attached starts to talk: initialize, then its kinds. */
+/* Return a heap-allocated copy of @name's current cursor, or NULL. */
+char *fyai_mcp_attach_cursor(struct fyai_mcp *mc, const char *name)
+{
+	struct fyai_mcp_ctx *mcp = mc ? mcp_find_server(mc, name) : NULL;
+
+	return mcp && mcp->ev.cursor ? strdup(mcp->ev.cursor) : NULL;
+}
+
+/* Start the MCP handshake (initialize, then kind discovery) for @name. */
 void fyai_mcp_attach_begin(struct fyai_mcp *mc, const char *name)
 {
 	struct fyai_mcp_ctx *mcp = mcp_find_server(mc, name);
 
-	if (mcp && mcp->attached && !mcp->startup)
-		mcp_startup_begin(mcp);
+	if (!mcp || !mcp->attached || mcp->startup)
+		return;
+	mcp_startup_begin(mcp);
+	mcp_attach_ping_start(mcp);
 }
 
-/* A frame of the source @name that attached. */
+/* Deliver an inbound JSON-RPC frame from attached source @name. */
 void fyai_mcp_attach_receive(struct fyai_mcp *mc, const char *name,
 			     fy_generic frame)
 {
@@ -5298,15 +5642,29 @@ void fyai_mcp_attach_receive(struct fyai_mcp *mc, const char *name,
 }
 
 /*
- * The source @name detached: its generator is gone. What it did not get
- * acknowledged is lost with it for now; a source that attaches again with
- * the name starts from its own cursor (doc/event-attach-sdd.md, section 7:
- * the grace period keeps the cursor per name; it is not built yet).
+ * Detach attached source @name after disconnect or liveness failure. Removes
+ * it from active lookups; if @grace_s > 0, preserves state for late
+ * acknowledgements and reconnection (see fyai_mcp_attach()). Otherwise drops
+ * all in-memory state immediately.
  */
 void fyai_mcp_detach(struct fyai_mcp *mc, const char *name)
 {
 	struct fyai_mcp_ctx *mcp = mc ? mcp_find_server(mc, name) : NULL;
+	struct fyai_event_loop *el;
+	bool keep;
 
-	if (mcp && mcp->attached)
-		mcp_remove(mc, mcp, "the source detached");
+	if (!mcp || !mcp->attached)
+		return;
+	el = fyai_loop_get(mc->loop);
+	keep = mcp->grace_s > 0 && el && !mc->stopping;
+	mcp_remove_keep(mc, mcp, "the source detached", keep);
+	if (!keep)
+		return;
+	mcp->detached = true;
+	if (fyai_event_add_timer(el, mcp->grace_s * 1000, 0,
+				 mcp_attach_grace_over, mcp,
+				 &mcp->grace_timer)) {
+		mcp->detached = false;
+		fyai_evcore_release(&mcp->ev);
+	}
 }

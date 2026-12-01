@@ -2219,6 +2219,25 @@ properties:
                 starts nothing for it, and a generator of this name that
                 dials in to the project server gets the principals, trust and
                 route of the entry. See doc/event-attach-sdd.md.
+            grace:
+              type: integer
+              minimum: 0
+              default: 300
+              description: >-
+                For a source that attaches: how many seconds fyai keeps the
+                state of the source (its cursor, the ids that it saw, the
+                acknowledgements that are still to come) after its generator
+                went, so that a generator that attaches again with the name
+                goes on where fyai got to. After the grace only the cursor
+                stays, in the project. See doc/event-attach-sdd.md.
+            ping:
+              type: integer
+              minimum: 0
+              default: 30
+              description: >-
+                For a source that attaches: every this many seconds fyai
+                pings the generator, and a generator that misses three pings
+                in a row is detached. Zero never pings.
             lines:
               type: string
               description: >-

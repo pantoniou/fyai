@@ -480,6 +480,8 @@ static void remote_attach_response(struct fyai_remote_session *owner,
 static void remote_source_from_owner(struct fyai_remote_session *owner,
 				     fy_generic frame);
 static void remote_sources_drop(struct fyai_remote_session *owner);
+static void remote_source_close(struct fyai_remote_session *owner,
+				fy_generic frame);
 
 /*
  * Notify peers that @session exited: send `ended` and drain persistent
@@ -567,6 +569,11 @@ static void remote_worker_frame(struct jsonrpc_conn *conn, fy_generic frame,
 	/* The owner of an event source that attached speaks to its generator. */
 	if (fy_equal(fy_get(frame, "type", ""), "fyai_source_mcp")) {
 		remote_source_from_owner(session, frame);
+		return;
+	}
+	/* The owner gave up on a generator that does not answer its pings. */
+	if (fy_equal(fy_get(frame, "type", ""), "fyai_source_close")) {
+		remote_source_close(session, frame);
 		return;
 	}
 	/* An MCP message of a member to an event source of its owner. */
@@ -1496,6 +1503,28 @@ static void remote_source_from_owner(struct fyai_remote_session *owner,
 		    peer->source_owner && owner->branch &&
 		    !strcmp(peer->source_owner, owner->branch)) {
 			remote_peer_send(peer, frame);
+			return;
+		}
+}
+
+/*
+ * Close the generator connection after owner-initiated detach (e.g. ping
+ * timeout). The owner has already detached locally and ignores the subsequent
+ * detach notification.
+ */
+static void remote_source_close(struct fyai_remote_session *owner,
+				fy_generic frame)
+{
+	const char *name = fy_get(frame, "name", "");
+	struct fyai_remote_peer *peer;
+
+	for (peer = owner->server->peers; peer; peer = peer->next)
+		if (peer->source && !strcmp(peer->source, name) &&
+		    peer->source_owner && owner->branch &&
+		    !strcmp(peer->source_owner, owner->branch)) {
+			remote_log(owner->server, "client %lu: the source '%s' "
+				   "does not answer: closed", peer->id, name);
+			peer->failed = true;
 			return;
 		}
 }

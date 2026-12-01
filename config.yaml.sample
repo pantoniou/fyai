@@ -618,6 +618,8 @@ mcp:
   #     attach: true
   #     principals: { U0OWNER: owner }
   #     trust: anyone
+  #     grace: 300   # seconds the state is kept after the generator went
+  #     ping: 30     # seconds between pings; 3 missed detach the source
 
 # fyai maintains the selected model's informational catalogue block on
 # configuration commits. Do not set the derived model information manually.

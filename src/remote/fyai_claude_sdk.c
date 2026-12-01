@@ -3247,7 +3247,22 @@ static int sdk_source_send(void *userdata, fy_generic frame)
 		"message", frame));
 }
 
-/* The server asks this session to take the source @req names. */
+/*
+ * Ping timeout callback: ask the project server to close the unresponsive
+ * generator connection so it triggers reconnect.
+ */
+static void sdk_source_lost(void *userdata)
+{
+	struct sdk_source *t = userdata;
+	struct jsonrpc_conn *conn = sdk_uplink(t->srv);
+	struct fy_generic_builder *gb = fyai_ctx_transient_gb(sdk_server_ctx(t->srv));
+
+	if (conn)
+		(void)jsonrpc_conn_send_frame(conn, fy_mapping(gb,
+			"type", "fyai_source_close", "name", t->name));
+}
+
+/* Handle a server-relayed fyai_source_attach control request. */
 static void sdk_source_attach(struct sdk_server *srv, fy_generic id,
 			      fy_generic req)
 {
@@ -3255,6 +3270,8 @@ static void sdk_source_attach(struct sdk_server *srv, fy_generic id,
 	struct fy_generic_builder *gb = fyai_ctx_transient_gb(ctx);
 	const char *name = fy_get(req, "name", ""), *why = NULL;
 	struct sdk_source *t;
+	fy_generic reply;
+	char *cursor;
 
 	if (!ctx->mcp || fy_str_empty(name)) {
 		sdk_respond(srv, id, fy_invalid, "this session runs no sources");
@@ -3272,7 +3289,8 @@ static void sdk_source_attach(struct sdk_server *srv, fy_generic id,
 		sdk_respond(srv, id, fy_invalid, "out of memory");
 		return;
 	}
-	if (fyai_mcp_attach(ctx->mcp, name, sdk_source_send, t, &why)) {
+	if (fyai_mcp_attach(ctx->mcp, name, sdk_source_send, sdk_source_lost, t,
+			    &why)) {
 		free(t->name);
 		free(t);
 		sdk_respond(srv, id, fy_invalid, why ? why :
@@ -3281,9 +3299,16 @@ static void sdk_source_attach(struct sdk_server *srv, fy_generic id,
 	}
 	t->next = srv->sources;
 	srv->sources = t;
-	/* The answer first: the generator hears initialize after it. */
-	sdk_respond(srv, id, fy_mapping(gb, "name", name,
-					"branch", fyai_ctx_branch(ctx)), NULL);
+	/*
+	 * The answer first: the generator hears initialize after it. It says
+	 * where fyai got to (its cursor), as initialize does too.
+	 */
+	cursor = fyai_mcp_attach_cursor(ctx->mcp, name);
+	reply = fy_mapping(gb, "name", name, "branch", fyai_ctx_branch(ctx));
+	if (cursor)
+		reply = fy_assoc(gb, reply, "cursor", (const char *)cursor);
+	free(cursor);
+	sdk_respond(srv, id, reply, NULL);
 	fyai_mcp_attach_begin(ctx->mcp, name);
 }
 
