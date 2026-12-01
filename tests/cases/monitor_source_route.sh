@@ -7,6 +7,7 @@
 set -eu
 . "$(dirname "$0")/../harness.sh"
 
+FYAI_TMPDIR_BASE="$(dirname "$FYAI_BIN")"
 fyai_test_setup
 
 # One run, on a branch of its own so that the history of an earlier run is not

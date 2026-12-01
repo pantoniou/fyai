@@ -8,6 +8,7 @@
 set -eu
 . "$(dirname "$0")/../harness.sh"
 
+FYAI_TMPDIR_BASE="$(dirname "$FYAI_BIN")"
 fyai_test_setup
 # fyai applies a change of write keys unasked only in this state.
 run_fyai config set sandbox_profile dev

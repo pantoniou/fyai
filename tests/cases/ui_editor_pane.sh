@@ -11,12 +11,20 @@
 set -eu
 . "$(dirname "$0")/../harness.sh"
 
+FYAI_TMPDIR_BASE="$(dirname "$FYAI_BIN")"
 fyai_test_setup
-# The editor runs confined: it can read the scratch directory of the case and
-# not the directory of the mock, so the FIFO is made in the scratch directory,
-# which is outside the project.
+# Keep the draft and the FIFO outside both the project and the private /tmp.
+# Grant the confined editor access only to this case's scratch directory.
 fyai_test_scratch
 MOCK_NOTIFY_DIR="$(mktemp -d "$TEST_SCRATCH/fyai-mock-XXXXXX")"
+cat >"$TEST_DIR/editor.yaml" <<YAML
+sandbox_profile: editor
+sandbox_profiles:
+  editor:
+    extends: dev
+    allow:
+      - { path: "$TEST_SCRATCH", mode: rw }
+YAML
 
 session()
 {
@@ -40,6 +48,7 @@ EOF
     EDITOR="$TEST_DIR/editor-$name.sh" \
     pty_run "$TEST_DIR/$name.out" \
         "$FYAI_BIN" -b "editor-$name" -k test-key --theme dark \
+        --config "$TEST_DIR/editor.yaml" \
         --set display/markdown=true --set display/stream=true \
         --set display/screen=inline \
         --set api=chat-completions \

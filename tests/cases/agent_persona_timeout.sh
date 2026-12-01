@@ -4,6 +4,7 @@
 set -eu
 . "$(dirname "$0")/../harness.sh"
 
+FYAI_TMPDIR_BASE="$(dirname "$FYAI_BIN")"
 fyai_test_setup
 mock_start agent_persona_timeout.json
 
