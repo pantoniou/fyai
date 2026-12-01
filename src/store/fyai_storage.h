@@ -115,6 +115,41 @@ int fyai_inbox_list(struct fyai_ctx *ctx, struct fy_generic_builder *gb,
 int fyai_inbox_add(struct fyai_ctx *ctx, const char *branch, const char *lane,
 		   const char *text, unsigned long long *seqp);
 
+/* What the store holds of an event of a source that an owner sends. */
+enum fyai_inbox_state {
+	FYAI_INBOX_NONE,	/* neither a turn nor the inbox holds it */
+	FYAI_INBOX_QUEUED,	/* the inbox holds it: no turn took it yet */
+	FYAI_INBOX_DONE,	/* a turn of the branch holds it */
+};
+
+/*
+ * What branch @branch holds of the event @id of @source that its owner
+ * sent in @lane: a turn that records the id (done), or an entry of the lane
+ * that carries it (queued, with its seq in *@seqp). Returns the state, or -1
+ * with a diagnostic.
+ */
+int fyai_inbox_lookup(struct fyai_ctx *ctx, const char *branch,
+		      const char *lane, const char *source, const char *id,
+		      unsigned long long *seqp);
+/*
+ * The deliveries that the root holds now for @lane in the entry of the
+ * branch of this session, and the fence of the lane: another writer may
+ * have added to them since this session read the entry. Returns 1, or 0
+ * when the lane holds none.
+ */
+int fyai_inbox_peek(struct fyai_ctx *ctx, const char *lane,
+		    fy_generic *lanep, long long *fencep);
+/*
+ * Commit the event @id of @source, whose text for the model is @text, to
+ * the inbox of the stored branch @branch in @lane, as the owner of a
+ * conversation does, whether or not a session runs on the branch. The
+ * publish is a delta of the branch that never moves its head. *@seqp
+ * receives the seq.
+ */
+int fyai_inbox_deliver(struct fyai_ctx *ctx, const char *branch,
+		       const char *lane, const char *source, const char *id,
+		       const char *text, unsigned long long *seqp);
+
 /* Publish a branch-table edit without updating the active branch. */
 int fyai_publish_branches(struct fyai_ctx *ctx, fy_generic base,
 			  fy_generic branches);

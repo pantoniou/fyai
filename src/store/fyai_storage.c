@@ -2388,35 +2388,24 @@ static bool inbox_lane_valid(const char *lane)
 	return true;
 }
 
-int fyai_inbox_add(struct fyai_ctx *ctx, const char *branch, const char *lane,
-		   const char *text, unsigned long long *seqp)
+/*
+ * Atomically append arena value @ev to @branch's inbox under @lane using CAS.
+ * Assigns the next sequence number after the lane's fence and existing
+ * entries, retrying on root races. Writes the winning seq to *@seqp.
+ */
+static int inbox_publish_entry(struct fyai_ctx *ctx, const char *branch,
+			       const char *lane, fy_generic ev,
+			       unsigned long long *seqp)
 {
 	struct fy_generic_builder *gb = ctx->arena->gb;
 	struct fyai_branch cur, nb;
 	struct fyai_root r;
-	fy_generic entry, inbox, lmap, key, v, branchesv, root, ev;
+	fy_generic entry, inbox, lmap, key, v, branchesv, root;
 	unsigned long long seq, top;
 	uint64_t refs, desired;
-	char skey[32], id[64];
+	char skey[32];
 	int rc, tries;
 
-	fyai_error_check(ctx, fyai_branch_name_valid(branch) &&
-			      inbox_lane_valid(lane), err_out,
-			 "'%s' / '%s' is not a branch and a lane", branch, lane);
-	fyai_error_check(ctx, !ctx->cfg->root_pinned && !ctx->cfg->transient,
-			 err_out, "--root is read-only; this command would "
-			 "change state");
-	snprintf(id, sizeof(id), "%s-%ld-%ld", lane, (long)getpid(),
-		 (long)time(NULL));
-	ev = fy_mapping(gb, "id", (const char *)id);
-	ev = fy_assoc(gb, ev, "kind", "text");
-	ev = fy_assoc(gb, ev, "principal", fy_null);
-	ev = fy_assoc(gb, ev, "trust", "owner");
-	ev = fy_assoc(gb, ev, "received", (long long)time(NULL));
-	ev = fy_assoc(gb, ev, "data", fy_mapping(gb, "text", text));
-	ev = fy_assoc(gb, ev, "text", text);
-	fyai_error_check(ctx, fy_is_valid(ev), err_out,
-			 "cannot build the delivery");
 	for (tries = 0; tries < INBOX_ADD_TRIES; tries++) {
 		if (storage_root_now(ctx, &r, &refs))
 			return -1;
@@ -2460,7 +2449,12 @@ int fyai_inbox_add(struct fyai_ctx *ctx, const char *branch, const char *lane,
 					       refs, desired,
 					       FY_ALLOC_REFS_CHECKPOINT);
 		if (!rc) {
+			/*
+			 * Advance cached refs_head and branches so a subsequent
+			 * publish in this process retains the new delivery.
+			 */
 			ctx->arena->refs_head = desired;
+			ctx->bstate->branches = branchesv;
 			*seqp = seq;
 			return 0;
 		}
@@ -2469,6 +2463,139 @@ int fyai_inbox_add(struct fyai_ctx *ctx, const char *branch, const char *lane,
 	}
 	fyai_error(ctx, "branch '%s' changed %d times while the delivery was "
 		   "added; nothing was written", branch, INBOX_ADD_TRIES);
+err_out:
+	return -1;
+}
+
+int fyai_inbox_add(struct fyai_ctx *ctx, const char *branch, const char *lane,
+		   const char *text, unsigned long long *seqp)
+{
+	struct fy_generic_builder *gb = ctx->arena->gb;
+	fy_generic ev;
+	char id[64];
+
+	fyai_error_check(ctx, fyai_branch_name_valid(branch) &&
+			      inbox_lane_valid(lane), err_out,
+			 "'%s' / '%s' is not a branch and a lane", branch, lane);
+	fyai_error_check(ctx, !ctx->cfg->root_pinned && !ctx->cfg->transient,
+			 err_out, "--root is read-only; this command would "
+			 "change state");
+	snprintf(id, sizeof(id), "%s-%ld-%ld", lane, (long)getpid(),
+		 (long)time(NULL));
+	ev = fy_mapping(gb, "id", (const char *)id);
+	ev = fy_assoc(gb, ev, "kind", "text");
+	ev = fy_assoc(gb, ev, "principal", fy_null);
+	ev = fy_assoc(gb, ev, "trust", "owner");
+	ev = fy_assoc(gb, ev, "received", (long long)time(NULL));
+	ev = fy_assoc(gb, ev, "data", fy_mapping(gb, "text", text));
+	ev = fy_assoc(gb, ev, "text", text);
+	fyai_error_check(ctx, fy_is_valid(ev), err_out,
+			 "cannot build the delivery");
+	return inbox_publish_entry(ctx, branch, lane, ev, seqp);
+err_out:
+	return -1;
+}
+
+/* Maximum turn chain depth walked when checking seen event IDs. */
+#define INBOX_WALK_MAX	4096
+
+/* Return true if any turn reachable from @head records (@source, @id). */
+static bool inbox_head_seen(fy_generic head, const char *source,
+			    const char *id)
+{
+	fy_generic node = head, ids, one;
+	unsigned int n;
+
+	for (n = 0; n < INBOX_WALK_MAX && fy_is_mapping(node); n++) {
+		ids = fy_get(fy_get(fy_get(node, "metadata", fy_invalid),
+				    "seen", fy_invalid), source, fy_invalid);
+		if (fy_is_sequence(ids))
+			fy_foreach(one, ids)
+				if (fy_is_string(one) &&
+				    !strcmp(fy_castp(&one, ""), id))
+					return true;
+		node = fy_get(node, "previous", fy_invalid);
+	}
+	return false;
+}
+
+int fyai_inbox_peek(struct fyai_ctx *ctx, const char *lane,
+		    fy_generic *lanep, long long *fencep)
+{
+	struct fyai_branch cur;
+	struct fyai_root r;
+	fy_generic lmap;
+	uint64_t refs;
+
+	if (!fyai_inbox_enabled(ctx) || storage_root_now(ctx, &r, &refs) ||
+	    !fyai_branch_lookup(r.branches, fyai_ctx_branch(ctx), &cur))
+		return 0;
+	lmap = fy_is_mapping(cur.inbox) ? fy_get(cur.inbox, lane, fy_invalid) :
+				       fy_invalid;
+	if (!fy_is_mapping(lmap))
+		return 0;
+	*lanep = lmap;
+	*fencep = fy_get(cur.fence, lane, 0LL);
+	return 1;
+}
+
+int fyai_inbox_lookup(struct fyai_ctx *ctx, const char *branch,
+		      const char *lane, const char *source, const char *id,
+		      unsigned long long *seqp)
+{
+	struct fyai_branch cur;
+	struct fyai_root r;
+	fy_generic lmap, key, entry, gid, gsrc;
+	uint64_t refs;
+
+	if (storage_root_now(ctx, &r, &refs))
+		return -1;
+	fyai_error_check(ctx, fyai_branch_lookup(r.branches, branch, &cur),
+			 err_out, "there is no stored branch '%s'", branch);
+	/* Turn metadata takes precedence over any stale inbox entry. */
+	if (inbox_head_seen(cur.head, source, id))
+		return FYAI_INBOX_DONE;
+	lmap = fy_is_mapping(cur.inbox) ? fy_get(cur.inbox, lane, fy_invalid) :
+				       fy_invalid;
+	if (fy_is_mapping(lmap))
+		fy_foreach_key_value(key, entry, lmap) {
+			gid = fy_get(entry, "id", fy_invalid);
+			gsrc = fy_get(entry, "source", fy_invalid);
+			if (!fy_is_string(key) || !fy_is_string(gid) ||
+			    !fy_is_string(gsrc) ||
+			    strcmp(fy_castp(&gid, ""), id) ||
+			    strcmp(fy_castp(&gsrc, ""), source))
+				continue;
+			*seqp = strtoull(fy_castp(&key, ""), NULL, 10);
+			return FYAI_INBOX_QUEUED;
+		}
+	return FYAI_INBOX_NONE;
+err_out:
+	return -1;
+}
+
+int fyai_inbox_deliver(struct fyai_ctx *ctx, const char *branch,
+		       const char *lane, const char *source, const char *id,
+		       const char *text, unsigned long long *seqp)
+{
+	struct fy_generic_builder *gb = ctx->arena->gb;
+	fy_generic ev;
+
+	fyai_error_check(ctx, fyai_branch_name_valid(branch) &&
+			      inbox_lane_valid(lane), err_out,
+			 "'%s' / '%s' is not a branch and a lane", branch, lane);
+	fyai_error_check(ctx, fyai_inbox_enabled(ctx), err_out,
+			 "the inbox needs durable storage");
+	ev = fy_mapping(gb, "id", id);
+	ev = fy_assoc(gb, ev, "source", source);
+	ev = fy_assoc(gb, ev, "kind", "conversation");
+	ev = fy_assoc(gb, ev, "principal", fy_null);
+	ev = fy_assoc(gb, ev, "trust", "owner");
+	ev = fy_assoc(gb, ev, "received", (long long)time(NULL));
+	ev = fy_assoc(gb, ev, "text", text);
+	fyai_error_check(ctx, fy_is_valid(ev), err_out,
+			 "cannot build the delivery");
+	return inbox_publish_entry(ctx, branch, lane, ev, seqp);
 err_out:
 	return -1;
 }

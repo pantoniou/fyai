@@ -57,6 +57,7 @@
 #include "fyai_agents.h"
 #include "fyai_agent.h"
 #include "fyai_agents_source.h"
+#include "fyai_inbox.h"
 #include "fyai_source_listen.h"
 #include "fyai_ask.h"
 #include "fyai_wait.h"
@@ -218,12 +219,38 @@ struct sdk_conv_ack {
 	char *id;
 	void (*ack)(void *data, bool published);
 	void *data;
+	/*
+	 * Member inbox coordinates (lane is NULL if not stored) used to
+	 * re-dispatch the message if the member exits before publishing.
+	 */
+	char *branch;
+	char *source;
+	char *event;
+	char *text;
+	char *lane;
+	unsigned long long seq;
+	unsigned int tries;
 };
 
+/* Max re-dispatch attempts when a member exits before publishing. */
+#define SDK_CONV_TRIES	3
+
+static void sdk_conv_ack_free(struct sdk_conv_ack *a)
+{
+	if (!a)
+		return;
+	free(a->id);
+	free(a->branch);
+	free(a->source);
+	free(a->event);
+	free(a->text);
+	free(a->lane);
+	free(a);
+}
+
 /*
- * A conversation that this session runs on a branch of the project server:
- * the ids of the last events it sent there, newest first, the only events
- * the member may answer.
+ * Conversation branch owned by this session: stores recent dispatched event
+ * IDs (newest first) to restrict bound-action replies to this branch's events.
  */
 struct sdk_conv_member {
 	struct sdk_conv_member *next;
@@ -2841,6 +2868,8 @@ static const char *sdk_supervise_message(struct sdk_server *srv, fy_generic req)
 	const char *text = fy_get(req, "text", ""), *from = fy_get(req, "from", "");
 	const char *ack_id = fy_get(req, "ack", ""), *principal;
 	struct sdk_message_ack *ack;
+	unsigned long long seq;
+	const char *lane;
 	char *event;
 	const char *why;
 
@@ -2853,6 +2882,36 @@ static const char *sdk_supervise_message(struct sdk_server *srv, fy_generic req)
 		if (!why)
 			fyai_waiters_kick(sdk_server_ctx(srv));
 		return why;
+	}
+	/*
+	 * Owner already committed the event to this branch's inbox (lane/seq).
+	 * Attach the publish ack so advancing the fence acknowledges delivery.
+	 */
+	lane = fy_get(req, "lane", (const char *)NULL);
+	seq = (unsigned long long)fy_get(req, "seq", 0LL);
+	if (!fy_str_empty(ack_id) && lane && seq &&
+	    fyai_inbox_enabled(sdk_server_ctx(srv))) {
+		ack = calloc(1, sizeof(*ack));
+		if (ack) {
+			ack->srv = srv;
+			ack->id = strdup(ack_id);
+		}
+		if (!ack || !ack->id ||
+		    asprintf(&event, "[message '%s']\n%s",
+			     fy_str_empty(from) ? "supervisor" : from, text) < 0) {
+			if (ack)
+				free(ack->id);
+			free(ack);
+			return "cannot queue the message";
+		}
+		/* fyai_inbox_conversation() invokes sdk_message_acked on error. */
+		if (fyai_inbox_conversation(sdk_server_ctx(srv), event, lane,
+					    seq, fy_get(req, "source", ""),
+					    fy_get(req, "event", ""),
+					    sdk_message_acked, ack))
+			return "cannot queue the message";
+		fyai_waiters_kick(sdk_server_ctx(srv));
+		return NULL;
 	}
 	if (fy_str_empty(ack_id)) {
 		if (fyai_event_injectf(sdk_server_ctx(srv)->waitq,
@@ -2951,7 +3010,51 @@ static bool sdk_conv_event_has(const struct sdk_conv_member *m,
 	return false;
 }
 
-/* The member published the event of message @id, or lost it. */
+static char *sdk_conv_parent(struct sdk_server *srv);
+
+/*
+ * Send fyai_conv_send for @a to the project server, which spawns the member
+ * on demand and delivers the message. Returns 0 on success, -1 on failure.
+ */
+static int sdk_conv_frame_send(struct sdk_server *srv, struct sdk_conv_ack *a)
+{
+	struct fyai_ctx *ctx = sdk_server_ctx(srv);
+	struct fy_generic_builder *gb = fyai_ctx_transient_gb(ctx);
+	struct jsonrpc_conn *conn = sdk_uplink(srv);
+	char *config, *parent;
+	fy_generic frame;
+
+	if (!conn)
+		return -1;
+	config = fyai_mcp_source_config(ctx->mcp);
+	parent = sdk_conv_parent(srv);
+	frame = fy_mapping(gb, "type", "fyai_conv_send", "branch", a->branch,
+			   "from", a->source, "text", a->text, "ack", a->id);
+	if (config)
+		frame = fy_assoc(gb, frame, "mcp_config", config);
+	if (parent)
+		frame = fy_assoc(gb, frame, "parent", parent);
+	/* Include member inbox coordinates when the event was persisted. */
+	if (a->lane) {
+		frame = fy_assoc(gb, frame, "lane", a->lane);
+		frame = fy_assoc(gb, frame, "seq", (long long)a->seq);
+		frame = fy_assoc(gb, frame, "source", a->source);
+		frame = fy_assoc(gb, frame, "event", a->event);
+	}
+	free(config);
+	free(parent);
+	if (fy_is_invalid(frame) || jsonrpc_conn_send_frame(conn, frame))
+		return -1;
+	return 0;
+}
+
+/*
+ * The member published the event of message @id, or lost it. An event that
+ * the inbox of the member holds is not lost with the member: the owner asks
+ * the server for the member again, which starts it, and the member takes the
+ * event from its inbox. After a few tries the event stays in the inbox for
+ * the next start of the member, and its source is told to send it again.
+ */
 static void sdk_conv_acked(struct sdk_server *srv, const char *id,
 			   bool published)
 {
@@ -2960,10 +3063,14 @@ static void sdk_conv_acked(struct sdk_server *srv, const char *id,
 	for (link = &srv->conv_acks; (a = *link); link = &a->next) {
 		if (strcmp(a->id, id))
 			continue;
+		if (!published && a->lane && a->tries < SDK_CONV_TRIES) {
+			a->tries++;
+			if (!sdk_conv_frame_send(srv, a))
+				return;
+		}
 		*link = a->next;
 		a->ack(a->data, published);
-		free(a->id);
-		free(a);
+		sdk_conv_ack_free(a);
 		return;
 	}
 }
@@ -2976,8 +3083,7 @@ static void sdk_conv_lost(struct sdk_server *srv)
 	while ((a = srv->conv_acks)) {
 		srv->conv_acks = a->next;
 		a->ack(a->data, false);
-		free(a->id);
-		free(a);
+		sdk_conv_ack_free(a);
 	}
 }
 
@@ -3001,10 +3107,27 @@ static char *sdk_conv_parent(struct sdk_server *srv)
 	return out;
 }
 
+/* Format the sanitized member inbox lane name "conv.<source>". */
+static void sdk_conv_lane(const char *source, char *lane, size_t size)
+{
+	size_t i, n;
+
+	n = snprintf(lane, size, "conv.");
+	for (i = 0; source[i] && n + 1 < size; i++, n++)
+		lane[n] = (source[i] >= 'a' && source[i] <= 'z') ||
+			  (source[i] >= 'A' && source[i] <= 'Z') ||
+			  (source[i] >= '0' && source[i] <= '9') ||
+			  source[i] == '-' || source[i] == '_' ?
+			  source[i] : '_';
+	lane[n] = '\0';
+}
+
 /*
- * The sink of the conversation route (fyai_mcp_conv_sink_fn): make the
- * branch of the conversation when it is new, and send the event to the
- * project server, which delivers it to the member of the branch.
+ * Conversation route sink (fyai_mcp_conv_sink_fn): create @branch if absent,
+ * commit the event to the member's inbox, and dispatch fyai_conv_send to the
+ * project server. Acks immediately if a turn on @branch already holds @event.
+ * Returns 0 if taken, -1 on failure (ack called with false), or 1 if no uplink
+ * is available.
  */
 static int sdk_conv_sink(void *data, const char *source, const char *event,
 			 const char *branch, const char *from, char *text,
@@ -3012,17 +3135,14 @@ static int sdk_conv_sink(void *data, const char *source, const char *event,
 {
 	struct sdk_server *srv = data;
 	struct fyai_ctx *ctx = sdk_server_ctx(srv);
-	struct fy_generic_builder *gb = fyai_ctx_transient_gb(ctx);
-	struct jsonrpc_conn *conn = sdk_uplink(srv);
 	struct sdk_conv_member *m;
 	struct sdk_conv_ack *a = NULL;
 	struct fyai_branch b;
-	char *config = NULL, *parent = NULL;
-	fy_generic frame;
-	char id[48];
-	int rc;
+	char lane[96], id[48], *wrapped = NULL;
+	unsigned long long seq = 0;
+	int rc, state;
 
-	if (!conn)
+	if (!sdk_uplink(srv))
 		return 1;
 	rc = fyai_branches_refresh(ctx);
 	if (!rc && !fyai_branch_lookup(ctx->bstate->branches, branch, &b)) {
@@ -3037,34 +3157,61 @@ static int sdk_conv_sink(void *data, const char *source, const char *event,
 	a = calloc(1, sizeof(*a));
 	snprintf(id, sizeof(id), "fyai-conv-%ld-%lu", (long)getpid(),
 		 ++srv->conv_seq);
-	if (a)
+	if (a) {
 		a->id = strdup(id);
-	if (!m || !a || !a->id)
+		a->branch = strdup(branch);
+		a->source = strdup(source);
+		a->event = strdup(event);
+		a->text = text;
+	}
+	if (!m || !a || !a->id || !a->branch || !a->source || !a->event)
 		goto lost;
-	config = fyai_mcp_source_config(ctx->mcp);
-	parent = sdk_conv_parent(srv);
-	frame = fy_mapping(gb, "type", "fyai_conv_send", "branch", branch,
-			   "from", source, "text", text, "ack", id);
-	if (config)
-		frame = fy_assoc(gb, frame, "mcp_config", config);
-	if (parent)
-		frame = fy_assoc(gb, frame, "parent", parent);
-	free(config);
-	free(parent);
-	if (fy_is_invalid(frame) || jsonrpc_conn_send_frame(conn, frame))
-		goto lost;
+	if (fyai_inbox_enabled(ctx)) {
+		sdk_conv_lane(source, lane, sizeof(lane));
+		/* Deduplicate against events already queued or published on @branch. */
+		state = fyai_inbox_lookup(ctx, branch, lane, source, event, &seq);
+		if (state == FYAI_INBOX_DONE) {
+			sdk_conv_event_add(m, event);
+			sdk_conv_ack_free(a);
+			ack(ackdata, true);
+			return 0;
+		}
+		if (state < 0)
+			goto lost;
+		if (asprintf(&wrapped, "[message '%s']\n%s", source, text) < 0) {
+			wrapped = NULL;
+			goto lost;
+		}
+		if (state == FYAI_INBOX_NONE &&
+		    fyai_inbox_deliver(ctx, branch, lane, source, event, wrapped,
+				       &seq))
+			goto lost;
+		free(wrapped);
+		wrapped = NULL;
+		a->lane = strdup(lane);
+		a->seq = seq;
+		if (!a->lane)
+			goto lost;
+	}
+	if (sdk_conv_frame_send(srv, a))
+		goto lost_sent;
 	a->ack = ack;
 	a->data = ackdata;
 	a->next = srv->conv_acks;
 	srv->conv_acks = a;
 	sdk_conv_event_add(m, event);
-	free(text);
 	return 0;
 lost:
+	free(wrapped);
 	if (a)
-		free(a->id);
-	free(a);
+		a->text = NULL;
+	sdk_conv_ack_free(a);
 	free(text);
+	ack(ackdata, false);
+	return -1;
+lost_sent:
+	/* Event remains persisted in the member inbox; nack so the source retries. */
+	sdk_conv_ack_free(a);
 	ack(ackdata, false);
 	return -1;
 }

@@ -1162,18 +1162,28 @@ static const char *remote_sender_name(const char *principal, const char *said)
 }
 
 /*
- * Deliver @text from @from to @session as a message with an
- * acknowledgement, which goes to the owner session @owner, or to the client
- * @peer that asked with the request @rid. A message that @principal sent is
- * an event of the source `agents` of the session; one without a principal is
- * an event that its owner ran through its own core already. Return 0, or -1
- * when it could not be sent; then nothing waits for it.
+ * Member inbox coordinates committed by a conversation owner, plus source and
+ * event ID recorded in the member's turn metadata.
+ */
+struct remote_conv_ref {
+	const char *lane;
+	unsigned long long seq;
+	const char *source;
+	const char *event;
+};
+
+/*
+ * Send an acknowledged fyai_message to @session, routing completion to @owner
+ * or @peer/@rid. Non-NULL @principal marks an `agents` source message; NULL
+ * marks a conversation event already validated by its owner. Returns 0 on
+ * send, or -1 on error (no waiter registered).
  */
 static int remote_deliver(struct fyai_remote_session *session,
 			  const char *text, const char *from,
 			  const char *principal,
 			  const char *owner, struct fyai_remote_peer *peer,
-			  const char *rid, char *ackp, size_t acksize)
+			  const char *rid, char *ackp, size_t acksize,
+			  const struct remote_conv_ref *conv)
 {
 	struct fyai_remote_server *server = session->server;
 	struct fy_generic_builder *gb =
@@ -1196,10 +1206,16 @@ static int remote_deliver(struct fyai_remote_session *session,
 	d->peer = peer ? peer->id : 0;
 	order = fy_mapping(gb, "subtype", "fyai_message", "text", text,
 			   "from", from, "ack", ack);
-	/* An event that its owner ran through its core is no message of a
-	 * session: the worker queues it as it is. */
+	/* Conversation events (principal == NULL) bypass `agents` policy. */
 	order = principal ? fy_assoc(gb, order, "principal", principal) :
 			    fy_assoc(gb, order, "conversation", true);
+	/* Forward member inbox coordinates when owner committed the event. */
+	if (conv && conv->lane && conv->seq) {
+		order = fy_assoc(gb, order, "lane", conv->lane);
+		order = fy_assoc(gb, order, "seq", (long long)conv->seq);
+		order = fy_assoc(gb, order, "source", conv->source);
+		order = fy_assoc(gb, order, "event", conv->event);
+	}
 	if (!d->ack || (owner && !d->owner) || (rid && !d->rid) ||
 	    remote_to_worker(session, fy_mapping(gb,
 			"type", "control_request",
@@ -1229,6 +1245,12 @@ static void remote_conv_send(struct fyai_remote_session *owner,
 	const char *branch = fy_get(frame, "branch", "");
 	const char *id = fy_get(frame, "ack", "");
 	const char *text = fy_get(frame, "text", "");
+	struct remote_conv_ref ref = { .lane = fy_get(frame, "lane",
+						       (const char *)NULL),
+				       .seq = (unsigned long long)
+					      fy_get(frame, "seq", 0LL),
+				       .source = fy_get(frame, "source", ""),
+				       .event = fy_get(frame, "event", "") };
 	struct fyai_remote_session *member;
 	char ack[64];
 	char *copy;
@@ -1260,7 +1282,7 @@ static void remote_conv_send(struct fyai_remote_session *owner,
 		member->conv_owner = copy;
 	}
 	if (remote_deliver(member, text, fy_get(frame, "from", "event"), NULL,
-			   owner->branch, NULL, NULL, ack, sizeof(ack)))
+			   owner->branch, NULL, NULL, ack, sizeof(ack), &ref))
 		goto lost;
 	return;
 lost:
@@ -1308,7 +1330,7 @@ static void remote_session_deliver(struct fyai_remote_peer *peer, fy_generic id,
 	remote_sender(peer, sender, sizeof(sender));
 	if (remote_deliver(session, text,
 			   remote_sender_name(sender, *from ? from : "supervisor"),
-			   sender, NULL, peer, rid, NULL, 0)) {
+			   sender, NULL, peer, rid, NULL, 0, NULL)) {
 		remote_reply(peer, id, "cannot deliver the message", fy_invalid);
 		return;
 	}

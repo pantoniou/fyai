@@ -13,6 +13,8 @@
 #include <libfyaml.h>
 #include <libfyaml/libfyaml-generic.h>
 
+#include "fyai_waitq.h"
+
 struct fyai_ctx;
 struct fyai_branch;
 
@@ -78,5 +80,21 @@ char *fyai_inbox_cursor(struct fyai_ctx *ctx, const char *source);
  */
 void fyai_inbox_note_cursor(struct fyai_ctx *ctx, const char *source,
 			    const char *cursor);
+
+/* Whether the fence of @lane in the entry of this session is past @seq. */
+bool fyai_inbox_lane_fenced(struct fyai_ctx *ctx, const char *lane,
+			    unsigned long long seq);
+
+/*
+ * The event @id of @source reached this session as a message while its
+ * owner committed it to the inbox in @lane with @seq: queue @text (which
+ * this takes), or join the copy that the inbox replay queued, so that one
+ * turn holds it and @ack(@data, published) follows the publish that passes
+ * its fence. A delivery that the fence passed already is published at once.
+ * Returns 0, or -1 when @text could not be queued (@ack was called).
+ */
+int fyai_inbox_conversation(struct fyai_ctx *ctx, char *text, const char *lane,
+			    unsigned long long seq, const char *source,
+			    const char *id, fyai_event_ack_fn ack, void *data);
 
 #endif

@@ -52,15 +52,17 @@ static int inbox_pair_cmp(const void *a, const void *b)
 }
 
 /*
- * Queue the entries of the lane @name that are in @lane (seq -> entry) and
- * past @fence, in order, except those that this session holds.
+ * Enqueue entries in @lane (seq -> entry) with seq > @fence (and seq < @below
+ * when @below is non-zero) in ascending sequence order, skipping entries
+ * already held in ctx->waitq. Returns true if any entry was queued.
  */
 static bool inbox_replay_lane(struct fyai_ctx *ctx, const char *name,
-			      fy_generic lane, long long fence)
+			      fy_generic lane, long long fence,
+			      unsigned long long below)
 {
 	struct fyai_event_delivery d = { .lane = name, .committed = true };
 	struct inbox_pair *pairs;
-	fy_generic key, entry, text;
+	fy_generic key, entry, text, gsrc, gid;
 	size_t n = 0, i, count;
 	bool any = false;
 	char *copy;
@@ -81,6 +83,7 @@ static bool inbox_replay_lane(struct fyai_ctx *ctx, const char *name,
 	qsort(pairs, n, sizeof(*pairs), inbox_pair_cmp);
 	for (i = 0; i < n; i++) {
 		if ((long long)pairs[i].seq <= fence ||
+		    (below && pairs[i].seq >= below) ||
 		    fyai_waitq_lane_holds(ctx->waitq, name, pairs[i].seq))
 			continue;
 		text = fy_get(pairs[i].entry, "text", fy_invalid);
@@ -91,6 +94,11 @@ static bool inbox_replay_lane(struct fyai_ctx *ctx, const char *name,
 			break;
 		d.seq = pairs[i].seq;
 		d.entry = pairs[i].entry;
+		/* Preserve source/id for conversation turn metadata. */
+		gsrc = fy_get(pairs[i].entry, "source", fy_invalid);
+		gid = fy_get(pairs[i].entry, "id", fy_invalid);
+		d.seen_source = fy_is_string(gsrc) ? fy_castp(&gsrc, "") : NULL;
+		d.seen_id = fy_is_string(gid) ? fy_castp(&gid, "") : NULL;
 		if (!fyai_event_inject_delivered(ctx->waitq, copy, NULL, NULL, &d))
 			any = true;
 	}
@@ -109,7 +117,7 @@ bool fyai_inbox_replay(struct fyai_ctx *ctx, const struct fyai_branch *cur)
 		if (!fy_is_string(name))
 			continue;
 		if (inbox_replay_lane(ctx, fy_castp(&name, ""), lane,
-				      fy_get(cur->fence, name, 0LL)))
+				      fy_get(cur->fence, name, 0LL), 0))
 			any = true;
 	}
 	return any;
@@ -151,7 +159,7 @@ static void inbox_lane_boot(struct fyai_ctx *ctx, struct fyai_lane *lane)
 			if (seq > top)
 				top = seq;
 		}
-		(void)inbox_replay_lane(ctx, lane->name, stored, fence);
+		(void)inbox_replay_lane(ctx, lane->name, stored, fence, 0);
 	}
 	lane->next_seq = (unsigned long long)top + 1;
 }
@@ -268,7 +276,7 @@ void fyai_inbox_apply(struct fyai_ctx *ctx, struct fyai_branch *nb)
 	struct fy_generic_builder *gb = ctx->arena->gb;
 	fy_generic adds = ctx->bstate->inbox_add, adv = ctx->bstate->fence_adv;
 	fy_generic inbox, fence, add, lane, lkey, seqv, key, entry, name;
-	fy_generic old, cursors;
+	fy_generic old, cursors, orig;
 	long long seq, top;
 	char skey[32];
 
@@ -320,6 +328,28 @@ void fyai_inbox_apply(struct fyai_ctx *ctx, struct fyai_branch *nb)
 			inbox = fy_empty(lane) ? fy_disassoc(gb, inbox, lkey) :
 				fy_assoc(gb, inbox, lkey, lane);
 		}
+	/*
+	 * Sweep all lanes for entries at or below their fence, pruning copies
+	 * concurrently written by another session while this session committed
+	 * the delivery via direct message.
+	 */
+	orig = inbox;
+	fy_foreach_key_value(lkey, lane, orig) {
+		if (!fy_is_string(lkey) || !fy_is_mapping(lane))
+			continue;
+		seq = fy_get(fence, lkey, 0LL);
+		old = lane;
+		fy_foreach(key, old) {
+			if (!fy_is_string(key) ||
+			    (long long)strtoull(fy_castp(&key, ""), NULL,
+						10) > seq)
+				continue;
+			lane = fy_disassoc(gb, lane, key);
+		}
+		if (lane.v != old.v)
+			inbox = fy_empty(lane) ? fy_disassoc(gb, inbox, lkey) :
+				fy_assoc(gb, inbox, lkey, lane);
+	}
 	nb->inbox = fy_empty(inbox) ? fy_invalid : inbox;
 	nb->fence = fy_empty(fence) ? fy_invalid : fence;
 	/* Merge updated source cursors atomically with the published branch. */
@@ -461,4 +491,46 @@ void fyai_inbox_note_cursor(struct fyai_ctx *ctx, const char *source,
 	if (!note->cursor)
 		note->cursor = strdup("");
 	fyai_inbox_defer(ctx);
+}
+
+bool fyai_inbox_lane_fenced(struct fyai_ctx *ctx, const char *lane,
+			    unsigned long long seq)
+{
+	struct fyai_branch cur;
+
+	if (!fyai_inbox_enabled(ctx) || !inbox_current(ctx, &cur))
+		return false;
+	return (long long)seq <= fy_get(cur.fence, lane, 0LL);
+}
+
+int fyai_inbox_conversation(struct fyai_ctx *ctx, char *text, const char *lane,
+			    unsigned long long seq, const char *source,
+			    const char *id, fyai_event_ack_fn ack, void *data)
+{
+	struct fyai_event_delivery d = { .lane = lane, .seq = seq,
+					 .entry = fy_invalid,
+					 .committed = true,
+					 .seen_source = source, .seen_id = id };
+	fy_generic stored;
+	long long fence;
+
+	/* The inbox holds it, and this session took it from there. */
+	if (fyai_waitq_lane_attach(ctx->waitq, lane, seq, ack, data)) {
+		free(text);
+		return 0;
+	}
+	/*
+	 * The deliveries of the lane before this one come first, so a lane
+	 * keeps its order: the owner committed them, and a member that started
+	 * after it lost them has not read them yet.
+	 */
+	if (fyai_inbox_peek(ctx, lane, &stored, &fence) > 0)
+		(void)inbox_replay_lane(ctx, lane, stored, fence, seq);
+	/* A turn of this session holds it and a root stored it: published. */
+	if (fyai_inbox_lane_fenced(ctx, lane, seq)) {
+		free(text);
+		ack(data, true);
+		return 0;
+	}
+	return fyai_event_inject_delivered(ctx->waitq, text, ack, data, &d);
 }

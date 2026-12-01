@@ -180,6 +180,16 @@ struct fyai_event_input {
 bool fyai_waitq_lane_holds(const struct fyai_waitq *q, const char *lane,
 			   unsigned long long seq);
 /*
+ * Give the acknowledgement of a message to the event of @lane and @seq that
+ * this queue holds already (replayed from the inbox): @ack is called with
+ * true when the publish that passes its fence stores it. Returns false when
+ * the queue holds no such event. An event that has an acknowledgement
+ * already gets @ack(@data, false) and is left as it was.
+ */
+bool fyai_waitq_lane_attach(struct fyai_waitq *q, const char *lane,
+			    unsigned long long seq, fyai_event_ack_fn ack,
+			    void *data);
+/*
  * What the next publish carries: in *@addsp, a sequence of {lane, seq, entry}
  * for the queued events that the stored inbox lacks; in *@fencep, a mapping
  * lane -> seq, the last delivery of each lane that the head of the publish

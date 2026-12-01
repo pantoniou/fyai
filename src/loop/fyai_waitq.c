@@ -312,6 +312,30 @@ bool fyai_waitq_lane_holds(const struct fyai_waitq *q, const char *lane,
 	return false;
 }
 
+bool fyai_waitq_lane_attach(struct fyai_waitq *q, const char *lane,
+			    unsigned long long seq, fyai_event_ack_fn ack,
+			    void *data)
+{
+	struct fyai_pending_event *ev;
+
+	for (ev = q ? q->events : NULL; ev; ev = ev->next)
+		if (ev->lane && ev->seq == seq && !strcmp(ev->lane, lane))
+			goto found;
+	for (ev = q ? q->delivered : NULL; ev; ev = ev->next)
+		if (ev->lane && ev->seq == seq && !strcmp(ev->lane, lane))
+			goto found;
+	return false;
+found:
+	/* One acknowledgement per event: a second message of it is dropped. */
+	if (ev->ack)
+		ack(data, false);
+	else {
+		ev->ack = ack;
+		ev->ack_data = data;
+	}
+	return true;
+}
+
 struct fyai_lane *fyai_waitq_lane(struct fyai_waitq *q, const char *name)
 {
 	struct fyai_lane *lane;
