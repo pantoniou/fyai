@@ -69,6 +69,7 @@ set(FYAI_SRC_DIRS
     ${CMAKE_CURRENT_SOURCE_DIR}/src/auth
     ${CMAKE_CURRENT_SOURCE_DIR}/src/cmd
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/events
     ${CMAKE_CURRENT_SOURCE_DIR}/src/front
     ${CMAKE_CURRENT_SOURCE_DIR}/src/host
     ${CMAKE_CURRENT_SOURCE_DIR}/src/loop
@@ -615,6 +616,7 @@ set(FYAI_SOURCES
     src/front/fyai_page.c
     src/front/fyai_panel.c
     src/front/fyai_transcript_view.c
+    src/events/fyai_evcore.c
     src/mcp/fyai_mcp.c
     src/auth/fyai_mcp_oauth.c
     src/mcp/fyai_mcp_import.c
