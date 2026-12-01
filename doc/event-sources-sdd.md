@@ -1160,14 +1160,56 @@ told only if the route lets `ended` pass. The end of a
 monitor is queued behind the turn, as it always was, so a route that drops
 `ended` leaves the model without the news that the command ended.
 
+### The sub-agents as a built-in source
+
+What became of the sub-agents of the model (the `agent` tool with `background`,
+and `agent_message`) are events of the source `subagents`
+(`src/tools/fyai_subagents_source.c`), a source of its own and not a kind of
+`agents`: `agents` is the messages that other sessions send to this one, with a
+principal that the server stamps, and a sub-agent is a child of this session.
+The core runs in the session of the model, in its jobs, and acknowledges
+nothing. The principal of both kinds is the name of the sub-agent (`/agent`).
+
+| Kind | Data | Text for the model |
+|---|---|---|
+| `lifecycle` | `{agent, state, report?}` with `state` `finished` (`report` is the report), `failed` (`report` is why; none says "no reason was recorded") or `restarted` (its session was lost and it went on from its last stored step) | `[agent 'NAME' finished]` and the report on the next line, `[agent 'NAME' failed: WHY]`, `[agent 'NAME' restarted: ...]` |
+| `notice` | `{agent, state, ask?, reason?}` with `state` `queued` or `not_queued` (a message to the agent), `waiting` (the agent waits for the answer to the question `ask` of `ask_parent`) or `ask_not_queued` (the question was not queued, for `reason`) | `[agent_message 'NAME' queued]`, `... not queued]`, `[agent 'NAME' is waiting for input: ask_parent 'ASK']`, `[ask_parent 'NAME' not queued]` and the reason on the next line |
+
+**No setting changes nothing**: the text is the one the model has always had, and
+a sub-agent is trusted as the owner is, as the model started it. The report of a
+sub-agent is what a child wrote, and it is read as before; with `trust` or
+`principals` that make an agent a stranger, the core adds the note that its
+sender is not the owner, so the report is data and not a request. A name that
+cannot stand in the quotes of a header (a quote, a line break or `]`) gets the
+frame of external data, which is the safer reading. The text of a message that a
+child sends to its parent (`agent_message`, `ask_parent`) is not here: it passes
+as it did, with its own reply.
+
+**Policy.** `subagents.events` takes `principals` (an agent name to owner, known
+or anyone), `trust` (for an agent that is not listed) and `route`, whose rules do
+`drop` or `wake`, as every built-in source does. A rule on `principal` drops the
+events of one agent; a rule on `data.state` drops, say, every `queued` notice and
+leaves the end of the agent. A dropped event is gone: a parent that never reads
+`finished` has no news that its agent ended, which is what the rule asks for.
+`/event subagents KIND JSON` makes one by hand.
+
+```yaml
+subagents:
+  events:
+    route:
+      - when: {properties: {data: {properties: {state: {const: queued}}}}}
+        do: drop
+```
+
 ### `/event`: an event by hand, of any source
 
 `/event SOURCE KIND JSON [--id ID]` makes an event as if SOURCE had sent it,
 to try the routes of a source and the text that the model reads
 (`src/cmd/fyai_cmd_event.c`). SOURCE is an event source of the MCP client, one
 that fyai starts or one that attached, or a built-in one: `fleet` (kind
-`session_state`), `agents` (kind `message`) or `monitor` (kinds `lines` and
-`ended`). A source of the MCP client of that name wins over a built-in one.
+`session_state`), `agents` (kind `message`), `monitor` (kinds `lines` and
+`ended`) or `subagents` (kinds `lifecycle` and `notice`). A source of the MCP
+client of that name wins over a built-in one.
 
 The event is checked against the schema of its kind and goes through the
 principals and the route of the source as any event; a built-in source uses
