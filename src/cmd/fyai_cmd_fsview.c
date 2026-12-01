@@ -2217,6 +2217,7 @@ int fyai_cmd_view_enter(struct fyai_cmd_call *call, fy_generic *result)
 	run.started = rc == 0;
 	if (rc)
 		goto out;
+	run.spec.profile_mounts = lockdown;
 	argv = calloc(argc + 1, sizeof(*argv));
 	if (!argv)
 		goto out;
@@ -3365,6 +3366,7 @@ err:
 	}
 	run->started = true;
 	run->spec.agent = true;
+	run->spec.profile_mounts = ctx->cfg->enable_sandbox;
 	/*
 	 * A runtime that runs its model connection itself gets what that needs.
 	 * Under the credential transport the transport runs it.

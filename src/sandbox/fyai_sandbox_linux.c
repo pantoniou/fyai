@@ -406,7 +406,7 @@ static int linux_apply(const struct fyai_sandbox_spec *spec)
 
 	abi = linux_abi();
 	if (abi < 1)
-		return spec->strict ? -1 : 0;	/* unconfined: floor is elsewhere */
+		return (spec->strict || spec->tmpfs_n) ? -1 : 0;
 	/* Fail closed when this build or kernel cannot restrict egress. */
 	if ((spec->restrict_tcp || spec->restrict_tcp_bind) &&
 	    !linux_net_restrictable(abi))
@@ -418,14 +418,16 @@ static int linux_apply(const struct fyai_sandbox_spec *spec)
 
 	/* The cover comes first: the ruleset then sees the tree as the tool does. */
 	if (spec->cover_holder > 0) {
-		if (fyai_cover_join(spec->cover_holder, spec->mount, spec->mount_n))
+		if (fyai_cover_join(spec->cover_holder, spec->mount, spec->mount_n,
+				    spec->tmpfs, spec->tmpfs_n))
 			return -1;
-	} else if ((spec->hide_n || spec->mount_n) &&
-		   fyai_fsview_hide(spec->hide, spec->hide_n, spec->mount, spec->mount_n)) {
+	} else if ((spec->hide_n || spec->mount_n || (spec->tmpfs_n && !spec->tmpfs_ready)) &&
+		   fyai_fsview_hide(spec->hide, spec->hide_n, spec->mount, spec->mount_n,
+				    spec->tmpfs, spec->tmpfs_n)) {
 		return -1;
 	}
 	/* The processes below are in a namespace: their pids mean nothing outside it. */
-	if (spec->cover_holder > 0 || spec->hide_n || spec->mount_n)
+	if (spec->cover_holder > 0 || spec->hide_n || spec->mount_n || (spec->tmpfs_n && !spec->tmpfs_ready))
 		fyai_orphan_namespaced();
 
 	mask = fs_mask(abi);
@@ -443,6 +445,10 @@ static int linux_apply(const struct fyai_sandbox_spec *spec)
 	fd = (int)ll_create_ruleset(&attr, sizeof(attr), 0);
 	if (fd < 0)
 		return -1;
+	for (i = 0; i < spec->tmpfs_n; i++)
+		if (grant_except(fd, spec->tmpfs[i].path, mode_rights(spec->tmpfs[i].mode, mask),
+				 spec->deny, spec->deny_global_n))
+			goto out;
 
 	if (spec->read_all && grant_except(fd, "/", FYAI_FS_READ & mask,
 					    spec->deny, spec->deny_global_n))

@@ -497,6 +497,8 @@ static int home_profile_mounts(struct home_entry *e, fy_generic mounts, const ch
 
 	fy_foreach(it, mounts) {
 		kind = fy_get(it, "kind", fy_invalid);
+		if (fy_equal(kind, "tmpfs"))
+			continue; /* Required covers have separate lifetime and view handling. */
 		v = fy_get(it, "source", fy_invalid);
 		ps = fy_castp(&v, "");
 		res = fyai_sandbox_resolve_path(root, ps);
@@ -534,6 +536,16 @@ err_out:
 static const char *const home_proc_masked[] = {
 	"/proc/sys", "/proc/sysrq-trigger", "/proc/irq", "/proc/bus", "/proc/fs",
 };
+
+static bool home_has_mounts(fy_generic mounts)
+{
+	fy_generic e;
+
+	fy_foreach(e, mounts)
+		if (!fy_equal(fy_get(e, "kind", fy_invalid), "tmpfs"))
+			return true;
+	return false;
+}
 
 /* True when the profile exposes a user namespace to the tool. */
 static bool home_wants_userns(const struct fyai_ctx *ctx)
@@ -585,7 +597,7 @@ int fyai_home_ensure(struct fyai_ctx *ctx)
 	mounts = fy_get(ctx->cfg->sandbox, "mounts", fy_invalid);
 	private = fy_get(home, "private", false);
 	userns = home_wants_userns(ctx);
-	if (!private && !userns && !(fy_is_sequence(mounts) && fy_len(mounts)))
+	if (!private && !userns && !home_has_mounts(mounts))
 		return 0;
 
 	h = calloc(1, sizeof(*h));

@@ -278,13 +278,18 @@ bool fyai_fsview_hide_usable(void)
 }
 
 int fyai_fsview_hide(const char *const *paths, size_t n,
-		     const struct fyai_sandbox_mount *mount, size_t mount_n)
+		     const struct fyai_sandbox_mount *mount, size_t mount_n, const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n)
 {
 	if (!backend->hide) {
 		errno = ENOTSUP;
 		return -1;
 	}
-	return backend->hide(paths, n, mount, mount_n);
+	return backend->hide(paths, n, mount, mount_n, tmpfs, tmpfs_n);
+}
+
+bool fyai_fsview_tmpfs_ready(const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n, bool view)
+{
+	return !tmpfs_n || (backend->tmpfs_ready && backend->tmpfs_ready(tmpfs, tmpfs_n, view));
 }
 
 int fyai_fsview_mounts(const struct fyai_sandbox_mount *mount, size_t n, bool late)
@@ -297,13 +302,13 @@ int fyai_fsview_mounts(const struct fyai_sandbox_mount *mount, size_t n, bool la
 }
 
 int fyai_fsview_holder(const char *const *paths, size_t n, int hold,
-		       int owner, pid_t *waiter, pid_t *init)
+		       int owner, pid_t *waiter, pid_t *init, const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n)
 {
 	if (!backend->holder) {
 		errno = ENOTSUP;
 		return -1;
 	}
-	return backend->holder(paths, n, hold, owner, waiter, init);
+	return backend->holder(paths, n, hold, owner, waiter, init, tmpfs, tmpfs_n);
 }
 
 void fyai_fsview_on_parent_exit(void (*fn)(void *arg), void *arg)

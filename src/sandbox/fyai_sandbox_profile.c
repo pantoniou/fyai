@@ -8,8 +8,8 @@
  * A profile is data: the `sandbox_profiles` key of config.yaml.sample holds the
  * built-in ones, which an arena stores when it starts from the sample, and the
  * `sandbox_profiles` key of the configuration holds the rest. The sample is the
- * fallback for a name that the configuration lacks. No profile is known to the C
- * code by name, except that `lockdown` takes the legacy key `sandbox_lockdown`.
+ * fallback for a name that the configuration lacks and for mounts
+ * omitted by a stored profile. `lockdown` takes the legacy key `sandbox_lockdown`.
  */
 
 #define FYAI_MODULE FYAIEM_CONFIG
@@ -20,6 +20,9 @@
 
 #include <string.h>
 #include <ctype.h>
+#include <errno.h>
+#include <stdlib.h>
+#include <sys/stat.h>
 #include <sys/utsname.h>
 
 #include "fyai.h"
@@ -249,9 +252,103 @@ static fy_generic expand_mounts(struct fyai_cfg *cfg, fy_generic mounts,
 			item = fy_assoc(cfg->gb, item, fy_value(cfg->gb, keys[i]),
 					fy_value(cfg->gb, buf));
 		}
+		if (fy_equal(fy_get(item, "kind", fy_invalid), "tmpfs")) {
+			v = fy_get(item, "target", fy_invalid);
+			if (!fy_is_string(v) || fy_castp(&v, "")[0] != '/') {
+				fyai_cfg_error(cfg, "sandbox profile '%s': a tmpfs target must be an absolute path",
+					       profile);
+				*ok = false;
+				return out;
+			}
+		}
 		out = fy_append(cfg->gb, out, item);
 	}
 	return out;
+}
+
+bool fyai_sandbox_has_tmpfs(fy_generic policy)
+{
+#ifdef __linux__
+	fy_generic e;
+
+	fy_foreach(e, fy_get(policy, "mounts", fy_invalid))
+		if (fy_equal(fy_get(e, "kind", fy_invalid), "tmpfs"))
+			return true;
+#else
+	(void)policy;
+#endif
+	return false;
+}
+
+void fyai_sandbox_tmpfs_free(struct fyai_sandbox_path *paths, size_t n)
+{
+	while (n)
+		free((char *)paths[--n].path);
+	free(paths);
+}
+
+int fyai_sandbox_tmpfs_paths(fy_generic policy, struct fyai_sandbox_path **pathsp, size_t *np)
+{
+	fy_generic mounts = fy_get(policy, "mounts", fy_invalid), e, target;
+	struct fyai_sandbox_path *paths;
+	char *path = NULL;
+	struct stat st;
+	size_t n = 0, i;
+	enum fyai_sandbox_mode mode;
+	int saved;
+
+	*pathsp = NULL;
+	*np = 0;
+	if (!fyai_sandbox_has_tmpfs(policy))
+		return 0;
+	paths = calloc(fy_len(mounts), sizeof(*paths));
+	if (!paths)
+		return -1;
+	fy_foreach(e, mounts) {
+		if (!fy_equal(fy_get(e, "kind", fy_invalid), "tmpfs"))
+			continue;
+		mode = !strcmp(fy_get(e, "mode", "rw"), "ro") ? FYAI_SB_RO : FYAI_SB_RW;
+		target = fy_get(e, "target", fy_invalid);
+		path = realpath(fy_castp(&target, ""), NULL);
+		if (!path) {
+			if (errno == ENOENT && fy_get(e, "if_exists", false))
+				continue;
+			goto err_out;
+		}
+		if (stat(path, &st))
+			goto err_out;
+		if (!S_ISDIR(st.st_mode) || !strcmp(path, "/") || strchr(path, '\n')) {
+			errno = EINVAL;
+			goto err_out;
+		}
+		/* A symlink can name a mount already in the list. */
+		for (i = 0; i < n; i++) {
+			if (!strcmp(path, paths[i].path))
+				break;
+			if (fyai_path_beneath(path, paths[i].path) || fyai_path_beneath(paths[i].path, path)) {
+				errno = EINVAL;
+				goto err_out;
+			}
+		}
+		if (i == n)
+			paths[n++] = (struct fyai_sandbox_path){ .path = path, .mode = mode };
+		else if (paths[i].mode != mode) {
+			errno = EINVAL;
+			goto err_out;
+		} else {
+			free(path);
+		}
+		path = NULL;
+	}
+	*pathsp = paths;
+	*np = n;
+	return 0;
+err_out:
+	saved = errno;
+	free(path);
+	fyai_sandbox_tmpfs_free(paths, n);
+	errno = saved;
+	return -1;
 }
 
 /* The `home` of a profile with the placeholders of its `dir` and `copy` expanded. */
@@ -297,12 +394,12 @@ static fy_generic profile_compose(struct fyai_cfg *cfg, fy_generic root,
 	fy_generic user = fy_get(fy_get(root, "sandbox_profiles", fy_invalid),
 				 name, fy_invalid);
 	fy_generic base = fy_mapping(cfg->gb), out;
-	fy_generic parent;
+	fy_generic parent, mounts, sample = fy_get(builtin, name, fy_invalid);
 	fy_generic legacy = fy_get(root, "sandbox_lockdown", fy_invalid);
 	const char *pname;
 
 	if (!fy_is_mapping(user))
-		user = fy_get(builtin, name, fy_invalid);
+		user = sample;
 	if (!fy_is_mapping(user)) {
 		fyai_cfg_error(cfg, "sandbox profile '%s' is not defined", name);
 		return fy_invalid;
@@ -328,6 +425,10 @@ static fy_generic profile_compose(struct fyai_cfg *cfg, fy_generic root,
 	/* The legacy key of the lockdown profile, over the profile. */
 	if (!strcmp(name, "lockdown") && fy_is_mapping(legacy))
 		out = overlay(cfg, out, legacy);
+	/* Old arenas can store built-in profiles without their runtime mounts. */
+	mounts = fy_get(sample, "mounts", fy_invalid);
+	if (fy_is_sequence(mounts) && !fy_is_sequence(fy_get(out, "mounts", fy_invalid)))
+		out = fy_assoc(cfg->gb, out, fy_value(cfg->gb, "mounts"), mounts);
 	return out;
 }
 

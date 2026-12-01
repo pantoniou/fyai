@@ -31,12 +31,15 @@
 #include "fyai_host_backend.h"
 #include "fyai_cover.h"
 #include "fyai_fsview.h"
+#include "fyai_sandbox.h"
+#include "fyai_sandbox_backend.h"
 
 #ifdef FYAI_HOST_BACKEND_LINUX
 #include <sched.h>
 
 #define COVER_ENV_HOLDER	"FYAI_COVER_HOLDER"
 #define COVER_ENV_PATHS		"FYAI_COVER_PATHS"
+#define COVER_ENV_TMPFS	"FYAI_COVER_TMPFS"
 #define COVER_INFO_MAX		1024
 /* A shell redirects only a single digit: the program says that it is ready on this one. */
 #define COVER_READY_FD		8
@@ -44,6 +47,7 @@
 void fyai_cover_init(struct fyai_cover *cover)
 {
 	const char *pid = getenv(COVER_ENV_HOLDER), *paths = getenv(COVER_ENV_PATHS);
+	const char *tmpfs = getenv(COVER_ENV_TMPFS);
 
 	memset(cover, 0, sizeof(*cover));
 	cover->hold_fd = -1;
@@ -51,6 +55,7 @@ void fyai_cover_init(struct fyai_cover *cover)
 	if (pid && paths && atoi(pid) > 0) {
 		cover->holder = (pid_t)atoi(pid);
 		cover->paths = strdup(paths);
+		cover->tmpfs = tmpfs ? strdup(tmpfs) : NULL;
 	}
 }
 
@@ -122,12 +127,15 @@ void fyai_cover_release(struct fyai_cover *cover)
 	if (cover->owner) {
 		(void)unsetenv(COVER_ENV_HOLDER);
 		(void)unsetenv(COVER_ENV_PATHS);
+		(void)unsetenv(COVER_ENV_TMPFS);
 		cover_retire(cover, cover->waiter);
 	}
 	cover->waiter = 0;
 	fyai_cover_abandon(cover);
 	free(cover->paths);
+	free(cover->tmpfs);
 	cover->paths = NULL;
+	cover->tmpfs = NULL;
 	cover->holder = 0;
 	(void)fyai_cover_reap(cover);
 }
@@ -156,6 +164,77 @@ static bool list_has(const char *list, const char *path)
 		p++;
 	}
 	return false;
+}
+
+static char *path_list(const char *const *paths, size_t n)
+{
+	size_t i, len = 1;
+	char *list;
+
+	for (i = 0; i < n; i++)
+		len += strlen(paths[i]) + 1;
+	list = calloc(1, len);
+	if (list)
+		for (i = 0; i < n; i++) {
+			strcat(list, paths[i]);
+			strcat(list, "\n");
+		}
+	return list;
+}
+
+static char *tmpfs_list(const struct fyai_sandbox_path *paths, size_t n)
+{
+	size_t i, len = 1;
+	char *list, *p;
+
+	for (i = 0; i < n; i++)
+		len += strlen(paths[i].path) + 2;
+	list = malloc(len);
+	if (!list)
+		return NULL;
+	p = list;
+	for (i = 0; i < n; i++) {
+		*p++ = paths[i].mode == FYAI_SB_RO ? 'r' : 'w';
+		p = stpcpy(p, paths[i].path);
+		*p++ = '\n';
+	}
+	*p = '\0';
+	return list;
+}
+
+static bool holder_tmpfs_match(const struct fyai_cover *cover,
+			       const struct fyai_sandbox_path *paths, size_t n)
+{
+	const char *p = cover->tmpfs ? cover->tmpfs : "";
+	size_t i, len;
+
+	for (i = 0; i < n; i++) {
+		len = strlen(paths[i].path);
+		if (*p++ != (paths[i].mode == FYAI_SB_RO ? 'r' : 'w') ||
+		    strncmp(p, paths[i].path, len) || p[len] != '\n')
+			return false;
+		p += len + 1;
+	}
+	return !*p;
+}
+
+static int cover_paths_set(struct fyai_cover *cover, const char *const *paths, size_t n,
+			   const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n)
+{
+	char *joined = path_list(paths, n), *required = tmpfs_list(tmpfs, tmpfs_n);
+
+	if (!joined || !required) {
+		free(joined);
+		free(required);
+		return -1;
+	}
+	free(cover->paths);
+	free(cover->tmpfs);
+	cover->paths = joined;
+	cover->tmpfs = required;
+	(void)setenv(COVER_ENV_PATHS, joined, 1);
+	(void)setenv(COVER_ENV_TMPFS, required, 1);
+	return 0;
 }
 
 bool fyai_cover_covers(const struct fyai_cover *cover, const char *path)
@@ -221,7 +300,7 @@ static int cover_wait_status(pid_t waited, int status)
 }
 
 int fyai_cover_join(pid_t holder, const struct fyai_sandbox_mount *mount,
-		    size_t mount_n)
+		    size_t mount_n, const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n)
 {
 	static const struct {
 		const char *name;
@@ -233,13 +312,26 @@ int fyai_cover_join(pid_t holder, const struct fyai_sandbox_mount *mount,
 	char path[64], cwd[PATH_MAX];
 	int fd[3], i, saved, status;
 	pid_t child, waited;
+	size_t j, k;
+
+	/* The holder installs the covers first. Do not let a bind replace them. */
+	for (j = 0; j < mount_n; j++)
+		for (k = 0; k < tmpfs_n; k++)
+			if (fyai_sandbox_path_within(mount[j].target, tmpfs[k].path) ||
+			    fyai_sandbox_path_within(tmpfs[k].path, mount[j].target)) {
+				errno = EINVAL;
+				return -1;
+			}
 
 	for (i = 0; i < 3; i++)
 		fd[i] = -1;
 	if (fyai_fsview_outer())
 		return -1;
-	if (!getcwd(cwd, sizeof(cwd)))
+	if (!getcwd(cwd, sizeof(cwd))) {
+		if (tmpfs_n)
+			return -1;
 		cwd[0] = '\0';
+	}
 	for (i = 0; i < 3; i++) {
 		snprintf(path, sizeof(path), "/proc/%d/ns/%s", (int)holder, ns[i].name);
 		fd[i] = open(path, O_RDONLY | O_CLOEXEC);
@@ -267,6 +359,10 @@ int fyai_cover_join(pid_t holder, const struct fyai_sandbox_mount *mount,
 	/* The joined namespaces may hold these already: a mounted one is kept. */
 	if (fyai_fsview_mounts(mount, mount_n, false) || fyai_fsview_mounts(mount, mount_n, true))
 		return -1;
+	if (!fyai_fsview_tmpfs_ready(tmpfs, tmpfs_n, false)) {
+		errno = EPERM;
+		return -1;
+	}
 	return fyai_fsview_drop_capabilities();
 err:
 	saved = errno;
@@ -316,13 +412,14 @@ static pid_t holder_child_pid(const char *info)
  */
 static int holder_argv(const char *bwrap, const char *const *paths, size_t n,
 		       int info_fd, int ready_fd, char *num, size_t num_size,
-		       char *script, size_t script_size, char ***argvp)
+		       char *script, size_t script_size, char ***argvp,
+		       const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n)
 {
 	char **argv;
 	struct stat st;
 	size_t i, argc = 0;
 
-	argv = calloc(24 + 5 * n, sizeof(*argv));
+	argv = calloc(24 + 5 * n + 8 * tmpfs_n, sizeof(*argv));
 	if (!argv)
 		return -1;
 	snprintf(num, num_size, "%d", info_fd);
@@ -353,6 +450,18 @@ static int holder_argv(const char *bwrap, const char *const *paths, size_t n,
 			argv[argc++] = (char *)paths[i];
 		}
 	}
+	for (i = 0; i < tmpfs_n; i++) {
+		argv[argc++] = "--size";
+		argv[argc++] = "67108864";
+		argv[argc++] = "--perms";
+		argv[argc++] = tmpfs[i].mode == FYAI_SB_RO ? "0555" : "1777";
+		argv[argc++] = "--tmpfs";
+		argv[argc++] = (char *)tmpfs[i].path;
+		if (tmpfs[i].mode == FYAI_SB_RO) {
+			argv[argc++] = "--remount-ro";
+			argv[argc++] = (char *)tmpfs[i].path;
+		}
+	}
 	argv[argc++] = "--die-with-parent";
 	argv[argc++] = "--info-fd";
 	argv[argc++] = num;
@@ -369,20 +478,20 @@ static int holder_argv(const char *bwrap, const char *const *paths, size_t n,
  * Start a holder that covers @paths. Returns 0 with the holder in `cover`, or -1.
  * The holder reads a pipe that this process keeps open, so it ends with it.
  */
-static int holder_start(struct fyai_cover *cover, const char *const *paths, size_t n)
+static int holder_start(struct fyai_cover *cover, const char *const *paths, size_t n,
+			const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n)
 {
 	int hold[2] = { -1, -1 }, info[2] = { -1, -1 }, ready[2] = { -1, -1 };
 	char buf[COVER_INFO_MAX], num[32], arg_info[16], arg_script[64], ch, **argv = NULL;
 	const char *bwrap = bwrap_path();
-	size_t used = 0, i, len = 1;
+	size_t used = 0;
 	ssize_t got;
 	pid_t child, pid;
-	char *joined;
 
 	if (!bwrap || cover_pipe(hold) || cover_pipe(info) || cover_pipe(ready))
 		goto err;
 	if (holder_argv(bwrap, paths, n, info[1], COVER_READY_FD, arg_info, sizeof(arg_info),
-			arg_script, sizeof(arg_script), &argv))
+			arg_script, sizeof(arg_script), &argv, tmpfs, tmpfs_n))
 		goto err;
 	child = fork();
 	if (child < 0)
@@ -437,24 +546,16 @@ static int holder_start(struct fyai_cover *cover, const char *const *paths, size
 	}
 	close(ready[0]);
 	ready[0] = -1;
-	for (i = 0; i < n; i++)
-		len += strlen(paths[i]) + 1;
-	joined = calloc(1, len);
-	if (!joined)
+	if (cover_paths_set(cover, paths, n, tmpfs, tmpfs_n)) {
+		cover_retire(cover, child);
 		goto err;
-	for (i = 0; i < n; i++) {
-		strcat(joined, paths[i]);
-		strcat(joined, "\n");
 	}
-	free(cover->paths);
 	cover->holder = pid;
 	cover->owner = true;
 	cover->hold_fd = hold[1];
-	cover->paths = joined;
 	cover->waiter = child;
 	snprintf(num, sizeof(num), "%d", (int)pid);
 	(void)setenv(COVER_ENV_HOLDER, num, 1);
-	(void)setenv(COVER_ENV_PATHS, joined, 1);
 	free(argv);
 	return 0;
 err:
@@ -480,7 +581,7 @@ static void holder_stop(struct fyai_cover *cover)
 }
 
 /* Whether a process can join the holder: tried in a child, which owns the result. */
-static bool holder_joinable(pid_t holder)
+static bool holder_joinable(pid_t holder, const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n)
 {
 	pid_t child, waited;
 	int status;
@@ -489,7 +590,7 @@ static bool holder_joinable(pid_t holder)
 	if (child < 0)
 		return false;
 	if (!child)
-		_exit(fyai_cover_join(holder, NULL, 0) ? 1 : 0);
+		_exit(fyai_cover_join(holder, NULL, 0, tmpfs, tmpfs_n) ? 1 : 0);
 	do {
 		waited = waitpid(child, &status, 0);
 	} while (waited < 0 && errno == EINTR);
@@ -507,48 +608,38 @@ static bool userns_ok(struct fyai_cover *cover)
  * Start a holder that this program makes, where it may make namespaces. The init
  * of the holder reads a pipe that this process keeps open and ends with it.
  */
-static int userns_holder_start(struct fyai_cover *cover, const char *const *paths, size_t n)
+static int userns_holder_start(struct fyai_cover *cover, const char *const *paths, size_t n,
+			       const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n)
 {
 	int hold[2] = { -1, -1 };
-	char num[32], *joined;
-	size_t i, len = 1;
+	char num[32];
 	pid_t waiter, init;
 
 	if (cover_pipe(hold))
 		return -1;
-	if (fyai_fsview_holder(paths, n, hold[0], hold[1], &waiter, &init)) {
+	if (fyai_fsview_holder(paths, n, hold[0], hold[1], &waiter, &init, tmpfs, tmpfs_n)) {
 		close(hold[0]);
 		close(hold[1]);
 		return -1;
 	}
 	close(hold[0]);
-	for (i = 0; i < n; i++)
-		len += strlen(paths[i]) + 1;
-	joined = calloc(1, len);
-	if (!joined) {
+	if (cover_paths_set(cover, paths, n, tmpfs, tmpfs_n)) {
 		close(hold[1]);
 		cover_retire(cover, waiter);
 		return -1;
 	}
-	for (i = 0; i < n; i++) {
-		strcat(joined, paths[i]);
-		strcat(joined, "\n");
-	}
-	free(cover->paths);
 	cover->holder = init;
 	cover->owner = true;
 	cover->hold_fd = hold[1];
-	cover->paths = joined;
 	cover->waiter = waiter;
 	snprintf(num, sizeof(num), "%d", (int)init);
 	(void)setenv(COVER_ENV_HOLDER, num, 1);
-	(void)setenv(COVER_ENV_PATHS, joined, 1);
 	return 0;
 }
 
 enum fyai_cover_method fyai_cover_select(struct fyai_cover *cover, const char *mode,
 				  const char *const *paths, size_t n, pid_t *holder,
-				  enum fyai_cover_start start)
+				  enum fyai_cover_start start, const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n)
 {
 	bool auto_mode = !mode || !strcmp(mode, "auto");
 
@@ -557,15 +648,17 @@ enum fyai_cover_method fyai_cover_select(struct fyai_cover *cover, const char *m
 	if (mode && !strcmp(mode, "none"))
 		return FYAI_COVER_NONE;
 	/* The holder of this process or an ancestor serves each tool that it starts. */
-	if (holder_alive(cover->holder)) {
+	if (holder_tmpfs_match(cover, tmpfs, tmpfs_n) && holder_alive(cover->holder)) {
 		*holder = cover->holder;
 		return FYAI_COVER_BWRAP;
 	}
+	if (cover->holder > 0 && cover->owner)
+		holder_stop(cover);
 	if ((auto_mode || !strcmp(mode, "userns")) && userns_ok(cover)) {
 		/* The scope of an exchange: one init for every call of it. */
 		if (start == FYAI_COVER_START_SCOPE && !cover->userns_failed) {
-			if (!userns_holder_start(cover, paths, n)) {
-				if (holder_joinable(cover->holder)) {
+			if (!userns_holder_start(cover, paths, n, tmpfs, tmpfs_n)) {
+				if (holder_joinable(cover->holder, tmpfs, tmpfs_n)) {
 					*holder = cover->holder;
 					return FYAI_COVER_BWRAP;
 				}
@@ -577,8 +670,8 @@ enum fyai_cover_method fyai_cover_select(struct fyai_cover *cover, const char *m
 	}
 	if ((auto_mode || !strcmp(mode, "bwrap")) && !cover->bwrap_failed &&
 	    start != FYAI_COVER_JOIN_ONLY) {
-		if (!holder_start(cover, paths, n)) {
-			if (holder_joinable(cover->holder)) {
+		if (!holder_start(cover, paths, n, tmpfs, tmpfs_n)) {
+			if (holder_joinable(cover->holder, tmpfs, tmpfs_n)) {
 				*holder = cover->holder;
 				return FYAI_COVER_BWRAP;
 			}
@@ -603,8 +696,8 @@ void fyai_cover_probe(struct fyai_cover *cover, bool *userns, bool *bwrap)
 	}
 	if (cover->bwrap_failed)
 		return;
-	if (!holder_start(cover, none, 0)) {
-		*bwrap = holder_joinable(cover->holder);
+	if (!holder_start(cover, none, 0, NULL, 0)) {
+		*bwrap = holder_joinable(cover->holder, NULL, 0);
 		holder_stop(cover);
 	}
 	cover->bwrap_failed = !*bwrap;

@@ -31,6 +31,7 @@
 #include "fyai_scratch.h"
 #include "fyai_wire.h"
 #include "fyai_sandbox.h"
+#include "fyai_sandbox_profile.h"
 
 #ifdef FYAI_FSVIEW_BACKEND_LINUX
 
@@ -50,6 +51,7 @@ static fy_generic linux_snapshot(struct fy_generic_builder *gb, const struct fya
 #include <linux/capability.h>
 #include <linux/mount.h>
 #include <linux/securebits.h>
+#include <linux/magic.h>
 /* The path of the node that is being verified, as bytes joined by '/'. */
 struct view_walk {
 	unsigned char bytes[PATH_MAX * 2];
@@ -494,6 +496,67 @@ static int view_hide_one(const char *path)
 	return mount(NULL, path, NULL, MS_REMOUNT | MS_BIND | MS_RDONLY | flags, NULL);
 }
 
+static int view_mount_tmpfs(const struct fyai_sandbox_path *paths, size_t n)
+{
+	char cwd[PATH_MAX];
+	unsigned long flags;
+	size_t i;
+	bool readonly;
+
+	if (!n)
+		return 0;
+	if (!getcwd(cwd, sizeof(cwd)))
+		return -1;
+	for (i = 0; i < n; i++) {
+		readonly = paths[i].mode == FYAI_SB_RO;
+		flags = MS_NOSUID | MS_NODEV | MS_NOEXEC | (readonly ? MS_RDONLY : 0);
+		if (mount("fyai-private-tmpfs", paths[i].path, "tmpfs", flags,
+			  readonly ? "mode=0555,size=64m" : "mode=1777,size=64m"))
+			return -1;
+	}
+	/* Do not retain a working directory below a covered mount. */
+	return chdir(cwd);
+}
+
+static bool view_private_tmpfs(uint64_t mount_id)
+{
+	FILE *file;
+	char *line = NULL;
+	size_t capacity = 0;
+	bool found = false;
+
+	file = fopen("/proc/self/mountinfo", "re");
+	if (!file)
+		return false;
+	while (getline(&line, &capacity, file) >= 0) {
+		if (strtoull(line, NULL, 10) != mount_id)
+			continue;
+		found = strstr(line, " - tmpfs fyai-private-tmpfs ") != NULL;
+		break;
+	}
+	free(line);
+	fclose(file);
+	return found;
+}
+
+static bool linux_tmpfs_ready(const struct fyai_sandbox_path *paths, size_t n, bool view)
+{
+	struct statx sx;
+	struct statfs fs;
+	size_t i;
+
+	for (i = 0; i < n; i++) {
+		/* Later calls can share a mount that already contains runtime files. */
+		if (statx(AT_FDCWD, paths[i].path, 0, STATX_MNT_ID, &sx) ||
+		    !(sx.stx_attributes & STATX_ATTR_MOUNT_ROOT) ||
+		    statfs(paths[i].path, &fs) || fs.f_type != TMPFS_MAGIC ||
+		    !!(fs.f_flags & ST_RDONLY) != (paths[i].mode == FYAI_SB_RO) ||
+		    (view && (!(sx.stx_mask & STATX_MNT_ID) || !view_private_tmpfs(sx.stx_mnt_id))))
+			return false;
+	}
+	return true;
+}
+
 /* The exit status that a wait status stands for, as a shell reports it. */
 static int view_wait_status(pid_t waited, int status)
 {
@@ -631,7 +694,7 @@ static int linux_outer(void)
 }
 
 static int linux_hide(const char *const *paths, size_t n,
-		     const struct fyai_sandbox_mount *mounts, size_t mounts_n)
+		     const struct fyai_sandbox_mount *mounts, size_t mounts_n, const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n)
 {
 	pid_t child, program, waited;
 	int status;
@@ -671,9 +734,13 @@ static int linux_hide(const char *const *paths, size_t n,
 	 * its own, because a container masks /proc, keeps the host one: the
 	 * confinement of the process still holds.
 	 */
-	(void)mount("proc", "/proc", "proc", MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL);
+	rc = mount("proc", "/proc", "proc", MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL);
+	if (rc && tmpfs_n)
+		return -1;
 	if (linux_mounts(mounts, mounts_n, true))
 		_exit(127);
+	if (view_mount_tmpfs(tmpfs, tmpfs_n))
+		return -1;
 	program = fork();
 	if (program < 0)
 		_exit(127);
@@ -771,10 +838,11 @@ static void view_holder_init(int hold)
 }
 
 static int linux_holder(const char *const *paths, size_t n, int hold,
-		       int owner, pid_t *waiter, pid_t *init)
+		       int owner, pid_t *waiter, pid_t *init, const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n)
 {
 	pid_t first, second, waited;
-	int report[2], status, rc;
+	int report[2], ready[2], status, rc;
+	char byte = 0;
 	size_t i;
 
 	if (pipe2(report, O_CLOEXEC))
@@ -798,16 +866,32 @@ static int linux_holder(const char *const *paths, size_t n, int hold,
 		for (i = 0; i < n; i++)
 			if (view_hide_one(paths[i]))
 				_exit(127);
+		if (pipe2(ready, O_CLOEXEC))
+			_exit(127);
 		second = view_clone_init();
 		if (second < 0)
 			_exit(127);
 		if (!second) {
+			close(ready[0]);
+			close(report[1]);
 			if (prctl(PR_SET_PDEATHSIG, SIGKILL))
 				_exit(127);
-			(void)mount("proc", "/proc", "proc",
-				    MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL);
+			rc = mount("proc", "/proc", "proc", MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL);
+			if (tmpfs_n && (rc || view_mount_tmpfs(tmpfs, tmpfs_n)))
+				_exit(127);
+			if (write(ready[1], &byte, 1) != 1)
+				_exit(127);
+			close(ready[1]);
 			view_holder_init(hold);
 		}
+		/* Do not publish the namespace until the init has set up its mounts. */
+		close(ready[1]);
+		do {
+			rc = (int)read(ready[0], &byte, 1);
+		} while (rc < 0 && errno == EINTR);
+		close(ready[0]);
+		if (rc != 1)
+			_exit(127);
 		/* The pid that the owner joins, as the owner names it. */
 		if (write(report[1], &second, sizeof(second)) != sizeof(second))
 			_exit(127);
@@ -1066,6 +1150,8 @@ static int linux_enter(struct fyai_cfg *cfg, const struct fyai_fsview *view,
 		.strict = true, .read_all = true, .allow = allowed, .allow_n = 1
 	};
 	const char *deny[4], *protected;
+	struct fyai_sandbox_path *tmpfs = NULL;
+	size_t tmpfs_n = 0;
 	struct stat project_stat;
 	struct timespec project_times[2];
 	int runtime, rc, saved, status, tree = -1, arena_tree = -1;
@@ -1272,6 +1358,16 @@ static int linux_enter(struct fyai_cfg *cfg, const struct fyai_fsview *view,
 	rc = chdir(view->project);
 	if (rc)
 		goto out;
+	if (view->profile_mounts) {
+		rc = fyai_sandbox_tmpfs_paths(cfg->sandbox, &tmpfs, &tmpfs_n);
+		if (!rc)
+			rc = view_mount_tmpfs(tmpfs, tmpfs_n);
+		if (rc)
+			goto out;
+	}
+	sandbox.tmpfs = tmpfs;
+	sandbox.tmpfs_n = tmpfs_n;
+	sandbox.tmpfs_ready = true;
 	close(runtime);
 	runtime = -1;
 	close(tree);
@@ -1316,6 +1412,7 @@ static int linux_enter(struct fyai_cfg *cfg, const struct fyai_fsview *view,
 	}
 out:
 	saved = errno;
+	fyai_sandbox_tmpfs_free(tmpfs, tmpfs_n);
 	for (i = 0; i < FYAI_FSVIEW_GRANT_MAX; i++)
 		if (grant_tree[i] >= 0)
 			close(grant_tree[i]);
@@ -1749,6 +1846,7 @@ const struct fyai_fsview_backend fyai_fsview_backend_linux = {
 	.namespace_usable = linux_namespace_usable,
 	.hide_usable = linux_hide_usable,
 	.hide = linux_hide,
+	.tmpfs_ready = linux_tmpfs_ready,
 	.mounts = linux_mounts,
 	.holder = linux_holder,
 	.on_parent_exit = linux_on_parent_exit,

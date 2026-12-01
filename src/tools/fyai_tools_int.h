@@ -26,6 +26,8 @@
 struct fyai_shell_sandbox {
 	struct fyai_sandbox_spec spec;
 	char *root;
+	struct fyai_sandbox_path *tmpfs;
+	size_t tmpfs_n;
 	const char **hide;			/* each entry owned; covered in the tool */
 	size_t hide_n;
 	struct fyai_sandbox_path *allow;	/* each .path owned; see fyai_shell_sandbox_allow() */

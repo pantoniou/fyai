@@ -1229,6 +1229,8 @@ properties:
       tool and says why. `warn`, the default, reports the cause once, with
       the way to fix it, and runs the tool without the confinement that failed.
       The tool is then not confined: set `fail` where that is not acceptable.
+      On Linux, a profile with a required tmpfs mount always stops the tool
+      when confinement cannot be set up.
   sandbox_scope:
     x-fyai-model: hidden
     type: string
@@ -1271,7 +1273,7 @@ properties:
     x-fyai-model: read
     type: object
     description: >-
-      Define sandbox profiles by name. `dev` and `lockdown` are in
+      Define sandbox profiles by name. `dev`, `lockdown` and `docker` are in
       config.yaml.sample, which an arena starts from; one that stores none of
       them uses those of the sample. A profile starts from nothing, or from the
       profile that `extends` names. A key that it names replaces the key of that
@@ -1321,30 +1323,49 @@ properties:
         mounts:
           type: array
           description: >-
-            Mount a path in the namespace of the tool, in order, after the
-            private home. A mount that cannot be made stops the tool, and so
+            Mount a path in the namespace of the tool, after the private home.
+            The list order applies within each group: binds and overlays,
+            then tmpfs mounts. A mount that cannot be made stops the tool, and so
             does a host that cannot make a namespace. A source that a `deny`
-            entry covers, or a path that does not exist, is left out.
+            entry covers, or a path that does not exist, is left out for bind
+            and overlay mounts. On Linux, tmpfs mounts are required and stop
+            the tool on failure, even with sandbox_on_failure set to warn.
+            They also work in views. Non-Linux hosts ignore tmpfs entries.
           items:
             type: object
-            required: [source]
+            if:
+              required: [kind]
+              properties:
+                kind: {const: tmpfs}
+            then:
+              required: [target]
+              not: {required: [source]}
+            else:
+              required: [source]
+              not: {required: [if_exists]}
             properties:
               kind:
                 type: string
-                enum: [bind, overlay]
+                enum: [bind, overlay, tmpfs]
                 description: >-
                   `bind`, the default, shows the source at the target. An
                   `overlay` shows it and keeps what the tool writes apart.
+                  `tmpfs` covers an existing absolute directory with a private,
+                  initially empty tmpfs.
               source:
                 type: string
                 description: Name the path to show.
               target:
                 type: string
                 description: Name the path that shows it. The default is the source.
+              if_exists:
+                type: boolean
+                x-fyai-model: read
+                description: Skip a tmpfs target only if it does not exist.
               mode:
                 type: string
                 enum: [rw, ro]
-                description: Say whether the tool may write a bind. The default is `rw`.
+                description: Say whether a bind or tmpfs is writable. The default is `rw`.
         home:
           type: object
           description: >-

@@ -38,6 +38,8 @@ struct fyai_fsview {
 	bool terminal;
 	bool verify;
 	bool lazy;
+	/* Apply the sandbox profile's required tmpfs mounts at view entry. */
+	bool profile_mounts;
 	/*
 	 * An agent runtime keeps the arena as a detached mount behind a
 	 * descriptor. No projection mounts the arena at a path.
@@ -128,7 +130,10 @@ bool fyai_fsview_hide_usable(void);
  * fork.
  */
 int fyai_fsview_hide(const char *const *paths, size_t n,
-		     const struct fyai_sandbox_mount *mount, size_t mount_n);
+		     const struct fyai_sandbox_mount *mount, size_t mount_n, const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n);
+
+/* Check that the requested directories are private tmpfs mounts with the requested mode. */
+bool fyai_fsview_tmpfs_ready(const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n, bool view);
 
 /*
  * Make each of the @n mounts whose `late` is @late, in order, in the mount
@@ -172,7 +177,7 @@ int fyai_fsview_outer(void);
 void fyai_fsview_set_grace(long ms);
 
 int fyai_fsview_holder(const char *const *paths, size_t n, int hold,
-		       int owner, pid_t *waiter, pid_t *init);
+		       int owner, pid_t *waiter, pid_t *init, const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n);
 
 /* Drop every capability of this process and lock the securebits, as a view does. */
 int fyai_fsview_drop_capabilities(void);

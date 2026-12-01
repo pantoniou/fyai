@@ -64,13 +64,15 @@ bool fyai_cover_reap(struct fyai_cover *cover)
 
 enum fyai_cover_method fyai_cover_select(struct fyai_cover *cover, const char *mode,
 				  const char *const *paths, size_t n, pid_t *holder,
-				  enum fyai_cover_start start)
+				  enum fyai_cover_start start, const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n)
 {
 	(void)cover;
 	(void)mode;
 	(void)paths;
 	(void)n;
 	(void)start;
+	(void)tmpfs;
+	(void)tmpfs_n;
 	*holder = 0;
 	return FYAI_COVER_NONE;
 }
@@ -91,11 +93,13 @@ bool fyai_cover_covers(const struct fyai_cover *cover, const char *path)
 }
 
 int fyai_cover_join(pid_t holder, const struct fyai_sandbox_mount *mount,
-		    size_t mount_n)
+		    size_t mount_n, const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n)
 {
 	(void)holder;
 	(void)mount;
 	(void)mount_n;
+	(void)tmpfs;
+	(void)tmpfs_n;
 	errno = ENOTSUP;
 	return -1;
 }

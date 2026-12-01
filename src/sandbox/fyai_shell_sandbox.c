@@ -168,6 +168,20 @@ int fyai_shell_sandbox_build(struct fyai_ctx *ctx,
 	sp->scratch_root = ctx->cfg->view_scratch;
 	sp->strict = false;			/* floor is the config policy */
 	sp->filter_path = true;
+	if (fyai_sandbox_has_tmpfs(cs)) {
+		fyai_error_check(ctx, fyai_sandbox_available(), err_out,
+				 "sandbox: the profile requires Landlock and tmpfs mounts");
+		rc = fyai_sandbox_tmpfs_paths(cs, &sb->tmpfs, &sb->tmpfs_n);
+		fyai_error_check(ctx, !rc, err_out,
+				 "sandbox: could not resolve required tmpfs targets: %s", strerror(errno));
+		if (ctx->cfg->view_project) {
+			fyai_error_check(ctx, fyai_fsview_tmpfs_ready(sb->tmpfs, sb->tmpfs_n, true), err_out,
+					 "sandbox: the view lacks required tmpfs mounts; restart it with this profile");
+			sp->tmpfs_ready = true;
+		}
+		sp->tmpfs = sb->tmpfs;
+		sp->tmpfs_n = sb->tmpfs_n;
+	}
 
 	/* The mounts of the profile need the namespaces that the cover makes. */
 	if (!ctx->cfg->tool_child && fyai_home_ensure(ctx))
@@ -219,7 +233,11 @@ int fyai_shell_sandbox_build(struct fyai_ctx *ctx,
 	fyai_fsview_set_grace((long)ctx->cfg->sandbox_grace_ms);
 	method = ctx->cfg->view_project ? FYAI_COVER_NONE :
 		 fyai_cover_select(&ctx->scope->cover, ctx->cfg->sandbox_cover,
-				   (const char *const *)cand, cn, &holder, start);
+				   (const char *const *)cand, cn, &holder, start, sp->tmpfs, sp->tmpfs_n);
+	fyai_error_check(ctx, !sp->tmpfs_n || sp->tmpfs_ready || method != FYAI_COVER_NONE, err_out,
+			 "sandbox: the profile requires tmpfs mounts, which need a mount "
+			 "namespace; set sandbox_cover to auto and allow user namespaces "
+			 "(doc/apparmor-userns.md)");
 	for (i = 0; i < cn; i++) {
 		if (method == FYAI_COVER_USERNS ||
 		    (method == FYAI_COVER_BWRAP && fyai_cover_covers(&ctx->scope->cover, cand[i]))) {
@@ -242,7 +260,7 @@ int fyai_shell_sandbox_build(struct fyai_ctx *ctx,
 			 "sandbox: the profile makes mounts, which need a user namespace; "
 			 "set sandbox_cover to auto and allow user namespaces (see "
 			 "doc/apparmor-userns.md)");
-	if (method == FYAI_COVER_BWRAP && (sb->hide_n || mounts))
+	if (method == FYAI_COVER_BWRAP && (sb->hide_n || mounts || sp->tmpfs_n))
 		sp->cover_holder = holder;
 
 	/* allow: extra grants; a string is rw, a mapping {path, mode: ro}. */
@@ -378,6 +396,7 @@ err_out:
  * Build the sandbox of a tool. With `sandbox_on_failure: warn` a sandbox that
  * cannot be set up is reported once, with its cause, and the tool runs
  * without it: @specp is NULL, as for a disabled sandbox.
+ * A profile that requires tmpfs mounts never falls back on Linux.
  */
 int fyai_shell_sandbox_begin(struct fyai_ctx *ctx,
 			     struct fyai_shell_sandbox *sb,
@@ -387,7 +406,8 @@ int fyai_shell_sandbox_begin(struct fyai_ctx *ctx,
 	char *cause;
 	size_t len;
 
-	if (!ctx->cfg->sandbox_on_failure ||
+	if (fyai_sandbox_has_tmpfs(ctx->cfg->sandbox) ||
+	    !ctx->cfg->sandbox_on_failure ||
 	    strcmp(ctx->cfg->sandbox_on_failure, "warn"))
 		return fyai_shell_sandbox_build(ctx, sb, specp);
 	had_error = fyai_diag_got_error(fyai_ctx_diag(ctx));
@@ -431,6 +451,7 @@ void fyai_shell_sandbox_end(struct fyai_shell_sandbox *sb)
 	for (i = 0; i < sb->hide_n; i++)
 		free((char *)sb->hide[i]);
 	free(sb->hide);
+	fyai_sandbox_tmpfs_free(sb->tmpfs, sb->tmpfs_n);
 	free(sb->root);
 	memset(sb, 0, sizeof(*sb));
 }

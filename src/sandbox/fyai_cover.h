@@ -7,6 +7,7 @@
 #include <sys/types.h>
 
 struct fyai_sandbox_mount;
+struct fyai_sandbox_path;
 
 /*
  * How a tool hides the paths that the sandbox denies and the project arena.
@@ -48,6 +49,7 @@ enum fyai_cover_method {
 struct fyai_cover {
 	pid_t holder;		/* the holder in use, 0 when none */
 	bool owner;		/* this process started it and keeps @hold_fd */
+	char *tmpfs;		/* the holder's required tmpfs paths, one per line */
 	int hold_fd;		/* the write end of the pipe of the holder */
 	char *paths;		/* the paths that it covers, one for each line */
 	int userns;		/* a user namespace of the process: -1 unknown, 0 no, 1 yes */
@@ -97,7 +99,7 @@ bool fyai_cover_reap(struct fyai_cover *cover);
  */
 enum fyai_cover_method fyai_cover_select(struct fyai_cover *cover, const char *mode,
 				  const char *const *paths, size_t n, pid_t *holder,
-				  enum fyai_cover_start start);
+				  enum fyai_cover_start start, const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n);
 
 /*
  * The processes that the holder of this process holds, by pid in the namespace
@@ -117,7 +119,7 @@ bool fyai_cover_covers(const struct fyai_cover *cover, const char *path);
  * itself. Returns 0 in the program, or -1 with errno set before the fork.
  */
 int fyai_cover_join(pid_t holder, const struct fyai_sandbox_mount *mount,
-		    size_t mount_n);
+		    size_t mount_n, const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n);
 
 /*
  * Say whether a cover is possible on this host now, without keeping a holder:

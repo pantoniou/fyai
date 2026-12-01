@@ -2802,7 +2802,23 @@ static void config_cover_report(struct fyai_ctx *ctx, const char *key)
 	char path[PATH_MAX];
 	int n;
 
-	if (cfg->view_project || !strcmp(cfg->sandbox_cover, "none"))
+	if (cfg->view_project)
+		return;
+	if (fyai_sandbox_has_tmpfs(cfg->sandbox)) {
+		/* The generic probe skips bubblewrap when user namespaces work. */
+		if (!strcmp(cfg->sandbox_cover, "bwrap"))
+			return;
+		userns = bwrap = false;
+		if (strcmp(cfg->sandbox_cover, "none"))
+			fyai_cover_probe(&ctx->scope->cover, &userns, &bwrap);
+		if ((!strcmp(cfg->sandbox_cover, "auto") && (userns || bwrap)) ||
+		    (!strcmp(cfg->sandbox_cover, "userns") && userns))
+			return;
+		fyai_cfg_warning(cfg, "sandbox '%s': tools cannot start without the required tmpfs mounts. "
+				 "Enable a cover and allow user namespaces (doc/apparmor-userns.md)", key);
+		return;
+	}
+	if (!strcmp(cfg->sandbox_cover, "none"))
 		return;
 	root = fyai_discover_project_root();
 	if (!root)

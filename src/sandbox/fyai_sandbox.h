@@ -180,6 +180,10 @@ struct fyai_sandbox_spec {
 	 * the process makes its own.
 	 */
 	pid_t cover_holder;
+	/* Required private tmpfs mounts, separate from the ordinary mounts. */
+	const struct fyai_sandbox_path *tmpfs;
+	size_t tmpfs_n;
+	bool tmpfs_ready;
 
 	/*
 	 * Remove from PATH every entry that the grants do not reach: a relative

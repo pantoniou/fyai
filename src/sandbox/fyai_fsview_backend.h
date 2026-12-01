@@ -36,10 +36,11 @@ struct fyai_fsview_backend {
 	bool (*namespace_usable)(void);
 	bool (*hide_usable)(void);
 	int (*hide)(const char *const *paths, size_t n,
-		    const struct fyai_sandbox_mount *mount, size_t mount_n);
+		    const struct fyai_sandbox_mount *mount, size_t mount_n, const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n);
+	bool (*tmpfs_ready)(const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n, bool view);
 	int (*mounts)(const struct fyai_sandbox_mount *mount, size_t n, bool late);
 	int (*holder)(const char *const *paths, size_t n, int hold, int owner,
-		      pid_t *waiter, pid_t *init);
+		      pid_t *waiter, pid_t *init, const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n);
 	void (*on_parent_exit)(void (*fn)(void *arg), void *arg);
 	int (*outer)(void);
 	void (*set_grace)(long ms);

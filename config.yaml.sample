@@ -301,6 +301,7 @@ sandbox_cover: auto
 # What happens when the sandbox cannot be set up on this host, as when the profile
 # makes mounts and user namespaces are not allowed. `warn` says why one time and
 # runs the tool without the sandbox. `fail` stops the tool and says why.
+# On Linux, required tmpfs mounts always stop the tool if setup fails.
 sandbox_on_failure: warn
 # How long the processes that a tool starts live. A program that detaches, as a
 # build server does, lives for the exchange (the prompt to the end of the turn),
@@ -310,7 +311,7 @@ sandbox_scope: exchange
 # The time that these processes have to stop after SIGTERM, in milliseconds, before
 # SIGKILL ends them. A build server that saves its state needs time.
 sandbox_grace_ms: 5000
-# The profiles. This sample is the source of `dev` and `lockdown`: an arena that
+# The profiles. This sample is the source of `dev`, `lockdown` and `docker`: an arena that
 # has none of them uses these, and one that stores them uses its own. A profile
 # has a description, `extends` (the profile it starts from), `deny`, `allow`,
 # `network`, `list_root`, `home` and `view` (the session runs in a view of the project).
@@ -333,6 +334,9 @@ sandbox_profiles:
   lockdown:
     description: the project and nothing else; no network; the session runs in a view
     view: true
+    mounts:              # Hide host runtime sockets on Linux.
+      - { kind: tmpfs, target: /var/run, if_exists: true }
+      - { kind: tmpfs, target: /run }
     deny: [~/.ssh]       # The secret locations of the platform.
     allow: []
     network:
@@ -341,6 +345,9 @@ sandbox_profiles:
   dev:
     description: project work with toolchains, and TCP to git and package registries
     view: false
+    mounts:
+      - { kind: tmpfs, target: /var/run, if_exists: true }
+      - { kind: tmpfs, target: /run }
     list_root: true      # A program that changes to / may open and list it.
     deny:
       - ~/.ssh
@@ -371,6 +378,10 @@ sandbox_profiles:
     network:
       tcp: { ports: [80, 443, 9418] }     # git and the package registries.
       udp: { ports: [53] }                # DNS on ABI 10.
+  docker:
+    description: dev with host runtime sockets; the Docker daemon can act outside the sandbox
+    extends: dev
+    mounts: []   # Exposes /run, not just the Docker socket. Use only for trusted work.
   build:
     description: the dev profile, and a program may make a user namespace (BitBake, Yocto)
     extends: dev

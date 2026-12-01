@@ -27,6 +27,11 @@
 fy_generic fyai_sandbox_profile_policy(struct fyai_cfg *cfg, fy_generic root,
 				       const char *name);
 
+/* Required tmpfs entries are Linux-only. The caller owns the list and strings. */
+bool fyai_sandbox_has_tmpfs(fy_generic policy);
+int fyai_sandbox_tmpfs_paths(fy_generic policy, struct fyai_sandbox_path **pathsp, size_t *np);
+void fyai_sandbox_tmpfs_free(struct fyai_sandbox_path *paths, size_t n);
+
 /*
  * Call @fn once for each profile name, `normal` first, the built-in ones and
  * then those of @root. @desc is NULL when the profile has no description.
