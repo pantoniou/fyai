@@ -1,0 +1,299 @@
+# Software Design Document: Attached event sources
+
+- **Project:** pantoniou/fyai
+- **Status:** Design. Nothing here is built. It rests on the event core
+  (`src/events/fyai_evcore.[ch]`, see `doc/event-sources-sdd.md`, "The event
+  core, as built") and on the project server (`doc/remote-sessions-sdd.md`,
+  `doc/fyai-fleet-sdd.md`).
+- **Repository path:** `doc/event-attach-sdd.md`
+
+## 1. Problem
+
+Every event source of fyai today is one that fyai starts: a configured MCP
+server over stdio or HTTP, a line source run by `fyai source lines`, or a
+source the model started. fyai owns the process, its restart, its
+credentials and its lifetime.
+
+Some generators cannot or should not be started by fyai: a daemon that serves
+many sessions, a bot that holds a Slack socket, a build system, a program in
+another container or on another host, a script that a user runs by hand. They
+should be able to **attach** to a running fyai, say what kinds of event they
+make, and send events, with the same guarantees that a started source has:
+validation, credits, trust, routes, acks, at-least-once delivery.
+
+The first attach is over a unix domain socket, where the file permissions are
+the authority. The second is over HTTPS, where a token is.
+
+## 2. Goals and non-goals
+
+Goals:
+
+1. A generator that attaches is an event source in every respect: it gets the
+   pipeline of the event core, so schema checks, principals, routes,
+   decisions, conversations and bound actions all work unchanged.
+2. One protocol. It is the MCP-shaped JSON-RPC that fyai already speaks to a
+   source (`fyai/events` negotiation, `notifications/fyai/event`,
+   `notifications/fyai/ack`), carried over the transport that sessions
+   already use. A generator written against a started source needs no
+   change but its transport.
+3. The server stays stateless about events: it relays.
+4. No new daemon, no new storage engine.
+
+Non-goals: a message bus between generators, delivery to anything but fyai
+sessions, a way for a generator to start sessions (a route does that).
+
+## 3. What is reused
+
+| Piece | Where it is | Use |
+|---|---|---|
+| Event core | `src/events/fyai_evcore.c` | The whole pipeline; the attach is another ops table. |
+| The negotiation and wire | `fyai/events` of `doc/event-sources-sdd.md` | The methods and notifications are the same. |
+| Server socket | `fyai_remote.c`, `fyai_remote_server.c` | The unix socket, peers, `fyai_hello`, and the authentication of `fyai_authenticate`. |
+| HTTP and TLS | `fyai_remote_http.c`, `fyai_remote_tls.c` | The same frames over HTTPS, later. |
+| MCP over a control channel | `fyai_claude_sdk.c` (`sdk_conv_mcp`), the `sdk` server type | A client that holds an MCP server talks to a session through control requests. An attached generator is that shape, with the session as the MCP client. |
+| Relay without state | `remote_relay_*` in `fyai_remote_server.c` | `fyai_conv_mcp` and `fyai_event_ack` already pass between a member and an owner. |
+| Delivery with an ack | `remote_deliver` | A conversation event of an attached source reaches its member as it does for any source. |
+
+What is new is small: a peer role, one attach request, one envelope, a name
+registry in the owner, and a client library.
+
+## 4. Roles
+
+- **Generator.** The program that makes events. It dials in.
+- **Server.** The project server (`fyai serve`). It accepts the generator's
+  connection, authenticates it, and relays. It holds no event state.
+- **Owner.** The session at the server that runs the event sources of the
+  project, the same owner as for conversations: any session that registered
+  with the server and claimed the source name. The event core runs there.
+
+Without a server there is no attach. A session that runs by itself may open
+its own socket (`fyai --listen-sources PATH`, section 9) and then acts as
+server and owner at once; the owner and the generator's peer are the same
+process and the relay is a direct call.
+
+## 5. Protocol
+
+### 5.1 Connection
+
+The generator opens the socket of the server and sends the frames that every
+client sends: `fyai_hello` with its features, and, over HTTP, the credential
+that `fyai_authenticate` takes. Then it sends one request:
+
+```json
+{"type":"control_request","request_id":"1","request":{
+  "subtype":"fyai_source_attach",
+  "name":"slack",
+  "project":"/path/to/project",
+  "version":"1.0"}}
+```
+
+- `name` is the name of the source: the name that routes, principals,
+  records and `/mcp` commands use for a started source. It follows the
+  rules of an MCP server name.
+- `project` selects the project at a server of several; absent, the project
+  that the socket serves.
+
+The server makes the peer a **source peer** (a new role beside pending,
+watcher and client), finds the owner, and forwards the attach to it. The
+owner answers in one of three ways:
+
+- accepted: the `result` carries the same data that a started source learns
+  at `initialize`: the capabilities of fyai (credits it may use, the cursor
+  that fyai has for this name, `events` limits);
+- refused, with a reason: the name is taken by a live source, there is no
+  owner, the token does not allow the name;
+- deferred: the owner does not run yet; the peer waits, up to a limit.
+
+### 5.2 Envelope
+
+After the attach the generator and the owner speak MCP JSON-RPC, each message
+in an envelope that the server relays by request id, as it relays
+`fyai_conv_mcp`:
+
+```json
+{"type":"control_request","request_id":"fyai-source-7","request":{
+  "subtype":"fyai_source_mcp","name":"slack",
+  "message":{"jsonrpc":"2.0","method":"notifications/fyai/event",
+             "params":{"kind":"message","id":"...","data":{}}}}}
+```
+
+Both directions use it. The generator sends `initialize`'s answer,
+`fyai/events/list` answers, `notifications/fyai/event`,
+`notifications/fyai/events/list_changed` and `ping` answers. The owner sends
+`initialize`, `fyai/events/list`, `ping`, `notifications/fyai/ack`
+(including `rejected`, `dropped`, `answered` and the new `branch`), and
+`tools/call` for bound actions, the replies of the model. A started MCP
+source and an attached one are therefore the same conversation in the same
+words.
+
+### 5.3 Sequence
+
+```mermaid
+sequenceDiagram
+    participant G as Generator
+    participant S as Server (relay)
+    participant O as Owner session
+    G->>S: fyai_hello, (authenticate)
+    G->>S: fyai_source_attach name=slack
+    S->>O: attach request (peer id)
+    O-->>S: accepted + capabilities, cursor
+    S-->>G: accepted
+    O->>G: initialize / fyai/events/list (via S)
+    G-->>O: kinds
+    G->>O: notifications/fyai/event
+    O->>G: notifications/fyai/ack (cursor, credits, branch)
+    O->>G: tools/call reply(...) (bound action)
+    G-->>O: result
+    G--xS: connection closes
+    S->>O: source detached
+```
+
+## 6. Owner side
+
+The owner registers an **attached transport** in the event core: an
+`fyai_evcore_ops` whose `ack`, `reject` and `handled` build the notification
+and give it to the server for the peer, and whose `find` returns the source
+while the peer is attached. Credits, kinds, the seen ring, the cursor,
+principals, routes and records are the core's, as for any source.
+
+A name registry in the owner holds every source by name, started or attached.
+**First claim wins**: a second attach with the name of a live source is
+refused. A configured source of the same name (a `mcp_servers.NAME` entry
+that is not attached) is not started while an attach holds the name, as the
+controller rule of conversations already does, and starts when the attach
+ends if its configuration allows.
+
+The server picks the owner by the same rule as for conversations: the session
+that runs the sources of the project. If the owner ends, the attach request
+fails or waits, as section 5.1 says; a source that attached to an owner that
+ends is detached (section 7).
+
+## 7. Lifetime and the cursor
+
+The generator is not fyai's child, so the connection can drop without the
+generator knowing, and the owner can restart without the generator knowing.
+
+- **Detach.** When the peer closes, the server tells the owner. Events that
+  were acknowledged stay delivered. Events that the owner accepted but has not
+  published keep their ack for the **grace period** (default 5 minutes).
+  Then they are published and the ack is dropped, or, if the generator comes
+  back in time, delivered to it.
+- **Cursor per name.** The owner remembers the cursor of every attached name
+  for the grace period and in the project's source state after it, so a
+  reconnecting generator learns where fyai got to and resends the rest. The
+  seen ring covers a resend of what fyai has. This is the at-least-once of
+  the handshake, with the attach as another way to start it.
+- **Restart of the owner.** The generator sees its connection close, and
+  reattaches (the client library does so with the backoff of section 10).
+  The conversation records survive in the branches as before.
+- **Heartbeat.** The `ping` of the extension, answered by the generator,
+  tells the owner that the generator is up, and over HTTP the connection
+  keep-alive does. A generator that does not answer is detached.
+
+## 8. Trust and authentication
+
+- **Unix socket.** The file permissions of the socket decide who may attach,
+  as they decide who may run a session. A generator that attaches is trusted
+  to claim the names that the project's configuration lets an attach claim
+  (section 9); `principals` and `trust` of the source decide what its events
+  may do, as for a started source.
+- **HTTPS.** The token of `fyai_authenticate` identifies the generator. A
+  **source token** names the source names it may claim and the **highest
+  trust** its events may take (`owner`, `known`, `anyone`). The owner clamps
+  every event's trust to that ceiling, so a remote generator cannot raise its
+  own authority by naming a principal that the source's config trusts.
+  Tokens are created and revoked with a `fyai source token` command and held
+  as hashes, never in the clear.
+- **Never trusted:** the generator's `name` alone, a principal it names
+  without a mapping in `principals`, and the render template of a kind (it is
+  for display; the pipeline treats it as data).
+
+## 9. Configuration
+
+```yaml
+sources:
+  slack:
+    attach: true            # the source is the generator's; never started
+    principals:
+      U0BKV94G3K3: owner
+    trust: anyone
+    route:
+      - when: {properties: {kind: {const: message}}}
+        do: {wake: branch-per-conversation, from: template}
+    grace: 300              # seconds a detached source keeps its cursor
+```
+
+- The entry works as `mcp_servers.NAME` does for `principals`, `trust`,
+  `route`, `conversation`, with `attach: true` in place of a command or URL.
+  Routes and principals are in force before the generator connects.
+- A name that has no entry may attach if the configuration sets
+  `sources_attach: any`; the default is `listed`. Any such source has the
+  trust ceiling of its token, or `anyone` on a socket.
+- `fyai --listen-sources PATH` opens a socket for a session that runs without
+  a server (section 4).
+
+## 10. The client library
+
+A generator should not write the framing by hand. A small library, Python
+first because the Slack source is Python, does:
+
+- connect (unix socket, later HTTPS), `fyai_hello`, `fyai_source_attach`;
+- answer `initialize`, `fyai/events/list` and `ping`;
+- `send(kind, id, data)` that respects credits, with a bounded queue;
+- the callback for acks (cursor, credits, `branch`, rejections with their
+  reasons);
+- the callback for a bound action's tool call;
+- reconnect with backoff (500 ms doubling to 30 s, as a started source is
+  restarted), resending what has not been acknowledged after the cursor.
+
+The MCP server of a started source and an attached generator then differ in a
+line of setup, and a source can run either way from the same code.
+
+## 11. Over HTTP
+
+The frames are those of the socket. The generator connects to the server's
+HTTP endpoint that sessions already use for remote clients
+(`fyai_remote_http.c`), authenticates, and opens the stream. The server maps
+the stream to a source peer exactly as for the socket. TLS is the existing
+configuration of the server. Nothing in sections 5 to 7 depends on the
+transport; what differs is section 8 (the token and its ceiling) and the
+heartbeat.
+
+## 12. Tests
+
+Hermetic, with a mock generator over a socket pair:
+
+- attach, negotiate, event, ack, the cursor in the ack;
+- a refused duplicate name, and a refused name that the config does not list;
+- a rejected event (schema, credit) arrives as `rejected` with the reason;
+- a route that drops, a route that wakes a conversation, a bound action's
+  `tools/call` back to the generator;
+- detach and reattach inside and outside the grace period: no loss, no
+  duplicate;
+- owner restart: the generator reattaches with the same name;
+- a token ceiling clamps the trust of an event (HTTP, with a stub).
+
+## 13. Work, in order
+
+1. The source peer role and `fyai_source_attach`, relayed to the owner, over
+   the unix socket, with the attached ops table and the name registry.
+   Test with a mock generator.
+2. Detach, the grace period and the cursor per name.
+3. The `sources:` configuration with `attach: true`, and
+   `--listen-sources`.
+4. The Python client library, and the Slack source moved to it (the file
+   that `fyai/slack-source.py` is today).
+5. HTTPS, tokens, the trust ceiling, `fyai source token`.
+
+## 14. Open questions
+
+- **Several owners.** If two sessions at one server could run sources, the
+  registry is per owner. "First owner wins" gives one owner per name, but the
+  name registry could live in the server (a name table, not event state).
+  The first version keeps it in the owner.
+- **Attach without an owner.** A generator might attach to a server that has
+  no owner yet and wait. The wait limit of section 5.1 is a guess.
+- **Backpressure over HTTP.** Credits cover the flow of events; a slow
+  consumer of acks over HTTP may need the stream's own flow control.
+- **Several generators for one name.** Not allowed in the first version. A
+  fan-in (a pool of workers) would be a separate feature.
