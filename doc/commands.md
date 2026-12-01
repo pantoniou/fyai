@@ -6605,6 +6605,42 @@ tokens. Keep the client registration and host ID for later sign-in.
 | --- | --- |
 | `-h`, `--help` | show this help |
 
+## /event
+
+make an event of an event source, to try its routes
+
+**Usage:** `/event [--id ID] SOURCE KIND JSON...`
+
+Make an event of KIND with JSON, a JSON object, as its data, as if the
+event source SOURCE had sent it. SOURCE is an event source of the MCP
+client, one that fyai starts or one that attached, or a built-in
+source: `fleet` (kind `session_state`), `agents` (kind `message`) or
+`monitor` (kinds `lines` and `ended`). A source of the MCP client of that name wins over a
+built-in one. The event is checked against the schema of its kind and
+goes through the principals and the route of the source as any event,
+so a route that sends events to their conversations sends it to the
+branch of its conversation, and `fleet.events`, `agents.events` or
+`monitor.events` apply to a built-in source. The source hears neither
+its acknowledgement nor its rejection, but a bound action that the
+model calls for it runs on the source as for a real event. The id is
+`manual-N-TIME` unless `--id` gives one.
+
+
+### Arguments
+
+| Argument | Description |
+| --- | --- |
+| `SOURCE` | the event source, an MCP server or a built-in source |
+| `KIND` | the kind of the event |
+| `JSON` | the data of the event, a JSON object |
+
+### Options
+
+| Option | Description |
+| --- | --- |
+| `--id ID` | the id of the event |
+| `-h`, `--help` | show this help |
+
 ## /mcp
 
 inspect and control the MCP servers
@@ -6620,7 +6656,7 @@ imports the OAuth client of a server.
 
 | Command | Description |
 | --- | --- |
-| `event` | make an event of an event source, to try its routes |
+| `event` | make an event of an event source (deprecated, use /event) |
 | `login` | sign in to an MCP server |
 | `logout` | sign out of an MCP server |
 | `off` | turn the MCP servers off |
@@ -6687,9 +6723,12 @@ Remove the credentials of the server NAME.
 
 ## /mcp event
 
-make an event of an event source, to try its routes
+make an event of an event source (deprecated, use /event)
 
 **Usage:** `/mcp event [--id ID] NAME KIND JSON...`
+
+Deprecated: `/event` does this for any source, a built-in one too;
+this stays as an alias for a source of the MCP client.
 
 Make an event of KIND with JSON, a JSON object, as its data, as if
 the event source NAME had sent it. It is checked against the schema of its

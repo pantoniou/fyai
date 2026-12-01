@@ -31,7 +31,9 @@ Implemented:
   runs the source (the owner, such as the root session of `fyai -b BRANCH
   serve`) keeps the source, and members answer through the server and the
   owner ("Conversations in the project server, as built"). Line sources name
-  conversations too, and `/mcp event` makes an event by hand.
+  conversations too, and `/event` makes an event by hand, of an MCP source or
+  of a built-in one (`fleet`, `agents`, `monitor`); `/mcp event` is its
+  deprecated alias.
 
 The rest is design; "Work, in order" says what is left.
 
@@ -900,7 +902,8 @@ A line source names conversations from its JSON lines: `conversation: /room`
 (or a list) on a `lines:` entry, `--conversation POINTER` of `fyai source
 lines`.
 
-`/mcp event NAME KIND JSON [--id ID]` makes an event as if the source NAME had
+`/event SOURCE KIND JSON [--id ID]` (`/mcp event NAME ...` is the deprecated
+alias) makes an event as if the source had
 sent it, to try the routes: it is checked and routed as any event, and the
 source hears neither its acknowledgement nor its rejection. A bound action
 that the model calls for it runs on the source as for a real event.
@@ -1099,6 +1102,78 @@ agents:
       - when: {properties: {principal: {const: ".:main"}}}
         do: drop
 ```
+
+### The monitor as a built-in source
+
+What the monitors of the model print, and how each ends, are events of the
+source `monitor` (`src/tools/fyai_monitor_source.c`): the `monitor` tool, and a
+shell call with `background`, which is a quiet monitor. The core runs in the
+session of the model, in the jobs of the session, and its operations
+acknowledge nothing: nobody waits for the output of a command, and a loss is
+reported by the core as for any source.
+
+There are two kinds, and the principal of both is the name of the monitor
+(`/monitor`), so a route and `principals` tell one monitor from another:
+
+| Kind | Data | Text for the model |
+|---|---|---|
+| `lines` | `{monitor, lines}`: the complete lines of one chunk, as printed, each ending in a newline (a last line with no end has none) | `[monitor 'NAME'] LINES` |
+| `ended` | `{monitor, state, seconds?, events?, status?}` with `state` one of `ended`, `failed`, `limit` (`seconds` is the limit), `stopped` (`events` is the most it may send) or `shell` (`status` is the result of a command in the background) | `[monitor 'NAME' ended]`, `... ended with a failure]`, `... ended: its time limit of N seconds passed; start it again to go on]`, `... stopped: more than N events; start it again with a narrower filter]`, `[shell 'NAME' ended: STATUS]` |
+
+**No setting changes nothing.** The text is the one the model has always had;
+the operation `text` supplies it instead of the card of the core. The batching
+of a chunk into one event, the cap of events that stops a firehose monitor, the
+live panel and the waits (`wait` for a monitor matches the text) are the
+monitor's own and stay as they were. Only the delivery goes through the core.
+
+**Policy.** The keys of any built-in source, under `monitor.events`:
+`principals` (a monitor name to owner, known or anyone), `trust` (for a monitor
+that is not listed; owner by default, since the model started it) and `route`,
+whose rules do `drop` or `wake`. A rule that matches the principal drops the
+lines and the end of one monitor and leaves the others; a rule on `data.lines`
+(a JSON Schema `pattern`, with `required: [lines]`, or it also matches an
+`ended` event, which has no `lines`) drops the lines that match, which is a
+filter that needs no change of the command. A monitor whose trust is not owner gets the
+note that its sender is not the owner: its lines are data, not requests. There
+is no `decide` and no conversation.
+
+```yaml
+monitor:
+  events:
+    route:
+      - when: {properties: {principal: {const: noise}}}
+        do: drop
+```
+
+A dropped event is gone: the model never reads it. It still counts towards the
+cap of events of the monitor, which counts what the command printed before the
+route sees it, so a firehose monitor is stopped as before, and the model is
+told only if the route lets `ended` pass. The end of a
+monitor is queued behind the turn, as it always was, so a route that drops
+`ended` leaves the model without the news that the command ended.
+
+### `/event`: an event by hand, of any source
+
+`/event SOURCE KIND JSON [--id ID]` makes an event as if SOURCE had sent it,
+to try the routes of a source and the text that the model reads
+(`src/cmd/fyai_cmd_event.c`). SOURCE is an event source of the MCP client, one
+that fyai starts or one that attached, or a built-in one: `fleet` (kind
+`session_state`), `agents` (kind `message`) or `monitor` (kinds `lines` and
+`ended`). A source of the MCP client of that name wins over a built-in one.
+
+The event is checked against the schema of its kind and goes through the
+principals and the route of the source as any event; a built-in source uses
+`fleet.events`, `agents.events` or `monitor.events`. The source hears neither
+its acknowledgement nor its rejection (the manual ids of the core), and a
+bound action that the model calls for it runs on the source as for a real
+event. The id is `manual-N-TIME` unless `--id` gives one; a rejected event
+fails the command with the first reason, and an id that fyai has seen is
+refused. `/event agents` needs a session that takes messages (a terminal
+session or one that a server serves) and fails in one that does not.
+
+`/mcp event NAME KIND JSON [--id ID]` is the older command: it stays as a
+deprecated alias for a source of the MCP client, with the report
+`mcp: event ID of NAME`.
 
 ## Line sources
 
