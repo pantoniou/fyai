@@ -26,6 +26,7 @@ int fyai_branches_refresh(struct fyai_ctx *ctx);
 /* What fyai_branch_follow() took. */
 #define FYAI_FOLLOW_HEAD	(1u << 0)	/* new turns */
 #define FYAI_FOLLOW_CONFIG	(1u << 1)	/* configuration or catalogue */
+#define FYAI_FOLLOW_INBOX	(1u << 2)	/* pending inbox deliveries */
 
 /*
  * Re-read the branch table and follow the branch of this session: when
@@ -94,6 +95,23 @@ bool fyai_root_validate(struct fy_allocator *a, fy_generic root);
  */
 int fyai_publish_root(struct fyai_ctx *ctx, fy_generic config,
 		      fy_generic catalog, fy_generic head);
+
+/*
+ * The deliveries of the inbox of @branch (the active branch for NULL) as
+ * the published root has them: rows {branch, lane, seq, id, kind, text}, or
+ * with @fences, one row {branch, lane, fence} per lane. Returns 0, or -1
+ * with a diagnostic.
+ */
+int fyai_inbox_list(struct fyai_ctx *ctx, struct fy_generic_builder *gb,
+		    const char *branch, bool fences, fy_generic *rowsp);
+/*
+ * Add a delivery of @text for the model to the inbox of @branch, in the lane
+ * @lane, as another writer of that branch does: the seq is the next of the
+ * lane in the root that the publish wins on, and a lost race reads again.
+ * It never moves the head of the branch. *@seqp receives the seq.
+ */
+int fyai_inbox_add(struct fyai_ctx *ctx, const char *branch, const char *lane,
+		   const char *text, unsigned long long *seqp);
 
 /* Publish a branch-table edit without updating the active branch. */
 int fyai_publish_branches(struct fyai_ctx *ctx, fy_generic base,

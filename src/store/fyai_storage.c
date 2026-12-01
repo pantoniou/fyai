@@ -27,6 +27,7 @@
 #include <stdint.h>
 #include <sys/stat.h>
 #include <sys/mman.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "fyai_reqcache.h"
@@ -42,6 +43,7 @@
 #include "fyai_storage.h"
 #include "fyai_media.h"
 #include "fyai_pending.h"
+#include "fyai_inbox.h"
 #include "fyai_turn.h"
 #include "fyai_waitq.h"
 #include "fyai_tool_spec.h"
@@ -208,6 +210,8 @@ bool fyai_branch_entry_contained(struct fy_allocator *a, fy_generic entry,
 		    !root_ref_contained(a, b.import) ||
 		    !root_ref_contained(a, b.fleet) ||
 		    !root_ref_contained(a, b.tasks) ||
+		    !root_ref_contained(a, b.inbox) ||
+		    !root_ref_contained(a, b.fence) ||
 		    !root_ref_contained(a, b.op) ||
 		    !root_ref_contained(a, b.from) ||
 		    !root_ref_contained(a, b.project) ||
@@ -1275,6 +1279,8 @@ static fy_generic fyai_branches_commit(struct fyai_ctx *ctx)
 	if (fy_is_valid(ctx->bstate->pending))
 		nb.pending = fy_is_sequence(ctx->bstate->pending) ?
 			     ctx->bstate->pending : fy_invalid;
+	/* Apply staged inbox/fence/cursor updates onto the stored branch. */
+	fyai_inbox_apply(ctx, &nb);
 	nb.op = fy_value(ctx->arena->gb, op);
 	nb.from = ctx->bstate->op_from ?
 		fy_value(ctx->arena->gb, ctx->bstate->op_from) : fy_invalid;
@@ -1379,6 +1385,7 @@ static int fyai_root_publish_try(struct fyai_ctx *ctx)
 	if (rc)
 		return rc;
 	ctx->arena->refs_head = desired;
+	ctx->bstate->stores++;
 	ctx->bstate->branches = branchesv;
 	if (ctx->bstate->session_unstored &&
 	    !strcmp(ctx->bstate->session_unstored, fyai_ctx_branch(ctx))) {
@@ -1897,6 +1904,7 @@ int fyai_branch_follow(struct fyai_ctx *ctx, unsigned int *changedp)
 	struct fyai_root r;
 	fy_generic config, catalog;
 	unsigned int changed = 0;
+	bool found;
 	int rc;
 
 	if (changedp)
@@ -1908,18 +1916,27 @@ int fyai_branch_follow(struct fyai_ctx *ctx, unsigned int *changedp)
 	if (storage_root_reread(ctx, &r) < 0)
 		return -1;
 
+	found = fyai_branch_lookup(ctx->bstate->branches, fyai_ctx_branch(ctx),
+				   &cur);
+	/*
+	 * Replay pending inbox deliveries regardless of head movement,
+	 * including entries left behind by a prior session.
+	 */
+	if (found && fy_is_valid(ctx->bstate->prev) &&
+	    fyai_inbox_replay(ctx, &cur))
+		changed |= FYAI_FOLLOW_INBOX;
+
 	/* A branch that did not move, or that is not stored yet. */
-	if (!fyai_branch_lookup(ctx->bstate->branches, fyai_ctx_branch(ctx), &cur) ||
-	    fy_is_invalid(ctx->bstate->prev) ||
+	if (!found || fy_is_invalid(ctx->bstate->prev) ||
 	    cur.entry.v == ctx->bstate->prev.v)
-		return 0;
+		goto out;
 	/*
 	 * Turns of this session that are not stored yet stay where they are:
 	 * its publish meets branch/on_conflict, as a lost CAS does.
 	 */
 	fyai_branch_decode(ctx->bstate->prev, &base);
 	if (ctx->turn->last_message.v != base.head.v)
-		return 0;
+		goto out;
 
 	config = ctx->bstate->config;
 	catalog = ctx->bstate->catalog;
@@ -1933,6 +1950,7 @@ int fyai_branch_follow(struct fyai_ctx *ctx, unsigned int *changedp)
 	if (ctx->bstate->config.v != config.v ||
 	    ctx->bstate->catalog.v != catalog.v)
 		changed |= FYAI_FOLLOW_CONFIG;
+out:
 	if (changedp)
 		*changedp = changed;
 	return 0;
@@ -1968,6 +1986,7 @@ int fyai_publish_state(struct fyai_ctx *ctx)
 {
 	struct timespec t_reconcile, t_publish;
 	const char *op, *from;
+	unsigned long stores;
 	int rc, tries;
 
 	/* With no arena to write, the state is as published as it gets. */
@@ -1992,6 +2011,8 @@ int fyai_publish_state(struct fyai_ctx *ctx)
 	from = ctx->bstate->op_from;
 	fyai_prof_stamp(&t_publish);
 	fyai_pending_stage(ctx);
+	stores = ctx->bstate->stores;
+	fyai_inbox_stage(ctx);
 	storage_project_state(ctx);
 
 	for (tries = 0; tries < FYAI_STATE_PUBLISH_TRIES; tries++) {
@@ -2008,6 +2029,7 @@ int fyai_publish_state(struct fyai_ctx *ctx)
 			ctx->bstate->fleet = fy_invalid;
 			ctx->bstate->tasks = fy_invalid;
 			/* The events that the turn took are stored now. */
+			fyai_inbox_done(ctx, ctx->bstate->stores != stores);
 			fyai_waitq_published(ctx->waitq);
 			return 0;
 		}
@@ -2021,6 +2043,7 @@ int fyai_publish_state(struct fyai_ctx *ctx)
 			ctx->bstate->pending = fy_invalid;
 			ctx->bstate->fleet = fy_invalid;
 			ctx->bstate->tasks = fy_invalid;
+			fyai_inbox_done(ctx, false);
 			return -1;
 		}
 		fyai_prof_since("publish_reconcile", &t_reconcile);
@@ -2036,6 +2059,7 @@ int fyai_publish_state(struct fyai_ctx *ctx)
 	ctx->bstate->pending = fy_invalid;
 	ctx->bstate->fleet = fy_invalid;
 	ctx->bstate->tasks = fy_invalid;
+	fyai_inbox_done(ctx, false);
 	/* Report the branch and the exhausted retry count. */
 	if (rc > 0)
 		fyai_error(ctx, "branch '%s' lost the state race %d times; "
@@ -2252,6 +2276,179 @@ int fyai_publish_branches(struct fyai_ctx *ctx, fy_generic base,
 	}
 	fyai_error(ctx, "failed to publish branch-table changes");
 
+err_out:
+	return -1;
+}
+
+/* Decode the currently published root into @r and store its handle in *@refsp. */
+static int storage_root_now(struct fyai_ctx *ctx, struct fyai_root *r,
+			    uint64_t *refsp)
+{
+	fy_generic root;
+	uint64_t refs;
+
+	fyai_error_check(ctx, ctx->arena->durable_allocator, err_out,
+			 "the inbox needs durable storage");
+	/* Under --root, inspect only the pinned root handle. */
+	refs = ctx->cfg->root_pinned ? ctx->arena->refs_head :
+	       fy_allocator_refs_get(ctx->arena->durable_allocator);
+	fyai_error_check(ctx, refs, err_out, "the arena has no state yet");
+	root = (fy_generic){ .v = refs };
+	fyai_error_check(ctx, fyai_root_validate(ctx->arena->durable_allocator,
+						 root) &&
+			      fyai_root_decode(root, r) >= 0, err_out,
+			 "the root of the arena is not valid");
+	*refsp = refs;
+	return 0;
+err_out:
+	return -1;
+}
+
+int fyai_inbox_list(struct fyai_ctx *ctx, struct fy_generic_builder *gb,
+		    const char *branch, bool fences, fy_generic *rowsp)
+{
+	struct fyai_branch cur;
+	struct fyai_root r;
+	fy_generic rows = fy_seq_empty, lane, lname, key, entry, row;
+	uint64_t refs;
+
+	if (!branch)
+		branch = fyai_ctx_branch(ctx);
+	if (storage_root_now(ctx, &r, &refs))
+		return -1;
+	fyai_error_check(ctx, fyai_branch_lookup(r.branches, branch, &cur),
+			 err_out, "there is no branch '%s'", branch);
+	if (fences) {
+		if (fy_is_mapping(cur.fence))
+			fy_foreach_key_value(lname, entry, cur.fence) {
+				row = fy_mapping(gb, "branch", branch);
+				row = fy_assoc(gb, row, "lane", lname);
+				row = fy_assoc(gb, row, "fence", entry);
+				rows = fy_append(gb, rows, row);
+			}
+	} else if (fy_is_mapping(cur.inbox)) {
+		fy_foreach_key_value(lname, lane, cur.inbox)
+			fy_foreach_key_value(key, entry, lane) {
+				row = fy_mapping(gb, "branch", branch);
+				row = fy_assoc(gb, row, "lane", lname);
+				row = fy_assoc(gb, row, "seq", key);
+				row = fy_assoc(gb, row, "id",
+					       fy_get(entry, "id", ""));
+				row = fy_assoc(gb, row, "kind",
+					       fy_get(entry, "kind", ""));
+				row = fy_assoc(gb, row, "text",
+					       fy_get(entry, "text", ""));
+				rows = fy_append(gb, rows, row);
+			}
+	}
+	fyai_error_check(ctx, fy_is_valid(rows), err_out,
+			 "cannot build the list of deliveries");
+	*rowsp = rows;
+	return 0;
+err_out:
+	return -1;
+}
+
+/* Maximum CAS retry attempts for an external inbox write. */
+#define INBOX_ADD_TRIES	16
+
+/* Validate lane name: 1..64 characters in [A-Za-z0-9._-]. */
+static bool inbox_lane_valid(const char *lane)
+{
+	size_t i;
+
+	if (!lane || !*lane || strlen(lane) > 64)
+		return false;
+	for (i = 0; lane[i]; i++)
+		if (!((lane[i] >= 'a' && lane[i] <= 'z') ||
+		      (lane[i] >= 'A' && lane[i] <= 'Z') ||
+		      (lane[i] >= '0' && lane[i] <= '9') ||
+		      lane[i] == '-' || lane[i] == '_' || lane[i] == '.'))
+			return false;
+	return true;
+}
+
+int fyai_inbox_add(struct fyai_ctx *ctx, const char *branch, const char *lane,
+		   const char *text, unsigned long long *seqp)
+{
+	struct fy_generic_builder *gb = ctx->arena->gb;
+	struct fyai_branch cur, nb;
+	struct fyai_root r;
+	fy_generic entry, inbox, lmap, key, v, branchesv, root, ev;
+	unsigned long long seq, top;
+	uint64_t refs, desired;
+	char skey[32], id[64];
+	int rc, tries;
+
+	fyai_error_check(ctx, fyai_branch_name_valid(branch) &&
+			      inbox_lane_valid(lane), err_out,
+			 "'%s' / '%s' is not a branch and a lane", branch, lane);
+	fyai_error_check(ctx, !ctx->cfg->root_pinned && !ctx->cfg->transient,
+			 err_out, "--root is read-only; this command would "
+			 "change state");
+	snprintf(id, sizeof(id), "%s-%ld-%ld", lane, (long)getpid(),
+		 (long)time(NULL));
+	ev = fy_mapping(gb, "id", (const char *)id);
+	ev = fy_assoc(gb, ev, "kind", "text");
+	ev = fy_assoc(gb, ev, "principal", fy_null);
+	ev = fy_assoc(gb, ev, "trust", "owner");
+	ev = fy_assoc(gb, ev, "received", (long long)time(NULL));
+	ev = fy_assoc(gb, ev, "data", fy_mapping(gb, "text", text));
+	ev = fy_assoc(gb, ev, "text", text);
+	fyai_error_check(ctx, fy_is_valid(ev), err_out,
+			 "cannot build the delivery");
+	for (tries = 0; tries < INBOX_ADD_TRIES; tries++) {
+		if (storage_root_now(ctx, &r, &refs))
+			return -1;
+		fyai_error_check(ctx, fyai_branch_lookup(r.branches, branch, &cur),
+				 err_out, "there is no stored branch '%s'", branch);
+		/* Allocate seq strictly above both the lane fence and queued keys. */
+		top = fy_cast(fy_get(cur.fence, lane, fy_invalid), 0LL);
+		lmap = fy_is_mapping(cur.inbox) ?
+		       fy_get(cur.inbox, lane, fy_invalid) : fy_invalid;
+		if (fy_is_mapping(lmap))
+			fy_foreach(key, lmap) {
+				seq = fy_is_string(key) ?
+				      strtoull(fy_castp(&key, ""), NULL, 10) : 0;
+				if (seq > top)
+					top = seq;
+			}
+		seq = top + 1;
+		snprintf(skey, sizeof(skey), "%llu", seq);
+		if (!fy_is_mapping(lmap))
+			lmap = fy_map_empty;
+		entry = ev;
+		lmap = fy_assoc(gb, lmap, skey, entry);
+		inbox = fy_is_mapping(cur.inbox) ? cur.inbox : fy_map_empty;
+		inbox = fy_assoc(gb, inbox, lane, lmap);
+		nb = cur;
+		nb.entry = fy_invalid;
+		nb.inbox = inbox;
+		v = fyai_branch_build(gb, &nb);
+		fyai_error_check(ctx, fy_is_valid(v), err_out,
+				 "cannot build the entry of branch '%s'", branch);
+		branchesv = fyai_branches_set(gb, r.branches, branch, v);
+		fyai_error_check(ctx, fy_is_valid(branchesv), err_out,
+				 "cannot place branch '%s'", branch);
+		root = fyai_root_build(gb, branchesv, r.head,
+				       fy_value(gb, (long long)fyai_branch_timestamp()),
+				       (fy_generic){ .v = refs });
+		fyai_error_check(ctx, fy_is_valid(root), err_out,
+				 "cannot build the root");
+		desired = (uint64_t)root.v;
+		rc = fy_allocator_refs_publish(ctx->arena->durable_allocator,
+					       refs, desired,
+					       FY_ALLOC_REFS_CHECKPOINT);
+		if (!rc) {
+			ctx->arena->refs_head = desired;
+			*seqp = seq;
+			return 0;
+		}
+		fyai_error_check(ctx, rc > 0, err_out,
+				 "could not publish the delivery");
+	}
+	fyai_error(ctx, "branch '%s' changed %d times while the delivery was "
+		   "added; nothing was written", branch, INBOX_ADD_TRIES);
 err_out:
 	return -1;
 }

@@ -27,6 +27,21 @@ struct fyai_waitq;
  * owner is struct fyai_app. The queue tail points into the component, so the
  * component does not move.
  */
+/*
+ * Per-writer delivery lane in the branch inbox, tracking the next sequence
+ * number and whether stored entries have been replayed.
+ * See doc/event-durability-sdd.md.
+ */
+struct fyai_lane {
+	struct fyai_lane *next;
+	char *name;
+	unsigned long long next_seq;
+	bool booted;
+};
+
+/* Ids of events of sources that send again, which a stored turn holds. */
+#define FYAI_WAITQ_SEEN	256
+
 struct fyai_waitq {
 	/* Dependencies. */
 	struct fyai_loop *loop;
@@ -44,6 +59,17 @@ struct fyai_waitq {
 	 * publish of that turn: fyai_waitq_published() acknowledges them.
 	 */
 	struct fyai_pending_event *delivered;
+	/* The lanes of the deliveries that this session writes. */
+	struct fyai_lane *lanes;
+	/*
+	 * The ids that stored turns hold, of events that a source may send
+	 * again, as "SOURCE\x1fID": made once, from the head of the branch.
+	 */
+	char *stored_seen[FYAI_WAITQ_SEEN];
+	unsigned int stored_seen_count;
+	bool stored_seen_booted;
+	/* A flush of the inbox is queued on the loop. */
+	bool inbox_flush;
 	/*
 	 * Called up: a queued event wakes the waiters that hold a call, and
 	 * @owner_live says whether the job or session that an event names is
@@ -99,6 +125,27 @@ typedef void (*fyai_event_ack_fn)(void *data, bool published);
  */
 int fyai_event_inject_acked(struct fyai_waitq *q, char *text,
 			    fyai_event_ack_fn ack, void *data);
+/*
+ * What a durable event carries beyond its text: its lane and seq, the entry
+ * that the inbox stores (an arena value, or fy_invalid for an event that is
+ * not stored on accept), whether the stored inbox holds it already, and the
+ * id of an event of a source that sends again.
+ */
+struct fyai_event_delivery {
+	const char *lane;
+	unsigned long long seq;
+	fy_generic entry;
+	bool committed;
+	const char *seen_source;
+	const char *seen_id;
+};
+/*
+ * Queue owned @text with an acknowledgement (which may be NULL) and the
+ * delivery @d. On failure the queue calls @ack(@data, false) first.
+ */
+int fyai_event_inject_delivered(struct fyai_waitq *q, char *text,
+				fyai_event_ack_fn ack, void *data,
+				const struct fyai_event_delivery *d);
 /* The turn that took the delivered events is published: acknowledge them. */
 void fyai_waitq_published(struct fyai_waitq *q);
 /* Agent input keeps its sender separate from model-visible text. */
@@ -108,7 +155,37 @@ struct fyai_event_input {
 	char *message_id;
 	char *reply_to;
 	long long execution;
+	/* The delivery that the event is: its lane and seq, and the id of
+	 * a source that sends again. */
+	char *lane;
+	unsigned long long seq;
+	char *seen_source;
+	char *seen_id;
 };
+/* Whether the event of @lane and @seq is queued, or taken and not stored. */
+bool fyai_waitq_lane_holds(const struct fyai_waitq *q, const char *lane,
+			   unsigned long long seq);
+/*
+ * What the next publish carries: in *@addsp, a sequence of {lane, seq, entry}
+ * for the queued events that the stored inbox lacks; in *@fencep, a mapping
+ * lane -> seq, the last delivery of each lane that the head of the publish
+ * holds. @held says which: lane -> the highest seq that a turn of the head
+ * records. An event that a wait call took has no turn of its own and is
+ * passed by the next publish. The events are marked, so that
+ * fyai_waitq_published() acknowledges only those that the publish stored.
+ * Returns whether there is anything.
+ */
+bool fyai_waitq_inbox_collect(struct fyai_waitq *q,
+			      struct fy_generic_builder *gb, fy_generic held,
+			      fy_generic *addsp, fy_generic *fencep);
+/* Whether a queued event waits for an inbox commit. */
+bool fyai_waitq_inbox_dirty(const struct fyai_waitq *q);
+/* Whether an event is taken and its fence is not passed yet. */
+bool fyai_waitq_inbox_taken(const struct fyai_waitq *q);
+/* The publish stored what was collected (@stored), or did not. */
+void fyai_waitq_inbox_done(struct fyai_waitq *q, bool stored);
+/* The lane of @name, made when it is not there. */
+struct fyai_lane *fyai_waitq_lane(struct fyai_waitq *q, const char *name);
 int fyai_event_inject_agent(struct fyai_waitq *q, const char *text,
 			    const char *from, long long execution,
 			    const char *message_id, const char *reply_to);

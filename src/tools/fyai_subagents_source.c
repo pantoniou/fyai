@@ -201,6 +201,7 @@ static char *sub_ev_text(struct fyai_evcore *core,
 }
 
 static const struct fyai_evcore_ops sub_ev_ops = {
+	.durable = true,
 	.noun = "built-in source",
 	.text = sub_ev_text,
 	.name = sub_ev_name,

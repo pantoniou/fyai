@@ -75,6 +75,27 @@ fy_generic fyai_turn_append(struct fyai_ctx *ctx, fy_generic turn,
 	return fyai_make_turn(ctx, turn, messages);
 }
 
+fy_generic fyai_turn_event_meta(struct fyai_ctx *ctx, fy_generic turn,
+				const char *lane, unsigned long long seq,
+				const char *seen_source, const char *seen_id)
+{
+	struct fy_generic_builder *gb = fyai_ctx_transient_gb(ctx);
+	fy_generic v;
+
+	if (fy_is_invalid(turn))
+		return turn;
+	if (lane && seq) {
+		v = fy_assoc(gb, fy_map_empty, lane, (long long)seq);
+		turn = fyai_turn_meta_set(ctx, turn, "fence", v);
+	}
+	if (seen_source && seen_id) {
+		v = fy_assoc(gb, fy_map_empty, seen_source,
+			     fy_sequence(gb, fy_value(gb, seen_id)));
+		turn = fyai_turn_meta_set(ctx, turn, "seen", v);
+	}
+	return turn;
+}
+
 fy_generic fyai_turn_append_display_output(struct fyai_ctx *ctx,
 					    fy_generic turn,
 					    fy_generic output)

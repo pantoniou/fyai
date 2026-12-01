@@ -369,6 +369,7 @@ static char *fleet_ev_text(struct fyai_evcore *core,
 }
 
 static const struct fyai_evcore_ops fleet_ev_ops = {
+	.durable = true,
 	.noun = "built-in source",
 	.text = fleet_ev_text,
 	.name = fleet_ev_name,

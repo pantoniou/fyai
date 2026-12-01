@@ -23,6 +23,7 @@
 #include "fyai_branch.h"
 #include "fyai_decider.h"
 #include "fyai_evcore.h"
+#include "fyai_inbox.h"
 #include "fyai_schema.h"
 #include "fyai_waitq.h"
 #include "utils.h"
@@ -66,6 +67,14 @@ bool fyai_evcore_seen(const struct fyai_evcore *core, const char *id)
 	for (i = 0; i < FYAI_EVCORE_SEEN; i++)
 		if (core->seen[i] && !strcmp(core->seen[i], id))
 			return true;
+	/*
+	 * Resending sources can redeliver events already committed in stored
+	 * turns across restarts; check turn metadata as well.
+	 */
+	if (core->ops->resends && core->ops->session &&
+	    fyai_inbox_seen(core->ops->session((struct fyai_evcore *)core),
+			    core->ops->name(core), id))
+		return true;
 	return false;
 }
 
@@ -622,18 +631,74 @@ static int evcore_make(struct fyai_evcore *core,
 	return 0;
 }
 
-/* Queue the event of @record for the model; it has taken its credit. */
+/* Whether the events of kind @kind are committed to the inbox on accept. */
+static bool evcore_durable(const struct fyai_evcore *core, const char *kind)
+{
+	fy_generic def = fy_get(core->kinds, kind, fy_invalid);
+	fy_generic d = fy_get(def, "durable", fy_invalid);
+
+	if (fy_is_bool(d))
+		return fy_cast(d, false);
+	return core->ops->durable;
+}
+
+/*
+ * Enqueue @record with owned @text and @ack. Durable events allocate a lane
+ * sequence number and stage an inbox entry for the next publish (scheduling
+ * a deferred flush). Resending sources record their event ID and cursor in
+ * the consuming turn. Returns 0 on success, or -1 on failure (with @ack
+ * already invoked).
+ */
+static int evcore_queue(struct fyai_evcore *core, fy_generic record,
+			char *text, struct evcore_ack *ack)
+{
+	struct fyai_ctx *ctx = core->ops->session(core);
+	fy_generic gkind = fy_get(record, "kind", fy_invalid);
+	fy_generic gid = fy_get(record, "id", fy_invalid);
+	fy_generic gwho = fy_get(record, "principal", fy_invalid);
+	fy_generic gtrust = fy_get(record, "trust", fy_invalid);
+	const char *kind = fy_castp(&gkind, ""), *id = fy_castp(&gid, "");
+	struct fyai_event_delivery d = { .entry = fy_invalid };
+	char cursor[32];
+	int rc;
+
+	if (evcore_durable(core, kind) && fyai_inbox_enabled(ctx)) {
+		d.lane = ev_name(core);
+		d.seq = fyai_inbox_seq(ctx, d.lane);
+		if (d.seq)
+			d.entry = fyai_inbox_entry(ctx, id, kind,
+				fy_is_string(gwho) ? fy_castp(&gwho, "") : NULL,
+				fy_castp(&gtrust, "anyone"),
+				fy_get(record, "data", fy_null), text);
+		if (!d.seq || fy_is_invalid(d.entry))
+			d.lane = NULL;
+	}
+	if (d.lane && !ack->cursor) {
+		/* The cursor of a lane is the seq that the fence passes. */
+		snprintf(cursor, sizeof(cursor), "%llu", d.seq);
+		ack->cursor = strdup(cursor);
+	}
+	if (core->ops->resends) {
+		d.seen_source = ev_name(core);
+		d.seen_id = id;
+	}
+	rc = fyai_event_inject_delivered(ctx->waitq, text, evcore_ack, ack, &d);
+	if (!rc && d.lane)
+		fyai_inbox_defer(ctx);
+	return rc;
+}
+
+/* Format and enqueue @record for the model (credit already deducted). */
 void fyai_evcore_deliver(struct fyai_evcore *core,
 			 struct fy_generic_builder *gb, fy_generic record,
 			 const char *cursor, const char *decision)
 {
-	struct fyai_ctx *ctx = core->ops->session(core);
 	struct evcore_ack *ack;
 	char *text;
 
 	if (evcore_make(core, gb, record, cursor, decision, &text, &ack))
 		return;
-	if (fyai_event_inject_acked(ctx->waitq, text, evcore_ack, ack))
+	if (evcore_queue(core, record, text, ack))
 		fyai_diag_type(core->ops->diag(core), FYAIET_WARNING,
 			       "an event of %s '%s' was lost; the "
 			       "server sends it again", ev_noun(core), ev_name(core));
@@ -693,7 +758,6 @@ static int evcore_deliver_conversation(struct fyai_evcore *core,
 				       fy_generic record, const char *cursor,
 				       fy_generic rule, const char *branch)
 {
-	struct fyai_ctx *ctx = core->ops->session(core);
 	fy_generic from = fy_get(fy_get(rule, "do", fy_invalid), "from",
 				 fy_invalid);
 	fy_generic gid = fy_get(record, "id", fy_invalid);
@@ -714,7 +778,7 @@ static int evcore_deliver_conversation(struct fyai_evcore *core,
 	/* Declined: the text and the acknowledgement are still ours. */
 	free(ack->branch);
 	ack->branch = NULL;
-	if (fyai_event_inject_acked(ctx->waitq, text, evcore_ack, ack))
+	if (evcore_queue(core, record, text, ack))
 		fyai_diag_type(core->ops->diag(core), FYAIET_WARNING,
 			       "an event of %s '%s' was lost; the "
 			       "server sends it again", ev_noun(core), ev_name(core));

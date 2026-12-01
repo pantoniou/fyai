@@ -61,6 +61,14 @@ struct fyai_turn_stack {
 	size_t count;
 };
 
+/*
+ * Record event delivery metadata on @turn: advance the @lane fence to @seq
+ * and append @seen_id under @seen_source for replay deduplication. Either
+ * pair may be NULL. Returns the updated turn mapping.
+ */
+fy_generic fyai_turn_event_meta(struct fyai_ctx *ctx, fy_generic turn,
+				const char *lane, unsigned long long seq,
+				const char *seen_source, const char *seen_id);
 fy_generic fyai_turn_append(struct fyai_ctx *ctx, fy_generic turn,
 			    fy_generic messages);
 fy_generic fyai_turn_append_display_output(struct fyai_ctx *ctx,

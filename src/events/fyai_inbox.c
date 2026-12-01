@@ -1,0 +1,397 @@
+/*
+ * fyai_inbox.c - durable per-branch event inbox
+ *
+ * Copyright (c) 2026 Pantelis Antoniou <pantelis.antoniou@konsulko.com>
+ * SPDX-License-Identifier: MIT
+ */
+
+#define FYAI_MODULE FYAIEM_TOOLS
+
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#include "fyai_app.h"
+#include "fyai_branch.h"
+#include "fyai_event.h"
+#include "fyai_inbox.h"
+#include "fyai_storage.h"
+#include "fyai_waitq.h"
+
+/* Maximum history nodes walked when scanning turn metadata. */
+#define INBOX_WALK_MAX	4096
+
+bool fyai_inbox_enabled(struct fyai_ctx *ctx)
+{
+	return ctx && ctx->cfg->durable && ctx->arena->durable_gb &&
+	       ctx->arena->durable_allocator && !ctx->cfg->transient &&
+	       !ctx->cfg->root_pinned;
+}
+
+/* The entry of the branch as this session last read or wrote it. */
+static bool inbox_current(struct fyai_ctx *ctx, struct fyai_branch *cur)
+{
+	return fyai_branch_decode(ctx->bstate->prev, cur);
+}
+
+struct inbox_pair {
+	unsigned long long seq;
+	fy_generic entry;
+};
+
+static int inbox_pair_cmp(const void *a, const void *b)
+{
+	const struct inbox_pair *x = a, *y = b;
+
+	return x->seq < y->seq ? -1 : x->seq > y->seq;
+}
+
+/*
+ * Queue the entries of the lane @name that are in @lane (seq -> entry) and
+ * past @fence, in order, except those that this session holds.
+ */
+static bool inbox_replay_lane(struct fyai_ctx *ctx, const char *name,
+			      fy_generic lane, long long fence)
+{
+	struct fyai_event_delivery d = { .lane = name, .committed = true };
+	struct inbox_pair *pairs;
+	fy_generic key, entry, text;
+	size_t n = 0, i, count;
+	bool any = false;
+	char *copy;
+
+	if (!fy_is_mapping(lane) || fy_empty(lane))
+		return false;
+	count = fy_len(lane);
+	pairs = calloc(count, sizeof(*pairs));
+	if (!pairs)
+		return false;
+	fy_foreach_key_value(key, entry, lane) {
+		if (!fy_is_string(key) || n >= count)
+			continue;
+		pairs[n].seq = strtoull(fy_castp(&key, ""), NULL, 10);
+		pairs[n].entry = entry;
+		n++;
+	}
+	qsort(pairs, n, sizeof(*pairs), inbox_pair_cmp);
+	for (i = 0; i < n; i++) {
+		if ((long long)pairs[i].seq <= fence ||
+		    fyai_waitq_lane_holds(ctx->waitq, name, pairs[i].seq))
+			continue;
+		text = fy_get(pairs[i].entry, "text", fy_invalid);
+		if (!fy_is_string(text))
+			continue;
+		copy = strdup(fy_castp(&text, ""));
+		if (!copy)
+			break;
+		d.seq = pairs[i].seq;
+		d.entry = pairs[i].entry;
+		if (!fyai_event_inject_delivered(ctx->waitq, copy, NULL, NULL, &d))
+			any = true;
+	}
+	free(pairs);
+	return any;
+}
+
+bool fyai_inbox_replay(struct fyai_ctx *ctx, const struct fyai_branch *cur)
+{
+	fy_generic name, lane;
+	bool any = false;
+
+	if (!fyai_inbox_enabled(ctx) || !fy_is_mapping(cur->inbox))
+		return false;
+	fy_foreach_key_value(name, lane, cur->inbox) {
+		if (!fy_is_string(name))
+			continue;
+		if (inbox_replay_lane(ctx, fy_castp(&name, ""), lane,
+				      fy_get(cur->fence, name, 0LL)))
+			any = true;
+	}
+	return any;
+}
+
+bool fyai_inbox_restore(struct fyai_ctx *ctx)
+{
+	struct fyai_branch cur;
+
+	return inbox_current(ctx, &cur) && fyai_inbox_replay(ctx, &cur);
+}
+
+/*
+ * Initialize @lane on first use: replay pending stored entries ahead of new
+ * deliveries and set next_seq past the highest stored or fenced sequence to
+ * prevent sequence collisions.
+ */
+static void inbox_lane_boot(struct fyai_ctx *ctx, struct fyai_lane *lane)
+{
+	struct fyai_branch cur;
+	fy_generic stored, key, entry;
+	long long fence = 0, top;
+
+	lane->booted = true;
+	if (!inbox_current(ctx, &cur))
+		return;
+	fence = fy_get(cur.fence, lane->name, 0LL);
+	top = fence;
+	stored = fy_is_mapping(cur.inbox) ?
+		 fy_get(cur.inbox, lane->name, fy_invalid) : fy_invalid;
+	if (fy_is_mapping(stored)) {
+		fy_foreach_key_value(key, entry, stored) {
+			long long seq;
+
+			(void)entry;
+			if (!fy_is_string(key))
+				continue;
+			seq = (long long)strtoull(fy_castp(&key, ""), NULL, 10);
+			if (seq > top)
+				top = seq;
+		}
+		(void)inbox_replay_lane(ctx, lane->name, stored, fence);
+	}
+	lane->next_seq = (unsigned long long)top + 1;
+}
+
+unsigned long long fyai_inbox_seq(struct fyai_ctx *ctx, const char *name)
+{
+	struct fyai_lane *lane;
+
+	if (!fyai_inbox_enabled(ctx))
+		return 0;
+	lane = fyai_waitq_lane(ctx->waitq, name);
+	if (!lane)
+		return 0;
+	if (!lane->booted)
+		inbox_lane_boot(ctx, lane);
+	return lane->next_seq++;
+}
+
+fy_generic fyai_inbox_entry(struct fyai_ctx *ctx, const char *id,
+			    const char *kind, const char *principal,
+			    const char *trust, fy_generic data,
+			    const char *text)
+{
+	struct fy_generic_builder *gb = fyai_ctx_transient_gb(ctx);
+	fy_generic e;
+
+	if (!gb)
+		return fy_invalid;
+	e = fy_mapping(gb, "id", id);
+	e = fy_assoc(gb, e, "kind", kind);
+	e = fy_assoc(gb, e, "principal", principal ? fy_value(gb, principal) :
+					fy_null);
+	e = fy_assoc(gb, e, "trust", trust ? trust : "anyone");
+	e = fy_assoc(gb, e, "received", (long long)time(NULL));
+	e = fy_assoc(gb, e, "data", data);
+	e = fy_assoc(gb, e, "text", text);
+	if (fy_is_invalid(e))
+		return fy_invalid;
+	return fy_gb_internalize(ctx->arena->gb, e);
+}
+
+/*
+ * Walk new turn nodes from ctx->turn->last_message back to prev.head and
+ * return a mapping (lane -> max seq) of fence values recorded in turn
+ * metadata.
+ */
+static fy_generic inbox_held(struct fyai_ctx *ctx, struct fy_generic_builder *gb)
+{
+	fy_generic held = fy_map_empty, node = ctx->turn->last_message;
+	fy_generic fence, k, v;
+	struct fyai_branch prev;
+	unsigned int n;
+
+	(void)fyai_branch_decode(ctx->bstate->prev, &prev);
+	for (n = 0; n < INBOX_WALK_MAX && fy_is_mapping(node) &&
+	     node.v != prev.head.v; n++) {
+		fence = fy_get(fy_get(node, "metadata", fy_invalid), "fence",
+			       fy_invalid);
+		if (fy_is_mapping(fence))
+			fy_foreach_key_value(k, v, fence) {
+				if (!fy_is_string(k) ||
+				    fy_get(held, k, 0LL) >= fy_cast(v, 0LL))
+					continue;
+				held = fy_assoc(gb, held, k, fy_cast(v, 0LL));
+			}
+		node = fy_get(node, "previous", fy_invalid);
+	}
+	return held;
+}
+
+void fyai_inbox_stage(struct fyai_ctx *ctx)
+{
+	struct fy_generic_builder *gb;
+	fy_generic adds, fence, held;
+
+	ctx->bstate->inbox_add = fy_invalid;
+	ctx->bstate->fence_adv = fy_invalid;
+	if (!fyai_inbox_enabled(ctx) ||
+	    (!fyai_waitq_inbox_dirty(ctx->waitq) &&
+	     !fyai_waitq_inbox_taken(ctx->waitq)))
+		return;
+	gb = fyai_ctx_transient_gb(ctx);
+	if (!gb)
+		return;
+	held = inbox_held(ctx, gb);
+	if (!fyai_waitq_inbox_collect(ctx->waitq, gb, held, &adds, &fence))
+		return;
+	if (!fy_empty(adds))
+		ctx->bstate->inbox_add = fy_gb_internalize(ctx->arena->gb, adds);
+	if (!fy_empty(fence))
+		ctx->bstate->fence_adv = fy_gb_internalize(ctx->arena->gb, fence);
+}
+
+void fyai_inbox_done(struct fyai_ctx *ctx, bool stored)
+{
+	fyai_waitq_inbox_done(ctx->waitq, stored);
+	ctx->bstate->inbox_add = fy_invalid;
+	ctx->bstate->fence_adv = fy_invalid;
+}
+
+void fyai_inbox_apply(struct fyai_ctx *ctx, struct fyai_branch *nb)
+{
+	struct fy_generic_builder *gb = ctx->arena->gb;
+	fy_generic adds = ctx->bstate->inbox_add, adv = ctx->bstate->fence_adv;
+	fy_generic inbox, fence, add, lane, lkey, seqv, key, entry, name;
+	fy_generic old;
+	long long seq, top;
+	char skey[32];
+
+	inbox = fy_is_mapping(nb->store) ?
+		fy_get(nb->store, "inbox", fy_invalid) : fy_invalid;
+	fence = fy_is_mapping(nb->store) ?
+		fy_get(nb->store, "fence", fy_invalid) : fy_invalid;
+	if (!fy_is_mapping(inbox))
+		inbox = fy_map_empty;
+	if (!fy_is_mapping(fence))
+		fence = fy_map_empty;
+
+	if (fy_is_sequence(adds))
+		fy_foreach(add, adds) {
+			name = fy_get(add, "lane", fy_invalid);
+			seq = fy_get(add, "seq", 0LL);
+			entry = fy_get(add, "entry", fy_invalid);
+			if (!fy_is_string(name) || seq <= 0 || fy_is_invalid(entry))
+				continue;
+			snprintf(skey, sizeof(skey), "%lld", seq);
+			lane = fy_get(inbox, name, fy_map_empty);
+			if (!fy_is_mapping(lane))
+				lane = fy_map_empty;
+			lane = fy_assoc(gb, lane, skey, entry);
+			inbox = fy_assoc(gb, inbox, name, lane);
+		}
+	if (fy_is_mapping(adv))
+		fy_foreach_key_value(lkey, seqv, adv) {
+			if (!fy_is_string(lkey))
+				continue;
+			top = fy_get(fence, lkey, 0LL);
+			seq = fy_cast(seqv, 0LL);
+			if (seq > top)
+				fence = fy_assoc(gb, fence, lkey, seq);
+			else
+				seq = top;
+			/* Prune entries with seq <= fence (committed in turns). */
+			lane = fy_get(inbox, lkey, fy_invalid);
+			if (!fy_is_mapping(lane))
+				continue;
+			old = lane;
+			fy_foreach(key, old) {
+				if (!fy_is_string(key) ||
+				    (long long)strtoull(fy_castp(&key, ""), NULL,
+							10) > seq)
+					continue;
+				lane = fy_disassoc(gb, lane, key);
+			}
+			inbox = fy_empty(lane) ? fy_disassoc(gb, inbox, lkey) :
+				fy_assoc(gb, inbox, lkey, lane);
+		}
+	nb->inbox = fy_empty(inbox) ? fy_invalid : inbox;
+	nb->fence = fy_empty(fence) ? fy_invalid : fence;
+}
+
+int fyai_inbox_flush(struct fyai_ctx *ctx)
+{
+	ctx->waitq->inbox_flush = false;
+	if (!fyai_inbox_enabled(ctx) || !fyai_waitq_inbox_dirty(ctx->waitq))
+		return 0;
+	fyai_branch_op_set(ctx, FYAI_BRANCH_OP_AMEND, NULL);
+	return fyai_publish_state(ctx);
+}
+
+static void inbox_flush_cb(void *data)
+{
+	struct fyai_ctx *ctx = data;
+
+	(void)fyai_inbox_flush(ctx);
+}
+
+void fyai_inbox_defer(struct fyai_ctx *ctx)
+{
+	if (!fyai_inbox_enabled(ctx) || ctx->waitq->inbox_flush)
+		return;
+	ctx->waitq->inbox_flush = !fyai_event_defer(fyai_ctx_loop(ctx),
+						    inbox_flush_cb, ctx);
+}
+
+/* Format composite deduplication key "source\x1fid" into @buf. */
+static void inbox_seen_key(char *buf, size_t size, const char *source,
+			   const char *id)
+{
+	snprintf(buf, size, "%s\x1f%s", source, id);
+}
+
+/* Populate waitq->stored_seen once from turn metadata along the head chain. */
+static void inbox_seen_boot(struct fyai_ctx *ctx)
+{
+	struct fyai_waitq *q = ctx->waitq;
+	fy_generic node = ctx->turn->last_message, seen, source, ids, id;
+	unsigned int n;
+	char key[512];
+
+	q->stored_seen_booted = true;
+	for (n = 0; n < INBOX_WALK_MAX && fy_is_mapping(node) &&
+	     q->stored_seen_count < FYAI_WAITQ_SEEN; n++) {
+		seen = fy_get(fy_get(node, "metadata", fy_invalid), "seen",
+			      fy_invalid);
+		if (fy_is_mapping(seen))
+			fy_foreach_key_value(source, ids, seen) {
+				if (!fy_is_string(source) || !fy_is_sequence(ids))
+					continue;
+				fy_foreach(id, ids) {
+					if (!fy_is_string(id) ||
+					    q->stored_seen_count >=
+					    FYAI_WAITQ_SEEN)
+						continue;
+					inbox_seen_key(key, sizeof(key),
+						       fy_castp(&source, ""),
+						       fy_castp(&id, ""));
+					q->stored_seen[q->stored_seen_count] =
+						strdup(key);
+					if (q->stored_seen[q->stored_seen_count])
+						q->stored_seen_count++;
+				}
+			}
+		node = fy_get(node, "previous", fy_invalid);
+	}
+}
+
+bool fyai_inbox_seen(struct fyai_ctx *ctx, const char *source, const char *id)
+{
+	struct fyai_waitq *q = ctx->waitq;
+	unsigned int i;
+	char key[512];
+
+	if (!fyai_inbox_enabled(ctx))
+		return false;
+	if (!q->stored_seen_booted)
+		inbox_seen_boot(ctx);
+	inbox_seen_key(key, sizeof(key), source, id);
+	for (i = 0; i < q->stored_seen_count; i++)
+		if (!strcmp(q->stored_seen[i], key))
+			return true;
+	return false;
+}

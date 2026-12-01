@@ -78,6 +78,13 @@ struct fyai_branch {
 	fy_generic import;	/* foreign-session provenance, if any */
 	fy_generic fleet;	/* fleet session lineage, if any */
 	fy_generic tasks;	/* root session tasks, mapped by id */
+	/*
+	 * Deliveries that wait for the model: lane -> seq -> delivery, and the
+	 * fence of each lane, lane -> seq: a delivery whose seq is at most the
+	 * fence of its lane is in a turn (doc/event-durability-sdd.md).
+	 */
+	fy_generic inbox;
+	fy_generic fence;
 };
 
 /* Decode the members of @store into @b. */

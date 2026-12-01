@@ -2334,7 +2334,8 @@ int fyai_session_follow(struct fyai_ctx *ctx)
 				 "could not apply the configuration that "
 				 "branch '%s' took", fyai_ctx_branch(ctx));
 	}
-	if (!changed)
+	/* Newly queued inbox deliveries wake the session via the wait queue. */
+	if (!(changed & ~FYAI_FOLLOW_INBOX))
 		return 0;
 	/* The transcript view takes the new head on its next frame. */
 	fyai_session_banner_update(ctx);

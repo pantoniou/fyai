@@ -15,6 +15,7 @@
 #include "fyai_agents_source.h"
 #include "fyai_config.h"
 #include "fyai_evcore.h"
+#include "fyai_inbox.h"
 #include "fyai_app.h"
 
 #define AGENTS_SOURCE "agents"
@@ -166,6 +167,7 @@ static char *agents_ev_text(struct fyai_evcore *core,
 }
 
 static const struct fyai_evcore_ops agents_ev_ops = {
+	.durable = true,
 	.noun = "built-in source",
 	.text = agents_ev_text,
 	.name = agents_ev_name,
@@ -277,6 +279,11 @@ const char *fyai_agents_source_message(struct fyai_agents_source *as,
 		return as->why;
 	if (as->dropped)
 		return "dropped by a route of agents.events";
+	/*
+	 * Flush the inbox commit before acknowledging acceptance so the
+	 * message is durable before the sender is notified.
+	 */
+	(void)fyai_inbox_flush(ctx);
 	return NULL;
 }
 

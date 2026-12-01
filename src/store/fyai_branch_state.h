@@ -78,6 +78,16 @@ struct fyai_branch_state {
 	fy_generic fleet;
 	fy_generic tasks;
 	/*
+	 * Deliveries for the next publish (fy_invalid for none; both are
+	 * consumed by it): the entries to add to the inbox, a sequence of
+	 * {lane, seq, entry}, and the lanes whose fence moves, lane -> seq.
+	 * @stores counts the publishes that stored a root, so that a caller
+	 * can tell a publish that stored from one that was skipped.
+	 */
+	fy_generic inbox_add;
+	fy_generic fence_adv;
+	unsigned long stores;
+	/*
 	 * The groups of tool calls of this session that changed the project and
 	 * showed it: a sequence of {before, after} project states, the newest
 	 * last. `undo` takes it back.

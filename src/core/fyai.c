@@ -29,6 +29,7 @@
 #include "fyai_agent.h"
 #include "fyai_monitor.h"
 #include "fyai_pending.h"
+#include "fyai_inbox.h"
 #include "fyai_tool_registry.h"
 #include "fyai_catalog.h"
 #include "fyai_claude_cli.h"
@@ -1526,6 +1527,9 @@ fy_generic fyai_turn_append_event(struct fyai_ctx *ctx, fy_generic turn,
 	}
 	turn = fyai_turn_append(ctx, turn,
 		fy_sequence(fyai_make_instruction_message(ctx, input->text)));
+	/* Record event fence and deduplication metadata on the turn. */
+	turn = fyai_turn_event_meta(ctx, turn, input->lane, input->seq,
+				    input->seen_source, input->seen_id);
 	return fyai_output_record(ctx, turn, FYAI_OUTPUT_USER, input->text);
 }
 
@@ -3175,6 +3179,9 @@ int fyai_prompt_batch(struct fyai_ctx *ctx)
 
 	rc = fyai_setup_transient_builder(ctx);
 	assert(!rc);
+
+	/* Replay pending inbox deliveries persisted by a prior session. */
+	(void)fyai_inbox_restore(ctx);
 
 	/* not interactive? single run */
 	v = fyai_run_turn(ctx, ctx->turn->last_message);

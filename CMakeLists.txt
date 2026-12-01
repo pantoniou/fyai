@@ -619,6 +619,7 @@ set(FYAI_SOURCES
     src/front/fyai_panel.c
     src/front/fyai_transcript_view.c
     src/events/fyai_evcore.c
+    src/events/fyai_inbox.c
     src/mcp/fyai_mcp.c
     src/auth/fyai_mcp_oauth.c
     src/mcp/fyai_mcp_import.c
@@ -713,6 +714,7 @@ set(FYAI_SOURCES
     src/cmd/fyai_cmd.c
     src/cmd/fyai_cmd_auth.c
     src/cmd/fyai_cmd_branch.c
+    src/cmd/fyai_cmd_inbox.c
     src/cmd/fyai_cmd_catalog.c
     src/cmd/fyai_cmd_schema.c
     src/cmd/fyai_cmd_complete.c

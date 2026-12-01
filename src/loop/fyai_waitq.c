@@ -48,6 +48,18 @@ struct fyai_pending_event {
 	bool seen;		/* a waiter has it: the turn loop leaves it */
 	fyai_event_ack_fn ack;	/* the source that waits for its delivery */
 	void *ack_data;
+	/*
+	 * A durable event is a delivery of a lane. The entry is what the
+	 * inbox stores for it, committed when a root holds it, staged while
+	 * a publish carries it. A turn of the head holds it, or a wait call
+	 * took it (waiter), and the fence of a publish passes it (fenced). An
+	 * event of a source that sends again has its id kept in the turn.
+	 */
+	char *lane;
+	unsigned long long seq;
+	fy_generic entry;
+	bool committed, staged, waiter, fenced;
+	char *seen_source, *seen_id;
 };
 
 /*
@@ -60,7 +72,8 @@ static int fyai_event_inject_queue(struct fyai_waitq *q, char *text,
 				   long long execution,
 				   const char *message_id,
 				   const char *reply_to,
-				   fyai_event_ack_fn ack, void *ack_data)
+				   fyai_event_ack_fn ack, void *ack_data,
+				   const struct fyai_event_delivery *d)
 {
 	struct fyai_pending_event *ev;
 
@@ -83,6 +96,21 @@ static int fyai_event_inject_queue(struct fyai_waitq *q, char *text,
 	ev->owner = owner;
 	ev->ack = ack;
 	ev->ack_data = ack_data;
+	ev->entry = fy_invalid;
+	if (d && d->lane) {
+		ev->lane = strdup(d->lane);
+		ev->seq = d->seq;
+		ev->entry = d->entry;
+		ev->committed = d->committed;
+		fyai_diag_check(q->diag, ev->lane, err_event,
+				 "could not copy the lane of an event");
+	}
+	if (d && d->seen_source && d->seen_id) {
+		ev->seen_source = strdup(d->seen_source);
+		ev->seen_id = strdup(d->seen_id);
+		fyai_diag_check(q->diag, ev->seen_source && ev->seen_id,
+				 err_event, "could not copy the id of an event");
+	}
 	if (!q->events_tail)
 		q->events_tail = &q->events;
 	*q->events_tail = ev;
@@ -94,6 +122,9 @@ err_event:
 	free(ev->from);
 	free(ev->message_id);
 	free(ev->reply_to);
+	free(ev->lane);
+	free(ev->seen_source);
+	free(ev->seen_id);
 	free(ev);
 err:
 	free(text);
@@ -106,7 +137,8 @@ err:
 int fyai_event_inject(struct fyai_waitq *q, char *text)
 {
 	return fyai_event_inject_queue(q, text, FYAI_EVENT_OWNER_NONE,
-				       NULL, NULL, 0, NULL, NULL, NULL, NULL);
+				       NULL, NULL, 0, NULL, NULL, NULL, NULL,
+				       NULL);
 }
 
 int fyai_event_inject_agent(struct fyai_waitq *q, const char *text,
@@ -116,7 +148,7 @@ int fyai_event_inject_agent(struct fyai_waitq *q, const char *text,
 	char *copy = text ? strdup(text) : NULL;
 
 	return fyai_event_inject_queue(q, copy, FYAI_EVENT_OWNER_NONE,
-		NULL, from, execution, message_id, reply_to, NULL, NULL);
+		NULL, from, execution, message_id, reply_to, NULL, NULL, NULL);
 }
 
 int fyai_event_vinjectf(struct fyai_waitq *q, const char *fmt, va_list ap)
@@ -148,14 +180,22 @@ int fyai_event_inject_owned(struct fyai_waitq *q, char *text,
 			    char *owner)
 {
 	return fyai_event_inject_queue(q, text, owner_kind, owner,
-		NULL, 0, NULL, NULL, NULL, NULL);
+		NULL, 0, NULL, NULL, NULL, NULL, NULL);
 }
 
 int fyai_event_inject_acked(struct fyai_waitq *q, char *text,
 			    fyai_event_ack_fn ack, void *data)
 {
 	return fyai_event_inject_queue(q, text, FYAI_EVENT_OWNER_NONE, NULL,
-				       NULL, 0, NULL, NULL, ack, data);
+				       NULL, 0, NULL, NULL, ack, data, NULL);
+}
+
+int fyai_event_inject_delivered(struct fyai_waitq *q, char *text,
+				fyai_event_ack_fn ack, void *data,
+				const struct fyai_event_delivery *d)
+{
+	return fyai_event_inject_queue(q, text, FYAI_EVENT_OWNER_NONE, NULL,
+				       NULL, 0, NULL, NULL, ack, data, d);
 }
 
 void fyai_event_input_clear(struct fyai_event_input *input)
@@ -166,6 +206,9 @@ void fyai_event_input_clear(struct fyai_event_input *input)
 	free(input->from);
 	free(input->message_id);
 	free(input->reply_to);
+	free(input->lane);
+	free(input->seen_source);
+	free(input->seen_id);
 	memset(input, 0, sizeof(*input));
 }
 
@@ -181,6 +224,9 @@ static void fyai_pending_event_free(struct fyai_pending_event *ev)
 	free(ev->message_id);
 	free(ev->reply_to);
 	free(ev->owner);
+	free(ev->lane);
+	free(ev->seen_source);
+	free(ev->seen_id);
 	free(ev);
 }
 
@@ -191,7 +237,7 @@ static void fyai_pending_event_free(struct fyai_pending_event *ev)
 static void fyai_pending_event_delivered(struct fyai_waitq *q,
 					 struct fyai_pending_event *ev)
 {
-	if (!ev->ack) {
+	if (!ev->ack && !ev->lane) {
 		fyai_pending_event_free(ev);
 		return;
 	}
@@ -201,27 +247,172 @@ static void fyai_pending_event_delivered(struct fyai_waitq *q,
 	q->delivered = ev;
 }
 
-void fyai_waitq_published(struct fyai_waitq *q)
+/* Reverse singly-linked event list in place. */
+static struct fyai_pending_event *fyai_events_reverse(struct fyai_pending_event *list)
 {
-	struct fyai_pending_event *ev, *list, *prev = NULL;
+	struct fyai_pending_event *ev, *prev = NULL;
 
-	if (!q || !q->delivered)
-		return;
-	/* The list is newest first; acknowledge in delivery order. */
-	list = q->delivered;
-	q->delivered = NULL;
 	while (list) {
 		ev = list;
 		list = ev->next;
 		ev->next = prev;
 		prev = ev;
 	}
-	while ((ev = prev)) {
-		prev = ev->next;
-		ev->ack(ev->ack_data, true);
-		ev->ack = NULL;
+	return prev;
+}
+
+void fyai_waitq_published(struct fyai_waitq *q)
+{
+	struct fyai_pending_event *ev, *list, *kept = NULL;
+
+	if (!q || !q->delivered)
+		return;
+	/* The list is newest first; acknowledge in delivery order. */
+	list = fyai_events_reverse(q->delivered);
+	q->delivered = NULL;
+	while ((ev = list)) {
+		list = ev->next;
+		/*
+		 * Defer acknowledgement of lane deliveries until a publish
+		 * actually advances their fence.
+		 */
+		if (ev->lane && !ev->fenced) {
+			ev->next = kept;
+			kept = ev;
+			continue;
+		}
+		if (ev->ack) {
+			ev->ack(ev->ack_data, true);
+			ev->ack = NULL;
+		}
 		fyai_pending_event_free(ev);
 	}
+	/* Restores newest-first ordering for remaining entries. */
+	q->delivered = kept;
+}
+
+bool fyai_waitq_lane_holds(const struct fyai_waitq *q, const char *lane,
+			   unsigned long long seq)
+{
+	const struct fyai_pending_event *ev;
+
+	for (ev = q ? q->events : NULL; ev; ev = ev->next)
+		if (ev->lane && ev->seq == seq && !strcmp(ev->lane, lane))
+			return true;
+	for (ev = q ? q->delivered : NULL; ev; ev = ev->next)
+		if (ev->lane && ev->seq == seq && !strcmp(ev->lane, lane))
+			return true;
+	return false;
+}
+
+struct fyai_lane *fyai_waitq_lane(struct fyai_waitq *q, const char *name)
+{
+	struct fyai_lane *lane;
+
+	for (lane = q->lanes; lane; lane = lane->next)
+		if (!strcmp(lane->name, name))
+			return lane;
+	lane = calloc(1, sizeof(*lane));
+	if (lane)
+		lane->name = strdup(name);
+	if (!lane || !lane->name) {
+		free(lane);
+		return NULL;
+	}
+	lane->next_seq = 1;
+	lane->next = q->lanes;
+	q->lanes = lane;
+	return lane;
+}
+
+bool fyai_waitq_inbox_dirty(const struct fyai_waitq *q)
+{
+	const struct fyai_pending_event *ev;
+
+	for (ev = q ? q->events : NULL; ev; ev = ev->next)
+		if (ev->lane && !ev->committed && !ev->seen &&
+		    fy_is_valid(ev->entry))
+			return true;
+	return false;
+}
+
+bool fyai_waitq_inbox_taken(const struct fyai_waitq *q)
+{
+	const struct fyai_pending_event *ev;
+
+	for (ev = q ? q->delivered : NULL; ev; ev = ev->next)
+		if (ev->lane)
+			return true;
+	return false;
+}
+
+bool fyai_waitq_inbox_collect(struct fyai_waitq *q,
+			      struct fy_generic_builder *gb, fy_generic held,
+			      fy_generic *addsp, fy_generic *fencep)
+{
+	struct fyai_pending_event *ev, *other;
+	fy_generic adds = fy_seq_empty, fence = fy_map_empty, entry;
+	long long top;
+	bool any = false, blocked;
+
+	/* Collect uncommitted queued entries to persist in the inbox. */
+	for (ev = q ? q->events : NULL; ev; ev = ev->next) {
+		if (!ev->lane || ev->committed || ev->seen ||
+		    fy_is_invalid(ev->entry))
+			continue;
+		entry = fy_mapping(gb, "lane", (const char *)ev->lane);
+		entry = fy_assoc(gb, entry, "seq", (long long)ev->seq);
+		entry = fy_assoc(gb, entry, "entry", ev->entry);
+		adds = fy_append(gb, adds, entry);
+		ev->staged = true;
+		any = true;
+	}
+	/*
+	 * Advance lane fences for delivered entries present in @held (or
+	 * waiter/expired entries); keep in-flight turn entries unfenced.
+	 */
+	for (ev = q ? q->delivered : NULL; ev; ev = ev->next) {
+		if (!ev->lane)
+			continue;
+		if (!ev->waiter &&
+		    (long long)ev->seq > fy_get(held, ev->lane, 0LL))
+			continue;
+		/* Preserve per-lane order: stop before any earlier unfenced seq. */
+		blocked = false;
+		for (other = q->delivered; other; other = other->next)
+			if (other->lane && other->seq < ev->seq &&
+			    !other->waiter &&
+			    (long long)other->seq > fy_get(held, other->lane, 0LL) &&
+			    !strcmp(other->lane, ev->lane))
+				blocked = true;
+		if (blocked)
+			continue;
+		ev->fenced = true;
+		top = fy_get(fence, ev->lane, 0LL);
+		if ((long long)ev->seq > top)
+			fence = fy_assoc(gb, fence, ev->lane, (long long)ev->seq);
+		any = true;
+	}
+	*addsp = adds;
+	*fencep = fence;
+	return any;
+}
+
+void fyai_waitq_inbox_done(struct fyai_waitq *q, bool stored)
+{
+	struct fyai_pending_event *ev;
+
+	if (!q)
+		return;
+	for (ev = q->events; ev; ev = ev->next) {
+		if (ev->staged && stored)
+			ev->committed = true;
+		ev->staged = false;
+	}
+	/* Roll back fenced marks if the publish failed to store. */
+	if (!stored)
+		for (ev = q->delivered; ev; ev = ev->next)
+			ev->fenced = false;
 }
 
 char *fyai_event_take(struct fyai_waitq *q)
@@ -312,7 +503,8 @@ void fyai_events_purge_seen(struct fyai_waitq *q)
 		*link = ev->next;
 		if (!*link)
 			q->events_tail = link;
-		/* A waiter gave it to the model. */
+		/* Consumed via wait tool result; eligible for fence advance. */
+		ev->waiter = true;
 		fyai_pending_event_delivered(q, ev);
 	}
 }
@@ -352,7 +544,7 @@ fy_generic fyai_events_pending(struct fyai_waitq *q, struct fy_generic_builder *
 	for (ev = q ? q->events : NULL; ev && n < FYAI_EVENTS_PENDING_MAX;
 	     ev = ev->next) {
 		/* Skip seen, agent, and live-owner events. */
-		if (ev->seen || ev->from || ev->ack ||
+		if (ev->seen || ev->from || ev->ack || ev->lane ||
 		    ev->owner_kind != FYAI_EVENT_OWNER_NONE)
 			continue;
 		rows = fy_append(gb, rows, fy_mapping(gb, "kind", "event",
@@ -365,6 +557,7 @@ fy_generic fyai_events_pending(struct fyai_waitq *q, struct fy_generic_builder *
 void fyai_events_release(struct fyai_waitq *q)
 {
 	struct fyai_pending_event *ev;
+	unsigned int i;
 	char *text;
 
 	while ((text = fyai_event_take(q)))
@@ -373,6 +566,19 @@ void fyai_events_release(struct fyai_waitq *q)
 	while ((ev = q ? q->delivered : NULL)) {
 		q->delivered = ev->next;
 		fyai_pending_event_free(ev);
+	}
+	while (q && q->lanes) {
+		struct fyai_lane *lane = q->lanes;
+
+		q->lanes = lane->next;
+		free(lane->name);
+		free(lane);
+	}
+	for (i = 0; q && i < q->stored_seen_count; i++)
+		free(q->stored_seen[i]);
+	if (q) {
+		q->stored_seen_count = 0;
+		q->stored_seen_booted = false;
 	}
 }
 
@@ -418,6 +624,14 @@ bool fyai_event_take_live_input(struct fyai_waitq *q,
 			input->message_id = ev->message_id;
 			input->reply_to = ev->reply_to;
 			input->execution = ev->execution;
+			if (ev->lane) {
+				input->lane = strdup(ev->lane);
+				input->seq = ev->seq;
+			}
+			if (ev->seen_source && ev->seen_id) {
+				input->seen_source = strdup(ev->seen_source);
+				input->seen_id = strdup(ev->seen_id);
+			}
 			ev->text = ev->from = ev->message_id = ev->reply_to = NULL;
 			fyai_pending_event_delivered(q, ev);
 			return true;

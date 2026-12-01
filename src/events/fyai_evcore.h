@@ -49,6 +49,15 @@ enum fyai_evcore_verdict {
 struct fyai_evcore_ops {
 	/* What the source is called in a warning: "MCP server", for one. */
 	const char *noun;
+	/*
+	 * Whether the events of the source are durable unless their kind says
+	 * otherwise: committed to the inbox of the branch when they are
+	 * accepted, because nobody can send them again. And whether the source
+	 * sends an event again after a loss, so that a stored turn must keep
+	 * its id (doc/event-durability-sdd.md).
+	 */
+	bool durable;
+	bool resends;
 	/* The text of an event for the model in place of the card of the
 	 * core (malloc'd), or NULL for the card. The note that the sender is
 	 * not the owner stays with the core. */

@@ -202,6 +202,7 @@ static char *monitor_ev_text(struct fyai_evcore *core,
 }
 
 static const struct fyai_evcore_ops monitor_ev_ops = {
+	.durable = true,
 	.noun = "built-in source",
 	.text = monitor_ev_text,
 	.name = monitor_ev_name,
@@ -237,9 +238,16 @@ static fy_generic monitor_ev_kinds(struct fy_generic_builder *gb)
 	schema = fy_assoc(gb, schema, "required",
 			  fy_sequence(gb, "monitor", "lines"));
 	schema = fy_assoc(gb, schema, "properties", props);
+	/*
+	 * Mark `lines` non-durable to avoid a root commit per output burst;
+	 * restarted monitors reproduce their output on recovery.
+	 */
 	kinds = fy_mapping(gb, MONITOR_LINES, fy_mapping(gb, "principal",
 							 "/monitor",
 							 "schema", schema));
+	kinds = fy_assoc(gb, kinds, MONITOR_LINES,
+			 fy_assoc(gb, fy_get(kinds, MONITOR_LINES, fy_invalid),
+				  "durable", false));
 
 	states = fy_sequence(gb, "ended", "failed", "limit", "stopped",
 			     "shell");

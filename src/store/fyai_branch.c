@@ -357,6 +357,8 @@ bool fyai_branch_decode(fy_generic entry, struct fyai_branch *b)
 	b->import = fy_invalid;
 	b->fleet = fy_invalid;
 	b->tasks = fy_invalid;
+	b->inbox = fy_invalid;
+	b->fence = fy_invalid;
 
 	if (!fy_is_mapping(entry))
 		return false;
@@ -393,6 +395,8 @@ bool fyai_branch_decode_store(fy_generic store, struct fyai_branch *b)
 	b->import = fyai_branch_member(store, "import");
 	b->fleet = fyai_branch_member(store, "fleet");
 	b->tasks = fyai_branch_member(store, "tasks");
+	b->inbox = fyai_branch_member(store, "inbox");
+	b->fence = fyai_branch_member(store, "fence");
 	return true;
 }
 
@@ -458,6 +462,8 @@ fy_generic fyai_branch_store_build(struct fy_generic_builder *gb,
 	store = store_member_set(gb, store, "import", b->import);
 	store = store_member_set(gb, store, "fleet", b->fleet);
 	store = store_member_set(gb, store, "tasks", b->tasks);
+	store = store_member_set(gb, store, "inbox", b->inbox);
+	store = store_member_set(gb, store, "fence", b->fence);
 	return store;
 }
 
@@ -1321,6 +1327,9 @@ static int branch_create(struct fyai_ctx *ctx, const char *name,
 	nb.description = desc;
 	nb.agent = fy_invalid;
 	nb.import = fy_invalid;
+	/* A fork starts with no deliveries and no fences of its start. */
+	nb.inbox = fy_invalid;
+	nb.fence = fy_invalid;
 	nb.op = fy_value(ctx->arena->gb, FYAI_BRANCH_OP_CREATE);
 	nb.from = fy_invalid;
 	nb.prev = fy_invalid;

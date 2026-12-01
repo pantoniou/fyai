@@ -3149,6 +3149,92 @@ commands:
         render:
           message: "auth: logged out"
 
+  - command: inbox
+    title: list the deliveries that wait in a branch, or add one
+    description: |
+      The deliveries that a session accepts for its branch wait in the inbox
+      of the branch until a turn takes them (`help events`). Each lane, one
+      writer, numbers its deliveries; the fence of a lane is the last that a
+      turn took, and a delivery past it waits. `inbox list` shows what waits;
+      `inbox add` writes a delivery as another writer of the branch would, so
+      that a session that runs the branch, or starts on it later, takes it.
+    surfaces: [cli, session]
+    default: list
+    fallback: {cli: list, session: list}
+    commands:
+      - command: list
+        title: list the deliveries that wait, or the fences
+        description: |
+          List the deliveries of the inbox of BRANCH (the current one) that no
+          turn has taken, as the published root has them. With `--fences`,
+          list the fence of each lane instead.
+        handler: inbox_list
+        flags: [transient]
+        while_busy: run
+        arguments:
+          type: object
+          additionalProperties: false
+          properties:
+            branch:
+              type: string
+              description: the branch (default the current one)
+              x-fyai-positional: 0
+              x-fyai-meta: BRANCH
+              x-fyai-complete: branch
+            fences:
+              type: boolean
+              description: list the fence of each lane
+        render:
+          table:
+            title: Deliveries
+            empty: no deliveries wait
+            keys: [lane, seq, fence, id, kind, text]
+            columns:
+              lane: {name: Lane, align: left}
+              seq: {name: Seq}
+              fence: {name: Fence}
+              id: {name: Id, align: left}
+              kind: {name: Kind, align: left}
+              text: {name: Text, align: left}
+      - command: add
+        title: add a delivery to the inbox of a branch
+        description: |
+          Add TEXT to the inbox of BRANCH, a stored branch, as a delivery of
+          the lane LANE, which names the writer. The next seq of the lane is
+          taken in the root that the publish wins on; a lost race reads the
+          root again. The head of the branch does not move. A session that
+          runs the branch takes the delivery as an event the next time it
+          follows the branch, and one that starts later takes it at its
+          first look.
+        handler: inbox_add
+        arguments:
+          type: object
+          required: [branch, lane, text]
+          additionalProperties: false
+          properties:
+            branch:
+              type: string
+              minLength: 1
+              description: the stored branch
+              x-fyai-positional: 0
+              x-fyai-meta: BRANCH
+              x-fyai-complete: branch
+            lane:
+              type: string
+              minLength: 1
+              description: the lane, which names the writer
+              x-fyai-positional: 1
+              x-fyai-meta: LANE
+            text:
+              type: string
+              minLength: 1
+              description: the text for the model
+              x-fyai-positional: 2
+              x-fyai-rest: true
+              x-fyai-meta: TEXT
+        render:
+          message: "added delivery {seq} of {lane} to {branch}"
+
   - command: event
     title: make an event of an event source, to try its routes
     description: |
