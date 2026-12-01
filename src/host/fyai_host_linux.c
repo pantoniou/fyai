@@ -339,6 +339,42 @@ static int linux_peer_uid(int fd, uid_t *uid)
 	return 0;
 }
 
+static int linux_peer_pid(int fd, pid_t *pid)
+{
+	struct ucred cred;
+	socklen_t len = sizeof(cred);
+
+	if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &cred, &len) < 0)
+		return -errno;
+	if (len != sizeof(cred) || cred.pid <= 0)
+		return -EIO;
+	*pid = cred.pid;
+	return 0;
+}
+
+/* Read the parent PID of @pid from field 4 of /proc/<pid>/stat. */
+static int linux_pid_parent(pid_t pid, pid_t *parent)
+{
+	char path[64], line[512], *p;
+	long ppid;
+	FILE *f;
+
+	snprintf(path, sizeof(path), "/proc/%ld/stat", (long)pid);
+	f = fopen(path, "re");
+	if (!f)
+		return -errno;
+	p = fgets(line, sizeof(line), f);
+	fclose(f);
+	if (!p)
+		return -EIO;
+	/* comm may contain spaces and parentheses; anchor on the last ')'. */
+	p = strrchr(line, ')');
+	if (!p || sscanf(p + 1, " %*c %ld", &ppid) != 1 || ppid < 0)
+		return -EIO;
+	*parent = (pid_t)ppid;
+	return 0;
+}
+
 static int linux_channel_prepare(int channel)
 {
 	int on = 1;
@@ -427,6 +463,8 @@ const struct fyai_host_backend fyai_host_backend_linux = {
 	.ns_ino = linux_ns_ino,
 	.channel_prepare = linux_channel_prepare,
 	.peer_uid = linux_peer_uid,
+	.peer_pid = linux_peer_pid,
+	.pid_parent = linux_pid_parent,
 	.harden = linux_harden,
 	.memfd = linux_memfd,
 	.mount_root = linux_mount_root,

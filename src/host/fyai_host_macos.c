@@ -17,7 +17,10 @@
 #include <mach-o/dyld.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
+#include <sys/types.h>
 #include <sys/sysctl.h>
+#include <sys/un.h>
 #include <unistd.h>
 #include <util.h>
 
@@ -105,6 +108,30 @@ static int mac_peer_uid(int fd, uid_t *uid)
 	return getpeereid(fd, uid, &gid) < 0 ? -errno : 0;
 }
 
+static int mac_peer_pid(int fd, pid_t *pid)
+{
+	socklen_t len = sizeof(*pid);
+
+	return getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, pid, &len) < 0 ?
+	       -errno : 0;
+}
+
+/* Read the parent PID of @pid via KERN_PROC_PID sysctl. */
+static int mac_pid_parent(pid_t pid, pid_t *parent)
+{
+	int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_PID, (int)pid };
+	struct kinfo_proc kp;
+	size_t len = sizeof(kp);
+
+	if (sysctl(mib, 4, &kp, &len, NULL, 0) < 0)
+		return -errno;
+	/* sysctl returns zero bytes when @pid no longer exists. */
+	if (len != sizeof(kp))
+		return -ESRCH;
+	*parent = kp.kp_eproc.e_ppid;
+	return 0;
+}
+
 const struct fyai_host_backend fyai_host_backend_macos = {
 	.name = "macos",
 	.exec_self = mac_exec_self,
@@ -114,6 +141,8 @@ const struct fyai_host_backend fyai_host_backend_macos = {
 	.openpty = mac_openpty,
 	.sort = mac_sort,
 	.peer_uid = mac_peer_uid,
+	.peer_pid = mac_peer_pid,
+	.pid_parent = mac_pid_parent,
 	.open_url = "open",
 };
 

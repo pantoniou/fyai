@@ -55,6 +55,8 @@ struct fyai_host_backend {
 	int (*ns_ino)(pid_t pid, int ns, uint64_t *ino);
 	int (*channel_prepare)(int channel);
 	int (*peer_uid)(int fd, uid_t *uid);
+	int (*peer_pid)(int fd, pid_t *pid);
+	int (*pid_parent)(pid_t pid, pid_t *parent);
 	int (*harden)(const char **step);
 	int (*memfd)(const char *name, bool cloexec);
 	bool (*mount_root)(const char *path);

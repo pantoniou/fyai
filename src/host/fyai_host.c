@@ -150,6 +150,16 @@ int fyai_host_peer_uid(int fd, uid_t *uid)
 	return backend->peer_uid ? backend->peer_uid(fd, uid) : -ENOSYS;
 }
 
+int fyai_host_peer_pid(int fd, pid_t *pid)
+{
+	return backend->peer_pid ? backend->peer_pid(fd, pid) : -ENOSYS;
+}
+
+int fyai_host_pid_parent(pid_t pid, pid_t *parent)
+{
+	return backend->pid_parent ? backend->pid_parent(pid, parent) : -ENOSYS;
+}
+
 int fyai_host_channel_prepare(int channel)
 {
 	return backend->channel_prepare ? backend->channel_prepare(channel) : -ENOSYS;

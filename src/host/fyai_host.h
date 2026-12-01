@@ -67,6 +67,13 @@ int fyai_host_channel_prepare(int channel);
 /* Return the connected Unix socket peer UID, or a negative errno. */
 int fyai_host_peer_uid(int fd, uid_t *uid);
 
+/*
+ * Query the peer PID of Unix socket @fd, or the parent PID of @pid.
+ * Returns 0 on success, -ENOSYS if unsupported, or a negative errno.
+ */
+int fyai_host_peer_pid(int fd, pid_t *pid);
+int fyai_host_pid_parent(pid_t pid, pid_t *parent);
+
 /* The transport runs here: it needs the peer credentials of the system. */
 bool fyai_host_isolation_available(void);
 

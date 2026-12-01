@@ -307,8 +307,8 @@ int fyai_cmd_session_send(struct fyai_cmd_call *call, fy_generic *result)
 		"text", fyai_cmd_arg_str(call, "text"),
 		"from", from ? from : "user", "wait", wait), result);
 	if (!rc)
-		*result = fy_assoc(call->gb, *result, "published", wait,
-				   "queued", (bool)!wait);
+		*result = fy_assoc(call->gb, *result, "accepted", true,
+				   "published", wait, "queued", (bool)!wait);
 	return rc;
 }
 

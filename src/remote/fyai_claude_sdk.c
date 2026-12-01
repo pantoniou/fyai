@@ -55,6 +55,7 @@
 #include "fyai_skill.h"
 #include "fyai_session.h"
 #include "fyai_agents.h"
+#include "fyai_agents_source.h"
 #include "fyai_ask.h"
 #include "fyai_wait.h"
 #include "fyai_uimodel.h"
@@ -335,9 +336,11 @@ struct sdk_server {
 	char *result_text;		/* the text of the last answer */
 	fy_generic denials;		/* the calls it denied, transient */
 	const char *model;		/* the model the session started with */
-	/* The conversations that the event sources of this session start. */
+	/* Conversations dispatched by this session's event sources. */
 	struct sdk_conv_ack *conv_acks;
 	struct sdk_conv_member *conv_members;
+	/* Built-in `agents` source for inbound inter-session messages. */
+	struct fyai_agents_source agents_src;
 	struct sdk_conv_call *conv_calls;
 	unsigned long conv_seq;
 };
@@ -2763,43 +2766,71 @@ static const char *sdk_model_answer(struct sdk_server *srv, fy_generic req)
 }
 
 /*
- * What the acknowledgement of a supervisor message needs: the worker that
- * sends it and the id that the server gave the message.
+ * Context for acknowledging a server-delivered supervisor/conversation message.
  */
 struct sdk_message_ack {
 	struct sdk_server *srv;
 	char *id;
 };
 
+/* Notify the project server that the turn containing message @id published. */
+static void sdk_message_published(struct sdk_server *srv, const char *id)
+{
+	fy_generic frame = fy_mapping("type", "fyai_event_ack", "id", id);
+
+	/* Only the project server consumes fyai_event_ack; driving clients do not. */
+	if (srv->at_server)
+		(void)jsonrpc_conn_send_frame(srv->conn, frame);
+	else
+		sdk_reg_send(srv, frame);
+}
+
 /*
- * The turn that holds a supervisor message is published: tell the server, which
- * passes it to the source of the event. A message that is dropped
- * unpublished sends nothing: the server sees the worker end, or the worker
- * is gone, and the source sends the event again. The worker runs when a
- * turn is published, so @srv stands.
+ * Waitq ack callback for supervisor/conversation messages. Sends
+ * fyai_event_ack only on publish; unpublished drops rely on worker disconnect
+ * detection so the source retries. @srv is live whenever a turn publishes.
  */
 static void sdk_message_acked(void *data, bool published)
 {
 	struct sdk_message_ack *ack = data;
-	fy_generic frame;
 
-	/* Only the server reads it: a driving client has no use for it. */
-	if (published) {
-		frame = fy_mapping("type", "fyai_event_ack", "id", ack->id);
-		if (ack->srv->at_server)
-			(void)jsonrpc_conn_send_frame(ack->srv->conn, frame);
-		else
-			sdk_reg_send(ack->srv, frame);
-	}
+	if (published)
+		sdk_message_published(ack->srv, ack->id);
 	free(ack->id);
 	free(ack);
+}
+
+/* The core published the turn of a message of the source `agents`. */
+static void sdk_agents_published(void *data, const char *id)
+{
+	sdk_message_published(data, id);
+}
+
+/*
+ * A message of a session or the user as an event of the built-in source
+ * `agents`: the server stamped the sender, the core checks the message and
+ * its route decides. NULL when it was taken, or why it was not.
+ */
+static const char *sdk_agents_message(struct sdk_server *srv, fy_generic req)
+{
+	const char *text = fy_get(req, "text", ""), *from = fy_get(req, "from", "");
+	const char *principal = fy_get(req, "principal", "");
+	const char *ack_id = fy_get(req, "ack", "");
+
+	return fyai_agents_source_message(&srv->agents_src, sdk_server_ctx(srv),
+					  principal, from, text,
+					  fy_str_empty(ack_id) ? NULL : ack_id,
+					  sdk_agents_published, srv);
 }
 
 /*
  * Inject a supervisor message as a `[message 'FROM']` event
  * (doc/fyai-fleet-sdd.md, section 7). Starts a turn if idle, or is delivered
  * on the next round if a turn is active. With `ack`, the worker reports the
- * message published with an fyai_event_ack frame that carries that id.
+ * message published with an fyai_event_ack frame that carries that id. A
+ * message that the server stamped with a `principal` is an event of the
+ * source `agents`; one without is an event that its owner already ran through
+ * its own core (a conversation), and is queued as it is.
  */
 static const char *sdk_supervise_message(struct sdk_server *srv, fy_generic req)
 {
@@ -2807,9 +2838,16 @@ static const char *sdk_supervise_message(struct sdk_server *srv, fy_generic req)
 	const char *ack_id = fy_get(req, "ack", "");
 	struct sdk_message_ack *ack;
 	char *event;
+	const char *why;
 
 	if (fy_str_empty(text))
 		return "the message is empty";
+	if (!fy_str_empty(fy_get(req, "principal", ""))) {
+		why = sdk_agents_message(srv, req);
+		if (!why)
+			fyai_waiters_kick(sdk_server_ctx(srv));
+		return why;
+	}
 	if (fy_str_empty(ack_id)) {
 		if (fyai_event_injectf(sdk_server_ctx(srv)->waitq,
 				       "[message '%s']\n%s",
@@ -5569,6 +5607,7 @@ static void sdk_cmd_cleanup(struct fyai_ctx *ctx, struct sdk_server *srv)
 		free(src);
 	}
 	sdk_conv_free(srv);
+	fyai_agents_source_release(&srv->agents_src);
 	sdk_hooks_free(srv);
 	sdk_rules_free(&srv->allow);
 	sdk_rules_free(&srv->deny);

@@ -814,6 +814,66 @@ properties:
                   type: string
                   enum: [drop, wake]
                   description: Drop the change, or wake the session with it.
+  agents:
+    x-fyai-model: read
+    type: object
+    additionalProperties: false
+    description: >-
+      How a session takes the messages that other sessions and the user send
+      it (`fyai session send`, the `fleet` tool's send).
+    properties:
+      events:
+        type: object
+        additionalProperties: false
+        description: >-
+          Route the messages that this session is sent. Each is an event of
+          the source `agents`, kind `message`, with the record {source,
+          kind, id, principal, trust, data}: the principal is the sender as
+          the project server saw it, PROJECT:BRANCH for a session (`.` is
+          the project of this session) or `user` for any other client, and
+          the data is {principal, from, text}. `from` is the name that the
+          model reads in `[message 'FROM']`; it never decides the trust. With
+          no setting every sender is trusted as the owner and each message
+          reaches the model. A message that is not taken, because the route
+          drops it or the schema rejects it, fails the send with the reason.
+          See doc/event-sources-sdd.md.
+        properties:
+          principals:
+            type: object
+            description: >-
+              Map a sender, `.:BRANCH` or `user`, to a trust level. Only a
+              message of an owner reaches the model as a request; any other
+              is marked as data. A sender that is not here has the trust of
+              `trust`.
+            additionalProperties:
+              type: string
+              enum: [owner, known, anyone]
+              description: The trust level of this sender.
+          trust:
+            type: string
+            enum: [owner, known, anyone]
+            default: owner
+            description: >-
+              The trust of a sender that principals does not list.
+          route:
+            type: array
+            description: >-
+              Route each message with rules, in order: the first whose when,
+              a JSON Schema of the record, matches decides. drop refuses the
+              message, and the sender is told; wake delivers it. No match
+              wakes.
+            items:
+              type: object
+              additionalProperties: false
+              description: One rule of the route.
+              required: [do]
+              properties:
+                when:
+                  description: The JSON Schema that the record matches.
+                do:
+                  type: string
+                  enum: [drop, wake]
+                  description: Drop the message, or wake the session with it.
   title:
     x-fyai-model: read
     type: object

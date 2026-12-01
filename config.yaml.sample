@@ -196,6 +196,15 @@ fleet:
   #   principals: {}
   #   trust: owner
   #   route: []
+# How a session takes the messages that sessions and the user send it
+# (fyai session send): with none, every sender is trusted as the owner and
+# each message reaches the model. `.:BRANCH` names a session, `user` any
+# other client; a route that drops a message fails the send.
+# agents:
+#   events:
+#     principals: {}
+#     trust: owner
+#     route: []
 # The title that /title asks the model for; the summary shows with --summary.
 title:
   # Title a new session after its first exchange, unless it has a title.
