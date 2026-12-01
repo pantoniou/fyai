@@ -79,6 +79,7 @@ enum remote_peer_role {
 	REMOTE_PEER_CLIENT,	/* it drives a command or a session */
 	REMOTE_PEER_WATCHER,	/* it reads a session that another client drives */
 	REMOTE_PEER_HANDED,	/* it was given to a project server */
+	REMOTE_PEER_SOURCE,	/* attached external event-source generator */
 };
 
 struct fyai_remote_peer {
@@ -103,6 +104,25 @@ struct fyai_remote_peer {
 	 */
 	bool states;
 	bool drain;			/* close peer once output flushes */
+	/*
+	 * Attached event source identity: source name and owning root branch
+	 * (doc/event-attach-sdd.md).
+	 */
+	char *source;
+	char *source_owner;
+};
+
+/*
+ * Pending fyai_source_attach awaiting owner decision: tracks requesting peer,
+ * client request ID, source name, and owner branch.
+ */
+struct remote_attach {
+	struct remote_attach *next;
+	unsigned long peer;
+	char *rid;
+	char *name;
+	char *owner;
+	char id[48];
 };
 
 /*
@@ -247,12 +267,15 @@ struct fyai_remote_server {
 	fyai_event_ms_t idle_ms;
 	unsigned long idle_asks;
 	unsigned long deliver_seq;
-	/* MCP messages of members on their way to their owners. */
+	/* In-flight member-to-owner MCP tool relays. */
 	struct remote_relay *relays;
 	unsigned long relay_seq;
+	/* Pending attached-source requests awaiting owner reply. */
+	struct remote_attach *attaches;
+	unsigned long attach_seq;
 	/*
-	 * `fyai -b BRANCH serve`: the root session, a parked worker on BRANCH
-	 * that the server starts and starts again when it ends.
+	 * Root session for `fyai -b BRANCH serve`: kept running and restarted
+	 * on exit (up to REMOTE_ROOT_RESTARTS per minute).
 	 */
 	const char *root_branch;
 	unsigned int root_restarts;
@@ -430,6 +453,8 @@ static bool remote_session_live(const struct fyai_remote_session *session)
 #define REMOTE_RELAY_PREFIX FYAI_REMOTE_WATCH_PREFIX "relay-"
 /* A message that the server delivers with an acknowledgement. */
 #define REMOTE_DELIVER_PREFIX FYAI_REMOTE_WATCH_PREFIX "deliver-"
+/* The attach of an event source that the server asks of its owner. */
+#define REMOTE_ATTACH_PREFIX FYAI_REMOTE_WATCH_PREFIX "attach-"
 
 static int remote_to_worker(struct fyai_remote_session *session,
 			    fy_generic frame)
@@ -450,6 +475,11 @@ static void remote_relay_request(struct fyai_remote_session *member,
 				 fy_generic frame);
 static void remote_relay_response(struct fyai_remote_server *server,
 				  fy_generic response);
+static void remote_attach_response(struct fyai_remote_session *owner,
+				   fy_generic response);
+static void remote_source_from_owner(struct fyai_remote_session *owner,
+				     fy_generic frame);
+static void remote_sources_drop(struct fyai_remote_session *owner);
 
 /*
  * Notify peers that @session exited: send `ended` and drain persistent
@@ -461,6 +491,7 @@ static void remote_session_ended(struct fyai_remote_session *session)
 
 	remote_deliveries_fail(session);
 	remote_relay_drop(session);
+	remote_sources_drop(session);
 	remote_states(session, "ended", fy_invalid);
 	if (session->peer)
 		session->peer->failed = true;
@@ -533,6 +564,11 @@ static void remote_worker_frame(struct jsonrpc_conn *conn, fy_generic frame,
 		remote_delivery_done(session, fy_get(frame, "id", ""), true);
 		return;
 	}
+	/* The owner of an event source that attached speaks to its generator. */
+	if (fy_equal(fy_get(frame, "type", ""), "fyai_source_mcp")) {
+		remote_source_from_owner(session, frame);
+		return;
+	}
 	/* An MCP message of a member to an event source of its owner. */
 	if (fy_equal(fy_get(frame, "type", ""), "control_request") &&
 	    fy_equal(fy_get(fy_get(frame, "request", fy_invalid), "subtype", ""),
@@ -603,7 +639,12 @@ static void remote_worker_frame(struct jsonrpc_conn *conn, fy_generic frame,
 			remote_relay_response(session->server, response);
 			return;
 		}
-		/* A message that the session refused is lost. */
+		if (!strncmp(id, REMOTE_ATTACH_PREFIX,
+			     strlen(REMOTE_ATTACH_PREFIX))) {
+			remote_attach_response(session, response);
+			return;
+		}
+		/* Handle worker accept or refusal of a delivered message. */
 		if (!strncmp(id, REMOTE_DELIVER_PREFIX,
 			     strlen(REMOTE_DELIVER_PREFIX))) {
 			if (!fy_equal(fy_get(response, "subtype", ""), "success"))
@@ -1303,11 +1344,220 @@ static void remote_relay_drop(struct fyai_remote_session *session)
 	}
 }
 
-/* How often the root session may end in a minute before the server stops
- * starting it. */
+/*
+ * Attached event-source relay. External generators send fyai_source_attach and
+ * bind to the root session (source owner). The server is stateless: it relays
+ * bidirectional MCP frames via fyai_source_mcp, sends fyai_source_detach on
+ * generator disconnect, and drops all attached sources if the owner exits.
+ */
+
+/* Return the live root session hosting project event sources, or NULL. */
+static struct fyai_remote_session *
+remote_source_owner(struct fyai_remote_server *server)
+{
+	struct fyai_remote_session *session;
+
+	for (session = server->sessions; session; session = session->next)
+		if (session->root && session->branch && session->worker &&
+		    remote_session_live(session))
+			return session;
+	return NULL;
+}
+
+static void remote_attach_free(struct remote_attach *attach)
+{
+	free(attach->rid);
+	free(attach->name);
+	free(attach->owner);
+	free(attach);
+}
+
+/* Handle fyai_source_attach from generator @peer and forward to the owner. */
+static void remote_source_attach(struct fyai_remote_peer *peer, fy_generic id,
+				 fy_generic request)
+{
+	struct fyai_remote_server *server = peer->server;
+	struct fy_generic_builder *gb =
+		fyai_ctx_transient_gb(fyai_cmd_call_ctx(server->call));
+	const char *name = fy_get(request, "name", "");
+	struct fyai_remote_session *owner;
+	struct remote_attach *attach;
+
+	if (peer->session || peer->source) {
+		remote_reply(peer, id, "the client has a session or a source",
+			     fy_invalid);
+		return;
+	}
+	if (fy_str_empty(name)) {
+		remote_reply(peer, id, "the source has no name", fy_invalid);
+		return;
+	}
+	owner = remote_source_owner(server);
+	if (!owner) {
+		remote_reply(peer, id, "no session of this server runs event "
+			     "sources: start it with `fyai -b BRANCH serve`",
+			     fy_invalid);
+		return;
+	}
+	attach = calloc(1, sizeof(*attach));
+	if (attach) {
+		attach->peer = peer->id;
+		attach->rid = strdup(fy_castp(&id, ""));
+		attach->name = strdup(name);
+		attach->owner = strdup(owner->branch);
+		snprintf(attach->id, sizeof(attach->id), REMOTE_ATTACH_PREFIX
+			 "%lu", ++server->attach_seq);
+	}
+	if (!attach || !attach->rid || !attach->name || !attach->owner ||
+	    remote_to_worker(owner, fy_mapping(gb,
+			"type", "control_request", "request_id", attach->id,
+			"request", fy_mapping(gb, "subtype",
+					      "fyai_source_attach",
+					      "name", name)))) {
+		if (attach)
+			remote_attach_free(attach);
+		remote_reply(peer, id, "cannot ask the owner", fy_invalid);
+		return;
+	}
+	attach->next = server->attaches;
+	server->attaches = attach;
+	remote_log(server, "client %lu: attaches the source '%s' to the worker "
+		   "%ld", peer->id, name, (long)owner->pid);
+}
+
+/* Send fyai_source_detach to @owner when generator for @name disconnects. */
+static void remote_source_detach(struct fyai_remote_server *server,
+				 const char *owner, const char *name)
+{
+	struct fy_generic_builder *gb =
+		fyai_ctx_transient_gb(fyai_cmd_call_ctx(server->call));
+	struct fyai_remote_session *session = remote_session_on(server, owner);
+
+	if (session)
+		(void)remote_to_worker(session, fy_mapping(gb,
+			"type", "fyai_source_detach", "name", name));
+}
+
+/* Forward the owner's fyai_source_attach decision back to the generator. */
+static void remote_attach_response(struct fyai_remote_session *owner,
+				   fy_generic response)
+{
+	struct fyai_remote_server *server = owner->server;
+	const char *id = fy_get(response, "request_id", "");
+	struct remote_attach **link, *attach;
+	struct fyai_remote_peer *peer = NULL;
+	bool ok = fy_equal(fy_get(response, "subtype", ""), "success");
+
+	for (link = &server->attaches; (attach = *link); link = &attach->next)
+		if (!strcmp(attach->id, id))
+			break;
+	if (!attach)
+		return;
+	*link = attach->next;
+	for (peer = server->peers; peer; peer = peer->next)
+		if (peer->id == attach->peer && !peer->failed)
+			break;
+	if (!peer) {
+		/* Generator disconnected before owner replied; notify owner. */
+		if (ok)
+			remote_source_detach(server, attach->owner,
+					     attach->name);
+	} else if (!ok) {
+		remote_log(server, "client %lu: the source '%s' is refused: %s",
+			   peer->id, attach->name,
+			   fy_get(response, "error", "no reason"));
+		remote_reply(peer, fy_value(fyai_ctx_transient_gb(
+				fyai_cmd_call_ctx(server->call)), attach->rid),
+			     fy_get(response, "error", "the owner refused the "
+				    "source"), fy_invalid);
+	} else {
+		peer->source = attach->name;
+		peer->source_owner = attach->owner;
+		attach->name = attach->owner = NULL;
+		peer->role = REMOTE_PEER_SOURCE;
+		remote_log(server, "client %lu: the source '%s' is attached",
+			   peer->id, peer->source);
+		remote_reply(peer, fy_value(fyai_ctx_transient_gb(
+				fyai_cmd_call_ctx(server->call)), attach->rid),
+			     NULL, fy_get(response, "response", fy_map_empty));
+	}
+	remote_attach_free(attach);
+}
+
+/* Relay an owner's fyai_source_mcp frame to the matching generator peer. */
+static void remote_source_from_owner(struct fyai_remote_session *owner,
+				     fy_generic frame)
+{
+	const char *name = fy_get(frame, "name", "");
+	struct fyai_remote_peer *peer;
+
+	for (peer = owner->server->peers; peer; peer = peer->next)
+		if (peer->source && !strcmp(peer->source, name) &&
+		    peer->source_owner && owner->branch &&
+		    !strcmp(peer->source_owner, owner->branch)) {
+			remote_peer_send(peer, frame);
+			return;
+		}
+}
+
+/* Disconnect attached sources and fail pending attaches when @owner exits. */
+static void remote_sources_drop(struct fyai_remote_session *owner)
+{
+	struct fyai_remote_server *server = owner->server;
+	struct remote_attach **link = &server->attaches, *attach;
+	struct fyai_remote_peer *peer;
+
+	for (peer = server->peers; peer; peer = peer->next)
+		if (peer->source_owner && owner->branch &&
+		    !strcmp(peer->source_owner, owner->branch))
+			peer->failed = true;
+	while ((attach = *link)) {
+		if (!owner->branch || strcmp(attach->owner, owner->branch)) {
+			link = &attach->next;
+			continue;
+		}
+		*link = attach->next;
+		for (peer = server->peers; peer; peer = peer->next)
+			if (peer->id == attach->peer && !peer->failed)
+				break;
+		if (peer)
+			remote_reply(peer, fy_value(fyai_ctx_transient_gb(
+					fyai_cmd_call_ctx(server->call)),
+					attach->rid), "the owner of the "
+				     "sources ended", fy_invalid);
+		remote_attach_free(attach);
+	}
+}
+
+/* Relay an inbound generator fyai_source_mcp frame to its source owner. */
+static void remote_source_frame(struct fyai_remote_peer *peer, fy_generic frame)
+{
+	struct fyai_remote_server *server = peer->server;
+	struct fyai_remote_session *owner =
+		remote_session_on(server, peer->source_owner);
+	struct fy_generic_builder *gb =
+		fyai_ctx_transient_gb(fyai_cmd_call_ctx(server->call));
+	fy_generic message;
+
+	if (!fy_equal(fy_get(frame, "type", ""), "fyai_source_mcp"))
+		return;
+	message = fy_get(frame, "message", fy_invalid);
+	if (!owner || !fy_is_mapping(message)) {
+		if (!owner)
+			peer->failed = true;
+		return;
+	}
+	/* Stamp the accepted source name, ignoring the frame's "name" field. */
+	if (remote_to_worker(owner, fy_mapping(gb, "type", "fyai_source_mcp",
+					       "name", peer->source,
+					       "message", message)))
+		peer->failed = true;
+}
+
+/* Max root session restarts per minute before giving up. */
 #define REMOTE_ROOT_RESTARTS 3
 
-/* The branch that `-b` or `--branch` before `serve` names, or NULL. */
+/* Extract the branch passed via `-b`/`--branch` before `serve`, or NULL. */
 static const char *remote_root_branch(struct fyai_ctx *ctx)
 {
 	char *const *argv = ctx->cfg->argv;
@@ -2817,6 +3067,10 @@ static void remote_admit_frame(struct jsonrpc_conn *conn, fy_generic frame,
 		remote_authenticate(peer, frame);
 		return;
 	}
+	if (peer->role == REMOTE_PEER_SOURCE) {
+		remote_source_frame(peer, frame);
+		return;
+	}
 	request = fy_get(frame, "request", fy_invalid);
 	id = fy_get(frame, "request_id", fy_invalid);
 	subtype = fy_equal(fy_get(frame, "type", ""), "control_request") ?
@@ -2856,6 +3110,15 @@ static void remote_admit_frame(struct jsonrpc_conn *conn, fy_generic frame,
 			remote_reply(peer, id, "the server serves projects: name one",
 				     fy_invalid);
 		peer->failed = true;
+		return;
+	}
+	if (!strcmp(subtype, "fyai_source_attach")) {
+		if (!fy_is_string(id)) {
+			peer->failed = true;
+			return;
+		}
+		if (!remote_needs_hello(peer, id, subtype))
+			remote_source_attach(peer, id, request);
 		return;
 	}
 	if (peer->role == REMOTE_PEER_WATCHER) {
@@ -3342,11 +3605,16 @@ static void remote_reap(struct fyai_remote_server *server)
 				session->fd = -1;
 			}
 		}
+		if (peer->source)
+			remote_source_detach(server, peer->source_owner,
+					     peer->source);
 		remote_run_free(peer->run);
 		fyai_event_source_remove(peer->deadline);
 		jsonrpc_conn_destroy(peer->conn);
 		if (peer->fd >= 0)
 			close(peer->fd);
+		free(peer->source);
+		free(peer->source_owner);
 		free(peer->dir);
 		free(peer);
 	}

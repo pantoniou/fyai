@@ -366,6 +366,19 @@ int fyai_mcp_add(struct fyai_mcp *mc, const char *name, fy_generic config);
 int fyai_mcp_add_tunnel(struct fyai_mcp *mc, const char *name,
 			int (*send)(void *userdata, fy_generic frame),
 			void *userdata, struct jsonrpc_conn **connp);
+/*
+ * Attached sources (doc/event-attach-sdd.md): a source that dials in. The
+ * first claim of @name wins, or the refusal has a reason in *@whyp. Its frames
+ * go out through @send; the owner gives the ones that come to
+ * fyai_mcp_attach_receive(), after fyai_mcp_attach_begin() made it talk.
+ */
+int fyai_mcp_attach(struct fyai_mcp *mc, const char *name,
+		    int (*send)(void *userdata, fy_generic frame),
+		    void *userdata, const char **whyp);
+void fyai_mcp_attach_begin(struct fyai_mcp *mc, const char *name);
+void fyai_mcp_attach_receive(struct fyai_mcp *mc, const char *name,
+			     fy_generic frame);
+void fyai_mcp_detach(struct fyai_mcp *mc, const char *name);
 /* True when MCP is on: by the configuration, or by an added server. */
 bool fyai_mcp_enabled(const struct fyai_mcp *mc);
 void fyai_mcp_publish_tools(struct fyai_ctx *ctx);

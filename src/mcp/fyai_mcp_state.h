@@ -62,6 +62,12 @@ struct fyai_mcp {
 	bool stopping;
 	/* The invocation added servers: MCP is on whatever the configuration says. */
 	bool invocation;
+	/*
+	 * The `servers` of the configuration as the last start read them, in the
+	 * arena: the configuration of a worker is derived again after it
+	 * started, and the entries of attached sources must outlive that.
+	 */
+	fy_generic servers;
 	/* Takes the events of a conversation route; NULL wakes the session. */
 	fyai_mcp_conv_sink_fn conv_sink;
 	void *conv_sink_data;

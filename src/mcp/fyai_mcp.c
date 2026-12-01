@@ -134,6 +134,11 @@ struct fyai_mcp_ctx {
 	 */
 	bool by_model;
 	bool removed;
+	/*
+	 * A source that attached: it dials in to a session that runs the
+	 * sources, and its frames travel through a tunnel (fyai_mcp_attach).
+	 */
+	bool attached;
 	struct fyai_scope_pin pin;
 	/*
 	 * A configured source over stdio is started again when its process
@@ -4006,6 +4011,8 @@ int fyai_mcp_start(struct fyai_mcp *mc)
 	const char *name;
 
 	fyai_mcp_cleanup(mc);
+	mc->servers = fy_is_mapping(servers) ?
+		      fy_gb_internalize(mc->arena->gb, servers) : fy_invalid;
 	mc->tools = fy_invalid;
 	mc->active_tools = fy_invalid;
 
@@ -4019,12 +4026,18 @@ int fyai_mcp_start(struct fyai_mcp *mc)
 				continue;
 			}
 			/*
-			 * A server that the controller of a worker gives
-			 * (--mcp-config) takes the place of the configured
-			 * one of the same name.
+			 * Skip servers overridden by the worker controller
+			 * (--mcp-config).
 			 */
 			if (fy_is_valid(fy_get(mc->cfg->mcp_controller, name,
 					       fy_invalid)))
+				continue;
+			/*
+			 * Attached sources are not spawned; the generator
+			 * connects in and the config entry supplies routing
+			 * and policy.
+			 */
+			if (fy_get(config, "attach", false))
 				continue;
 			(void)mcp_create_server(mc, name, config);
 		}
@@ -5143,20 +5156,16 @@ static fy_generic mcp_source_start_tool(struct fyai_ctx *ctx, fy_generic args,
 		"and `cancel` stops it.", name, name);
 }
 
-bool fyai_mcp_source_stop(struct fyai_mcp *mc, const char *name,
-			  const char **whyp)
+/*
+ * Take the source @mcp out of every lookup: what waits on it fails now, and
+ * its pipes close after. It stays in the list until the session ends, as a
+ * request in flight on its connection may still finish.
+ */
+static void mcp_remove(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp,
+		       const char *why)
 {
-	struct fyai_mcp_ctx *mcp = mc ? mcp_find_server(mc, name) : NULL;
-	struct fyai_ctx *ctx;
+	struct fyai_ctx *ctx = fyai_mcp_state_ctx(mc);
 
-	*whyp = NULL;
-	if (!mcp || !mcp->events_wanted)
-		return false;
-	if (!mcp->by_model) {
-		*whyp = "a configured source is not stopped by cancel";
-		return false;
-	}
-	ctx = fyai_mcp_state_ctx(mc);
 	/* An event that waits for its decision is not taken. */
 	mcp_events_release(mcp);
 	if (mcp->startup) {
@@ -5169,12 +5178,138 @@ bool fyai_mcp_source_stop(struct fyai_mcp *mc, const char *name,
 	}
 	mcp->removed = true;
 	mcp->state = MCP_SRV_FAILED;
-	/* What waits on it fails now; its pipes can close after. */
-	jsonrpc_conn_shutdown(mcp->conn, "the source was stopped");
+	if (mcp->transport == MCP_TRANSPORT_TUNNEL)
+		jsonrpc_conn_tunnel_close(mcp->conn, why);
+	else
+		jsonrpc_conn_shutdown(mcp->conn, why);
 	mcp_teardown_begin(mc, mcp);
 	fyai_scope_unpin(ctx->scope, &mcp->pin);
 	fyai_mcp_publish_tools(ctx);
 	(void)fyai_request_state_apply(ctx);
 	mcp_sources_publish(mc);
+}
+
+bool fyai_mcp_source_stop(struct fyai_mcp *mc, const char *name,
+			  const char **whyp)
+{
+	struct fyai_mcp_ctx *mcp = mc ? mcp_find_server(mc, name) : NULL;
+
+	*whyp = NULL;
+	if (!mcp || !mcp->events_wanted)
+		return false;
+	if (!mcp->by_model) {
+		*whyp = "a configured source is not stopped by cancel";
+		return false;
+	}
+	mcp_remove(mc, mcp, "the source was stopped");
 	return true;
+}
+
+/*
+ * The source of the name @name attaches. Its frames go out through @send,
+ * and the owner gives the ones that come to fyai_mcp_attach_receive(). The
+ * first claim of a name wins: a name that a source holds, or that the
+ * configuration gives to a server that fyai starts, is refused with a
+ * reason in @whyp. An entry of mcp/servers with `attach: true` gives the
+ * principals, the trust and the route of the source; without an entry the
+ * source takes the defaults.
+ */
+int fyai_mcp_attach(struct fyai_mcp *mc, const char *name,
+		    int (*send)(void *userdata, fy_generic frame),
+		    void *userdata, const char **whyp)
+{
+	fy_generic servers = fy_is_mapping(mc->servers) ? mc->servers :
+			     mc->cfg->mcp_servers, config = fy_map_empty;
+	struct fyai_mcp_ctx *mcp, **tail;
+
+	*whyp = NULL;
+	if (!mcp_server_name_valid(name)) {
+		*whyp = "the name of the source is not valid";
+		return -1;
+	}
+	if (mcp_find_server(mc, name)) {
+		*whyp = "a source of that name runs already";
+		return -1;
+	}
+	if (fy_is_mapping(servers) &&
+	    fy_is_valid(fy_get(servers, name, fy_invalid))) {
+		config = fy_get(servers, name, fy_invalid);
+		if (!fy_is_mapping(config) || !fy_get(config, "attach", false)) {
+			*whyp = "the name belongs to a configured server that "
+				"fyai starts";
+			return -1;
+		}
+	}
+	mcp = calloc(1, sizeof(*mcp));
+	if (!mcp) {
+		*whyp = "out of memory";
+		return -1;
+	}
+	mcp->owner = mc;
+	fyai_evcore_init(&mcp->ev, &mcp_ev_ops, mc);
+	mcp->tools = fy_seq_empty;
+	mcp->state = MCP_SRV_CONNECTING;
+	mcp->pid = -1;
+	mcp->stdin_fd = -1;
+	mcp->stdout_fd = -1;
+	mcp->transport = MCP_TRANSPORT_TUNNEL;
+	mcp->auth_mode = MCP_AUTH_BEARER;
+	mcp->attached = true;
+	mcp->events_wanted = true;
+	mcp->ev.kinds = fy_map_empty;
+	mcp->event_relist_kinds = fy_invalid;
+	mcp->name = fy_gb_intern_string(mc->cfg->gb, name);
+	mcp->protocol_version = fy_gb_intern_string(mc->cfg->gb,
+					mc->cfg->mcp_protocol_version);
+	mcp->timeout = mc->cfg->mcp_timeout;
+	if (mcp->name && mcp->protocol_version && !fyai_evcore_policy(&mcp->ev,
+								      config))
+		mcp->conn = jsonrpc_conn_tunnel(fyai_mcp_state_ctx(mc),
+				mcp->timeout, mcp->name, "mcp", send, userdata);
+	if (!mcp->conn || jsonrpc_conn_serve(mcp->conn, mcp_serve, mcp)) {
+		*whyp = "the source cannot be set up (see the configuration of "
+			"its route)";
+		jsonrpc_conn_destroy(mcp->conn);
+		free(mcp);
+		return -1;
+	}
+	tail = &mc->conns;
+	while (*tail)
+		tail = &(*tail)->next;
+	*tail = mcp;
+	mc->invocation = true;
+	return 0;
+}
+
+/* The source @name that attached starts to talk: initialize, then its kinds. */
+void fyai_mcp_attach_begin(struct fyai_mcp *mc, const char *name)
+{
+	struct fyai_mcp_ctx *mcp = mcp_find_server(mc, name);
+
+	if (mcp && mcp->attached && !mcp->startup)
+		mcp_startup_begin(mcp);
+}
+
+/* A frame of the source @name that attached. */
+void fyai_mcp_attach_receive(struct fyai_mcp *mc, const char *name,
+			     fy_generic frame)
+{
+	struct fyai_mcp_ctx *mcp = mc ? mcp_find_server(mc, name) : NULL;
+
+	if (mcp && mcp->attached)
+		jsonrpc_conn_tunnel_receive(mcp->conn, frame);
+}
+
+/*
+ * The source @name detached: its generator is gone. What it did not get
+ * acknowledged is lost with it for now; a source that attaches again with
+ * the name starts from its own cursor (doc/event-attach-sdd.md, section 7:
+ * the grace period keeps the cursor per name; it is not built yet).
+ */
+void fyai_mcp_detach(struct fyai_mcp *mc, const char *name)
+{
+	struct fyai_mcp_ctx *mcp = mc ? mcp_find_server(mc, name) : NULL;
+
+	if (mcp && mcp->attached)
+		mcp_remove(mc, mcp, "the source detached");
 }

@@ -241,6 +241,16 @@ struct sdk_conv_call {
 	bool done;
 };
 
+/*
+ * Attached event source owned by this session via the project server relay.
+ * @name identifies the source in relayed fyai_source_mcp frames.
+ */
+struct sdk_source {
+	struct sdk_source *next;
+	struct sdk_server *srv;
+	char *name;
+};
+
 struct sdk_server {
 	struct fyai_ctx *ctx;
 	struct jsonrpc_conn *conn;
@@ -313,6 +323,8 @@ struct sdk_server {
 	struct sdk_pending *pending;
 	struct sdk_decision *decisions;
 	struct sdk_tunnel *tunnels;
+	/* Event sources attached through the project server relay. */
+	struct sdk_source *sources;
 	unsigned long long requests;
 	fy_generic agents;		/* the names of the agents of the SDK */
 	bool partial;			/* stream_event frames of the text */
@@ -3212,7 +3224,85 @@ static void sdk_conv_mcp(struct sdk_server *srv, fy_generic rid,
 	srv->conv_calls = call;
 }
 
-/* Drop the state of the conversations: the session ends. */
+/* ---- attached event sources ------------------------------------------ */
+
+/*
+ * Attached event sources relayed by the project server
+ * (doc/event-attach-sdd.md): attach requests arrive as control requests,
+ * bidirectional MCP traffic uses fyai_source_mcp frames, and disconnects
+ * arrive as fyai_source_detach.
+ */
+
+/* Send an owner MCP frame to the attached generator via the project server. */
+static int sdk_source_send(void *userdata, fy_generic frame)
+{
+	struct sdk_source *t = userdata;
+	struct jsonrpc_conn *conn = sdk_uplink(t->srv);
+	struct fy_generic_builder *gb = fyai_ctx_transient_gb(sdk_server_ctx(t->srv));
+
+	if (!conn)
+		return -1;
+	return jsonrpc_conn_send_frame(conn, fy_mapping(gb,
+		"type", "fyai_source_mcp", "name", t->name,
+		"message", frame));
+}
+
+/* The server asks this session to take the source @req names. */
+static void sdk_source_attach(struct sdk_server *srv, fy_generic id,
+			      fy_generic req)
+{
+	struct fyai_ctx *ctx = sdk_server_ctx(srv);
+	struct fy_generic_builder *gb = fyai_ctx_transient_gb(ctx);
+	const char *name = fy_get(req, "name", ""), *why = NULL;
+	struct sdk_source *t;
+
+	if (!ctx->mcp || fy_str_empty(name)) {
+		sdk_respond(srv, id, fy_invalid, "this session runs no sources");
+		return;
+	}
+	t = calloc(1, sizeof(*t));
+	if (t) {
+		t->srv = srv;
+		t->name = strdup(name);
+	}
+	if (!t || !t->name) {
+		if (t)
+			free(t->name);
+		free(t);
+		sdk_respond(srv, id, fy_invalid, "out of memory");
+		return;
+	}
+	if (fyai_mcp_attach(ctx->mcp, name, sdk_source_send, t, &why)) {
+		free(t->name);
+		free(t);
+		sdk_respond(srv, id, fy_invalid, why ? why :
+			    "the source cannot attach");
+		return;
+	}
+	t->next = srv->sources;
+	srv->sources = t;
+	/* The answer first: the generator hears initialize after it. */
+	sdk_respond(srv, id, fy_mapping(gb, "name", name,
+					"branch", fyai_ctx_branch(ctx)), NULL);
+	fyai_mcp_attach_begin(ctx->mcp, name);
+}
+
+/* A message of the generator of a source, or the end of the generator. */
+static void sdk_source_frame(struct sdk_server *srv, fy_generic frame)
+{
+	struct fyai_ctx *ctx = sdk_server_ctx(srv);
+	const char *name = fy_get(frame, "name", "");
+
+	if (!ctx->mcp || fy_str_empty(name))
+		return;
+	if (fy_equal(fy_get(frame, "type", ""), "fyai_source_detach"))
+		fyai_mcp_detach(ctx->mcp, name);
+	else
+		fyai_mcp_attach_receive(ctx->mcp, name,
+					fy_get(frame, "message", fy_invalid));
+}
+
+/* Tear down conversation ownership state on session exit. */
 static void sdk_conv_free(struct sdk_server *srv)
 {
 	struct sdk_conv_member *m;
@@ -3532,6 +3622,10 @@ static void sdk_control(struct sdk_server *srv, fy_generic frame)
 	}
 	if (!strcmp(subtype, "fyai_conv_mcp")) {
 		sdk_conv_mcp(srv, id, req);
+		return;
+	}
+	if (!strcmp(subtype, "fyai_source_attach")) {
+		sdk_source_attach(srv, id, req);
 		return;
 	}
 	if (!strcmp(subtype, "fyai_idle")) {
@@ -3892,6 +3986,9 @@ static void sdk_frame(struct jsonrpc_conn *conn, fy_generic frame, void *data)
 	else if (fy_equal(type, "fyai_event_ack"))
 		sdk_conv_acked(srv, fy_get(frame, "id", ""),
 			       fy_get(frame, "published", false));
+	else if (fy_equal(type, "fyai_source_mcp") ||
+		 fy_equal(type, "fyai_source_detach"))
+		sdk_source_frame(srv, frame);
 	else if (!fy_equal(type, "control_cancel_request"))
 		fyai_debug(sdk_server_ctx(srv), "claude-sdk: a '%s' frame is ignored",
 			   fy_str(type) ? fy_str(type) : "?");
@@ -5391,6 +5488,7 @@ static void sdk_cmd_cleanup(struct fyai_ctx *ctx, struct sdk_server *srv)
 	struct sdk_pending *p;
 	struct sdk_decision *d;
 	struct sdk_tunnel *t;
+	struct sdk_source *src;
 
 	sdk_retired_free(srv);
 	if (ctx->screen->config_edit) {
@@ -5408,7 +5506,7 @@ static void sdk_cmd_cleanup(struct fyai_ctx *ctx, struct sdk_server *srv)
 	ctx->turn->gate = NULL;
 	ctx->turn->gate_data = NULL;
 	/* The servers of the SDK reach it through this frame: stop them first. */
-	if (srv->tunnels)
+	if (srv->tunnels || srv->sources)
 		fyai_mcp_cleanup(ctx->mcp);
 	for (t = srv->tunnels; t; t = t->next)
 		t->conn = NULL;
@@ -5439,6 +5537,11 @@ static void sdk_cmd_cleanup(struct fyai_ctx *ctx, struct sdk_server *srv)
 	while ((t = srv->tunnels)) {
 		srv->tunnels = t->next;
 		free(t);
+	}
+	while ((src = srv->sources)) {
+		srv->sources = src->next;
+		free(src->name);
+		free(src);
 	}
 	sdk_conv_free(srv);
 	sdk_hooks_free(srv);

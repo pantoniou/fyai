@@ -611,6 +611,13 @@ mcp:
   #     args: [-y, "@modelcontextprotocol/server-filesystem", .]
   #     env: { LOG_LEVEL: warn }
   #     cwd: .
+  #   slack:
+  #     # A source that attaches: fyai starts nothing. A generator of this
+  #     # name that dials in to `fyai serve` gets these principals, trust and
+  #     # route (doc/event-attach-sdd.md).
+  #     attach: true
+  #     principals: { U0OWNER: owner }
+  #     trust: anyone
 
 # fyai maintains the selected model's informational catalogue block on
 # configuration commits. Do not set the derived model information manually.

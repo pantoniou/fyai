@@ -2211,6 +2211,14 @@ properties:
                 the stream that fyai keeps open to it. Each event that
                 passes the schema of its kind reaches the model as external
                 data and can start a turn. See doc/event-sources-sdd.md.
+            attach:
+              type: boolean
+              default: false
+              description: >-
+                Make this entry the home of a source that attaches: fyai
+                starts nothing for it, and a generator of this name that
+                dials in to the project server gets the principals, trust and
+                route of the entry. See doc/event-attach-sdd.md.
             lines:
               type: string
               description: >-

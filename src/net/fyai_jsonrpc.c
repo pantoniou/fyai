@@ -847,10 +847,14 @@ int jsonrpc_conn_serve(struct jsonrpc_conn *conn, jsonrpc_serve_fn fn,
 		       void *userdata)
 {
 	if (!conn || (conn->transport != JSONRPC_STDIO &&
-		      conn->transport != JSONRPC_HTTP))
+		      conn->transport != JSONRPC_HTTP &&
+		      conn->transport != JSONRPC_TUNNEL))
 		return -1;
 	conn->serve = fn;
 	conn->serve_userdata = userdata;
+	/* Tunnel frames are pushed by the owner; no read watcher to arm. */
+	if (conn->transport == JSONRPC_TUNNEL)
+		return 0;
 	/* An HTTP server speaks in the answers, and on a stream when asked. */
 	if (conn->transport == JSONRPC_HTTP)
 		return 0;
