@@ -49,10 +49,11 @@ steps:
   - type: /resume
   - wait-screen: "[live · running]"
   - write: "/two\r"
-  - wait-screen: "Enter resume"
+  - wait-gone: "one [current]"
   - frame: 2
   - write: "\r"
   - wait-gone: "toggle foreign sessions"
+    timeout: session
   - wait-screen: "…"
   - touch: "${TEST_DIR}/release-two"
   - wait-screen: "Finished two."
