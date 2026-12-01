@@ -1,8 +1,8 @@
 # Software Design Document: Attached event sources
 
 - **Project:** pantoniou/fyai
-- **Status:** Step 1 of section 13 is built (see "Step 1, as built"); the
-  rest is design. It rests on the event core (`src/events/fyai_evcore.[ch]`,
+- **Status:** Steps 1 and 2 of section 13 are built (see "Step 1, as built"
+  and "Step 2, as built"); the rest is design. It rests on the event core (`src/events/fyai_evcore.[ch]`,
   see `doc/event-sources-sdd.md`, "The event core, as built") and on the
   project server (`doc/remote-sessions-sdd.md`, `doc/fyai-fleet-sdd.md`).
 - **Repository path:** `doc/event-attach-sdd.md`
@@ -57,7 +57,8 @@ event source of the root session. What differs from the design below:
 - **The name registry is the list of sources of the owner.** The first claim
   wins; a name that a source holds, or that `mcp/servers` gives to a server
   that fyai starts, is refused with a reason. A detach removes the source (it
-  leaves every lookup), so the name is free for the next attach.
+  leaves every lookup), so the name is free for the next attach (step 2 keeps
+  its state for the grace).
 - **Configuration.** The entry `mcp/servers/NAME` with `attach: true` holds
   `principals`, `trust` and `route`; `fyai_mcp_start` starts nothing for it.
   A name with no entry attaches with the defaults (`trust: known`, no route);
@@ -67,14 +68,67 @@ event source of the root session. What differs from the design below:
   derive of the configuration; it does now: an explicit `--config` is a
   layer of the invocation beside `--set` (`cfg->config_cli`), and every
   derive puts both over the configuration that the branch holds.
-- **Not built:** the grace period and the cursor per name (section 7: a
-  detach drops the source and what it did not get acknowledged; the hook is
-  `fyai_mcp_detach`), `sources:`, `--listen-sources`, tokens, HTTPS, the
-  client library.
+- **Not built:** `sources:`, `--listen-sources`, tokens, HTTPS, the client
+  library. (The grace and the cursor per name are step 2, below.)
 - **Test:** `serve_attach_source` with `tests/mock/mock_attach_source.py`:
   attach, kinds, a good event to its conversation (the ack carries the cursor
   and the branch), rejections with their reasons, a duplicate name, the name
   of a configured server, and the name free after a detach.
+
+## 1.2 Step 2, as built
+
+The lifetime of section 7, for the sources of step 1.
+
+- **Detach keeps the state, for the grace.** `fyai_mcp_detach` takes the
+  source out of every lookup as before, but its context stays with the
+  state of the event core: the cursor, the ring of ids that fyai saw, the
+  counts, the last event. `grace` (seconds, default 300, `0` keeps nothing)
+  of the entry `mcp/servers/NAME` sets how long. The live view shows the
+  source as `detached`.
+- **Late acknowledgements count.** The acknowledgement of an event that the
+  owner delivered before the generator went is found by the name of the
+  source, which finds the detached one (`mcp_ev_find`): the credit returns,
+  `delivered` counts and the cursor moves, but nothing is sent. An ack that
+  comes after the grace is dropped: the event was delivered to the model, the
+  generator sends it again, and fyai takes it as new (at-least-once).
+- **Attach again within the grace resumes.** The new source takes the cursor,
+  the ring and the counts of the detached one (`mcp_attach_inherit`), so a
+  resend of an event that fyai has is dropped (`resent`), and the cursor is in
+  the answer of the attach (`{name, branch, cursor}`) and in the `initialize`
+  that follows (`experimental.fyai/events.cursor`, as for a source that fyai
+  starts). fyai cannot tell the generator that comes back from another one
+  that names itself the same: **whoever attaches with the name within the
+  grace resumes it**. The socket permissions are the whole authority until
+  the tokens of section 8; a live generator is never displaced (`runs
+  already`).
+- **The cursor outlives the session.** Every published ack with a cursor of
+  an attached source is written to `.fyai/sources/NAME.cursor` of the project
+  (a new file, `fsync`, rename: one line, up to 1024 bytes of printable
+  characters; a cursor that is not plain is not kept). A new source with no
+  detached state starts from that cursor, so a restart of the owner, or an
+  attach after the grace, tells the generator where fyai got to. The ring of
+  ids is not kept: a generator that sends again what is before the cursor is
+  delivered twice.
+- **Heartbeat.** `ping` (seconds, default 30, `0` never) of the entry: the
+  owner sends the `ping` of MCP through the tunnel every that many seconds. A
+  tick that finds the last ping unanswered is a miss; three in a row detach
+  the source and the owner sends `fyai_source_close {name}` to the server,
+  which closes the connection of the generator, so that it knows to attach
+  again. A generator that answers within the interval is never closed.
+- **A source that went is not a server of a member.** `fyai_mcp_source_config`
+  (the `--mcp-config` of a conversation's member) skips a source that was
+  removed, as it would have named the same source twice after a reattach.
+- **Tests:** `serve_attach_resume` with the modes `resume`, `grace` and `mute`
+  of `tests/mock/mock_attach_source.py`: the late ack and the cursor in the
+  answer and in `initialize`; the resend that is dropped, and the room that
+  holds each message once; the grace of one second, after which the cursor
+  comes from the file and the ring is gone; and a generator that stops
+  answering pings, whose connection closes after three of them.
+- **Not built:** a limit on how many detached names an owner keeps (each
+  stays until its grace ends, and the contexts of the session stay in its
+  list until it ends, as for any removed source); the `source` rows do not
+  show the age of a detach; a call of the tools of a generator while it is
+  detached is not tested.
 
 ## 2. Goals and non-goals
 
@@ -229,7 +283,9 @@ generator knowing, and the owner can restart without the generator knowing.
   were acknowledged stay delivered. Events that the owner accepted but has not
   published keep their ack for the **grace period** (default 5 minutes).
   Then they are published and the ack is dropped, or, if the generator comes
-  back in time, delivered to it.
+  back in time, delivered to it. (Built as step 2: see 1.2. A late ack is
+  counted and moves the cursor, which the generator learns when it attaches
+  again; it is not sent to a generator that went.)
 - **Cursor per name.** The owner remembers the cursor of every attached name
   for the grace period and in the project's source state after it, so a
   reconnecting generator learns where fyai got to and resends the rest. The
