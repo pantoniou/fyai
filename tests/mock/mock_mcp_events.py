@@ -61,6 +61,7 @@ MESSAGE = {
         },
     },
     "principal": "/user",
+    "conversation": ["/channel", "/ts"],
     # The reply goes into the thread of the message, filled by fyai.
     "actions": {"reply": {"bind": {"channel": "/channel",
                                    "thread_ts": "/ts"}}},

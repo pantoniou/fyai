@@ -1,0 +1,154 @@
+{
+  "steps": [
+    {
+      "match": {
+        "last_contains": "replied in"
+      },
+      "repeat": true,
+      "response": {
+        "choices": [
+          {
+            "message": {
+              "role": "assistant",
+              "content": "Handled."
+            },
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 10,
+          "completion_tokens": 2,
+          "total_tokens": 12
+        }
+      }
+    },
+    {
+      "match": {
+        "last_contains": "not of this conversation"
+      },
+      "repeat": true,
+      "response": {
+        "choices": [
+          {
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_b2",
+                  "type": "function",
+                  "function": {
+                    "name": "mcp__src__reply",
+                    "arguments": "{\"text\": \"beta done\", \"event\": \"C1/2.1\"}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 10,
+          "completion_tokens": 5,
+          "total_tokens": 15
+        }
+      }
+    },
+    {
+      "match": {
+        "last_contains": "first alpha"
+      },
+      "repeat": true,
+      "response": {
+        "choices": [
+          {
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_a",
+                  "type": "function",
+                  "function": {
+                    "name": "mcp__src__reply",
+                    "arguments": "{\"text\": \"alpha done\", \"event\": \"C1/1.1\"}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 10,
+          "completion_tokens": 5,
+          "total_tokens": 15
+        }
+      }
+    },
+    {
+      "match": {
+        "last_contains": "only beta"
+      },
+      "repeat": true,
+      "response": {
+        "choices": [
+          {
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_b",
+                  "type": "function",
+                  "function": {
+                    "name": "mcp__src__reply",
+                    "arguments": "{\"text\": \"cross\", \"event\": \"C1/1.1\"}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 10,
+          "completion_tokens": 5,
+          "total_tokens": 15
+        }
+      }
+    },
+    {
+      "match": {
+        "last_contains": "second alpha"
+      },
+      "repeat": true,
+      "response": {
+        "choices": [
+          {
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_c",
+                  "type": "function",
+                  "function": {
+                    "name": "mcp__src__reply",
+                    "arguments": "{\"text\": \"again\"}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 10,
+          "completion_tokens": 5,
+          "total_tokens": 15
+        }
+      }
+    }
+  ]
+}
