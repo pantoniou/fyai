@@ -1,10 +1,10 @@
 # Software Design Document: Attached event sources
 
 - **Project:** pantoniou/fyai
-- **Status:** Design. Nothing here is built. It rests on the event core
-  (`src/events/fyai_evcore.[ch]`, see `doc/event-sources-sdd.md`, "The event
-  core, as built") and on the project server (`doc/remote-sessions-sdd.md`,
-  `doc/fyai-fleet-sdd.md`).
+- **Status:** Step 1 of section 13 is built (see "Step 1, as built"); the
+  rest is design. It rests on the event core (`src/events/fyai_evcore.[ch]`,
+  see `doc/event-sources-sdd.md`, "The event core, as built") and on the
+  project server (`doc/remote-sessions-sdd.md`, `doc/fyai-fleet-sdd.md`).
 - **Repository path:** `doc/event-attach-sdd.md`
 
 ## 1. Problem
@@ -23,6 +23,56 @@ validation, credits, trust, routes, acks, at-least-once delivery.
 
 The first attach is over a unix domain socket, where the file permissions are
 the authority. The second is over HTTPS, where a token is.
+
+## 1.1 Step 1, as built
+
+A generator attaches over the unix socket of `fyai -b BRANCH serve` and is an
+event source of the root session. What differs from the design below:
+
+- **The owner is the root session.** The server hands an attach to the live
+  session that `-b BRANCH serve` runs. With no such session the attach is
+  refused (`no session of this server runs event sources`); a generator
+  retries. A session that registered with the server does not own sources
+  yet, and the server does not wait for an owner (sections 5.1 and 14).
+- **Frames.** `fyai_source_attach {name}` is a control request, answered by
+  the owner's control response through the server (`{name, branch}` or the
+  reason). After it the MCP messages are plain frames, not control requests:
+  `{"type":"fyai_source_mcp","name":N,"message":{...}}` both ways, as
+  `fyai_conv_send` and `fyai_event_ack` are, since an MCP message has its own
+  ids. The server names the source from the accepted attach, whatever a frame
+  says. `fyai_source_detach {name}` goes to the owner when the generator's
+  connection ends. The `project` and `version` fields of the request are not
+  used: a server of projects refuses the attach, so use the socket of the
+  project.
+- **The owner reuses the MCP client.** An attached source is an MCP server of
+  the transport `tunnel` (`jsonrpc_conn_tunnel`, as the `sdk` servers of
+  `--mcp-config`) with events on: `fyai_mcp_attach`,
+  `fyai_mcp_attach_begin`, `fyai_mcp_attach_receive`, `fyai_mcp_detach` in
+  `src/mcp/fyai_mcp.c`. The startup (`initialize`, tools, `fyai/events/list`),
+  `list_changed`, `ping`, the live view, `/mcp` and the tools that a source's
+  kinds bind are the ones of a source that fyai starts. The owner answers the
+  attach first and then begins the startup, so the generator hears
+  `initialize` after the answer. The tools of the generator are published as
+  `mcp__NAME__*` and a call goes through the tunnel; no test calls one yet.
+- **The name registry is the list of sources of the owner.** The first claim
+  wins; a name that a source holds, or that `mcp/servers` gives to a server
+  that fyai starts, is refused with a reason. A detach removes the source (it
+  leaves every lookup), so the name is free for the next attach.
+- **Configuration.** The entry `mcp/servers/NAME` with `attach: true` holds
+  `principals`, `trust` and `route`; `fyai_mcp_start` starts nothing for it.
+  A name with no entry attaches with the defaults (`trust: known`, no route);
+  the `listed` rule of section 9 is not built. The owner reads the entries
+  from the copy that the last MCP start made (`mc->servers`): a worker derives
+  its configuration again after it started, and a `--config` file does not
+  survive that, so `cfg->mcp_servers` is empty by the time an attach comes.
+- **Not built:** the grace period and the cursor per name (section 7: a
+  detach drops the source and what it did not get acknowledged; the hook is
+  `fyai_mcp_detach`), `sources:`, `--listen-sources`, tokens, HTTPS, the
+  client library.
+- **Test:** `serve_attach_source` with `tests/mock/mock_attach_source.py`:
+  attach, kinds, a good event to its conversation (the ack carries the cursor
+  and the branch), rejections with their reasons, a duplicate name, the name
+  of a configured server, and the name free after a detach.
 
 ## 2. Goals and non-goals
 
