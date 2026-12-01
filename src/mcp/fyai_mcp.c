@@ -917,9 +917,13 @@ static void mcp_startup_settle(struct mcp_startup *su,
 	if (mcp->restarts && state == MCP_SRV_READY)
 		fyai_diag_type(mc->diag, FYAIET_NOTICE,
 			       "source '%s' is up again", mcp->name);
-	/* A source that the model started, or that started again, brings its
-	 * actions mid-session. */
-	if ((mcp->by_model || mcp->restarts) && state == MCP_SRV_READY) {
+	/*
+	 * Sources started by the model, restarted, or attached arrive
+	 * mid-session; republish the tool catalogue so the model and
+	 * conversation members see their tools.
+	 */
+	if ((mcp->by_model || mcp->restarts || mcp->attached) &&
+	    state == MCP_SRV_READY) {
 		fyai_mcp_publish_tools(fyai_mcp_state_ctx(mc));
 		(void)fyai_request_state_apply(fyai_mcp_state_ctx(mc));
 	}
