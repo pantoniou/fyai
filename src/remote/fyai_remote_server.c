@@ -454,6 +454,8 @@ static bool remote_session_live(const struct fyai_remote_session *session)
 #define REMOTE_RELAY_PREFIX FYAI_REMOTE_WATCH_PREFIX "relay-"
 /* A message that the server delivers with an acknowledgement. */
 #define REMOTE_DELIVER_PREFIX FYAI_REMOTE_WATCH_PREFIX "deliver-"
+/* The reason of a message that waited past `events.max_age`: not delivered. */
+#define REMOTE_EXPIRED "expired"
 /* The attach of an event source that the server asks of its owner. */
 #define REMOTE_ATTACH_PREFIX FYAI_REMOTE_WATCH_PREFIX "attach-"
 
@@ -560,27 +562,32 @@ static void remote_worker_frame(struct jsonrpc_conn *conn, fy_generic frame,
 		remote_states(session, session->waiting ? "waiting" : "idle",
 			      fy_get(frame, "result", fy_value(gb, "")));
 	}
-	/* An owner sends an event to its conversation. */
+	/* Owner dispatches an event to a conversation branch. */
 	if (fy_equal(fy_get(frame, "type", ""), "fyai_conv_send")) {
 		remote_conv_send(session, frame);
 		return;
 	}
-	/* A member published the turn of an event of a conversation. */
+	/* Worker acknowledges publish or expiry of a delivered message. */
 	if (fy_equal(fy_get(frame, "type", ""), "fyai_event_ack")) {
-		remote_delivery_done(session, fy_get(frame, "id", ""), true, NULL);
+		if (fy_get(frame, "expired", false))
+			remote_delivery_done(session, fy_get(frame, "id", ""),
+					     false, REMOTE_EXPIRED);
+		else
+			remote_delivery_done(session, fy_get(frame, "id", ""),
+					     true, NULL);
 		return;
 	}
-	/* The owner of an event source that attached speaks to its generator. */
+	/* Owner sends an MCP frame to an attached generator. */
 	if (fy_equal(fy_get(frame, "type", ""), "fyai_source_mcp")) {
 		remote_source_from_owner(session, frame);
 		return;
 	}
-	/* The owner gave up on a generator that does not answer its pings. */
+	/* Owner requests closing an unresponsive attached generator. */
 	if (fy_equal(fy_get(frame, "type", ""), "fyai_source_close")) {
 		remote_source_close(session, frame);
 		return;
 	}
-	/* An MCP message of a member to an event source of its owner. */
+	/* Member sends an MCP request to its owner's event source. */
 	if (fy_equal(fy_get(frame, "type", ""), "control_request") &&
 	    fy_equal(fy_get(fy_get(frame, "request", fy_invalid), "subtype", ""),
 		     "mcp_message")) {
@@ -1014,13 +1021,17 @@ static void remote_delivery_report(struct fyai_remote_server *server,
 		if (owner)
 			(void)remote_to_worker(owner, fy_mapping(gb,
 				"type", "fyai_event_ack", "id", d->ack,
-				"published", published));
+				"published", published, "expired",
+				(bool)(why && !strcmp(why, REMOTE_EXPIRED))));
 		return;
 	}
 	for (peer = server->peers; peer; peer = peer->next) {
 		if (peer->id != d->peer || peer->failed)
 			continue;
 		(void)remote_reply(peer, fy_value(gb, d->rid), published ? NULL :
+				   why && !strcmp(why, REMOTE_EXPIRED) ?
+				   "the message expired: the session took it "
+				   "later than events.max_age allows" :
 				   why ? why : d->wait ? "the session ended "
 				   "before it published the message" :
 				   "the session ended before it took the "

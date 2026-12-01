@@ -65,21 +65,23 @@ struct fyai_waitq {
 	 * publish of that turn: fyai_waitq_published() acknowledges them.
 	 */
 	struct fyai_pending_event *delivered;
-	/* The lanes of the deliveries that this session writes. */
+	/* Active delivery lanes written by this session. */
 	struct fyai_lane *lanes;
 	/*
-	 * The ids that stored turns hold, of events that a source may send
-	 * again, as "SOURCE\x1fID": made once, from the head of the branch.
+	 * Event IDs ("SOURCE\x1fID") from resending sources cached once from
+	 * stored turn metadata along the branch head.
 	 */
 	char *stored_seen[FYAI_WAITQ_SEEN];
 	unsigned int stored_seen_count;
 	bool stored_seen_booted;
-	/* A flush of the inbox is queued on the loop. */
+	/* True when a deferred inbox flush callback is armed on the loop. */
 	bool inbox_flush;
+	/* Count of queued events dropped after exceeding max_age. */
+	unsigned long expired;
 	/*
-	 * Cursors of sources whose events went to another session: the
-	 * member published them, and the next publish of this branch stores
-	 * them (fyai_inbox_note_cursor()).
+	 * Source cursors from events published on other branches, pending
+	 * persistence on this branch's next publish
+	 * (via fyai_inbox_note_cursor()).
 	 */
 	struct fyai_cursor_note *cursor_notes;
 	/*
@@ -138,24 +140,40 @@ typedef void (*fyai_event_ack_fn)(void *data, bool published);
 int fyai_event_inject_acked(struct fyai_waitq *q, char *text,
 			    fyai_event_ack_fn ack, void *data);
 /*
- * What a durable event carries beyond its text: its lane and seq, the entry
- * that the inbox stores (an arena value, or fy_invalid for an event that is
- * not stored on accept), whether the stored inbox holds it already, and the
- * id of an event of a source that sends again.
+ * Event age thresholds in seconds: 0 disables the limit, -1 defers to
+ * session config.
+ */
+struct fyai_event_age {
+	long long stale;
+	long long max_age;
+};
+/*
+ * Delivery metadata attached to a durable or resending-source event: lane and
+ * sequence number, arena-interned inbox entry (or fy_invalid if not persisted
+ * on accept), committed state, age limits, and deduplication identifiers.
  */
 struct fyai_event_delivery {
 	const char *lane;
 	unsigned long long seq;
 	fy_generic entry;
 	bool committed;
+	/*
+	 * Receipt timestamp (epoch seconds; 0 disables aging), staleness
+	 * threshold for model annotation (stale), and hard expiry cutoff
+	 * (max_age); 0 disables each limit. Expired events invoke
+	 * @expire(ack_data) instead of @ack.
+	 */
+	long long received;
+	long long stale, max_age;
+	void (*expire)(void *data);
 	const char *seen_source;
 	const char *seen_id;
-	/* The cursor that its source gave it, kept in the turn. */
+	/* Source resume cursor persisted atomically with the consuming turn. */
 	const char *seen_cursor;
 };
 /*
- * Queue owned @text with an acknowledgement (which may be NULL) and the
- * delivery @d. On failure the queue calls @ack(@data, false) first.
+ * Enqueue owned @text with optional @ack/@data and delivery metadata @d.
+ * Calls @ack(@data, false) before returning -1 on failure.
  */
 int fyai_event_inject_delivered(struct fyai_waitq *q, char *text,
 				fyai_event_ack_fn ack, void *data,
@@ -184,11 +202,12 @@ bool fyai_waitq_lane_holds(const struct fyai_waitq *q, const char *lane,
  * this queue holds already (replayed from the inbox): @ack is called with
  * true when the publish that passes its fence stores it. Returns false when
  * the queue holds no such event. An event that has an acknowledgement
- * already gets @ack(@data, false) and is left as it was.
+ * already gets @ack(@data, false) and is left as it was. An event that
+ * expired in the queue calls @expire(@data) (@ack(@data, false) without one).
  */
 bool fyai_waitq_lane_attach(struct fyai_waitq *q, const char *lane,
 			    unsigned long long seq, fyai_event_ack_fn ack,
-			    void *data);
+			    void (*expire)(void *), void *data);
 /*
  * What the next publish carries: in *@addsp, a sequence of {lane, seq, entry}
  * for the queued events that the stored inbox lacks; in *@fencep, a mapping

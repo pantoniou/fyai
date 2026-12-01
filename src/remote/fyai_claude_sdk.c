@@ -57,6 +57,7 @@
 #include "fyai_agents.h"
 #include "fyai_agent.h"
 #include "fyai_agents_source.h"
+#include "fyai_evcore.h"
 #include "fyai_inbox.h"
 #include "fyai_source_listen.h"
 #include "fyai_ask.h"
@@ -2829,16 +2830,46 @@ static void sdk_message_acked(void *data, bool published)
 	free(ack);
 }
 
-/* The core published the turn of a message of the source `agents`. */
+/*
+ * Notify the project server that message @id expired past `events.max_age`
+ * without delivery.
+ */
+static void sdk_message_expired_id(struct sdk_server *srv, const char *id)
+{
+	fy_generic frame = fy_mapping("type", "fyai_event_ack", "id", id,
+				      "expired", true);
+
+	if (srv->at_server)
+		(void)jsonrpc_conn_send_frame(srv->conn, frame);
+	else
+		sdk_reg_send(srv, frame);
+}
+
+/* Waitq expiry callback for supervisor/conversation messages. */
+static void sdk_message_expired(void *data)
+{
+	struct sdk_message_ack *ack = data;
+
+	sdk_message_expired_id(ack->srv, ack->id);
+	free(ack->id);
+	free(ack);
+}
+
+/* Publish callback for `agents` source messages. */
 static void sdk_agents_published(void *data, const char *id)
 {
 	sdk_message_published(data, id);
 }
 
+/* Expiry callback for `agents` source messages. */
+static void sdk_agents_expired(void *data, const char *id)
+{
+	sdk_message_expired_id(data, id);
+}
+
 /*
- * A message of a session or the user as an event of the built-in source
- * `agents`: the server stamped the sender, the core checks the message and
- * its route decides. NULL when it was taken, or why it was not.
+ * Submit an inbound session/user message to the built-in `agents` event source
+ * under server-stamped @principal. Returns NULL if accepted, or a reason.
  */
 static const char *sdk_agents_message(struct sdk_server *srv, fy_generic req,
 				      const char *principal)
@@ -2849,7 +2880,8 @@ static const char *sdk_agents_message(struct sdk_server *srv, fy_generic req,
 	return fyai_agents_source_message(&srv->agents_src, sdk_server_ctx(srv),
 					  principal, from, text,
 					  fy_str_empty(ack_id) ? NULL : ack_id,
-					  sdk_agents_published, srv);
+					  sdk_agents_published,
+					  sdk_agents_expired, srv);
 }
 
 /*
@@ -2908,7 +2940,8 @@ static const char *sdk_supervise_message(struct sdk_server *srv, fy_generic req)
 		if (fyai_inbox_conversation(sdk_server_ctx(srv), event, lane,
 					    seq, fy_get(req, "source", ""),
 					    fy_get(req, "event", ""),
-					    sdk_message_acked, ack))
+					    sdk_message_acked,
+					    sdk_message_expired, ack))
 			return "cannot queue the message";
 		fyai_waiters_kick(sdk_server_ctx(srv));
 		return NULL;
@@ -3049,20 +3082,26 @@ static int sdk_conv_frame_send(struct sdk_server *srv, struct sdk_conv_ack *a)
 }
 
 /*
- * The member published the event of message @id, or lost it. An event that
- * the inbox of the member holds is not lost with the member: the owner asks
- * the server for the member again, which starts it, and the member takes the
- * event from its inbox. After a few tries the event stays in the inbox for
- * the next start of the member, and its source is told to send it again.
+ * Handle publish, expiry, or loss of conversation message @id. If persisted
+ * in the member inbox, retry dispatch up to SDK_CONV_TRIES times so the server
+ * restarts the member; after exhausting retries, leave it in the inbox and
+ * nack the source.
  */
 static void sdk_conv_acked(struct sdk_server *srv, const char *id,
-			   bool published)
+			   bool published, bool expired)
 {
 	struct sdk_conv_ack **link, *a;
 
 	for (link = &srv->conv_acks; (a = *link); link = &a->next) {
 		if (strcmp(a->id, id))
 			continue;
+		/* Expired before delivery: do not retry; notify source. */
+		if (expired) {
+			*link = a->next;
+			fyai_evcore_ack_expired(a->data);
+			sdk_conv_ack_free(a);
+			return;
+		}
 		if (!published && a->lane && a->tries < SDK_CONV_TRIES) {
 			a->tries++;
 			if (!sdk_conv_frame_send(srv, a))
@@ -3131,7 +3170,8 @@ static void sdk_conv_lane(const char *source, char *lane, size_t size)
  */
 static int sdk_conv_sink(void *data, const char *source, const char *event,
 			 const char *branch, const char *from, char *text,
-			 void (*ack)(void *, bool), void *ackdata)
+			 void (*ack)(void *, bool), void *ackdata,
+			 const struct fyai_event_age *age)
 {
 	struct sdk_server *srv = data;
 	struct fyai_ctx *ctx = sdk_server_ctx(srv);
@@ -3184,7 +3224,7 @@ static int sdk_conv_sink(void *data, const char *source, const char *event,
 		}
 		if (state == FYAI_INBOX_NONE &&
 		    fyai_inbox_deliver(ctx, branch, lane, source, event, wrapped,
-				       &seq))
+				       age, &seq))
 			goto lost;
 		free(wrapped);
 		wrapped = NULL;
@@ -4194,7 +4234,8 @@ static void sdk_frame(struct jsonrpc_conn *conn, fy_generic frame, void *data)
 		sdk_response(srv, frame);
 	else if (fy_equal(type, "fyai_event_ack"))
 		sdk_conv_acked(srv, fy_get(frame, "id", ""),
-			       fy_get(frame, "published", false));
+			       fy_get(frame, "published", false),
+			       fy_get(frame, "expired", false));
 	else if (fy_equal(type, "fyai_source_mcp") ||
 		 fy_equal(type, "fyai_source_detach"))
 		sdk_source_frame(srv, frame);
@@ -5662,7 +5703,7 @@ static int sdk_cmd_serve(struct sdk_server *srv)
 		 * local session does: the report of a background agent. */
 		in = srv->remote_worker && fyai_event_queued(ctx->waitq) ?
 		     calloc(1, sizeof(*in)) : NULL;
-		if (in && fyai_event_take_live_input(ctx->waitq, &in->ev)) {
+		if (in && fyai_inbox_take(ctx, &in->ev)) {
 			in->event = true;
 			in->text = strdup(in->ev.text);
 			in->next = srv->head;

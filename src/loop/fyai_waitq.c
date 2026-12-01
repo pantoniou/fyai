@@ -11,9 +11,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "fyai.h"
 #include "fyai_diag.h"
+#include "fyai_event_fmt.h"
 #include "fyai_waitq.h"
 
 void fyai_waitq_init(struct fyai_waitq *q, struct fyai_loop *loop,
@@ -49,16 +51,23 @@ struct fyai_pending_event {
 	fyai_event_ack_fn ack;	/* the source that waits for its delivery */
 	void *ack_data;
 	/*
-	 * A durable event is a delivery of a lane. The entry is what the
-	 * inbox stores for it, committed when a root holds it, staged while
-	 * a publish carries it. A turn of the head holds it, or a wait call
-	 * took it (waiter), and the fence of a publish passes it (fenced). An
-	 * event of a source that sends again has its id kept in the turn.
+	 * Durable lane delivery state: arena-interned inbox entry, commit and
+	 * publish staging flags, waiter/expiry fence bypass flag, and
+	 * resending-source deduplication metadata.
 	 */
 	char *lane;
 	unsigned long long seq;
 	fy_generic entry;
 	bool committed, staged, waiter, fenced;
+	/*
+	 * Receipt timestamp (epoch seconds) and age limits (0 disables):
+	 * annotate model text after `stale` seconds; drop after `max_age`.
+	 * Expired entries remain in @delivered as textless tombstones until
+	 * a publish advances their lane fence so they are not replayed.
+	 */
+	long long received, stale, max_age;
+	void (*expire)(void *data);
+	bool expired;
 	char *seen_source, *seen_id, *seen_cursor;
 };
 
@@ -102,6 +111,10 @@ static int fyai_event_inject_queue(struct fyai_waitq *q, char *text,
 		ev->seq = d->seq;
 		ev->entry = d->entry;
 		ev->committed = d->committed;
+		ev->received = d->received;
+		ev->stale = d->stale;
+		ev->max_age = d->max_age;
+		ev->expire = d->expire;
 		fyai_diag_check(q->diag, ev->lane, err_event,
 				 "could not copy the lane of an event");
 	}
@@ -314,7 +327,7 @@ bool fyai_waitq_lane_holds(const struct fyai_waitq *q, const char *lane,
 
 bool fyai_waitq_lane_attach(struct fyai_waitq *q, const char *lane,
 			    unsigned long long seq, fyai_event_ack_fn ack,
-			    void *data)
+			    void (*expire)(void *), void *data)
 {
 	struct fyai_pending_event *ev;
 
@@ -326,12 +339,21 @@ bool fyai_waitq_lane_attach(struct fyai_waitq *q, const char *lane,
 			goto found;
 	return false;
 found:
-	/* One acknowledgement per event: a second message of it is dropped. */
+	/* Already expired before direct delivery arrived; notify source. */
+	if (ev->expired) {
+		if (expire)
+			expire(data);
+		else
+			ack(data, false);
+		return true;
+	}
+	/* Only one ack callback per delivery; reject duplicate attachments. */
 	if (ev->ack)
 		ack(data, false);
 	else {
 		ev->ack = ack;
 		ev->ack_data = data;
+		ev->expire = expire;
 	}
 	return true;
 }
@@ -365,6 +387,10 @@ bool fyai_waitq_inbox_dirty(const struct fyai_waitq *q)
 	for (ev = q ? q->events : NULL; ev; ev = ev->next)
 		if (ev->lane && !ev->committed && !ev->seen &&
 		    fy_is_valid(ev->entry))
+			return true;
+	/* Expired tombstones require a publish to advance their lane fence. */
+	for (ev = q ? q->delivered : NULL; ev; ev = ev->next)
+		if (ev->expired && !ev->fenced)
 			return true;
 	return false;
 }
@@ -662,6 +688,60 @@ void fyai_events_drop_session(struct fyai_waitq *q, const char *name)
  * starting a turn for it would ask the model to answer a program that has
  * ended. Each drop is traced; delivery of an unowned event never changes.
  */
+/*
+ * Expire @ev after exceeding max_age: notify its source, mark it expired and
+ * fence-eligible, and move it to @delivered so the next publish advances its
+ * lane fence and prevents replay.
+ */
+static void fyai_pending_event_expire(struct fyai_waitq *q,
+				      struct fyai_pending_event *ev,
+				      long long age)
+{
+	fyai_diag_tracef("event", "expired delivery %llu of '%s': %lld s old, "
+			 "the most is %lld s", ev->seq, ev->lane, age,
+			 ev->max_age);
+	q->expired++;
+	if (ev->ack) {
+		if (ev->expire)
+			ev->expire(ev->ack_data);
+		else
+			ev->ack(ev->ack_data, false);
+		ev->ack = NULL;
+	}
+	ev->expired = true;
+	ev->waiter = true;
+	fyai_pending_event_delivered(q, ev);
+}
+
+/*
+ * Enforce age limits on @ev: expire it and return true if past max_age, or
+ * annotate @ev->text if past stale and return false.
+ */
+static bool fyai_pending_event_aged(struct fyai_waitq *q,
+				    struct fyai_pending_event *ev)
+{
+	long long age;
+	char *aged;
+
+	if (!ev->received || !ev->lane)
+		return false;
+	age = (long long)time(NULL) - ev->received;
+	if (age < 0)
+		age = 0;
+	if (ev->max_age > 0 && age > ev->max_age) {
+		fyai_pending_event_expire(q, ev, age);
+		return true;
+	}
+	if (ev->stale > 0 && age > ev->stale && ev->text) {
+		aged = fyai_event_aged_text(ev->text, age);
+		if (aged) {
+			free(ev->text);
+			ev->text = aged;
+		}
+	}
+	return false;
+}
+
 bool fyai_event_take_live_input(struct fyai_waitq *q,
 				struct fyai_event_input *input)
 {
@@ -680,6 +760,8 @@ bool fyai_event_take_live_input(struct fyai_waitq *q,
 		if (!*link)
 			q->events_tail = link;
 		if (fyai_event_owner_live(q, ev)) {
+			if (fyai_pending_event_aged(q, ev))
+				continue;
 			input->text = ev->text;
 			input->from = ev->from;
 			input->message_id = ev->message_id;

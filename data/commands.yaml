@@ -3192,7 +3192,7 @@ commands:
           table:
             title: Deliveries
             empty: no deliveries wait
-            keys: [lane, seq, fence, source, cursor, id, kind, text]
+            keys: [lane, seq, fence, source, cursor, id, kind, age, text]
             columns:
               lane: {name: Lane, align: left}
               source: {name: Source, align: left}
@@ -3201,6 +3201,7 @@ commands:
               fence: {name: Fence}
               id: {name: Id, align: left}
               kind: {name: Kind, align: left}
+              age: {name: Age, align: left}
               text: {name: Text, align: left}
       - command: add
         title: add a delivery to the inbox of a branch
@@ -3211,7 +3212,11 @@ commands:
           root again. The head of the branch does not move. A session that
           runs the branch takes the delivery as an event the next time it
           follows the branch, and one that starts later takes it at its
-          first look.
+          first look. `--received` says when it was received, so that a
+          delivery that waited can be planted: epoch seconds, or a time
+          before now such as `-90s`, `-30min`, `-3h` or `-2d`. The model is
+          told of a delivery that waited past `events.stale`, and does not
+          get one that waited past `events.max_age`.
         handler: inbox_add
         arguments:
           type: object
@@ -3238,6 +3243,12 @@ commands:
               x-fyai-positional: 2
               x-fyai-rest: true
               x-fyai-meta: TEXT
+            received:
+              type: string
+              description: >-
+                when it was received: epoch seconds, or -90s, -30min, -3h,
+                -2d (default now)
+              x-fyai-meta: TIME
         render:
           message: "added delivery {seq} of {lane} to {branch}"
 

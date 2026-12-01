@@ -475,11 +475,79 @@ static bool event_data_draw(FILE *mf, const char *body, const char *json,
 	return true;
 }
 
+/*
+ * Match a leading "(received <N> <unit> ago)" age annotation produced by
+ * fyai_event_age_words() at @s. Returns its byte length on a strict match, or
+ * 0 otherwise.
+ */
+static size_t event_age_note(const char *s)
+{
+	static const char * const unit[] = { "s", "min", "h", "day", "days" };
+	const char *p = s;
+	size_t i, n;
+
+	if (strncmp(p, "(received ", 10))
+		return 0;
+	p += 10;
+	if (!isdigit((unsigned char)*p))
+		return 0;
+	while (isdigit((unsigned char)*p))
+		p++;
+	if (*p++ != ' ')
+		return 0;
+	for (i = 0; i < sizeof(unit) / sizeof(unit[0]); i++) {
+		n = strlen(unit[i]);
+		if (!strncmp(p, unit[i], n) && !strncmp(p + n, " ago)", 5)) {
+			p += n + 5;
+			return p[0] == '\0' || p[0] == '\n' || p[0] == ' ' ?
+			       (size_t)(p - s) : 0;
+		}
+	}
+	return 0;
+}
+
+char *fyai_event_age_words(long long age, char *buf, size_t size)
+{
+	if (age < 0)
+		age = 0;
+	if (age < 60)
+		snprintf(buf, size, "%lld s", age);
+	else if (age < 3600)
+		snprintf(buf, size, "%lld min", age / 60);
+	else if (age < 86400)
+		snprintf(buf, size, "%lld h", age / 3600);
+	else
+		snprintf(buf, size, "%lld day%s", age / 86400,
+			 age / 86400 == 1 ? "" : "s");
+	return buf;
+}
+
+char *fyai_event_aged_text(const char *text, long long age)
+{
+	char words[32], *out = NULL;
+	const char *eol;
+	size_t head;
+
+	fyai_event_age_words(age, words, sizeof(words));
+	if (*text != '[') {
+		if (asprintf(&out, "[received %s ago]\n%s", words, text) < 0)
+			return NULL;
+		return out;
+	}
+	eol = strchr(text, '\n');
+	head = eol ? (size_t)(eol - text) : strlen(text);
+	if (asprintf(&out, "%.*s (received %s ago)%s", (int)head, text, words,
+		     text + head) < 0)
+		return NULL;
+	return out;
+}
+
 char *fyai_event_pretty(const char *text, int width)
 {
 	const char *kind, *name, *tail, *body, *close, *p, *data, *rest = "";
 	const char *id = NULL;
-	size_t klen, nlen, tlen, dlen, idlen;
+	const char *aged;
+	size_t klen, nlen, tlen, dlen, idlen, alen;
 	char *out = NULL, *answers;
 	size_t len = 0;
 	FILE *mf;
@@ -512,6 +580,17 @@ char *fyai_event_pretty(const char *text, int width)
 		tail++;
 		tlen--;
 	}
+	/* Keep any trailing "(received ... ago)" annotation in the header. */
+	aged = NULL;
+	alen = event_age_note(body);
+	if (alen) {
+		aged = body;
+		body += alen;
+		while (*body == ' ')
+			body++;
+		if (*body == '\n')
+			body++;
+	}
 
 	/* A source event has its id after the header: it is the header too. */
 	idlen = 0;
@@ -531,6 +610,8 @@ char *fyai_event_pretty(const char *text, int width)
 		fprintf(mf, " %.*s", (int)tlen, tail);
 	if (idlen)
 		fprintf(mf, " %.*s", (int)idlen, id);
+	if (aged)
+		fprintf(mf, " %.*s", (int)alen, aged);
 	fprintf(mf, "\n");
 	if (*body) {
 		fprintf(mf, "\n");

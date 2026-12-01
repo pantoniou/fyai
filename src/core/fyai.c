@@ -1581,7 +1581,7 @@ static int fyai_turn_run_take_pending_user(struct fyai_turn_run *run)
 	if (!run->accept_pending_user)
 		return 0;
 	/* A stale event is dropped here, so a live one is taken before output ends. */
-	have_event = fyai_event_take_live_input(ctx->waitq, &event);
+	have_event = fyai_inbox_take(ctx, &event);
 	head = fyai_turn_peek_line(ctx);
 	if (!have_event && !fyai_interactive_is_user_line(head))
 		return 0;
@@ -1595,7 +1595,7 @@ static int fyai_turn_run_take_pending_user(struct fyai_turn_run *run)
 		fyai_event_input_clear(&event);
 		fyai_error_check(ctx, fy_is_valid(run->turn), err,
 				 "could not append the pending event");
-		have_event = fyai_event_take_live_input(ctx->waitq, &event);
+		have_event = fyai_inbox_take(ctx, &event);
 	}
 	while (fyai_interactive_is_user_line(head = fyai_turn_peek_line(ctx))) {
 		line = fyai_turn_take_line(ctx);

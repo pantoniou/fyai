@@ -17,29 +17,34 @@ struct fyai_ctx;
 struct fyai_agents_source {
 	struct fyai_evcore ev;
 	struct fyai_ctx *session;
-	bool ready;			/* the kinds and the policy are set */
-	unsigned long seq;		/* for the ids of the messages */
-	/* The turn of the message @id was published; with an ack id only. */
+	bool ready;			/* kinds and policy initialized */
+	unsigned long seq;		/* local fallback message ID counter */
+	/* Invoked when message @id's turn is published (server-assigned IDs). */
 	void (*published)(void *data, const char *id);
+	/* Invoked when message @id expires past `events.max_age`. */
+	void (*expired)(void *data, const char *id);
 	void *data;
-	/* What the last message came to: the reason it was rejected, or
-	 * that a route dropped it. */
+	/* Outcome of the last message: rejection diagnostic or route drop. */
 	char why[256];
 	bool dropped;
 };
 
 /*
- * The message @text of @from, sent by @principal (stamped by the server, not
- * by the sender), as an event. @id is the id that the server gave it, or NULL
- * for one made here; @published is called when the turn that holds the
- * message is published, if the server gave an id. Return NULL when the core
- * took it, or the reason it did not: a rejection or a drop by a route.
+ * Submit message @text from display name @from (authenticated by server-stamped
+ * @principal) into the `agents` event source. Uses server-assigned @id, or
+ * synthesizes a local ID when @id is NULL. Invokes @published(@data, id) when
+ * the containing turn is published and @expired(@data, id) if delivery exceeds
+ * `events.max_age` (only for server-assigned IDs).
+ *
+ * Returns NULL if accepted, or a diagnostic string on rejection or route drop
+ * (pointing into @as->why or static storage).
  */
 const char *fyai_agents_source_message(struct fyai_agents_source *as,
 				       struct fyai_ctx *ctx,
 				       const char *principal, const char *from,
 				       const char *text, const char *id,
 				       void (*published)(void *, const char *),
+				       void (*expired)(void *, const char *),
 				       void *data);
 
 /*

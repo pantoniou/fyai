@@ -629,6 +629,13 @@ sources_attach: listed
 # The unix socket where generators attach to a session that no server runs
 # (--listen-sources); empty listens on nothing.
 sources_listen: ""
+# How old a delivery may get (doc/event-durability-sdd.md): after stale
+# seconds the model reads "(received 3 h ago)" in its header; after max_age
+# it is dropped and its source told `expired` (0 sets no limit). A kind may
+# set its own `stale` and `max_age`.
+events:
+  stale: 60
+  max_age: 0
 mcp:
   enabled: false
   # Wait for all servers before the first model request. false permits a

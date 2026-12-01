@@ -16,6 +16,7 @@ struct fyai_arena;
 struct fyai_cfg;
 struct fyai_cred;
 struct fyai_diag;
+struct fyai_event_age;
 struct fyai_link;
 struct fyai_loop;
 struct fyai_mcp_ctx;
@@ -30,20 +31,22 @@ struct fyai_transient;
  * fyai_app.
  */
 /*
- * Where a session hands an event that a route sends to a
- * conversation: the source, the id of the event, the branch of the
- * conversation, the branch that a new conversation starts from (NULL: the
- * current one), the text for the model and its acknowledgement. It returns
- * 0 when it took @text and @ackdata. On failure it calls @ack(@ackdata,
- * false), so the source sends the event again, and returns -1. It returns 1,
- * and takes neither, when no project server runs the conversation: the
- * session wakes with the event.
+ * Conversation event sink callback. Delivers an event routed to conversation
+ * @branch (forked from @from, or the current branch if NULL) with model prompt
+ * @text, acknowledgement callback @ack(@ackdata, ok), and age limits @age (-1
+ * fields defer to configuration).
+ *
+ * Returns 0 on acceptance (takes ownership of @text and @ackdata), -1 on
+ * failure (invokes @ack(@ackdata, false) so the source retries), or 1 if no
+ * project server backs the conversation (takes neither; caller wakes the
+ * session).
  */
 typedef int (*fyai_mcp_conv_sink_fn)(void *data, const char *source,
 				     const char *id, const char *branch,
 				     const char *from,
 				     char *text, void (*ack)(void *, bool),
-				     void *ackdata);
+				     void *ackdata,
+				     const struct fyai_event_age *age);
 
 struct fyai_mcp {
 	/* Dependencies. */

@@ -33,10 +33,45 @@ bool fyai_inbox_enabled(struct fyai_ctx *ctx)
 	       !ctx->cfg->root_pinned;
 }
 
-/* The entry of the branch as this session last read or wrote it. */
+/* Decode the branch snapshot last read or written by @ctx into @cur. */
 static bool inbox_current(struct fyai_ctx *ctx, struct fyai_branch *cur)
 {
 	return fyai_branch_decode(ctx->bstate->prev, cur);
+}
+
+/* Default staleness threshold in seconds before annotating event age. */
+#define INBOX_STALE_DEFAULT	60
+
+/*
+ * Resolve effective stale/max_age limits (seconds; 0 disables) from @entry,
+ * falling back to config keys events.stale and events.max_age.
+ */
+static void inbox_limits(struct fyai_ctx *ctx, fy_generic entry,
+			 long long *stalep, long long *maxp)
+{
+	fy_generic events = fy_get(ctx->cfg->config_doc, "events", fy_invalid);
+	fy_generic v;
+	long long stale = fy_get(events, "stale", (long long)INBOX_STALE_DEFAULT);
+	long long max = fy_get(events, "max_age", 0LL);
+
+	v = fy_get(entry, "stale", fy_invalid);
+	if (fy_is_int(v))
+		stale = fy_cast(v, 0LL);
+	v = fy_get(entry, "max_age", fy_invalid);
+	if (fy_is_int(v))
+		max = fy_cast(v, 0LL);
+	*stalep = stale;
+	*maxp = max;
+}
+
+/* Populate receipt timestamp and age limits on @d from inbox @entry. */
+static void inbox_aged(struct fyai_ctx *ctx, struct fyai_event_delivery *d,
+		       fy_generic entry)
+{
+	fy_generic r = fy_get(entry, "received", fy_invalid);
+
+	d->received = fy_is_int(r) ? fy_cast(r, 0LL) : 0;
+	inbox_limits(ctx, entry, &d->stale, &d->max_age);
 }
 
 struct inbox_pair {
@@ -99,6 +134,7 @@ static bool inbox_replay_lane(struct fyai_ctx *ctx, const char *name,
 		gid = fy_get(pairs[i].entry, "id", fy_invalid);
 		d.seen_source = fy_is_string(gsrc) ? fy_castp(&gsrc, "") : NULL;
 		d.seen_id = fy_is_string(gid) ? fy_castp(&gid, "") : NULL;
+		inbox_aged(ctx, &d, pairs[i].entry);
 		if (!fyai_event_inject_delivered(ctx->waitq, copy, NULL, NULL, &d))
 			any = true;
 	}
@@ -181,7 +217,7 @@ unsigned long long fyai_inbox_seq(struct fyai_ctx *ctx, const char *name)
 fy_generic fyai_inbox_entry(struct fyai_ctx *ctx, const char *id,
 			    const char *kind, const char *principal,
 			    const char *trust, fy_generic data,
-			    const char *text)
+			    const char *text, const struct fyai_event_age *age)
 {
 	struct fy_generic_builder *gb = fyai_ctx_transient_gb(ctx);
 	fy_generic e;
@@ -194,6 +230,11 @@ fy_generic fyai_inbox_entry(struct fyai_ctx *ctx, const char *id,
 					fy_null);
 	e = fy_assoc(gb, e, "trust", trust ? trust : "anyone");
 	e = fy_assoc(gb, e, "received", (long long)time(NULL));
+	/* Persist explicit kind-level age overrides; omit defaults (-1). */
+	if (age && age->stale >= 0)
+		e = fy_assoc(gb, e, "stale", age->stale);
+	if (age && age->max_age >= 0)
+		e = fy_assoc(gb, e, "max_age", age->max_age);
 	e = fy_assoc(gb, e, "data", data);
 	e = fy_assoc(gb, e, "text", text);
 	if (fy_is_invalid(e))
@@ -505,32 +546,48 @@ bool fyai_inbox_lane_fenced(struct fyai_ctx *ctx, const char *lane,
 
 int fyai_inbox_conversation(struct fyai_ctx *ctx, char *text, const char *lane,
 			    unsigned long long seq, const char *source,
-			    const char *id, fyai_event_ack_fn ack, void *data)
+			    const char *id, fyai_event_ack_fn ack,
+			    void (*expire)(void *), void *data)
 {
 	struct fyai_event_delivery d = { .lane = lane, .seq = seq,
 					 .entry = fy_invalid,
 					 .committed = true,
-					 .seen_source = source, .seen_id = id };
+					 .seen_source = source, .seen_id = id,
+					 .expire = expire };
 	fy_generic stored;
 	long long fence;
+	char key[32];
 
-	/* The inbox holds it, and this session took it from there. */
-	if (fyai_waitq_lane_attach(ctx->waitq, lane, seq, ack, data)) {
+	/* Attach to an already-replayed copy if queued or delivered. */
+	if (fyai_waitq_lane_attach(ctx->waitq, lane, seq, ack, expire, data)) {
 		free(text);
 		return 0;
 	}
 	/*
-	 * The deliveries of the lane before this one come first, so a lane
-	 * keeps its order: the owner committed them, and a member that started
-	 * after it lost them has not read them yet.
+	 * Replay any earlier unfenced entries in @lane before queuing @seq to
+	 * preserve per-lane ordering after restarts or missed messages.
 	 */
-	if (fyai_inbox_peek(ctx, lane, &stored, &fence) > 0)
+	if (fyai_inbox_peek(ctx, lane, &stored, &fence) > 0) {
 		(void)inbox_replay_lane(ctx, lane, stored, fence, seq);
-	/* A turn of this session holds it and a root stored it: published. */
+		/* Recover receipt time and age limits from the inbox entry. */
+		snprintf(key, sizeof(key), "%llu", seq);
+		inbox_aged(ctx, &d, fy_get(stored, key, fy_invalid));
+	}
+	/* Already committed past fence; acknowledge immediately. */
 	if (fyai_inbox_lane_fenced(ctx, lane, seq)) {
 		free(text);
 		ack(data, true);
 		return 0;
 	}
 	return fyai_event_inject_delivered(ctx->waitq, text, ack, data, &d);
+}
+
+bool fyai_inbox_take(struct fyai_ctx *ctx, struct fyai_event_input *input)
+{
+	bool have = fyai_event_take_live_input(ctx->waitq, input);
+
+	/* Schedule a publish to advance the fence past any expired events. */
+	if (fyai_waitq_inbox_dirty(ctx->waitq))
+		fyai_inbox_defer(ctx);
+	return have;
 }

@@ -127,20 +127,22 @@ static void evcore_reject(struct fyai_evcore *core,
 	core->ops->publish(core);
 }
 
-/* What a source waits for after an event: its acknowledgement. */
+/* Deferred acknowledgement context owned by the queue or conversation sink. */
 struct evcore_ack {
 	const struct fyai_evcore_ops *ops;
 	void *owner;
 	char *server;
 	char *id;
 	char *cursor;
-	char *branch;		/* the conversation it went to, or NULL */
+	char *branch;		/* target conversation branch, or NULL */
+	bool expired;		/* true if dropped after exceeding max_age */
 };
 
 /*
- * The turn that took the event is published, or the event was dropped
- * unpublished. Either way the credit returns; only a published event is
- * acknowledged, so the source keeps a dropped one and sends it again.
+ * Deliver a deferred acknowledgement and release @data. Always returns one
+ * credit if the source is still active; only @published == true advances the
+ * cursor and confirms delivery, allowing the source to retry unpublished
+ * drops.
  */
 static void evcore_ack(void *data, bool published)
 {
@@ -161,6 +163,19 @@ static void evcore_ack(void *data, bool published)
 	if (fyai_evcore_manual(core, ack->id, true)) {
 		if (published)
 			core->delivered++;
+		core->ops->publish(core);
+		goto out;
+	}
+	if (ack->expired) {
+		/*
+		 * Notify expiry and return 1 credit without a cursor, so the
+		 * cursor cannot advance past other in-flight events.
+		 */
+		core->expired++;
+		if (core->ops->expired)
+			core->ops->expired(core, gb, ack->id);
+		else
+			core->ops->handled(core, gb, ack->id, 1, "expired");
 		core->ops->publish(core);
 		goto out;
 	}
@@ -186,6 +201,14 @@ out:
 	free(ack->cursor);
 	free(ack->branch);
 	free(ack);
+}
+
+void fyai_evcore_ack_expired(void *data)
+{
+	struct evcore_ack *ack = data;
+
+	ack->expired = true;
+	evcore_ack(data, false);
 }
 
 /*
@@ -638,7 +661,26 @@ static int evcore_make(struct fyai_evcore *core,
 	return 0;
 }
 
-/* Whether the events of kind @kind are committed to the inbox on accept. */
+/*
+ * Read kind-specific "stale" and "max_age" limits (in seconds). Unset fields
+ * return -1 to fall back to session config.
+ */
+static struct fyai_event_age evcore_age(const struct fyai_evcore *core,
+					const char *kind)
+{
+	fy_generic def = fy_get(core->kinds, kind, fy_invalid);
+	fy_generic s = fy_get(def, "stale", fy_invalid);
+	fy_generic m = fy_get(def, "max_age", fy_invalid);
+	struct fyai_event_age age = { .stale = -1, .max_age = -1 };
+
+	if (fy_is_int(s) && fy_cast(s, -1LL) >= 0)
+		age.stale = fy_cast(s, -1LL);
+	if (fy_is_int(m) && fy_cast(m, -1LL) >= 0)
+		age.max_age = fy_cast(m, -1LL);
+	return age;
+}
+
+/* Return true if events of @kind commit to the branch inbox on acceptance. */
 static bool evcore_durable(const struct fyai_evcore *core, const char *kind)
 {
 	fy_generic def = fy_get(core->kinds, kind, fy_invalid);
@@ -647,6 +689,25 @@ static bool evcore_durable(const struct fyai_evcore *core, const char *kind)
 	if (fy_is_bool(d))
 		return fy_cast(d, false);
 	return core->ops->durable;
+}
+
+/*
+ * Populate receipt timestamp, effective stale/max_age limits (kind overrides
+ * config defaults), and expiry callback on @d for a durable inbox delivery.
+ */
+static void evcore_aged(struct fyai_ctx *ctx, struct fyai_event_delivery *d,
+			const struct fyai_event_age *age,
+			const struct evcore_ack *ack)
+{
+	fy_generic events = fy_get(ctx->cfg->config_doc, "events", fy_invalid);
+
+	d->received = (long long)time(NULL);
+	d->stale = age->stale >= 0 ? age->stale :
+		   fy_get(events, "stale", 60LL);
+	d->max_age = age->max_age >= 0 ? age->max_age :
+		     fy_get(events, "max_age", 0LL);
+	if (ack)
+		d->expire = fyai_evcore_ack_expired;
 }
 
 /*
@@ -666,6 +727,7 @@ static int evcore_queue(struct fyai_evcore *core, fy_generic record,
 	fy_generic gtrust = fy_get(record, "trust", fy_invalid);
 	const char *kind = fy_castp(&gkind, ""), *id = fy_castp(&gid, "");
 	struct fyai_event_delivery d = { .entry = fy_invalid };
+	struct fyai_event_age age = evcore_age(core, kind);
 	char cursor[32];
 	int rc;
 
@@ -676,14 +738,16 @@ static int evcore_queue(struct fyai_evcore *core, fy_generic record,
 			d.entry = fyai_inbox_entry(ctx, id, kind,
 				fy_is_string(gwho) ? fy_castp(&gwho, "") : NULL,
 				fy_castp(&gtrust, "anyone"),
-				fy_get(record, "data", fy_null), text);
+				fy_get(record, "data", fy_null), text, &age);
 		if (!d.seq || fy_is_invalid(d.entry))
 			d.lane = NULL;
+		else
+			evcore_aged(ctx, &d, &age, ack);
 	}
 	/*
-	 * An event of a source that sends again has the seq of a lane too, so
-	 * that the fence and the cursor of its source are stored by the root
-	 * that stores its turn; it is not kept in the inbox, the source holds it.
+	 * Resending sources also allocate a lane sequence so the branch root
+	 * commits their fence and cursor atomically with the consuming turn,
+	 * without duplicating payload entries in the inbox.
 	 */
 	if (!d.lane && core->ops->resends && ack->cursor && *ack->cursor &&
 	    fyai_inbox_enabled(ctx)) {
@@ -779,7 +843,8 @@ static int evcore_deliver_conversation(struct fyai_evcore *core,
 {
 	fy_generic from = fy_get(fy_get(rule, "do", fy_invalid), "from",
 				 fy_invalid);
-	fy_generic gid = fy_get(record, "id", fy_invalid);
+	fy_generic gid = fy_get(record, "id", fy_invalid), gkind;
+	struct fyai_event_age age;
 	struct evcore_ack *ack;
 	char *text;
 	int rc;
@@ -789,12 +854,14 @@ static int evcore_deliver_conversation(struct fyai_evcore *core,
 	if (evcore_make(core, gb, record, cursor, NULL, &text, &ack))
 		return 0;
 	ack->branch = strdup(branch);
+	gkind = fy_get(record, "kind", fy_invalid);
+	age = evcore_age(core, fy_castp(&gkind, ""));
 	rc = core->ops->conv_sink(core, fy_castp(&gid, ""), branch,
 				  fy_is_string(from) ? fy_castp(&from, "") : NULL,
-				  text, evcore_ack, ack);
+				  text, evcore_ack, ack, &age);
 	if (rc <= 0)
 		return 0;
-	/* Declined: the text and the acknowledgement are still ours. */
+	/* Sink declined; core retains ownership of text and ack. */
 	free(ack->branch);
 	ack->branch = NULL;
 	if (evcore_queue(core, record, text, ack))

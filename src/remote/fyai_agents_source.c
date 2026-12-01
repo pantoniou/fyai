@@ -79,7 +79,18 @@ static void agents_ev_ack(struct fyai_evcore *core,
 		as->published(as->data, id);
 }
 
-/* The reasons, one line: they go back to the sender. */
+/* Notify the server that message @id expired before delivery. */
+static void agents_ev_expired(struct fyai_evcore *core,
+			      struct fy_generic_builder *gb, const char *id)
+{
+	struct fyai_agents_source *as = agents_of(core);
+
+	(void)gb;
+	if (as->expired && strncmp(id, AGENTS_ID_PREFIX, strlen(AGENTS_ID_PREFIX)))
+		as->expired(as->data, id);
+}
+
+/* Format validation problems onto one line in @as->why for the sender. */
 static void agents_ev_reject(struct fyai_evcore *core,
 			     struct fy_generic_builder *gb, fy_generic params,
 			     fy_generic problems)
@@ -125,10 +136,11 @@ static bool agents_ev_has_conv(struct fyai_evcore *core)
 
 static int agents_ev_conv_sink(struct fyai_evcore *core, const char *id,
 			       const char *branch, const char *from, char *text,
-			       void (*ack)(void *, bool), void *ackdata)
+			       void (*ack)(void *, bool), void *ackdata,
+			       const struct fyai_event_age *age)
 {
 	(void)core, (void)id, (void)branch, (void)from, (void)text;
-	(void)ack, (void)ackdata;
+	(void)ack, (void)ackdata, (void)age;
 	return 1;
 }
 
@@ -180,6 +192,7 @@ static const struct fyai_evcore_ops agents_ev_ops = {
 	.ack = agents_ev_ack,
 	.reject = agents_ev_reject,
 	.handled = agents_ev_handled,
+	.expired = agents_ev_expired,
 	.publish = agents_ev_publish,
 	.has_conv = agents_ev_has_conv,
 	.conv_sink = agents_ev_conv_sink,
@@ -251,6 +264,7 @@ const char *fyai_agents_source_message(struct fyai_agents_source *as,
 				       const char *principal, const char *from,
 				       const char *text, const char *id,
 				       void (*published)(void *, const char *),
+				       void (*expired)(void *, const char *),
 				       void *data)
 {
 	struct fy_generic_builder *gb;
@@ -268,6 +282,7 @@ const char *fyai_agents_source_message(struct fyai_agents_source *as,
 	body = fy_mapping(gb, "principal", principal, "text", text);
 	body = fy_assoc(gb, body, "from", from);
 	as->published = published;
+	as->expired = expired;
 	as->data = data;
 	as->why[0] = '\0';
 	as->dropped = false;

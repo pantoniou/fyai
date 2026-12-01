@@ -1759,7 +1759,13 @@ static void mcp_ev_handled(struct fyai_evcore *core,
 
 	if (mcp_of_core(core)->detached)
 		return;
-	params = fy_assoc(gb, params, how, fy_true);
+	/* Report expired events to the source as dropped with reason. */
+	if (!strcmp(how, "expired")) {
+		params = fy_assoc(gb, params, "dropped", fy_true);
+		params = fy_assoc(gb, params, "reason", "expired");
+	} else {
+		params = fy_assoc(gb, params, how, fy_true);
+	}
 	(void)jsonrpc_notify(mcp_of_core(core)->conn,
 			     "notifications/fyai/ack", params);
 }
@@ -1776,12 +1782,13 @@ static bool mcp_ev_has_conv(struct fyai_evcore *core)
 
 static int mcp_ev_conv_sink(struct fyai_evcore *core, const char *id,
 			    const char *branch, const char *from, char *text,
-			    void (*ack)(void *, bool), void *ackdata)
+			    void (*ack)(void *, bool), void *ackdata,
+			    const struct fyai_event_age *age)
 {
 	struct fyai_mcp *mc = mcp_owner(mcp_of_core(core));
 
 	return mc->conv_sink(mc->conv_sink_data, mcp_of_core(core)->name, id,
-			     branch, from, text, ack, ackdata);
+			     branch, from, text, ack, ackdata, age);
 }
 
 static void mcp_ev_decide(struct fyai_evcore *core,
@@ -3891,6 +3898,7 @@ fy_generic fyai_mcp_sources_rows(struct fyai_mcp *mc,
 			"rejected", (long long)mcp->ev.rejected,
 			"resent", (long long)mcp->ev.resent,
 			"dropped", (long long)mcp->ev.dropped,
+			"expired", (long long)mcp->ev.expired,
 			"decided", (long long)mcp->ev.decided,
 			"deciding", (long long)mcp_decisions_count(mcp),
 			"kinds", (long long)(fy_is_mapping(mcp->ev.kinds) ?
@@ -5337,6 +5345,7 @@ static void mcp_attach_inherit(struct fyai_mcp_ctx *mcp,
 	mcp->ev.rejected = old->ev.rejected;
 	mcp->ev.resent = old->ev.resent;
 	mcp->ev.dropped = old->ev.dropped;
+	mcp->ev.expired = old->ev.expired;
 	mcp->ev.decided = old->ev.decided;
 	free(mcp->ev.last);
 	mcp->ev.last = old->ev.last;

@@ -4,6 +4,8 @@
 
 #include "fyai.h"
 
+struct fyai_event_age;
+
 char *fyai_default_arena_dir(void);
 char *fyai_history_path(void);
 void fyai_reserve_arena_ranges(void);
@@ -97,58 +99,57 @@ int fyai_publish_root(struct fyai_ctx *ctx, fy_generic config,
 		      fy_generic catalog, fy_generic head);
 
 /*
- * The deliveries of the inbox of @branch (the active branch for NULL) as
- * the published root has them: rows {branch, lane, seq, id, kind, text}, or
- * with @fences, one row {branch, lane, fence} per lane, or with @cursors,
- * one row {branch, source, cursor} per source. Returns 0, or -1 with a
- * diagnostic.
+ * List persisted inbox state for @branch (active branch if NULL) into *@rowsp:
+ *   default:  {branch, lane, seq, id, kind, age, text}
+ *   @fences:  {branch, lane, fence}
+ *   @cursors: {branch, source, cursor}
+ * Returns 0 on success, or -1 with a diagnostic.
  */
 int fyai_inbox_list(struct fyai_ctx *ctx, struct fy_generic_builder *gb,
 		    const char *branch, bool fences, bool cursors,
 		    fy_generic *rowsp);
 /*
- * Add a delivery of @text for the model to the inbox of @branch, in the lane
- * @lane, as another writer of that branch does: the seq is the next of the
- * lane in the root that the publish wins on, and a lost race reads again.
- * It never moves the head of the branch. *@seqp receives the seq.
+ * Atomically append a text delivery to @branch's inbox under @lane without
+ * moving the branch head, retrying on root CAS races. Writes the assigned
+ * sequence number to *@seqp. @received is the epoch-seconds timestamp
+ * (0 uses current time). Returns 0 on success, or -1 on error.
  */
 int fyai_inbox_add(struct fyai_ctx *ctx, const char *branch, const char *lane,
-		   const char *text, unsigned long long *seqp);
+		   const char *text, long long received,
+		   unsigned long long *seqp);
 
-/* What the store holds of an event of a source that an owner sends. */
+/* Delivery state of a conversation event in durable storage. */
 enum fyai_inbox_state {
-	FYAI_INBOX_NONE,	/* neither a turn nor the inbox holds it */
-	FYAI_INBOX_QUEUED,	/* the inbox holds it: no turn took it yet */
-	FYAI_INBOX_DONE,	/* a turn of the branch holds it */
+	FYAI_INBOX_NONE,	/* not present in turns or inbox */
+	FYAI_INBOX_QUEUED,	/* queued in inbox; not yet in a turn */
+	FYAI_INBOX_DONE,	/* already recorded in a committed turn */
 };
 
 /*
- * What branch @branch holds of the event @id of @source that its owner
- * sent in @lane: a turn that records the id (done), or an entry of the lane
- * that carries it (queued, with its seq in *@seqp). Returns the state, or -1
- * with a diagnostic.
+ * Look up event (@source, @id) on @branch in @lane. Returns FYAI_INBOX_DONE
+ * if recorded in a turn, FYAI_INBOX_QUEUED (setting *@seqp) if present in
+ * the inbox, FYAI_INBOX_NONE otherwise, or -1 on error.
  */
 int fyai_inbox_lookup(struct fyai_ctx *ctx, const char *branch,
 		      const char *lane, const char *source, const char *id,
 		      unsigned long long *seqp);
 /*
- * The deliveries that the root holds now for @lane in the entry of the
- * branch of this session, and the fence of the lane: another writer may
- * have added to them since this session read the entry. Returns 1, or 0
- * when the lane holds none.
+ * Read the current published root's inbox map for @lane and its fence on the
+ * active branch into *@lanep and *@fencep. Returns 1 if the lane has queued
+ * entries, or 0 otherwise.
  */
 int fyai_inbox_peek(struct fyai_ctx *ctx, const char *lane,
 		    fy_generic *lanep, long long *fencep);
 /*
- * Commit the event @id of @source, whose text for the model is @text, to
- * the inbox of the stored branch @branch in @lane, as the owner of a
- * conversation does, whether or not a session runs on the branch. The
- * publish is a delta of the branch that never moves its head. *@seqp
- * receives the seq.
+ * Atomically append conversation event (@source, @id) with model text @text
+ * to @branch's inbox under @lane without moving the branch head. Writes the
+ * assigned sequence number to *@seqp. @age specifies optional per-kind stale
+ * and max_age overrides (-1 defers to config), or NULL. Returns 0 or -1.
  */
 int fyai_inbox_deliver(struct fyai_ctx *ctx, const char *branch,
 		       const char *lane, const char *source, const char *id,
-		       const char *text, unsigned long long *seqp);
+		       const char *text, const struct fyai_event_age *age,
+		       unsigned long long *seqp);
 
 /* Publish a branch-table edit without updating the active branch. */
 int fyai_publish_branches(struct fyai_ctx *ctx, fy_generic base,

@@ -13,21 +13,35 @@
  * name in code, the tail, and the body under them. The answers of a question
  * are listed as the answer of the ask_user tool is. Returns a malloc'd string,
  * or NULL for a text that is not an event, which is shown as it is. The model
- * always gets the text as it is. The data of a source is drawn as YAML,
- * folded to @width columns (0 for 80), and a kind may name how: see the
- * `render` of a kind in doc/event-sources-sdd.md.
+ * always gets the text as it is. Renders source payloads as YAML wrapped to
+ * @width columns (0 defaults to 80), honoring optional kind `render`
+ * templates (see doc/event-sources-sdd.md).
  */
 char *fyai_event_pretty(const char *text, int width);
 
 /*
- * The data of a source as the user reads it. @text is the data as JSON. A
- * mapping, a sequence or a scalar is drawn as YAML in a fence, and a long
- * string is folded to fit @width columns. Returns a malloc'd string without
- * a final newline, or NULL when @text is no JSON.
+ * Convert JSON payload @text (of @len bytes) into pretty-printed YAML wrapped
+ * for @width columns. Returns a malloc'd string with no trailing newline, or
+ * NULL if @text is not valid non-null JSON.
  */
 char *fyai_event_yaml(const char *text, size_t len, int width);
 
-/* Draw a YAML value as @fyai_event_yaml does, from a generic. */
+/*
+ * Format @age seconds as a truncated human-readable duration ("40 s",
+ * "5 min", "3 h", "2 days"). Writes at most @size bytes into @buf and
+ * returns @buf.
+ */
+char *fyai_event_age_words(long long age, char *buf, size_t size);
+
+/*
+ * Annotate event @text with its wait duration (@age seconds) without
+ * modifying the payload frame: appends " (received ... ago)" to a bracketed
+ * header line, or prepends "[received ... ago]\n" otherwise. Returns a
+ * malloc'd string, or NULL on allocation failure.
+ */
+char *fyai_event_aged_text(const char *text, long long age);
+
+/* Format generic @data as YAML wrapped for @width columns (malloc'd). */
 struct fy_generic_builder;
 char *fyai_yaml_view(struct fy_generic_builder *gb, fy_generic data, int width);
 

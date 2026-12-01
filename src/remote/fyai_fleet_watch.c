@@ -293,10 +293,11 @@ static bool fleet_ev_has_conv(struct fyai_evcore *core)
 
 static int fleet_ev_conv_sink(struct fyai_evcore *core, const char *id,
 			      const char *branch, const char *from, char *text,
-			      void (*ack)(void *, bool), void *ackdata)
+			      void (*ack)(void *, bool), void *ackdata,
+			      const struct fyai_event_age *age)
 {
 	(void)core, (void)id, (void)branch, (void)from, (void)text;
-	(void)ack, (void)ackdata;
+	(void)ack, (void)ackdata, (void)age;
 	return 1;
 }
 

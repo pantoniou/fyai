@@ -18,92 +18,109 @@
 struct fyai_ctx;
 struct fyai_diag;
 struct fyai_cfg;
+struct fyai_event_age;
 
-/* Events a source may send that fyai has not acknowledged yet. */
+/* Maximum unacknowledged in-flight events per source. */
 #define FYAI_EVCORE_CREDITS	16
-/* Ids of the last events, to drop a resend of one fyai already has. */
+/* Ring buffer size for deduplicating recently seen event IDs. */
 #define FYAI_EVCORE_SEEN	256
-/* How many events that a user made may wait at once. */
+/* Maximum concurrent user-injected events per source. */
 #define FYAI_EVCORE_MANUAL	8
 #define FYAI_EVCORE_ID_MAX	128
 #define FYAI_EVCORE_KIND_MAX	64
-/* The last events of a source that a bound action can answer. */
+/* Ring buffer size of recent events eligible for bound actions. */
 #define FYAI_EVCORE_RECORDS	64
 
 struct fyai_evcore;
 
-/* The first rule that matches the record decides; none wakes. */
+/* Routing verdict for an event; first matching rule wins, default is WAKE. */
 enum fyai_evcore_verdict {
 	FYAI_EVCORE_WAKE,
 	FYAI_EVCORE_DROP,
-	FYAI_EVCORE_DECIDE,	/* the rule in @rulep names a decider */
-	FYAI_EVCORE_CONVERSATION, /* wake into the branch of the conversation */
+	FYAI_EVCORE_DECIDE,	/* delegate to decider named in @rulep */
+	FYAI_EVCORE_CONVERSATION, /* route to a conversation branch */
 };
 
 /*
- * What a source supplies to the core: how it talks to its source, and how
- * it reaches the session. An MCP server sends JSON-RPC notifications; a
- * source of fyai itself acknowledges in the process; a source of lines
- * sends nothing back.
+ * Transport and session callbacks for an event source (e.g. MCP JSON-RPC
+ * notifications, in-process built-in sources, or one-way line sources).
  */
 struct fyai_evcore_ops {
-	/* What the source is called in a warning: "MCP server", for one. */
+	/* Source type label for diagnostics (e.g. "MCP server"). */
 	const char *noun;
 	/*
-	 * Whether the events of the source are durable unless their kind says
-	 * otherwise: committed to the inbox of the branch when they are
-	 * accepted, because nobody can send them again. And whether the source
-	 * sends an event again after a loss, so that a stored turn must keep
-	 * its id (doc/event-durability-sdd.md).
+	 * Default durability for kinds without an explicit "durable" flag
+	 * (commits accepted events to the branch inbox), and whether the
+	 * source may resend events after a crash so turns record their IDs.
+	 * See doc/event-durability-sdd.md.
 	 */
 	bool durable;
 	bool resends;
-	/* The text of an event for the model in place of the card of the
-	 * core (malloc'd), or NULL for the card. The note that the sender is
-	 * not the owner stays with the core. */
+	/*
+	 * Optional custom event formatter returning a malloc'd string for the
+	 * model, or NULL to use the default card format. The core still
+	 * appends the non-owner trust warning.
+	 */
 	char *(*text)(struct fyai_evcore *core, struct fy_generic_builder *gb,
 		      const char *kind, const char *id, fy_generic data);
-	/* The name of the source, for the header of an event and the log. */
+	/* Return the source name for event headers and diagnostics. */
 	const char *(*name)(const struct fyai_evcore *core);
-	/* The session, a builder for the values of one event, the one that
-	 * outlives them, and where the problems go. */
+	/*
+	 * Session, per-event transient builder, persistent arena builder, and
+	 * diagnostics handle.
+	 */
 	struct fyai_ctx *(*session)(struct fyai_evcore *core);
 	struct fy_generic_builder *(*transient)(struct fyai_evcore *core);
 	struct fy_generic_builder *(*arena)(struct fyai_evcore *core);
 	struct fyai_diag *(*diag)(struct fyai_evcore *core);
-	/* The core of @name in @owner, or NULL when it is gone or cannot be
-	 * told anything: an acknowledgement finds its source this way. */
+	/*
+	 * Look up the active core for @name within @owner, or return NULL if
+	 * gone. Used when delivering deferred acknowledgements.
+	 */
 	struct fyai_evcore *(*find)(void *owner, const char *name);
-	/* The source acknowledges @id: the credit returns, and with
-	 * @published the event is done, @cursor is where the source goes on
-	 * and @branch the conversation that took it (either may be NULL). */
+	/*
+	 * Acknowledge @id and return one credit. @published is true when the
+	 * turn holding the event committed; @cursor is the source resume
+	 * token and @branch is the target conversation branch (both optional).
+	 */
 	void (*ack)(struct fyai_evcore *core, struct fy_generic_builder *gb,
 		    const char *id, const char *cursor, const char *branch,
 		    bool published);
-	/* The source is told that the event of @params is not taken. */
+	/* Notify the source that the event in @params failed validation. */
 	void (*reject)(struct fyai_evcore *core, struct fy_generic_builder *gb,
 		       fy_generic params, fy_generic problems);
-	/* @id was handled without the model, @how is "dropped" or "answered":
-	 * acknowledged with @credits and no cursor, which must not pass an
-	 * event that is still on its way to a publish. */
+	/*
+	 * Notify the source that @id was handled without a model turn
+	 * (@how is "dropped" or "answered") and return @credits. Omits the
+	 * cursor so it cannot advance past in-flight unpublished events.
+	 */
 	void (*handled)(struct fyai_evcore *core, struct fy_generic_builder *gb,
 			const char *id, long long credits, const char *how);
-	/* The live view shows new counts. */
+	/* Push updated counters to the live view. */
 	void (*publish)(struct fyai_evcore *core);
-	/* The settings, to check the deciders of a route. */
+	/*
+	 * Optional callback for events dropped due to max_age expiry. When
+	 * NULL, @handled is called with @how="expired" and 1 credit.
+	 */
+	void (*expired)(struct fyai_evcore *core, struct fy_generic_builder *gb,
+			const char *id);
+	/* Return configuration for resolving route deciders. */
 	struct fyai_cfg *(*cfg)(struct fyai_evcore *core);
-	/* Whether this process hands conversations to a sink. */
+	/* Return true if this process can route events to conversations. */
 	bool (*has_conv)(struct fyai_evcore *core);
-	/* A session hands the event to a conversation: 0 taken, -1 taken and
-	 * lost (the source is told), 1 declined: then the text and the ack
-	 * stay with the core. */
+	/*
+	 * Route an event to conversation @branch. Returns 0 if accepted, -1
+	 * if accepted and lost (source notified), or 1 if declined (core
+	 * retains ownership of @text and @ackdata).
+	 */
 	int (*conv_sink)(struct fyai_evcore *core, const char *id,
 			 const char *branch, const char *from, char *text,
-			 void (*ack)(void *, bool), void *ackdata);
-	/* The route of @rule names a decider for @record. */
+			 void (*ack)(void *, bool), void *ackdata,
+			 const struct fyai_event_age *age);
+	/* Invoke the decider specified by @rule for @record. */
 	void (*decide)(struct fyai_evcore *core, struct fy_generic_builder *gb,
 		       fy_generic rule, fy_generic record, const char *cursor);
-	/* How to answer the event, in the text for the model. */
+	/* Append action-response instructions for the model to @mf. */
 	void (*answer_line)(struct fyai_evcore *core, FILE *mf,
 			    const char *kind, const char *id);
 };
@@ -116,99 +133,115 @@ struct fyai_evrecord {
 };
 
 /*
- * The state of an event source, whatever carries its events. The kinds
- * (name -> kind, in the arena builder), the cursor that fyai acknowledged
- * last and the credits that the source may still use; the ring of ids
- * that were seen; the trust and the route of the configuration; counters
- * for the live view; the last events that a bound action can answer.
+ * Transport-independent state for an event source: registered kinds
+ * (name -> definition in the arena builder), last acknowledged cursor,
+ * remaining credits, deduplication ring, trust/routing policy, live-view
+ * counters, and recent events eligible for bound actions.
  */
 struct fyai_evcore {
 	const struct fyai_evcore_ops *ops;
-	void *owner;		/* what ops->find searches */
-	bool listed;		/* the kinds are known */
+	void *owner;		/* lookup context passed to ops->find */
+	bool listed;		/* true once kind definitions are loaded */
 	fy_generic kinds;
 	char *cursor;
 	unsigned int credits;
 	char *seen[FYAI_EVCORE_SEEN];
 	unsigned int seen_next;
 	/*
-	 * Events that a user made: the source never sent them, so it hears
-	 * of neither their acknowledgement nor their rejection.
+	 * IDs of user-injected events; suppresses ack and reject callbacks to
+	 * the underlying source.
 	 */
 	char *manual[FYAI_EVCORE_MANUAL];
-	unsigned long received;	/* checked and queued */
+	unsigned long received;	/* validated and queued */
 	unsigned long delivered;	/* published and acknowledged */
 	unsigned long rejected;
-	unsigned long resent;	/* dropped as a resend */
+	unsigned long resent;	/* dropped as duplicate */
 	unsigned long dropped;
+	unsigned long expired;	/* dropped after exceeding max_age */
 	unsigned long decided;
-	char *last;		/* the last event, one line */
-	/* principal -> owner|known|anyone, the trust of an event whose kind
-	 * names no principal, and the rules, [{when: schema, do: ...}]. */
+	char *last;		/* single-line summary of the latest event */
+	/*
+	 * Trust and routing policy: principal -> "owner"|"known"|"anyone",
+	 * default trust when a kind defines no principal, and ordered route
+	 * rules [{when: schema, do: ...}].
+	 */
 	fy_generic principals;
 	const char *trust;
-	/* The trust of a principal that principals does not list; NULL is
-	 * anyone. */
+	/*
+	 * Default trust for principals absent from @principals; NULL maps to
+	 * "anyone".
+	 */
 	const char *unlisted;
 	fy_generic route;
 	struct fyai_evrecord records[FYAI_EVCORE_RECORDS];
 	unsigned int record_next;
-	/* The first problem of the last rejection, and the events made by hand
-	 * so far (fyai_evcore_inject), for the id of the next. */
+	/*
+	 * First error from the latest rejection, and sequence counter for
+	 * generated user-injected event IDs.
+	 */
 	char problem[192];
 	unsigned long injected;
 };
 
 void fyai_evcore_init(struct fyai_evcore *core,
 		      const struct fyai_evcore_ops *ops, void *owner);
-/* Release what the core holds, before its source goes. */
+/* Free resources owned by @core before tearing down the source. */
 void fyai_evcore_release(struct fyai_evcore *core);
 
-/* A name of a kind or the id of an event: short, and safe to quote. */
+/* Validate a kind name or event ID: non-empty, <= @max, alnum or in @extra. */
 bool fyai_evcore_word_valid(const char *s, size_t max, const char *extra);
-/* The value at the JSON Pointer @ptr in @doc, or fy_invalid (RFC 6901). */
+/* Resolve RFC 6901 JSON Pointer @ptr in @doc; return fy_invalid if absent. */
 fy_generic fyai_evcore_pointer(fy_generic doc, const char *ptr);
 
 bool fyai_evcore_seen(const struct fyai_evcore *core, const char *id);
 void fyai_evcore_remember(struct fyai_evcore *core, const char *id);
-/* Whether @id is of an event that a user made; with @forget it is done. */
+/*
+ * Return true if @id is a user-injected event; remove it from the manual
+ * table when @forget is true.
+ */
 bool fyai_evcore_manual(struct fyai_evcore *core, const char *id,
 			bool forget);
-/* Take @id as an event that a user made; -1 when no slot is free, -2 for
- * no memory. */
+/*
+ * Track @id as user-injected. Returns 0 on success, -1 if no slot is
+ * available, or -2 on allocation failure.
+ */
 int fyai_evcore_manual_add(struct fyai_evcore *core, const char *id);
 
-/* Keep the trust and the route of @config; check each rule now. */
+/* Validate and load trust and routing rules from @config. Returns 0 or -1. */
 int fyai_evcore_policy(struct fyai_evcore *core, fy_generic config);
 
-/* The event of @params: check it, then queue it for the model. */
+/* Validate, route, and enqueue an incoming event from @params. */
 void fyai_evcore_receive(struct fyai_evcore *core,
 			 struct fy_generic_builder *gb, fy_generic params);
 /*
- * Make an event of @kind with @data by hand, as if the source had sent it
- * (`/event`): it passes the schema, the principals and the route like any
- * event, and the source hears neither its acknowledgement nor its rejection.
- * @id is `manual-N-TIME` when NULL. The credit is local. Return 0 with the id
- * in @idp, or -1 with the reason in @why of @size bytes.
+ * Inject a synthetic event of @kind with @data through the normal schema,
+ * principal, and routing pipeline without notifying the source on ack or
+ * reject. Uses a generated "manual-N-TIME" ID when @id is NULL and resets
+ * local credits. Returns 0 with the interned ID in *@idp, or -1 with an
+ * error message in @why (up to @size bytes).
  */
 int fyai_evcore_inject(struct fyai_evcore *core, struct fy_generic_builder *gb,
 		       const char *kind, const char *id, fy_generic data,
 		       const char **idp, char *why, size_t size);
-/* The event @id of @core was answered by a bound action. */
+/* Mark recorded event @id in @core as answered by a bound action. */
 void fyai_evcore_answered(struct fyai_evcore *core, const char *id);
-/* The decision of a route came: its text for the model. */
+/* Format and enqueue routed @record for the model with optional @decision. */
 void fyai_evcore_deliver(struct fyai_evcore *core,
 			 struct fy_generic_builder *gb, fy_generic record,
 			 const char *cursor, const char *decision);
-/* A credit returns, as far as the source may send. */
+/* Return one credit to @core, capped at FYAI_EVCORE_CREDITS. */
 void fyai_evcore_credit(struct fyai_evcore *core);
 /*
- * The event @id was handled without the model, @how is "dropped" or
- * "answered": the source is told, and it gets the credit back, unless a
- * user made the event.
+ * Notify the source that @id completed without a model turn (@how is
+ * "dropped" or "answered") and return one credit. No-op for manual events.
  */
 void fyai_evcore_tell_handled(struct fyai_evcore *core,
 			      struct fy_generic_builder *gb, const char *id,
 			      const char *how);
+/*
+ * Expiry callback for a queued or conversation event that exceeded
+ * max_age. Notifies the source, returns its credit, and frees @data.
+ */
+void fyai_evcore_ack_expired(void *data);
 
 #endif /* FYAI_EVCORE_H */

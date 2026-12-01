@@ -2734,3 +2734,31 @@ properties:
       The unix socket where event generators attach their sources to a
       session that no server runs: the default of --listen-sources. Empty
       listens on nothing.
+  events:
+    x-fyai-model: read
+    type: object
+    additionalProperties: false
+    description: >-
+      How old a delivery may get before the model is told or before it is
+      not delivered (doc/event-durability-sdd.md, section 7). A delivery
+      that waited in the inbox, because the session was not running, or in
+      the queue behind a long turn, has the age that it reached when the
+      model reads it. A kind may set its own `stale` and `max_age`, and then
+      the kind wins.
+    properties:
+      stale:
+        type: integer
+        minimum: 0
+        default: 60
+        description: >-
+          The seconds after which a delivery that waited says so: its header
+          ends with "(received 3 h ago)", written by fyai outside the data
+          of the event. 0 never says it.
+      max_age:
+        type: integer
+        minimum: 0
+        default: 0
+        description: >-
+          The seconds after which a delivery that waited is not delivered:
+          it is dropped, and the source that sent it is told `dropped` with
+          the reason `expired`. 0 sets no limit.

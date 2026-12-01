@@ -43,6 +43,7 @@
 #include "fyai_storage.h"
 #include "fyai_media.h"
 #include "fyai_pending.h"
+#include "fyai_event_fmt.h"
 #include "fyai_inbox.h"
 #include "fyai_turn.h"
 #include "fyai_waitq.h"
@@ -2315,6 +2316,19 @@ err_out:
 	return -1;
 }
 
+/* Format elapsed time since @entry's `received` timestamp for list output. */
+static fy_generic inbox_age_cell(struct fy_generic_builder *gb, fy_generic entry)
+{
+	fy_generic r = fy_get(entry, "received", fy_invalid);
+	char words[32];
+
+	if (!fy_is_int(r) || fy_cast(r, 0LL) <= 0)
+		return fy_value(gb, "");
+	fyai_event_age_words((long long)time(NULL) - fy_cast(r, 0LL), words,
+			     sizeof(words));
+	return fy_value(gb, words);
+}
+
 int fyai_inbox_list(struct fyai_ctx *ctx, struct fy_generic_builder *gb,
 		    const char *branch, bool fences, bool cursors,
 		    fy_generic *rowsp)
@@ -2356,6 +2370,8 @@ int fyai_inbox_list(struct fyai_ctx *ctx, struct fy_generic_builder *gb,
 					       fy_get(entry, "id", ""));
 				row = fy_assoc(gb, row, "kind",
 					       fy_get(entry, "kind", ""));
+				row = fy_assoc(gb, row, "age",
+					       inbox_age_cell(gb, entry));
 				row = fy_assoc(gb, row, "text",
 					       fy_get(entry, "text", ""));
 				rows = fy_append(gb, rows, row);
@@ -2468,7 +2484,8 @@ err_out:
 }
 
 int fyai_inbox_add(struct fyai_ctx *ctx, const char *branch, const char *lane,
-		   const char *text, unsigned long long *seqp)
+		   const char *text, long long received,
+		   unsigned long long *seqp)
 {
 	struct fy_generic_builder *gb = ctx->arena->gb;
 	fy_generic ev;
@@ -2486,7 +2503,8 @@ int fyai_inbox_add(struct fyai_ctx *ctx, const char *branch, const char *lane,
 	ev = fy_assoc(gb, ev, "kind", "text");
 	ev = fy_assoc(gb, ev, "principal", fy_null);
 	ev = fy_assoc(gb, ev, "trust", "owner");
-	ev = fy_assoc(gb, ev, "received", (long long)time(NULL));
+	ev = fy_assoc(gb, ev, "received", received > 0 ? received :
+					  (long long)time(NULL));
 	ev = fy_assoc(gb, ev, "data", fy_mapping(gb, "text", text));
 	ev = fy_assoc(gb, ev, "text", text);
 	fyai_error_check(ctx, fy_is_valid(ev), err_out,
@@ -2576,7 +2594,8 @@ err_out:
 
 int fyai_inbox_deliver(struct fyai_ctx *ctx, const char *branch,
 		       const char *lane, const char *source, const char *id,
-		       const char *text, unsigned long long *seqp)
+		       const char *text, const struct fyai_event_age *age,
+		       unsigned long long *seqp)
 {
 	struct fy_generic_builder *gb = ctx->arena->gb;
 	fy_generic ev;
@@ -2592,6 +2611,11 @@ int fyai_inbox_deliver(struct fyai_ctx *ctx, const char *branch,
 	ev = fy_assoc(gb, ev, "principal", fy_null);
 	ev = fy_assoc(gb, ev, "trust", "owner");
 	ev = fy_assoc(gb, ev, "received", (long long)time(NULL));
+	/* Store per-kind age overrides; negative fields defer to config. */
+	if (age && age->stale >= 0)
+		ev = fy_assoc(gb, ev, "stale", age->stale);
+	if (age && age->max_age >= 0)
+		ev = fy_assoc(gb, ev, "max_age", age->max_age);
 	ev = fy_assoc(gb, ev, "text", text);
 	fyai_error_check(ctx, fy_is_valid(ev), err_out,
 			 "cannot build the delivery");

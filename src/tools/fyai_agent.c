@@ -17,6 +17,7 @@
 #include "fyai_turn.h"
 #include "fyai_output.h"
 #include "fyai_event.h"
+#include "fyai_inbox.h"
 #include "fyai_subagents_source.h"
 #include "fyai_pending.h"
 #include "fyai_jsonrpc.h"
@@ -945,7 +946,7 @@ static int agent_run_turn(struct fyai_ctx *ctx, struct agent_run *r)
 		 * A wait whose owner settled since the poll is dropped.
 		 * The queue may then be empty, so the loop re-checks.
 		 */
-		if (!fyai_event_take_live_input(ctx->waitq, &input))
+		if (!fyai_inbox_take(ctx, &input))
 			break;
 
 		ctx->turn->last_message = r->turn;
