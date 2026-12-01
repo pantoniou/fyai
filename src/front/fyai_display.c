@@ -2148,6 +2148,13 @@ const struct fyai_tool_def fyai_display_defs[] = {
 };
 const size_t fyai_display_defs_count = ARRAY_SIZE(fyai_display_defs);
 
+/* Return the column width available for rendered cards and views. */
+static int fyai_card_width(const struct fyai_ctx *ctx)
+{
+	return ctx && ctx->cfg && ctx->cfg->render_width > 0 ?
+	       ctx->cfg->render_width : 80;
+}
+
 void fyai_emit_tool_call(struct fyai_ctx *ctx, FILE *mf,
 			 struct fy_generic_builder *gb,
 			 const char *name, fy_generic args,
@@ -2159,6 +2166,20 @@ void fyai_emit_tool_call(struct fyai_ctx *ctx, FILE *mf,
 	if (def && def->head) {
 		def->head(ctx, mf, gb, args, preview_lines, blocks);
 		return;
+	}
+	/*
+	 * Render MCP tool arguments as multi-line YAML so long payloads fold
+	 * cleanly by row instead of truncating as single-line JSON.
+	 */
+	if (fyai_mcp_tool_name(name) && fy_is_mapping(args) && !fy_empty(args)) {
+		s = fyai_yaml_view(gb, args, fyai_card_width(ctx));
+		if (s) {
+			fprintf(mf, "**%s**\n\n", name);
+			fyai_emit_tool_result_blocks(mf, s, preview_lines, "yaml",
+						     blocks);
+			free(s);
+			return;
+		}
 	}
 	/* Unknown tool: fall back to name + JSON arguments. */
 	s = NULL;
@@ -2725,6 +2746,24 @@ static void fyai_tool_view_cleanup(struct fyai_tool_view *tv)
 }
 
 /*
+ * Format a JSON object/array MCP tool result as multi-line YAML; return NULL
+ * for non-MCP tools, errors, or non-JSON text. Shared by live rendering and
+ * transcript replay. Caller frees the returned string.
+ */
+static char *fyai_mcp_result_yaml(struct fyai_ctx *ctx, const char *name,
+				  fy_generic result)
+{
+	const char *text;
+
+	if (!fyai_mcp_tool_name(name) || !fy_is_string(result))
+		return NULL;
+	text = fy_castp(&result, "");
+	if ((*text != '{' && *text != '[') || fyai_tool_result_is_error(text))
+		return NULL;
+	return fyai_event_yaml(text, strlen(text), fyai_card_width(ctx));
+}
+
+/*
  * Normalize @tool_call and derive everything the two presentations need: the
  * tool name, its arguments, the preview row limit, and the highlighter for the
  * result. A patch is replaced by the form the tool resolved, which carries the
@@ -2740,7 +2779,7 @@ static int fyai_tool_view_init(struct fyai_ctx *ctx, struct fyai_tool_view *tv,
 	const struct fyai_tool_def *def;
 	fy_generic gcmd;
 	fy_generic gpath;
-	char *text;
+	char *text, *yaml;
 
 	memset(tv, 0, sizeof(*tv));
 	tv->ctx = ctx;
@@ -2779,6 +2818,17 @@ static int fyai_tool_view_init(struct fyai_ctx *ctx, struct fyai_tool_view *tv,
 		tv->lang = markdown_lang_for_path(fy_castp(&gpath, ""));
 	}
 	tv->shown = tool_result;
+	/*
+	 * Render JSON MCP tool results as multi-line YAML so preview folding
+	 * breaks on rows rather than clipping horizontally.
+	 */
+	yaml = fyai_mcp_result_yaml(ctx, tv->name, tool_result);
+	if (yaml) {
+		tv->shown = fy_value(gb, yaml);
+		free(tv->lang);
+		tv->lang = strdup("yaml");
+		free(yaml);
+	}
 	/* A tool that writes its result for the user shows that instead. */
 	def = fyai_tool_find(tv->name);
 	if (def && def->format_result && fy_is_string(tool_result) && *res_str &&
@@ -3787,6 +3837,7 @@ static int render_walk_unit(void *user, const struct fyai_fragment *f)
 	struct render_walk *w = user;
 	struct fyai_ctx *ctx = render_walk_ctx(w);
 	struct fyai_cfg *cfg = ctx->cfg;
+	char *yaml;
 	int rc;
 
 	switch (f->unit) {
@@ -3828,6 +3879,15 @@ static int render_walk_unit(void *user, const struct fyai_fragment *f)
 		/* The stored source is the Markdown the tool wrote for the user. */
 		if (!strcmp(f->lang, FYAI_RESULT_MARKDOWN)) {
 			fyai_render_tool_markdown(ctx->out->sink, cfg, f->md, f->len);
+			return 0;
+		}
+		/* Match live rendering by formatting JSON MCP results as YAML. */
+		yaml = fyai_mcp_result_yaml(ctx, f->tool, f->content);
+		if (yaml) {
+			fyai_render_tool_result(ctx->out->sink, cfg,
+						fy_value(fyai_ctx_transient_gb(ctx), yaml),
+						"yaml", f->preview_lines);
+			free(yaml);
 			return 0;
 		}
 		fyai_render_tool_result(ctx->out->sink, cfg, f->content, f->lang,
@@ -5238,7 +5298,7 @@ static void fyai_print_card(struct fyai_ctx *ctx, const char *line, bool live);
 static void fyai_print_user_turn(struct fyai_ctx *ctx, const char *line,
 				 bool live)
 {
-	char *pretty = fyai_event_pretty(line);
+	char *pretty = fyai_event_pretty(line, ctx->cfg->render_width);
 
 	fyai_print_card(ctx, pretty ? pretty : line, live);
 	free(pretty);
@@ -5341,7 +5401,7 @@ int fyai_render_display_output(struct fyai_ctx *ctx, const char *tag,
 	struct fyai_cfg *cfg;
 	char *quoted = NULL;
 	size_t quotedlen = 0;
-	char *styled;
+	char *styled, *pretty;
 	FILE *mf;
 
 	if (!ctx || !tag || !markdown)
@@ -5355,7 +5415,13 @@ int fyai_render_display_output(struct fyai_ctx *ctx, const char *tag,
 		mf = open_memstream(&quoted, &quotedlen);
 		if (!mf)
 			return -1;
-		fyai_emit_blockquote(mf, markdown);
+		/*
+		 * Format event payloads as human-readable Markdown cards when
+		 * Markdown rendering is enabled.
+		 */
+		pretty = cfg->markdown ?
+			 fyai_event_pretty(markdown, fyai_card_width(ctx)) : NULL;
+		fyai_emit_blockquote(mf, pretty ? pretty : markdown);
 		fclose(mf);
 		/* The unit ends at its last row. The manager adds the separation. */
 		while (quotedlen > 1 && quoted[quotedlen - 1] == '\n' &&
@@ -5363,8 +5429,13 @@ int fyai_render_display_output(struct fyai_ctx *ctx, const char *tag,
 			quotedlen--;
 		(void)fyai_sink_unit(ctx->out->sink, FYAI_SINK_TRANSCRIPT,
 				     FYAI_FLOW_USER_CARD);
-		(void)fyai_sink_write(ctx->out->sink, FYAI_SINK_TRANSCRIPT, quoted,
-				      quotedlen);
+		if (pretty)
+			(void)fyai_sink_markdown(ctx->out->sink,
+						 FYAI_SINK_TRANSCRIPT, quoted);
+		else
+			(void)fyai_sink_write(ctx->out->sink, FYAI_SINK_TRANSCRIPT,
+					      quoted, quotedlen);
+		free(pretty);
 		fyai_flow_emitted(fyai_sink_flow(ctx->out->sink),
 				  FYAI_FLOW_USER_CARD, true);
 		free(quoted);

@@ -455,6 +455,45 @@ static void evcore_record_keep(struct fyai_evcore *core,
 	}
 }
 
+/* Maximum JSON length accepted for a kind's render template. */
+#define EVCORE_RENDER_MAX	512
+
+/*
+ * Serialize @kind's render template as an attribute-safe JSON string in @gb,
+ * escaping quotes, angle brackets, and ampersands as \uXXXX so untrusted
+ * content cannot break out of the frame attribute. Returns NULL if absent or
+ * over EVCORE_RENDER_MAX bytes.
+ */
+static const char *evcore_render_attr(struct fyai_evcore *core,
+				      struct fy_generic_builder *gb,
+				      const char *kind)
+{
+	fy_generic def = fy_get(core->kinds, kind, fy_invalid);
+	fy_generic render = fy_get(def, "render", fy_invalid);
+	const char *json, *p;
+	char *out, *o;
+	const char *attr;
+
+	if (!fy_is_mapping(render) || fy_empty(render))
+		return NULL;
+	json = emit_json_string(gb, render);
+	if (!json || strlen(json) > EVCORE_RENDER_MAX)
+		return NULL;
+	out = malloc(strlen(json) * 6 + 1);
+	if (!out)
+		return NULL;
+	for (o = out, p = json; *p; p++) {
+		if (*p == '\'' || *p == '<' || *p == '>' || *p == '&')
+			o += sprintf(o, "\\u%04x", (unsigned char)*p);
+		else
+			*o++ = *p;
+	}
+	*o = '\0';
+	attr = fy_gb_intern_string(gb, out);
+	free(out);
+	return attr;
+}
+
 /*
  * Format an event for the model as a header and <external-data> JSON block.
  * Escapes "</" as "<\/" (valid JSON) to prevent closing the framing tag.
@@ -466,7 +505,7 @@ static char *evcore_text(struct fyai_evcore *core,
 			 const char *principal, const char *trust,
 			 const char *decision)
 {
-	const char *json = emit_json_string(gb, data), *p;
+	const char *json = emit_json_string(gb, data), *p, *render;
 	char *out = NULL, *own;
 	size_t len = 0;
 	FILE *mf;
@@ -485,8 +524,12 @@ static char *evcore_text(struct fyai_evcore *core,
 		fprintf(mf, "[event '%s/%s'] %s", ev_name(core), kind, id);
 		if (principal)
 			fprintf(mf, " from %s (%s)", principal, trust);
+		render = evcore_render_attr(core, gb, kind);
 		fprintf(mf, "\n<external-data source=\"%s\" kind=\"%s\" "
-			"id=\"%s\">\n", ev_name(core), kind, id);
+			"id=\"%s\"", ev_name(core), kind, id);
+		if (render)
+			fprintf(mf, " render='%s'", render);
+		fputs(">\n", mf);
 		for (p = json; *p; p++) {
 			if (p[0] == '<' && p[1] == '/')
 				fputs("<\\", mf);
