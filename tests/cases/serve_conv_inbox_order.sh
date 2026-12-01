@@ -41,7 +41,7 @@ mock_watch
 	"$TEST_DIR/gen.log" "$FYAI_TIMEOUT_SCALE" send e1 r1 "later three" ack e1 \
 	>"$TEST_DIR/gen.out" 2>&1 ||
 	fail "the generator did not finish: $(cat "$TEST_DIR/gen.out") $(cat "$TEST_DIR/gen.log")"
-wait_requests 1
+wait_requests 3
 
 "$PYTHON" -I - "$TEST_DIR/requests.jsonl" <<'PY' || fail "the lane did not keep its order"
 import json, sys
