@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {
+      "match": {"body_contains": "messages"},
+      "repeat": true,
+      "response": {"choices":[{"message":{"role":"assistant","content":"Done."},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":2,"total_tokens":12}}
+    }
+  ]
+}

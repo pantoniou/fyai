@@ -22,6 +22,7 @@ FYAI_TEST_ENTRY(event_fmt, bodies, event_fmt_bodies)
 FYAI_TEST_ENTRY(event_fmt, not_events, event_fmt_not_events)
 FYAI_TEST_ENTRY(event_fmt, yaml, event_fmt_yaml)
 FYAI_TEST_ENTRY(event_fmt, render, event_fmt_render)
+FYAI_TEST_ENTRY(event_fmt, age, event_fmt_age)
 
 /* The event as the user reads it equals @want. */
 static int event_reads(const char *text, const char *want)
@@ -203,5 +204,68 @@ int event_fmt_render(void)
 		"**event** `src/message` C1/1.1 from U1 (owner)\n\n"
 		"```\na: 1\n```\n"));
 	printf("ok - a render template of a kind draws its events\n");
+	return 0;
+}
+
+/* Assert that fyai_event_age_words(@age) equals @want. */
+static int age_reads(long long age, const char *want)
+{
+	char buf[32];
+
+	if (strcmp(fyai_event_age_words(age, buf, sizeof(buf)), want)) {
+		fprintf(stderr, "age %lld: got '%s', want '%s'\n", age, buf, want);
+		return 0;
+	}
+	return 1;
+}
+
+/* Assert that fyai_event_aged_text(@text, @age) equals @want. */
+static int aged_reads(const char *text, long long age, const char *want)
+{
+	char *s = fyai_event_aged_text(text, age);
+	int same = s && !strcmp(s, want);
+
+	if (!same)
+		fprintf(stderr, "aged %s: got %s\n", text, s ? s : "(null)");
+	free(s);
+	return same;
+}
+
+int event_fmt_age(void)
+{
+	/* Truncate partial units; cap scaling at days. */
+	FYAI_TCHECK(age_reads(0, "0 s"));
+	FYAI_TCHECK(age_reads(59, "59 s"));
+	FYAI_TCHECK(age_reads(60, "1 min"));
+	FYAI_TCHECK(age_reads(3599, "59 min"));
+	FYAI_TCHECK(age_reads(3600, "1 h"));
+	FYAI_TCHECK(age_reads(3 * 3600 + 1800, "3 h"));
+	FYAI_TCHECK(age_reads(86400, "1 day"));
+	FYAI_TCHECK(age_reads(5 * 86400, "5 days"));
+	FYAI_TCHECK(age_reads(-5, "0 s"));
+	/* Append age annotation to bracketed event headers. */
+	FYAI_TCHECK(aged_reads("[message 'a']\nhi", 10800,
+			       "[message 'a'] (received 3 h ago)\nhi"));
+	FYAI_TCHECK(aged_reads("[event 'src/k'] e1 from u (anyone)\n"
+			       "<external-data source=\"src\" kind=\"k\" id=\"e1\">\n"
+			       "{}\n</external-data>", 90,
+			       "[event 'src/k'] e1 from u (anyone) (received 1 min ago)\n"
+			       "<external-data source=\"src\" kind=\"k\" id=\"e1\">\n"
+			       "{}\n</external-data>"));
+	FYAI_TCHECK(aged_reads("[wait 'w']", 100, "[wait 'w'] (received 1 min ago)"));
+	/* Prepend standalone bracketed line for non-header text. */
+	FYAI_TCHECK(aged_reads("plain", 7200, "[received 2 h ago]\nplain"));
+	printf("ok - the age of an event is told in words, outside its data\n");
+	/* Preserve age annotation in rendered card headers. */
+	FYAI_TCHECK(event_reads("[message 'a'] (received 3 h ago)\nhi",
+				"**message** `a` (received 3 h ago)\n\nhi\n"));
+	FYAI_TCHECK(event_reads("[event 'src/note'] n1 (received 2 days ago)\n"
+		"<external-data source=\"src\" kind=\"note\" id=\"n1\">\n"
+		"\"x\"\n</external-data>",
+		"**event** `src/note` n1 (received 2 days ago)\n\nx\n"));
+	/* Ignore "(received ...)" lines inside the event body. */
+	FYAI_TCHECK(event_reads("[agent 'a' finished]\n(received it)\nok",
+				"**agent** `a` finished\n\n(received it)\nok\n"));
+	printf("ok - the card shows when the event was received\n");
 	return 0;
 }

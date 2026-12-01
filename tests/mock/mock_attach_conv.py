@@ -39,6 +39,10 @@ KIND = {
                               "text": {"type": "string"}}},
     "conversation": ["/room"],
 }
+# How old an event of the kind may get, seconds, when the case sets it.
+for _key in ("stale", "max_age"):
+    if os.environ.get("MOCK_ATTACH_" + _key.upper()):
+        KIND[_key] = int(os.environ["MOCK_ATTACH_" + _key.upper()])
 
 
 def record(**fields):

@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "match": {"body_contains": "slow one"},
+      "wait_for": "release-slow",
+      "response": {"choices":[{"message":{"role":"assistant","content":"Slow done."},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":2,"total_tokens":12}}
+    },
+    {
+      "match": {"body_contains": "messages"},
+      "repeat": true,
+      "response": {"choices":[{"message":{"role":"assistant","content":"Done."},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":2,"total_tokens":12}}
+    }
+  ]
+}
