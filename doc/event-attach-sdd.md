@@ -101,14 +101,18 @@ The lifetime of section 7, for the sources of step 1.
   grace resumes it**. The socket permissions are the whole authority until
   the tokens of section 8; a live generator is never displaced (`runs
   already`).
-- **The cursor outlives the session.** Every published ack with a cursor of
-  an attached source is written to `.fyai/sources/NAME.cursor` of the project
-  (a new file, `fsync`, rename: one line, up to 1024 bytes of printable
-  characters; a cursor that is not plain is not kept). A new source with no
-  detached state starts from that cursor, so a restart of the owner, or an
-  attach after the grace, tells the generator where fyai got to. The ring of
-  ids is not kept: a generator that sends again what is before the cursor is
-  delivered twice.
+- **The cursor outlives the session.** The cursor that fyai holds for a
+  source is a member of the **store of the owner's branch** (`cursor`, source
+  -> cursor), stored by the same root that stores the turn that holds the
+  newest event of the source (doc/event-durability-sdd.md, section 3.3, as
+  built in step 2 of that design). There is no file: step 2 of this design
+  wrote `.fyai/sources/NAME.cursor`, and it was removed. A new source with no
+  detached state starts from the cursor of the branch, so a restart of the
+  owner, or an attach after the grace, tells the generator where fyai got to,
+  and a cursor that is not published is never in it. The ring of ids is not
+  kept for an event that went to a member of a conversation (its turn is on
+  the member's branch): a generator that sends again what is before the
+  cursor can be delivered twice.
 - **Heartbeat.** `ping` (seconds, default 30, `0` never) of the entry: the
   owner sends the `ping` of MCP through the tunnel every that many seconds. A
   tick that finds the last ping unanswered is a miss; three in a row detach
@@ -404,7 +408,8 @@ generator knowing, and the owner can restart without the generator knowing.
   counted and moves the cursor, which the generator learns when it attaches
   again; it is not sent to a generator that went.)
 - **Cursor per name.** The owner remembers the cursor of every attached name
-  for the grace period and in the project's source state after it, so a
+  for the grace period in memory and in the root of its branch after it
+  (section 1.2), so a
   reconnecting generator learns where fyai got to and resends the rest. The
   seen ring covers a resend of what fyai has. This is the at-least-once of
   the handshake, with the attach as another way to start it.

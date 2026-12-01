@@ -1,9 +1,10 @@
 # Software Design Document: Durable event delivery
 
 - **Project:** pantoniou/fyai
-- **Status:** Step 1 is built (section 14): the inbox, the lanes and
-  fences, the replay, the accept commit and the `inbox` command, for the
-  built-in sources. Steps 2 to 4 of section 11 are not. It rests on the event
+- **Status:** Steps 1 and 2 are built (sections 14 and 15): the inbox, the
+  lanes and fences, the replay, the accept commit and the `inbox` command,
+  for the built-in sources, and the cursor of the sources that send again in
+  the store. Steps 3 and 4 of section 11 are not. It rests on the event
   core (`src/events/fyai_evcore.[ch]`, `doc/event-sources-sdd.md`), on
   attached sources (`doc/event-attach-sdd.md`) and on the store: the arena,
   the CASed root and the ref log (`doc/branching.md`, `fyai_publish_root()`).
@@ -24,10 +25,10 @@ event is lost or doubled today:
 2. **The queue of accepted events** is in memory until the next turn.
 3. **The seen-id ring** is in memory, so a resend after a restart is
    delivered twice even if the first copy is in the transcript.
-4. **The cursor of an attached source** is a separate file
-   (`.fyai/sources/NAME.cursor`). Publishing a turn and writing the file are
-   two writes: a crash between them replays an event that is already in the
-   transcript.
+4. **The cursor of an attached source** was a separate file
+   (`.fyai/sources/NAME.cursor`). Publishing a turn and writing the file were
+   two writes: a crash between them replayed an event that is already in the
+   transcript. (Gone in step 2: section 3.3.)
 5. **A conversation event handed to a member** through `remote_deliver` is
    lost if the member ends before it publishes. The owner is told, and only a
    source that resends can recover.
@@ -180,6 +181,36 @@ invocation is, and the CAS of the root arbitrates.
   creates the branch first, as it does for a conversation
   (`fyai_branch_create_empty()`).
 
+### 3.3 The cursor of a source
+
+The cursor of a source that sends again (an MCP or attached source, which
+holds an event until fyai acknowledges it) is a store member beside the fence:
+`cursor`, a mapping from the name of the source to the cursor that it gave the
+newest event that fyai stored. It is written by the root that stores the turn
+that holds that event, as the fence of its lane is, so no root holds a turn
+without the cursor of its events, and no root holds a cursor of an event that
+no root holds. It replaces the file `.fyai/sources/NAME.cursor`.
+
+- **Events that the owner takes in a turn.** The event has the seq of a lane
+  of its source, with no entry in the inbox (the source holds the event, so
+  the owner does not). The fence of the lane passes it with the turn, and the
+  cursor of the newest event that the fence passes goes in the same publish.
+- **Events that went to a member of a conversation.** The owner has no turn
+  for them: the member's branch holds the event. The member's `published` ack
+  is a note on the owner (`fyai_inbox_note_cursor()`), and the next publish of
+  the owner's branch stores it, by a flush on the loop. The window between the
+  member's turn and that flush is the one in which a crash of the owner makes
+  the source send the event again: it can be delivered twice, and the source
+  is told the cursor of the last stored event. Delivery through the member's
+  inbox (section 4, step 3) closes it.
+- **The branch is stored for it.** A session whose branch was named with
+  `-b` and has no exchange yet does not store the branch; a delivery or a
+  cursor that waits is state, so the publish stores the branch, empty as it
+  is. (The root session of `fyai -b NAME serve` is the case.)
+- **Reading.** The attach and `initialize` of a source read `cursor` of the
+  entry that the session last read or wrote, and a note not stored yet is
+  newer.
+
 ## 4. Delivery to a member
 
 For a conversation event the owner today sends the text to the member's
@@ -312,9 +343,10 @@ Hermetic, with a store that a killed process leaves:
    replay at start and on follow, the ids in turns (for sources that
    resend); the dedup ring rebuilt from them. Built-in and in-process
    sources only.
-2. The cursor of attached sources from the fence of their lane; the `.cursor`
-   file removed. (The two-level ack on the real commits is built for
-   `agents`; see section 14.)
+2. **Built.** The cursor of sources that send again in the store, stored
+   by the root that stores the turn; the `.cursor` file removed (section 15).
+   (The two-level ack on the real commits is built for `agents`; see
+   section 14.)
 3. Delivery to a member through its inbox, with the wake request.
 4. Age and `durable`/`max_age` per kind.
 
@@ -472,3 +504,63 @@ record the fences), `inbox_fork` (a fork starts with no deliveries and no
 fences), `inbox_seen` (the resend of an event that a stored turn holds is
 dropped after a restart). Breaking the fence, the replay (follow and lane
 start), the ring rebuild or the clear at the fork each fails one of them.
+
+## 15. Step 2, as built
+
+**What it does.** The cursor of a source that sends again is the store member
+`cursor` of the branch of the owner (section 3.3), listed by
+`fyai inbox list --cursors [BRANCH]`. The attach answer and `initialize` read
+it. The file `.fyai/sources/NAME.cursor`, its writing, its `fsync`, its
+loading and its limits are gone. A started MCP source gets its cursor from the
+branch at `initialize` too, when fyai has none in memory (before, only a
+source that restarted inside one session did).
+
+**Where it is.**
+
+| What | Where |
+|---|---|
+| the member: decode, store build, containment, fork clear | `src/store/fyai_branch.[ch]`, `fyai_storage.c` |
+| the staged cursors | `src/store/fyai_branch_state.h` (`cursor_adv`) |
+| lane of a source that sends again, cursor with the fence, notes | `src/events/fyai_evcore.c`, `src/loop/fyai_waitq.[ch]` |
+| stage, apply, read, `fyai_inbox_note_cursor()` | `src/events/fyai_inbox.[ch]` |
+| attach and `initialize` read the cursor, the file code removed | `src/mcp/fyai_mcp.c` |
+| `inbox list --cursors` | `src/store/fyai_storage.c`, `src/cmd/fyai_cmd_inbox.c`, `data/commands.yaml` |
+
+**Differences from the first plan.**
+
+- **The cursor is not in the turn.** The plan put it in the turn's metadata
+  (`metadata.seen` or beside it), and the attach would read the newest turn
+  that has one. An event that goes to a member of a conversation is in no turn
+  of the owner's branch, and that is the case of the Slack source, so the
+  cursor is a store member written by the root that stores the turn, or by the
+  flush after the member's ack. The ids of resending sources stay in the turn.
+- **An event of a source that sends again has a lane.** It takes a seq and
+  passes with the fence like a built-in event, but it has no entry in the
+  inbox. Its ack now waits for the publish that passes the fence, as a durable
+  event's does, so the cursor in the ack is the one that the root holds.
+- **The branch is stored for a cursor.** `storage_session_defer()` and the
+  skip of a branch with no state both yield to a delivery or a cursor that
+  waits. This also stores a branch that step 1 kept in memory.
+
+**Tests.** `serve_attach_resume` reads the cursors of the owner's branch
+(`short` k1 after the grace, `slack` c6) and finds no `.fyai/sources`.
+`serve_attach_cursor` kills the owner and the server with no word while the
+model of the owner waits in the turn of the first of two events: the root
+holds the cursor of the stored event (c1), not of the one that waits behind
+it, no file keeps it, and an attach to a server that started again is told c1
+in the answer and in `initialize`. Breaking the read of the cursor, the cursor
+that the fence carries, and the note of a member's ack each fails one or both
+of them.
+
+**Not built, and not tested.**
+
+- A cursor over 1024 bytes is not stored.
+- A source that is not in `sources` and attaches under `sources_attach: any`
+  gets a cursor like any other; nothing removes the cursor of a source that
+  never comes back.
+- With no durable arena (a transient session) no cursor is kept.
+- The member's ack of a conversation event is stored by a flush: a crash of
+  the owner in that window delivers the event twice (section 3.3).
+- That the cursor and the turn are in one root is by construction (the cursor
+  is staged with the fence and applied in `fyai_branches_commit()`); no test
+  reads each root of the ref log.

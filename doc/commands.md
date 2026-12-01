@@ -3011,11 +3011,12 @@ With no command, `list` runs.
 
 list the deliveries that wait, or the fences
 
-**Usage:** `fyai inbox list [--fences] [BRANCH]`
+**Usage:** `fyai inbox list [--fences] [--cursors] [BRANCH]`
 
 List the deliveries of the inbox of BRANCH (the current one) that no
 turn has taken, as the published root has them. With `--fences`,
-list the fence of each lane instead.
+list the fence of each lane instead; with `--cursors`, the cursor
+that the branch holds for each source that sends events again.
 
 
 ### Arguments
@@ -3029,6 +3030,7 @@ list the fence of each lane instead.
 | Option | Description |
 | --- | --- |
 | `--fences` | list the fence of each lane |
+| `--cursors` | list the cursor of each source |
 | `--output FORMAT` | write the result as markdown, json, or yaml; see `help output` |
 | `-h`, `--help` | show this help |
 
@@ -6710,11 +6712,12 @@ With no command, `list` runs.
 
 list the deliveries that wait, or the fences
 
-**Usage:** `/inbox list [--fences] [BRANCH]`
+**Usage:** `/inbox list [--fences] [--cursors] [BRANCH]`
 
 List the deliveries of the inbox of BRANCH (the current one) that no
 turn has taken, as the published root has them. With `--fences`,
-list the fence of each lane instead.
+list the fence of each lane instead; with `--cursors`, the cursor
+that the branch holds for each source that sends events again.
 
 
 ### Arguments
@@ -6728,6 +6731,7 @@ list the fence of each lane instead.
 | Option | Description |
 | --- | --- |
 | `--fences` | list the fence of each lane |
+| `--cursors` | list the cursor of each source |
 | `-h`, `--help` | show this help |
 
 ## /inbox add
