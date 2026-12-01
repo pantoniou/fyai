@@ -20,11 +20,13 @@
 FYAI_TEST_ENTRY(event_fmt, headers, event_fmt_headers)
 FYAI_TEST_ENTRY(event_fmt, bodies, event_fmt_bodies)
 FYAI_TEST_ENTRY(event_fmt, not_events, event_fmt_not_events)
+FYAI_TEST_ENTRY(event_fmt, yaml, event_fmt_yaml)
+FYAI_TEST_ENTRY(event_fmt, render, event_fmt_render)
 
 /* The event as the user reads it equals @want. */
 static int event_reads(const char *text, const char *want)
 {
-	char *s = fyai_event_pretty(text);
+	char *s = fyai_event_pretty(text, 80);
 	int same = s && !strcmp(s, want);
 
 	if (!same)
@@ -72,7 +74,7 @@ int event_fmt_bodies(void)
 		"[event 'src/note'] n1\n"
 		"<external-data source=\"src\" kind=\"note\" id=\"n1\">\n"
 		"\"x\"\n</external-data>",
-		"**event** `src/note` n1\n\n```json\n\"x\"\n```\n"));
+		"**event** `src/note` n1\n\nx\n"));
 	printf("ok - the body of an event is drawn under its header\n");
 	/* The data of a source as JSON, and how to answer it after. */
 	FYAI_TCHECK(event_reads(
@@ -80,7 +82,7 @@ int event_fmt_bodies(void)
 		"<external-data source=\"src\" kind=\"message\" id=\"C1/1.1\">\n"
 		"{\"text\": \"hi\"}\n</external-data>\n"
 		"Answer with mcp__src__reply and event \"C1/1.1\".",
-		"**event** `src/message` C1/1.1\n\n```json\n{\"text\": \"hi\"}\n```\n"
+		"**event** `src/message` C1/1.1\n\n```\ntext: hi\n```\n"
 		"\nAnswer with mcp__src__reply and event \"C1/1.1\".\n"));
 	/* A frame with text glued to its end is not a frame. */
 	FYAI_TCHECK(event_reads(
@@ -95,13 +97,111 @@ int event_fmt_bodies(void)
 
 int event_fmt_not_events(void)
 {
-	FYAI_TCHECK(fyai_event_pretty("hello") == NULL);
-	FYAI_TCHECK(fyai_event_pretty("") == NULL);
-	FYAI_TCHECK(fyai_event_pretty(NULL) == NULL);
-	FYAI_TCHECK(fyai_event_pretty("[not an event]") == NULL);
-	FYAI_TCHECK(fyai_event_pretty("[Upper 'x' ok]") == NULL);
-	FYAI_TCHECK(fyai_event_pretty("[wait 'unclosed") == NULL);
-	FYAI_TCHECK(fyai_event_pretty("[wait 'x' no bracket") == NULL);
+	FYAI_TCHECK(fyai_event_pretty("hello", 80) == NULL);
+	FYAI_TCHECK(fyai_event_pretty("", 80) == NULL);
+	FYAI_TCHECK(fyai_event_pretty(NULL, 80) == NULL);
+	FYAI_TCHECK(fyai_event_pretty("[not an event]", 80) == NULL);
+	FYAI_TCHECK(fyai_event_pretty("[Upper 'x' ok]", 80) == NULL);
+	FYAI_TCHECK(fyai_event_pretty("[wait 'unclosed", 80) == NULL);
+	FYAI_TCHECK(fyai_event_pretty("[wait 'x' no bracket", 80) == NULL);
 	printf("ok - a line that is not an event is shown as it is\n");
+	return 0;
+}
+
+/* The event as the user reads it at @width columns equals @want. */
+static int event_reads_at(const char *text, int width, const char *want)
+{
+	char *s = fyai_event_pretty(text, width);
+	int same = s && !strcmp(s, want);
+
+	if (!same)
+		fprintf(stderr, "event %s: got\n%s\n", text, s ? s : "(null)");
+	free(s);
+	return same;
+}
+
+/* An event of a source whose frame has @attrs and holds @json. */
+static const char *framed(const char *attrs, const char *json)
+{
+	static char buf[4096];
+
+	snprintf(buf, sizeof(buf), "[event 'src/message'] C1/1.1 from U1 (owner)\n"
+		 "<external-data source=\"src\" kind=\"message\" id=\"C1/1.1\"%s>\n"
+		 "%s\n</external-data>", attrs, json);
+	return buf;
+}
+#define FRAME(attrs, json) framed(attrs, json)
+
+int event_fmt_yaml(void)
+{
+	/* A mapping is a mapping of YAML, key by key. */
+	FYAI_TCHECK(event_reads(FRAME("", "{\"user\":\"U1\",\"n\":2,\"l\":[1,2]}"),
+		"**event** `src/message` C1/1.1 from U1 (owner)\n\n"
+		"```\nuser: U1\nn: 2\nl:\n- 1\n- 2\n```\n"));
+	/* A long string is folded to the card, and keeps its value. */
+	FYAI_TCHECK(event_reads_at(FRAME("", "{\"t\":\"aaa bbb ccc ddd eee fff "
+		"ggg hhh iii jjj kkk lll mmm nnn ooo ppp qqq rrr sss ttt uuu vvv "
+		"www xxx yyy zzz\"}"), 80,
+		"**event** `src/message` C1/1.1 from U1 (owner)\n\n"
+		"```\nt: aaa bbb ccc ddd eee fff ggg hhh iii jjj kkk lll mmm "
+		"nnn ooo ppp qqq rrr sss ttt\n  uuu vvv www xxx yyy zzz\n```\n"));
+	/* Multi-line strings emit as YAML block scalars. */
+	FYAI_TCHECK(event_reads(FRAME("", "{\"t\":\"one\\ntwo\"}"),
+		"**event** `src/message` C1/1.1 from U1 (owner)\n\n"
+		"```\nt: |-\n  one\n  two\n```\n"));
+	/* Invalid JSON falls back to raw json-fenced text. */
+	FYAI_TCHECK(event_reads(FRAME("", "{not json"),
+		"**event** `src/message` C1/1.1 from U1 (owner)\n\n"
+		"```json\n{not json\n```\n"));
+	/* Payload backticks must not terminate the surrounding fence. */
+	FYAI_TCHECK(event_reads(FRAME("", "{\"t\":\"```x\"}"),
+		"**event** `src/message` C1/1.1 from U1 (owner)\n\n"
+		"````\nt: '```x'\n````\n"));
+	printf("ok - the data of an event is drawn as YAML\n");
+	return 0;
+}
+
+int event_fmt_render(void)
+{
+	const char *tmpl = " render='{\"title\":\"{user} in {channel}\","
+			   "\"text\":\"text\",\"hide\":[\"ts\"]}'";
+	const char *data = "{\"user\":\"U1\",\"channel\":\"C1\",\"ts\":\"1.1\","
+			   "\"text\":\"hello there, a line that wraps at the card\\n"
+			   "second line\",\"x\":1}";
+
+	/* Render title, wrapped text block, and remaining fields as YAML. */
+	FYAI_TCHECK(event_reads_at(FRAME("", data), 80,
+		"**event** `src/message` C1/1.1 from U1 (owner)\n\n"
+		"```\nuser: U1\nchannel: C1\nts: 1.1\n"
+		"text: |-\n  hello there, a line that wraps at the card\n"
+		"  second line\nx: 1\n```\n"));
+	FYAI_TCHECK(event_reads_at(FRAME(tmpl, data), 44,
+		"**event** `src/message` C1/1.1 from U1 (owner)\n\n"
+		"**U1 in C1**\n\n"
+		"```\nhello there, a line that wraps\nat the card\nsecond line\n```\n\n"
+		"```\nuser: U1\nchannel: C1\nx: 1\n```\n"));
+	/* Respect wrap=false without splitting long lines. */
+	FYAI_TCHECK(event_reads_at(FRAME(" render='{\"text\":\"text\","
+		"\"wrap\":false}'", "{\"text\":\"aaa bbb ccc ddd\"}"), 20,
+		"**event** `src/message` C1/1.1 from U1 (owner)\n\n"
+		"```\naaa bbb ccc ddd\n```\n"));
+	/* Flatten newlines and escape Markdown metacharacters in titles. */
+	FYAI_TCHECK(event_reads(FRAME(" render='{\"title\":\"*{a}*\"}'",
+		"{\"a\":\"x\\ny\"}"),
+		"**event** `src/message` C1/1.1 from U1 (owner)\n\n"
+		"**\\*x y\\***\n\n```\na: |-\n  x\n  y\n```\n"));
+	/* Ignore malformed render templates and fall back to plain YAML. */
+	FYAI_TCHECK(event_reads(FRAME(" render='[1]'", "{\"a\":1}"),
+		"**event** `src/message` C1/1.1 from U1 (owner)\n\n"
+		"```\na: 1\n```\n"));
+	FYAI_TCHECK(event_reads(FRAME(" render='{\"text\":\"a b\"}'",
+		"{\"a\":1}"),
+		"**event** `src/message` C1/1.1 from U1 (owner)\n\n"
+		"```\na: 1\n```\n"));
+	/* Skip text-block rendering when the target field is not a string. */
+	FYAI_TCHECK(event_reads(FRAME(" render='{\"text\":\"a\"}'", "{\"a\":1}"),
+		"**event** `src/message` C1/1.1 from U1 (owner)\n\n"
+		"```\na: 1\n```\n"));
+	printf("ok - a render template of a kind draws its events\n");
 	return 0;
 }
