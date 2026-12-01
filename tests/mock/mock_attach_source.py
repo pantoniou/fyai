@@ -13,7 +13,9 @@ usage: mock_attach_source.py SOCKET LOG SCALE [MODE]
 
 MODE is basic (the default: attach, events, rejections, the name held),
 resume (detach and attach again within the grace), grace (attach again after
-a grace that is over) or mute (stop answering the pings).
+a grace that is over), mute (stop answering the pings), kill1 (two events,
+the second waits behind the first, and the end of the generator) or kill2
+(attach to a server that started again and send what was not acknowledged).
 """
 import json
 import socket
@@ -105,12 +107,20 @@ def event(p, kind, ident, cursor, data):
                       "data": data}})
 
 
-def serve(p, until, listed=None, mute=False):
+def serve(p, until, listed=None, mute=False, stop=None):
     """Answer the owner; `listed` sends the events once the kinds went;
-    return when `until` says. `mute` leaves the pings unanswered."""
+    return when `until` says, or when `stop` does (it is asked at least
+    once a second). `mute` leaves the pings unanswered."""
     sent = False
     while True:
-        f = p.frame()
+        try:
+            f = p.frame(1 if stop else 20)
+        except socket.timeout:
+            if stop and stop():
+                return
+            continue
+        if stop and stop():
+            return
         if f is None:
             record(closed=True)
             return
@@ -273,4 +283,36 @@ def mute():
     record(done=True)
 
 
-{"basic": basic, "resume": resume, "grace": grace, "mute": mute}[mode]()
+def kill1():
+    """Two events: the model of the owner waits in the turn of the first, so
+    the second is accepted and waits behind it. The generator ends with both
+    sent and neither acknowledged."""
+    p, r = attach(time.monotonic() + 30 * scale, "local")
+    assert r["subtype"] == "success", r
+    sent = []
+
+    def both(q):
+        event(q, "message", "e1", "c1", {"room": "r1", "text": "hello one"})
+        event(q, "message", "e2", "c2", {"room": "r1", "text": "hello two"})
+        sent.append(time.monotonic())
+
+    serve(p, lambda m: False, both,
+          stop=lambda: sent and time.monotonic() - sent[0] > 1.0)
+    record(sent=True)
+    p.s.close()
+
+
+def kill2():
+    """The server started again: what fyai says it has is the cursor of the
+    event whose turn was stored, not of the one that waited behind it."""
+    p, r = attach(time.monotonic() + 30 * scale, "local")
+    assert r["subtype"] == "success", r
+    record(attached=r["response"])
+    serve(p, acked_id("e2"), lambda q: event(
+        q, "message", "e2", "c2", {"room": "r1", "text": "hello two"}))
+    p.s.close()
+    record(done=True)
+
+
+{"basic": basic, "resume": resume, "grace": grace, "mute": mute,
+ "kill1": kill1, "kill2": kill2}[mode]()

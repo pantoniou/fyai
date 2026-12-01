@@ -1,0 +1,49 @@
+{
+  "steps": [
+    {
+      "repeat": true,
+      "delay": 120,
+      "response": {
+        "choices": [
+          {
+            "message": {
+              "role": "assistant",
+              "content": "slow"
+            },
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 10,
+          "completion_tokens": 2,
+          "total_tokens": 12
+        }
+      },
+      "match": {
+        "body_contains": "hello one"
+      }
+    },
+    {
+      "repeat": true,
+      "response": {
+        "choices": [
+          {
+            "message": {
+              "role": "assistant",
+              "content": "Noted."
+            },
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 10,
+          "completion_tokens": 2,
+          "total_tokens": 12
+        }
+      },
+      "match": {
+        "body_contains": "messages"
+      }
+    }
+  ]
+}

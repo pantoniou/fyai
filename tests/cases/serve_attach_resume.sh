@@ -48,6 +48,10 @@ run_mode resume
 run_mode grace
 run_mode mute
 
+# The cursors that the branch of the owner holds, from the published root.
+"$FYAI_BIN" inbox list --cursors --output json owner >"$TEST_DIR/cursors.json" 2>&1 ||
+	fail "cannot list the cursors: $(cat "$TEST_DIR/cursors.json")"
+
 "$PYTHON" -I - "$TEST_DIR" <<'PY' || fail "the lifetime of the sources is not as expected"
 import json, sys
 d = sys.argv[1]
@@ -82,7 +86,12 @@ assert not rejected, rejected
 r = rows("grace")
 assert [x for x in r if "after_grace" in x][0]["after_grace"]["cursor"] == "k1", r
 assert len(acks("grace", "s1")) == 2, acks("grace", "s1")
-assert open(f"{d}/a/.fyai/sources/short.cursor").read().strip() == "k1"
+# The cursor is in the store, in the root of the owner's branch: no file.
+import os
+assert not os.path.exists(f"{d}/a/.fyai/sources"), os.listdir(f"{d}/a/.fyai")
+held = {r["source"]: r["cursor"] for r in json.load(open(f"{d}/cursors.json"))}
+assert held.get("short") == "k1", held
+assert held.get("slack") == "c6", held
 
 # mute: given up after missed pings, long before the timeout of a request.
 r = rows("mute")
