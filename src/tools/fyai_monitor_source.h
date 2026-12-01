@@ -16,40 +16,46 @@ struct fyai_ctx;
 struct fyai_monitor_source {
 	struct fyai_evcore ev;
 	struct fyai_ctx *session;
-	bool ready;			/* the kinds and the policy are set */
-	unsigned long seq;		/* for the ids of the events */
+	bool ready;			/* kinds and policy initialized */
+	unsigned long seq;		/* monotonic event ID counter */
 };
 
-/* How a monitor ended: the state of the kind `ended`. */
+/* Termination reason reported by `ended` events. */
 enum fyai_monitor_end {
-	FYAI_MONITOR_ENDED,	/* the command ended */
-	FYAI_MONITOR_FAILED,	/* it ended with a failure */
-	FYAI_MONITOR_LIMIT,	/* its time limit passed */
-	FYAI_MONITOR_STOPPED,	/* it sent too many events: a firehose */
-	FYAI_MONITOR_SHELL,	/* a command in the background ended */
+	FYAI_MONITOR_ENDED,	/* command exited cleanly */
+	FYAI_MONITOR_FAILED,	/* command exited with error */
+	FYAI_MONITOR_LIMIT,	/* time limit expired */
+	FYAI_MONITOR_STOPPED,	/* event rate limit exceeded */
+	FYAI_MONITOR_SHELL,	/* background shell command exited */
 };
 
 /*
- * The core of the source of @ctx, made with its kinds and the policy of
- * `monitor.events` the first time. With no setting, a monitor is trusted as
- * the owner is, as the model started it, and every event reaches the model.
+ * Return the `monitor` event core for @ctx, lazily initializing its kinds
+ * and `monitor.events` policy. Defaults to owner trust with all events waking
+ * the model.
  */
 struct fyai_evcore *fyai_monitor_source_core(struct fyai_ctx *ctx);
 
-/* The lines @text of the monitor @name, as one event. */
+/* Emit a `lines` event containing @text for monitor @name. */
 void fyai_monitor_source_lines(struct fyai_ctx *ctx, const char *name,
 			       const char *text);
 
 /*
- * The end of the monitor @name: @seconds is its limit for `limit`, @events
- * the most events for `stopped`, and @status the result of a command in the
- * background for `shell`.
+ * Emit an `ended` event for monitor @name: @seconds gives the timeout for
+ * FYAI_MONITOR_LIMIT, @events the cap for FYAI_MONITOR_STOPPED, and @status
+ * the exit summary for FYAI_MONITOR_SHELL.
  */
 void fyai_monitor_source_ended(struct fyai_ctx *ctx, const char *name,
 			       enum fyai_monitor_end how, long long seconds,
 			       long long events, const char *status);
 
-/* Release what the source holds, before its session goes. */
+/*
+ * Emit a `restarted` event after session recovery; @what is "monitor" or "shell".
+ */
+void fyai_monitor_source_restarted(struct fyai_ctx *ctx, const char *name,
+				   const char *what);
+
+/* Release event-core resources before @ctx teardown. */
 void fyai_monitor_source_release(struct fyai_ctx *ctx);
 
 #endif /* FYAI_MONITOR_SOURCE_H */

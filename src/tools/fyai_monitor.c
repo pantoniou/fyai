@@ -540,9 +540,7 @@ int fyai_monitor_restore(struct fyai_ctx *ctx, fy_generic record)
 		run->limit_ms = limit;
 		run->until = until;
 	}
-	(void)fyai_event_injectf(ctx->waitq, "[%s '%s' restarted: the session was "
-		"lost and the command ran again; its earlier output can print "
-		"again]", kind, nm);
+	fyai_monitor_source_restarted(ctx, nm, quiet ? "shell" : "monitor");
 	return 0;
 err:
 	return -1;

@@ -22,6 +22,7 @@
 #define MONITOR_SOURCE "monitor"
 #define MONITOR_LINES "lines"
 #define MONITOR_ENDED "ended"
+#define MONITOR_RESTARTED "restarted"
 #define MONITOR_ID_PREFIX "monitor-"
 
 static struct fyai_monitor_source *monitor_of(const struct fyai_evcore *core)
@@ -165,6 +166,17 @@ static char *monitor_ev_text(struct fyai_evcore *core,
 			      fy_castp(&glines, ""));
 		return rc < 0 ? NULL : out;
 	}
+	if (!strcmp(kind, MONITOR_RESTARTED)) {
+		fy_generic gwhat = fy_get(data, "what", fy_invalid);
+		const char *what = fy_is_string(gwhat) ? fy_castp(&gwhat, "") : "";
+
+		if (strcmp(what, "monitor") && strcmp(what, "shell"))
+			return NULL;
+		rc = asprintf(&out, "[%s '%s' restarted: the session was lost and "
+			      "the command ran again; its earlier output can "
+			      "print again]", what, name);
+		return rc < 0 ? NULL : out;
+	}
 	if (strcmp(kind, MONITOR_ENDED) || !fy_is_string(gstate))
 		return NULL;
 	state = fy_castp(&gstate, "");
@@ -240,7 +252,18 @@ static fy_generic monitor_ev_kinds(struct fy_generic_builder *gb)
 	schema = fy_assoc(gb, schema, "required",
 			  fy_sequence(gb, "monitor", "state"));
 	schema = fy_assoc(gb, schema, "properties", props);
-	return fy_assoc(gb, kinds, MONITOR_ENDED,
+	kinds = fy_assoc(gb, kinds, MONITOR_ENDED,
+			 fy_mapping(gb, "principal", "/monitor", "schema", schema));
+
+	/* Emitted when a monitor or background shell restarts after recovery. */
+	props = fy_mapping(gb, "monitor", string);
+	props = fy_assoc(gb, props, "what", fy_mapping(gb, "enum",
+				fy_sequence(gb, "monitor", "shell")));
+	schema = fy_mapping(gb, "type", "object");
+	schema = fy_assoc(gb, schema, "required",
+			  fy_sequence(gb, "monitor", "what"));
+	schema = fy_assoc(gb, schema, "properties", props);
+	return fy_assoc(gb, kinds, MONITOR_RESTARTED,
 			fy_mapping(gb, "principal", "/monitor", "schema", schema));
 }
 
@@ -334,6 +357,19 @@ void fyai_monitor_source_ended(struct fyai_ctx *ctx, const char *name,
 	if (how == FYAI_MONITOR_SHELL && status)
 		data = fy_assoc(gb, data, "status", status);
 	monitor_send(ctx, name, MONITOR_ENDED, data);
+}
+
+void fyai_monitor_source_restarted(struct fyai_ctx *ctx, const char *name,
+				   const char *what)
+{
+	struct fy_generic_builder *gb = fyai_ctx_transient_gb(ctx);
+
+	if (!gb) {
+		fyai_warning(ctx, "an event of the monitor '%s' was lost", name);
+		return;
+	}
+	monitor_send(ctx, name, MONITOR_RESTARTED,
+		     fy_assoc(gb, fy_mapping(gb, "monitor", name), "what", what));
 }
 
 /*

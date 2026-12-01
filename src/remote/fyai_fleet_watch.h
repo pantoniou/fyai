@@ -102,9 +102,25 @@ char *fyai_fleet_panel_source(fy_generic rows, const char *const *marks,
 void fyai_fleet_watch_abandon(struct fyai_fleet_watch *fw);
 
 /*
- * The core of the built-in source `fleet` of @ctx, made with its kinds and its
- * policy the first time: `/event` makes events of it by hand.
+ * Return @ctx's `fleet` event core, lazily registering kinds and `fleet.events`
+ * policy (also used by `/event`).
  */
 struct fyai_evcore *fyai_fleet_event_core(struct fyai_ctx *ctx);
+
+/* Fleet lifecycle notice codes for `session_notice` events. */
+enum fyai_fleet_notice {
+	FYAI_FLEET_STARTED_ROOT_LOST,	/* task started after root restart */
+	FYAI_FLEET_RESTARTED_LOST,	/* member process lost and restarted */
+	FYAI_FLEET_RESTARTED_CRASHED,	/* member process crashed and restarted */
+	FYAI_FLEET_STARTED_FROM_QUEUE,	/* queued task started on free slot */
+	FYAI_FLEET_DROPPED_QUEUE,	/* queued task failed to start */
+};
+
+/*
+ * Emit a `fleet` `session_notice` event for member @name (PROJECT:BRANCH)
+ * describing lifecycle action @what.
+ */
+void fyai_fleet_notice(struct fyai_ctx *ctx, const char *name,
+		       enum fyai_fleet_notice what);
 
 #endif

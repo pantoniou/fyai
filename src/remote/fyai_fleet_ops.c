@@ -1063,15 +1063,13 @@ int fyai_fleet_dequeue(struct fyai_ctx *ctx)
 					 name, cause && *cause ? cause : "no cause");
 			free(cause);
 			fyai_diag_reset(fyai_ctx_diag(ctx));
-			(void)fyai_event_injectf(ctx->fleet->waitq, "[session '%s' dropped: "
-				"its queued task could not start]", name);
+			fyai_fleet_notice(ctx, name, FYAI_FLEET_DROPPED_QUEUE);
 			continue;
 		}
 		if (fyai_fleet_watch_add(ctx, name))
 			fyai_warning(ctx, "fleet: '%s' runs, but this session does not "
 				     "hear of it", name);
-		(void)fyai_event_injectf(ctx->fleet->waitq, "[session '%s' started: a "
-			"place became free for its queued task]", name);
+		fyai_fleet_notice(ctx, name, FYAI_FLEET_STARTED_FROM_QUEUE);
 		started++;
 	}
 	return started;

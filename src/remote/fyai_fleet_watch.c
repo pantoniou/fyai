@@ -213,6 +213,7 @@ static void fleet_watch_titles(struct fyai_ctx *ctx)
  */
 #define FLEET_SOURCE "fleet"
 #define FLEET_KIND "session_state"
+#define FLEET_NOTICE "session_notice"
 
 static struct fyai_fleet_watch *fleet_of_core(const struct fyai_evcore *core)
 {
@@ -326,7 +327,33 @@ static char *fleet_ev_text(struct fyai_evcore *core,
 	char *out = NULL;
 	int rc;
 
+	fy_generic reason = fy_get(data, "reason", fy_invalid);
+
 	(void)core, (void)gb, (void)id;
+	if (!strcmp(kind, FLEET_NOTICE)) {
+		const char *why = fy_is_string(reason) ? fy_castp(&reason, "") : "";
+
+		if (!strcmp(why, "root_lost"))
+			rc = asprintf(&out, "[session '%s' started: the root was "
+				      "lost before its task started it]", name);
+		else if (!strcmp(why, "process_lost"))
+			rc = asprintf(&out, "[session '%s' restarted: its process "
+				      "was lost; it goes on from its last stored "
+				      "step]", name);
+		else if (!strcmp(why, "crashed"))
+			rc = asprintf(&out, "[session '%s' restarted: its process "
+				      "crashed; it goes on from its last stored "
+				      "step]", name);
+		else if (!strcmp(why, "queue_free"))
+			rc = asprintf(&out, "[session '%s' started: a place became "
+				      "free for its queued task]", name);
+		else if (!strcmp(why, "queue_failed"))
+			rc = asprintf(&out, "[session '%s' dropped: its queued task "
+				      "could not start]", name);
+		else
+			return NULL;
+		return rc < 0 ? NULL : out;
+	}
 	if (strcmp(kind, FLEET_KIND))
 		return NULL;
 	if (fy_equal(state, "idle"))
@@ -369,7 +396,7 @@ static fy_generic fleet_ev_kinds(struct fy_generic_builder *gb)
 {
 	fy_generic string = fy_mapping(gb, "type", "string");
 	fy_generic states = fy_sequence(gb, "running", "waiting", "idle", "ended");
-	fy_generic props, schema;
+	fy_generic props, schema, kinds, reasons;
 
 	props = fy_mapping(gb, "session", string);
 	props = fy_assoc(gb, props, "branch", string);
@@ -380,8 +407,24 @@ static fy_generic fleet_ev_kinds(struct fy_generic_builder *gb)
 	schema = fy_assoc(gb, schema, "required",
 			  fy_sequence(gb, "session", "branch", "state"));
 	schema = fy_assoc(gb, schema, "properties", props);
-	return fy_mapping(gb, FLEET_KIND, fy_mapping(gb, "principal", "/session",
-						     "schema", schema));
+	kinds = fy_mapping(gb, FLEET_KIND, fy_mapping(gb, "principal", "/session",
+						      "schema", schema));
+
+	/* Fleet-originated lifecycle notices (`session_notice`). */
+	states = fy_sequence(gb, "started", "restarted", "dropped");
+	reasons = fy_sequence(gb, "root_lost", "process_lost", "crashed",
+			      "queue_free", "queue_failed");
+	props = fy_mapping(gb, "session", string);
+	props = fy_assoc(gb, props, "branch", string);
+	props = fy_assoc(gb, props, "state", fy_mapping(gb, "enum", states));
+	props = fy_assoc(gb, props, "reason", fy_mapping(gb, "enum", reasons));
+	schema = fy_mapping(gb, "type", "object");
+	schema = fy_assoc(gb, schema, "required", fy_sequence(gb, "session",
+							     "branch", "state",
+							     "reason"));
+	schema = fy_assoc(gb, schema, "properties", props);
+	return fy_assoc(gb, kinds, FLEET_NOTICE,
+			fy_mapping(gb, "principal", "/session", "schema", schema));
 }
 
 /*
@@ -444,6 +487,39 @@ static void fleet_ev_send(struct fyai_ctx *ctx, const struct fyai_fleet_watcher 
 	/* Local source: replenish credit unconditionally. */
 	fw->ev.credits = FYAI_EVCORE_CREDITS;
 	fyai_evcore_receive(&fw->ev, gb, fy_mapping(gb, "kind", FLEET_KIND,
+						    "id", id, "data", data));
+}
+
+void fyai_fleet_notice(struct fyai_ctx *ctx, const char *name,
+		       enum fyai_fleet_notice what)
+{
+	static const struct {
+		const char *state, *reason;
+	} notice[] = {
+		[FYAI_FLEET_STARTED_ROOT_LOST] = { "started", "root_lost" },
+		[FYAI_FLEET_RESTARTED_LOST] = { "restarted", "process_lost" },
+		[FYAI_FLEET_RESTARTED_CRASHED] = { "restarted", "crashed" },
+		[FYAI_FLEET_STARTED_FROM_QUEUE] = { "started", "queue_free" },
+		[FYAI_FLEET_DROPPED_QUEUE] = { "dropped", "queue_failed" },
+	};
+	struct fyai_fleet_watch *fw = ctx->fleet;
+	struct fy_generic_builder *gb = fyai_ctx_transient_gb(ctx);
+	const char *branch = strchr(name, ':');
+	fy_generic data;
+	char id[48];
+
+	fleet_ev_ready(ctx);
+	if (!gb) {
+		fyai_warning(ctx, "fleet: the notice about '%s' was lost", name);
+		return;
+	}
+	data = fy_mapping(gb, "session", name, "branch",
+			  branch ? branch + 1 : name);
+	data = fy_assoc(gb, data, "state", notice[what].state);
+	data = fy_assoc(gb, data, "reason", notice[what].reason);
+	snprintf(id, sizeof(id), "fleet-%lu", ++fw->ev_seq);
+	fw->ev.credits = FYAI_EVCORE_CREDITS;
+	fyai_evcore_receive(&fw->ev, gb, fy_mapping(gb, "kind", FLEET_NOTICE,
 						    "id", id, "data", data));
 }
 
@@ -608,8 +684,7 @@ static void fleet_watch_restore_open(struct fyai_ctx *ctx)
 				fleet_watch_trace_failure(ctx, name);
 				continue;
 			}
-			(void)fyai_event_injectf(ctx->waitq, "[session '%s' started: "
-				"the root was lost before its task started it]", name);
+			fyai_fleet_notice(ctx, name, FYAI_FLEET_STARTED_ROOT_LOST);
 			state = fy_string("running");
 		}
 		/* Revive members whose worker died with work in flight. */
@@ -618,9 +693,7 @@ static void fleet_watch_restore_open(struct fyai_ctx *ctx)
 				fleet_watch_trace_failure(ctx, name);
 				continue;
 			}
-			(void)fyai_event_injectf(ctx->waitq, "[session '%s' restarted: "
-				"its process was lost; it goes on from its last stored "
-				"step]", name);
+			fyai_fleet_notice(ctx, name, FYAI_FLEET_RESTARTED_LOST);
 			state = fy_string("running");
 		}
 		if (fy_any_equal(state, "idle", "running", "waiting") &&
@@ -688,10 +761,8 @@ static void fleet_watch_restart(struct fyai_ctx *ctx, const char *name,
 	}
 	if (ctx->fleet->watchers && !strcmp(ctx->fleet->watchers->name, name))
 		ctx->fleet->watchers->restarts = restarts + 1;
-	if (!fyai_event_injectf(ctx->fleet->waitq, "[session '%s' restarted: its "
-				"process crashed; it goes on from its last stored "
-				"step]", name))
-		fyai_waiters_kick(ctx);
+	fyai_fleet_notice(ctx, name, FYAI_FLEET_RESTARTED_CRASHED);
+	fyai_waiters_kick(ctx);
 }
 
 void fyai_fleet_watch_reap(struct fyai_ctx *ctx)

@@ -777,8 +777,12 @@ properties:
           `session_state`, with the record {source, kind, id, principal,
           trust, data}: the principal is the member, PROJECT:BRANCH, and the
           data is {session, branch, state: waiting|idle|ended, last?,
-          crashed?}. With no setting a member is trusted as the owner and
-          each change reaches the model. See doc/event-sources-sdd.md.
+          crashed?}. What the fleet itself did about a member is the kind
+          `session_notice` with {session, branch, state: started|restarted|
+          dropped, reason: root_lost|process_lost|crashed|queue_free|
+          queue_failed}, and the same principal. With no setting a member is
+          trusted as the owner and each change reaches the model. See
+          doc/event-sources-sdd.md.
         properties:
           principals:
             type: object
@@ -891,7 +895,9 @@ properties:
           lines}, the complete lines that the command printed, or kind
           `ended` with {monitor, state, seconds?, events?, status?}, how it
           ended (state is ended, failed, limit, stopped, or shell for a
-          command in the background). The principal is the name of the
+          command in the background), or kind `restarted` with {monitor,
+          what: monitor|shell}, a command that ran again after its session
+          was lost. The principal is the name of the
           monitor, and the record is {source, kind, id, principal, trust,
           data}. With no setting a monitor is trusted as the owner, as the
           model started it, and every event reaches the model. A route that
