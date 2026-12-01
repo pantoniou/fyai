@@ -1037,6 +1037,19 @@ fleet:
         do: drop
 ```
 
+The source has a second kind, `session_notice`, for what the fleet itself did
+about a member, which the member did not say. The data is `{session, branch,
+state, reason}` with `state` one of `started`, `restarted` and `dropped` and
+`reason` one of `root_lost` (the root was lost before its task started the
+member), `process_lost` (the member's process was lost and it went on from its
+last stored step), `crashed` (its process crashed and it was started again),
+`queue_free` (a place became free for its queued task) and `queue_failed` (the
+queued task could not start). The principal is the member, as for
+`session_state`, so one route or one `principals` entry covers both kinds. The
+text is the one that the model has always had, `[session 'x' restarted: its
+process crashed; it goes on from its last stored step]` and the others, and a
+rule on `data.state` or `data.reason` drops, say, every `queue_free` notice.
+
 ### The agents as a built-in source
 
 A message that a session or the user sends to a session (`fyai session send`,
@@ -1153,6 +1166,12 @@ monitor:
         do: drop
 ```
 
+A third kind, `restarted`, is the command that ran again after the session was
+lost: the data is `{monitor, what}` with `what` `monitor` or `shell`, the word
+that the text opens with (`[monitor 'NAME' restarted: the session was lost and
+the command ran again; its earlier output can print again]`). Its principal is
+the monitor too.
+
 A dropped event is gone: the model never reads it. It still counts towards the
 cap of events of the monitor, which counts what the command printed before the
 route sees it, so a firehose monitor is stopped as before, and the model is
@@ -1200,6 +1219,31 @@ subagents:
       - when: {properties: {data: {properties: {state: {const: queued}}}}}
         do: drop
 ```
+
+### What is on the event core, and what is not
+
+Every notice that a session injects as a turn for the model is either an event
+of a source, with a principal, a trust and a route, or the session's own
+bookkeeping, which has no sender.
+
+| Notice | Source and kind |
+|---|---|
+| A change of a fleet member (`[session 'x' idle]`, `waiting`, `ended`) | `fleet`, `session_state` |
+| What the fleet did about a member (`started`, `restarted`, `dropped`) | `fleet`, `session_notice` |
+| A message of another session, the user or a supervisor (`[message 'x']`) | `agents`, `message` |
+| What a monitor printed, how it ended, that it ran again | `monitor`, `lines`, `ended`, `restarted` |
+| A sub-agent that finished, failed or started again; a message to it or a question of it that was or was not queued | `subagents`, `lifecycle`, `notice` |
+| An event of an MCP or attached source | the source, its kinds |
+| A wait or a timer that fired (`fyai_wait.c`) | plain: the session set it itself |
+| A question or a pending result of a tool (`fyai_asks.c`, `fyai_pending.c`) | plain: it answers a call of this session |
+| A decision on a setting (`fyai_settings.c`) | plain: the user decided it in this session |
+| Text typed into an agent's pane (`input` of the agents view) | plain: it is the user's input, with no sender to check |
+
+A plain notice has no schema, no credit and no route, and nothing in it says
+who sent it, so a route would have nothing to match. The text of a message
+that a child agent sends to its parent (`agent_message`, `ask_parent`) is the
+delivery of that message, with its own reply, and is not one of the notices
+above.
 
 ### `/event`: an event by hand, of any source
 
