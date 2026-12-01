@@ -1090,8 +1090,16 @@ refused for lack of credit; the model reads them in order.
 
 An event that a conversation route of another source sends to a member
 (`fyai_conv_send`) is not a message of `agents`: its owner has already run it
-through its own core, so the frame carries no principal and the member queues
-it as it is.
+through its own core, so the server marks the frame `conversation` and the
+member queues it as it is.
+
+Any other `fyai_message` is a message of `agents`. One that the server stamped
+has the principal of its sender. One without a principal comes from the client
+that drives the session, a supervisor over the Agent SDK protocol, and has the
+principal `supervisor`: `agents.events` trusts it as the owner unless
+`principals` says otherwise, a route can drop it, and a drop or a refusal is
+the error of that `fyai_message` request. (Before, such a message went to the
+model with no check.)
 
 ```yaml
 agents:
