@@ -35,6 +35,7 @@ Do not edit; run `ninja docs-commands` to write it again.
 | `--image PATH` | attach an image from a file to the prompt |
 | `--cast FILE` | record the screen of an interactive session to an asciicast file |
 | `--cast-compat` | write the recording of --cast as plain asciicast, without the header member and the trace markers of fyai |
+| `--listen-sources PATH` | listen on this unix socket for event generators that attach their sources to this session, which needs no `fyai serve` (default: the key sources_listen) |
 | `-d`, `--debug` | increase the debug verbosity |
 
 # Verbs

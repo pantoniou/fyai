@@ -17,21 +17,23 @@ callbacks bound to events, and run in either attach or stdio mode:
     src.run_attach(project="/path/to/project")   # attach to `fyai serve`
     src.run_stdio()                               # or: fyai starts the process
 
-`run_attach` dials the unix socket of the project server (`fyai -b BRANCH
-serve`), says hello, attaches the name and speaks MCP in `fyai_source_mcp`
-frames. A connection that ends, or that fyai closes after missed pings,
-attaches again with a growing wait (500 ms doubling to 30 s). The events that
-fyai has not acknowledged wait in the queue and are sent again after the
-attach, except those up to the cursor that the attach answer names: fyai has
-those. The library keeps no file; a generator that must survive its own
-restart keeps what it has not seen acknowledged (`on_ack`, `on_rejected` and
-`on_resume` say when to forget an event) and sends it again with `send`.
-`run_stdio` serves the same MCP messages on stdin and stdout, for a source
-that fyai starts: the logs go to stderr.
+`run_attach` connects to the project server Unix socket (`fyai -b BRANCH
+serve`) or a standalone listener (`fyai --listen-sources PATH`, via
+`socket_path` or `FYAI_SOCKET`), completes the `fyai_hello` and
+`fyai_source_attach` handshake, and exchanges MCP messages in
+`fyai_source_mcp` frames. The source name must appear in the session's
+`sources` config unless `sources_attach` is `any`. On disconnect, `run_attach`
+reconnects with exponential backoff (500 ms doubling to 30 s) and replays
+unacknowledged queued events past the server's resumed cursor. No state is
+persisted on disk; generators that require crash recovery should persist
+events until `on_ack`, `on_rejected`, or `on_resume` retires them.
 
-Everything is stdlib and threads. `send`, `close` and the tool handlers may be
-called from any thread; the callbacks run on the reader thread (a tool handler
-on a thread of its own) and must not block for long.
+`run_stdio` serves the same MCP protocol over stdin/stdout for fyai-spawned
+sources and logs to stderr.
+
+Uses only the Python standard library and threads. `send`, `close`, and tool
+handlers are thread-safe. Lifecycle callbacks run on the reader thread and
+should not block; tool handlers execute on dedicated daemon threads.
 """
 import json
 import os

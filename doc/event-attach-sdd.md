@@ -1,8 +1,8 @@
 # Software Design Document: Attached event sources
 
 - **Project:** pantoniou/fyai
-- **Status:** Steps 1, 2 and 4 of section 13 are built (see "Step 1, as
-  built", "Step 2, as built" and "Step 4, as built"); the rest is design. It rests on the event core (`src/events/fyai_evcore.[ch]`,
+- **Status:** Steps 1 to 4 of section 13 are built (see sections 1.1 to
+  1.4); the rest is design. It rests on the event core (`src/events/fyai_evcore.[ch]`,
   see `doc/event-sources-sdd.md`, "The event core, as built") and on the
   project server (`doc/remote-sessions-sdd.md`, `doc/fyai-fleet-sdd.md`).
 - **Repository path:** `doc/event-attach-sdd.md`
@@ -189,6 +189,63 @@ ported).
   a mute generator). `list_changed` (a source that changes its kinds while
   attached) is not offered, and `initialize` does not hand the cursor to the
   generator: the attach answer does. There is no asyncio variant.
+
+## 1.4 Step 3, as built: the `sources` key and `--listen-sources`
+
+- **`sources`.** A mapping from a source name to its entry: `attach` (default
+  true; `false` keeps the entry and refuses the attach), `principals`,
+  `trust`, `route`, `grace` and `ping`. `fyai_mcp_attach` reads the entry by
+  name from the configuration of the session when the generator attaches, so
+  the routes and the principals are those of the configuration, not of the
+  generator. The old entry of `mcp/servers` with `attach: true` is still an
+  entry of the same name, as an alias: a name in both is the entry of
+  `sources`. It is deprecated; the sample configuration keeps one line that
+  says so.
+- **`sources_attach`.** `listed` (the default) refuses a name with no entry:
+  "the source is not listed in `sources`: list it, or set sources_attach:
+  any". `any` lets every name attach with the defaults (trust `known`, no
+  route), except a name that `mcp/servers` gives to a server that fyai starts
+  and an entry with `attach: false`. This is the change from step 1, where an
+  unlisted name attached with the defaults.
+- **No `conversation` key.** Section 9 listed one. An attached source's kinds
+  name their conversation (the generator lists it in the kind), so the key
+  has nothing to do and is not in the schema.
+- **`--listen-sources PATH`** (a global option; the key `sources_listen` is
+  its default) opens a unix socket for a session that no server runs, so that
+  a generator can attach to a plain `fyai -i` or `fyai run` session.
+  `src/remote/fyai_source_listen.c` is the whole of it: it accepts the
+  connections, answers `fyai_hello`, and for `fyai_source_attach` and
+  `fyai_source_mcp` calls the owner code that the root session of a server
+  uses (`fyai_mcp_attach`, `fyai_mcp_attach_begin`, `fyai_mcp_attach_receive`
+  and `fyai_mcp_detach`, and the shared `fyai_source_attach_reply`), so the
+  relay of section 5 is a direct call and the protocol is not repeated. A
+  connection that closes detaches its source, with the grace of step 2. The
+  owner closes a connection whose generator does not answer its pings. The
+  socket has mode 0600 and the peer must be the same user. A socket that
+  nobody serves is replaced (`fyai_remote_bind`, shared with `fyai serve`); a
+  file, or a socket that answers, is refused: `--listen-sources` then fails
+  the session, and the key `sources_listen` only reports it, so that two
+  sessions of one project can have the same default. The socket is removed
+  when the session ends. A sub-agent never listens.
+- **Where it runs.** A terminal session is a child worker of its client, and
+  the worker listens (`sdk_cmd_setup`, when no server runs it); a session
+  that is not split, as `fyai run` is, listens in `fyai_prompt`. A worker of
+  `fyai serve` does not listen, as the server is the front.
+- **Tests.** `serve_attach_listed` (the listed names, the alias,
+  `attach: false`, the name of a started server, and `sources_attach: any`),
+  `listen_sources` (a generator written with the library attaches to a
+  terminal session through the socket: the entry's route and trust apply
+  before the generator connects, a dropped and a rejected event, an unlisted
+  name refused, the socket removed with the session, a stale socket
+  replaced, a socket that answers refused), and `serve_attach_resume` and
+  `serve_attach_library` now list their names in `sources`.
+- **Deviations and limits.** A session whose input is a pipe (`fyai -i` with
+  a pipe on standard input) reads it in a blocking call and does not serve
+  the socket until it returns, as a started source does not deliver in it
+  either; the test uses a terminal. Without a terminal a plain batch run
+  ends after its turn, which is before most generators attach. Section 4
+  said `--listen-sources` makes the session "server and owner at once"; it
+  is not a project server, and no client of `fyai serve` can use it.
 
 ## 2. Goals and non-goals
 
@@ -381,7 +438,6 @@ generator knowing, and the owner can restart without the generator knowing.
 ```yaml
 sources:
   slack:
-    attach: true            # the source is the generator's; never started
     principals:
       U0BKV94G3K3: owner
     trust: anyone
@@ -391,9 +447,10 @@ sources:
     grace: 300              # seconds a detached source keeps its cursor
 ```
 
-- The entry works as `mcp_servers.NAME` does for `principals`, `trust`,
-  `route`, `conversation`, with `attach: true` in place of a command or URL.
-  Routes and principals are in force before the generator connects.
+- The entry gives the `principals`, `trust` and `route` of the source, as
+  `mcp/servers/NAME` does for a started one. Routes and principals are in
+  force before the generator connects (section 1.4). The old form, an entry of
+  `mcp/servers` with `attach: true`, still works and is deprecated.
 - A name that has no entry may attach if the configuration sets
   `sources_attach: any`; the default is `listed`. Any such source has the
   trust ceiling of its token, or `anyone` on a socket.
@@ -447,8 +504,7 @@ Hermetic, with a mock generator over a socket pair:
    the unix socket, with the attached ops table and the name registry.
    Test with a mock generator.
 2. Detach, the grace period and the cursor per name.
-3. The `sources:` configuration with `attach: true`, and
-   `--listen-sources`.
+3. The `sources:` configuration, and `--listen-sources`. Built, section 1.4.
 4. The Python client library, and the Slack source moved to it (the file
    that `fyai/slack-source.py` is today). Built, section 1.3.
 5. HTTPS, tokens, the trust ceiling, `fyai source token`.
