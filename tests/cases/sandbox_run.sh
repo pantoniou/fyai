@@ -21,10 +21,14 @@ for profile in dev lockdown build yocto dev-view; do
 	assert_status 0
 	assert_stdout_contains 'kind: tmpfs'
 	assert_stdout_contains 'target: /run'
+	assert_stdout_contains 'target: /tmp'
+	assert_stdout_contains 'target: /var/tmp'
+	assert_stdout_contains 'target: /dev/shm'
 done
 run_fyai --config "$TEST_DIR/old.yaml" sandbox show docker
 assert_status 0
-assert_stdout_contains 'mounts: []'
+assert_stdout_contains 'target: /tmp'
+assert_stdout_not_contains 'target: /run'
 
 for profile in dev lockdown; do
 	run_fyai --config "$TEST_DIR/old.yaml" --set "sandbox_profile=$profile" \
@@ -36,7 +40,7 @@ for profile in dev lockdown; do
 done
 
 # The Docker profile preserves the host runtime mount, without needing a daemon.
-run_fyai --set sandbox_profile=docker --set sandbox_cover=none \
+run_fyai --set sandbox_profile=docker --set sandbox_cover=none --set 'sandbox_profiles/docker/mounts=[]' \
 	tool shell '{"command": "stat -c %d:%i /run"}'
 assert_status 0
 assert_stdout_contains "$(stat -c %d:%i /run)"
@@ -69,6 +73,25 @@ assert_stdout_contains tool-ran-7812
 # Test actual mounts when the host can make them. Test the no-cover path above
 # on every host, even when it cannot make user namespaces.
 if unshare -Urmpf --mount-proc true 2>/dev/null; then
+	for target in /tmp /var/tmp /dev/shm; do
+		[ -d "$target" ] || continue
+		host_dir="$(mktemp -d "$target/fyai-scratch-XXXXXX")"
+		fyai_test_on_exit "rm -rf '$host_dir'"
+		# Bind only a test socket, then leave its pathname in host scratch.
+		"$PYTHON" -I -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$host_dir/socket"
+		run_fyai --set sandbox_cover=userns sandbox enter --profile dev -- sh -ec '
+			test ! -e "$1"
+			test "$(stat -f -c %T "$2")" = tmpfs
+			file=$(mktemp "$2/fyai-private-XXXXXX")
+			rm "$file"
+			echo scratch-private' sh "$host_dir/socket" "$target"
+		assert_status 0
+		assert_stdout_contains scratch-private
+		[ -S "$host_dir/socket" ] || fail 'the host scratch socket disappeared'
+	done
+	run_fyai --set sandbox_cover=userns sandbox enter --profile docker -- stat -c %d:%i /run
+	assert_status 0
+	assert_stdout_contains "$(stat -c %d:%i /run)"
 	mkdir "$TEST_DIR/cover-me"
 	printf 'host data\n' >"$TEST_DIR/cover-me/host-marker"
 	run_fyai --config "$TEST_DIR/custom.yaml" --set sandbox_cover=userns \

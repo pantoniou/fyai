@@ -8,6 +8,7 @@ set -eu
 [ "$(uname -s)" = Linux ] || exit 77
 . "$(dirname "$0")/../harness.sh"
 
+FYAI_TMPDIR_BASE="$(dirname "$FYAI_BIN")"
 fyai_test_setup
 unset FYAI_TEST_NO_HOST_WARNINGS
 run_fyai --set sandbox_profile=lockdown tool shell '{"command": "true"}'

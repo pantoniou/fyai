@@ -6,6 +6,7 @@ set -eu
 [ "$(uname -s)" = Linux ] || exit 77
 . "$(dirname "$0")/../harness.sh"
 
+FYAI_TMPDIR_BASE="$(dirname "$FYAI_BIN")"
 fyai_test_setup_bare
 # The bare setup runs no `fyai init`: there is no project and no arena.
 [ ! -e .fyai ]
