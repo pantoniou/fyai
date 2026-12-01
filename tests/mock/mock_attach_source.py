@@ -9,7 +9,11 @@ tools/list, fyai/events/list and ping, and sends events once the kinds were
 listed. It writes what it saw, one JSON object a line, to the log, so that the
 test can check it.
 
-usage: mock_attach_source.py SOCKET LOG SCALE
+usage: mock_attach_source.py SOCKET LOG SCALE [MODE]
+
+MODE is basic (the default: attach, events, rejections, the name held),
+resume (detach and attach again within the grace), grace (attach again after
+a grace that is over) or mute (stop answering the pings).
 """
 import json
 import socket
@@ -17,6 +21,7 @@ import sys
 import time
 
 path, logpath, scale = sys.argv[1], sys.argv[2], float(sys.argv[3])
+mode = sys.argv[4] if len(sys.argv) > 4 else "basic"
 NAME = "slack"
 log = open(logpath, "a", encoding="utf-8")
 
@@ -68,15 +73,18 @@ def connect():
     return p
 
 
-def attach(deadline, name=NAME):
-    """Attach the source; the owner may not run yet."""
+def attach(deadline, name=NAME, held=False):
+    """Attach the source; the owner may not run yet, and with `held` the
+    name may still be held by the generator that just went."""
     while True:
         p = connect()
         r = p.request("attach", subtype="fyai_source_attach", name=name,
                       version="1")
         if r["subtype"] == "success":
             return p, r
-        if "no session" not in r["error"] or time.monotonic() > deadline:
+        wait = "no session" in r["error"] or \
+            (held and "runs already" in r["error"])
+        if not wait or time.monotonic() > deadline:
             return p, r
         p.s.close()
         time.sleep(0.1)
@@ -97,8 +105,9 @@ def event(p, kind, ident, cursor, data):
                       "data": data}})
 
 
-def serve(p, until):
-    """Answer the owner and send the events; return when `until` says."""
+def serve(p, until, listed=None, mute=False):
+    """Answer the owner; `listed` sends the events once the kinds went;
+    return when `until` says. `mute` leaves the pings unanswered."""
     sent = False
     while True:
         f = p.frame()
@@ -117,61 +126,151 @@ def serve(p, until):
                 return
             continue
         if method == "initialize":
-            offered = "fyai/events" in m["params"].get(
-                "capabilities", {}).get("experimental", {})
+            exp = m["params"].get("capabilities", {}).get("experimental", {})
+            offered = "fyai/events" in exp
             result = {"protocolVersion": "2024-11-05",
                       "capabilities": {"tools": {}, "experimental": {
                           "fyai/events": {"version": 1}} if offered else {}},
                       "serverInfo": {"name": "mock-attach", "version": "1"}}
-            record(offered=offered)
+            record(offered=offered, initialize=exp.get("fyai/events"))
         elif method == "tools/list":
             result = {"tools": []}
         elif method == "fyai/events/list":
             result = {"kinds": [KIND]}
+        elif method == "ping" and mute:
+            continue
         else:
             result = {}
         p.mcp({"jsonrpc": "2.0", "id": m["id"], "result": result})
         if method == "fyai/events/list" and not sent:
             sent = True
-            event(p, "message", "e1", "c1", {"room": "r1", "text": "hello one"})
-            event(p, "message", "e2", "c2", {"room": "r1", "text": 42})
-            event(p, "bogus", "e3", "c3", {})
-            event(p, "message", "e4", "c4", {"room": "bad name", "text": "x"})
+            if listed:
+                listed(p)
 
 
-def acked(m):
-    return m["method"] == "notifications/fyai/ack" and \
-        m["params"].get("id") == "e1"
+def first_events(p):
+    event(p, "message", "e1", "c1", {"room": "r1", "text": "hello one"})
+    event(p, "message", "e2", "c2", {"room": "r1", "text": 42})
+    event(p, "bogus", "e3", "c3", {})
+    event(p, "message", "e4", "c4", {"room": "bad name", "text": "x"})
 
 
-p, r = attach(time.monotonic() + 30 * scale)
-assert r["subtype"] == "success", r
-record(attached=r["response"])
-serve(p, acked)
+def acked_id(ident):
+    def check(m):
+        return m["method"] == "notifications/fyai/ack" and \
+            m["params"].get("id") == ident
+    return check
 
-# A second source of the name is refused while the first is attached.
-q = connect()
-r = q.request("again", subtype="fyai_source_attach", name=NAME)
-record(duplicate=r)
-assert r["subtype"] == "error", r
-q.s.close()
 
-# The name of a server that the configuration gives to fyai is not for a source.
-q, r = attach(time.monotonic() + 20 * scale, "fixed")
-record(configured=r)
-assert r["subtype"] == "error", r
-q.s.close()
+def basic():
+    p, r = attach(time.monotonic() + 30 * scale)
+    assert r["subtype"] == "success", r
+    record(attached=r["response"])
+    serve(p, acked_id("e1"), first_events)
 
-# The first goes; the name is free again.
-p.s.close()
-deadline = time.monotonic() + 20 * scale
-while True:
-    q, r = attach(deadline)
-    if r["subtype"] == "success" or time.monotonic() > deadline:
-        break
+    # A second source of the name is refused while the first is attached.
+    q = connect()
+    r = q.request("again", subtype="fyai_source_attach", name=NAME)
+    record(duplicate=r)
+    assert r["subtype"] == "error", r
     q.s.close()
-    time.sleep(0.1)
-record(reattached=r)
-assert r["subtype"] == "success", r
-q.s.close()
-record(done=True)
+
+    # The name of a server that the configuration gives to fyai is not for a
+    # source.
+    q, r = attach(time.monotonic() + 20 * scale, "fixed")
+    record(configured=r)
+    assert r["subtype"] == "error", r
+    q.s.close()
+
+    # The first goes; the name is free again.
+    p.s.close()
+    deadline = time.monotonic() + 20 * scale
+    while True:
+        q, r = attach(deadline)
+        if r["subtype"] == "success" or time.monotonic() > deadline:
+            break
+        q.s.close()
+        time.sleep(0.1)
+    record(reattached=r)
+    assert r["subtype"] == "success", r
+    q.s.close()
+    record(done=True)
+
+
+def resume():
+    """The generator goes with an event that fyai has not published, and
+    attaches again within the grace: fyai tells where it got to, the late
+    acknowledgement counts, and a resend of what fyai has is dropped."""
+    p, r = attach(time.monotonic() + 30 * scale)
+    assert r["subtype"] == "success", r
+    record(attached=r["response"])
+    assert "cursor" not in r["response"], r
+    serve(p, acked_id("e1"), lambda q: event(
+        q, "message", "e1", "c1", {"room": "r1", "text": "hello one"}))
+    # An event, and the end of the generator before fyai acknowledged it.
+    event(p, "message", "e5", "c5", {"room": "r1", "text": "hello five"})
+    p.s.close()
+    # The late ack of e5 is for the name, wherever the generator is: it
+    # tells fyai's cursor, in the answer of the attach or in an ack. Attach
+    # until the cursor is c5 (the turn of e5 may still be running).
+    deadline = time.monotonic() + 30 * scale
+    cursor = None
+    while time.monotonic() < deadline:
+        q, r = attach(deadline, held=True)
+        assert r["subtype"] == "success", r
+        cursor = r["response"].get("cursor")
+        record(reattach=r["response"])
+        if cursor == "c5":
+            break
+        q.s.close()
+        time.sleep(0.2)
+    assert cursor == "c5", cursor
+    # The ids that fyai saw go with the name: the resends are dropped and
+    # the new event is taken.
+    def resent(r):
+        event(r, "message", "e1", "c1", {"room": "r1", "text": "hello one"})
+        event(r, "message", "e5", "c5", {"room": "r1", "text": "hello five"})
+        event(r, "message", "e6", "c6", {"room": "r1", "text": "hello six"})
+    serve(q, acked_id("e6"), resent)
+    q.s.close()
+    record(done=True)
+
+
+def grace():
+    """The grace is over: the ids are gone, the cursor stays."""
+    name = "short"
+    p, r = attach(time.monotonic() + 30 * scale, name)
+    assert r["subtype"] == "success", r
+    serve(p, acked_id("s1"), lambda q: event(
+        q, "message", "s1", "k1", {"room": "s1", "text": "hello short"}))
+    p.s.close()
+    time.sleep(4 * scale)
+    q, r = attach(time.monotonic() + 20 * scale, name, held=True)
+    assert r["subtype"] == "success", r
+    record(after_grace=r["response"])
+    assert r["response"].get("cursor") == "k1", r
+    # The ring is gone: a resend of s1 is a new event.
+    serve(q, acked_id("s1"), lambda x: event(
+        x, "message", "s1", "k1", {"room": "s1", "text": "hello short"}))
+    q.s.close()
+    record(done=True)
+
+
+def mute():
+    """A generator that does not answer its pings is given up: its
+    connection closes."""
+    name = "mute"
+    p, r = attach(time.monotonic() + 30 * scale, name)
+    assert r["subtype"] == "success", r
+    started = time.monotonic()
+    serve(p, lambda m: False, None, mute=True)     # until it closes
+    record(gave_up=round(time.monotonic() - started, 1))
+    assert time.monotonic() - started < 25 * scale
+    # The name is free for the generator that comes back.
+    q, r = attach(time.monotonic() + 20 * scale, name)
+    assert r["subtype"] == "success", r
+    q.s.close()
+    record(done=True)
+
+
+{"basic": basic, "resume": resume, "grace": grace, "mute": mute}[mode]()
