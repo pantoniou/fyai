@@ -74,10 +74,15 @@ struct fyai_sandbox_mount {
 	bool late;
 };
 
-/* One filesystem grant. */
+/* Defaults when a tmpfs size is not set. */
+#define FYAI_TMPFS_SIZE (64ULL << 20)
+#define FYAI_VIEW_SCRATCH_SIZE (1ULL << 30)
+
+/* A filesystem grant or a required tmpfs target. */
 struct fyai_sandbox_path {
 	const char *path;
 	enum fyai_sandbox_mode mode;
+	unsigned long long size_bytes; /* tmpfs only; zero selects the default */
 };
 
 /* Map a config mode name to an enum; reject unknown names. */

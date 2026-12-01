@@ -1342,7 +1342,10 @@ properties:
               not: {required: [source]}
             else:
               required: [source]
-              not: {required: [if_exists]}
+              not:
+                anyOf:
+                  - required: [if_exists]
+                  - required: [size]
             properties:
               kind:
                 type: string
@@ -1362,6 +1365,14 @@ properties:
                 type: boolean
                 x-fyai-model: read
                 description: Skip a tmpfs target only if it does not exist.
+              size:
+                type: string
+                pattern: '^[1-9][0-9]*[kMGT]?$'
+                x-fyai-model: read
+                description: >-
+                  Maximum size of a tmpfs, rounded up to a page. Give bytes or
+                  use a binary suffix: k (KiB), M (MiB), G (GiB), T (TiB).
+                  Defaults to 64 MiB, or 1 GiB if this mount is also view scratch.
               mode:
                 type: string
                 enum: [rw, ro]

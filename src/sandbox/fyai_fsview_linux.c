@@ -499,7 +499,8 @@ static int view_hide_one(const char *path)
 static int view_mount_tmpfs(const struct fyai_sandbox_path *paths, size_t n, const char *scratch)
 {
 	char cwd[PATH_MAX];
-	const char *options;
+	char options[64];
+	unsigned long long size;
 	unsigned long flags;
 	size_t i;
 	bool readonly;
@@ -511,9 +512,11 @@ static int view_mount_tmpfs(const struct fyai_sandbox_path *paths, size_t n, con
 	for (i = 0; i < n; i++) {
 		readonly = paths[i].mode == FYAI_SB_RO;
 		flags = MS_NOSUID | MS_NODEV | MS_NOEXEC | (readonly ? MS_RDONLY : 0);
-		options = readonly ? "mode=0555,size=64m" : "mode=1777,size=64m";
-		if (scratch && !strcmp(scratch, paths[i].path))
-			options = readonly ? "mode=0555,size=1G" : "mode=1777,size=1G";
+		size = paths[i].size_bytes;
+		if (!size)
+			size = scratch && !strcmp(scratch, paths[i].path) ?
+				FYAI_VIEW_SCRATCH_SIZE : FYAI_TMPFS_SIZE;
+		snprintf(options, sizeof(options), "mode=%s,size=%llu", readonly ? "0555" : "1777", size);
 		if (mount("fyai-private-tmpfs", paths[i].path, "tmpfs", flags, options))
 			return -1;
 	}

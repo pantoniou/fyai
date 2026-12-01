@@ -185,6 +185,9 @@ int hex_decode(const char *text, unsigned char *bytes, size_t *count);
 
 /* Append @s to @out in single quotes, so that a shell reads it as one word. */
 int fyai_shell_quote(struct fyai_buf *out, const char *s);
+/* Parse a positive byte count with an optional k/M/G/T binary suffix. */
+int fyai_parse_byte_size(const char *s, unsigned long long max, unsigned long long *size);
+
 /* True when @path is @root or a path under it. A '/' at the end of @root is ignored. */
 bool fyai_path_beneath(const char *path, const char *root);
 

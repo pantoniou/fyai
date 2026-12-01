@@ -21,6 +21,7 @@
 #include <string.h>
 #include <ctype.h>
 #include <errno.h>
+#include <limits.h>
 #include <stdlib.h>
 #include <sys/stat.h>
 #include <sys/utsname.h>
@@ -224,6 +225,12 @@ static fy_generic overlay(struct fyai_cfg *cfg, fy_generic base, fy_generic over
 	return out;
 }
 
+static int tmpfs_size_parse(fy_generic value, unsigned long long *size)
+{
+	*size = 0;
+	return fy_is_invalid(value) ? 0 : fyai_parse_byte_size(fy_str(value), LLONG_MAX, size);
+}
+
 /* The mounts of a profile, with the placeholders of each `source` and `target` expanded. */
 static fy_generic expand_mounts(struct fyai_cfg *cfg, fy_generic mounts,
 				const char *profile, bool *ok)
@@ -233,6 +240,7 @@ static fy_generic expand_mounts(struct fyai_cfg *cfg, fy_generic mounts,
 	char buf[4096], bad[128];
 	const char *s;
 	size_t i;
+	unsigned long long size;
 
 	if (!fy_is_sequence(mounts))
 		return fy_invalid;
@@ -257,6 +265,11 @@ static fy_generic expand_mounts(struct fyai_cfg *cfg, fy_generic mounts,
 			if (!fy_is_string(v) || fy_castp(&v, "")[0] != '/') {
 				fyai_cfg_error(cfg, "sandbox profile '%s': a tmpfs target must be an absolute path",
 					       profile);
+				*ok = false;
+				return out;
+			}
+			if (tmpfs_size_parse(fy_get(item, "size", fy_invalid), &size)) {
+				fyai_cfg_error(cfg, "sandbox profile '%s': invalid tmpfs size", profile);
 				*ok = false;
 				return out;
 			}
@@ -294,6 +307,7 @@ int fyai_sandbox_tmpfs_paths(fy_generic policy, struct fyai_sandbox_path **paths
 	char *path = NULL;
 	struct stat st;
 	size_t n = 0, i;
+	unsigned long long size_bytes;
 	enum fyai_sandbox_mode mode;
 	int saved;
 
@@ -308,6 +322,10 @@ int fyai_sandbox_tmpfs_paths(fy_generic policy, struct fyai_sandbox_path **paths
 		if (!fy_equal(fy_get(e, "kind", fy_invalid), "tmpfs"))
 			continue;
 		mode = !strcmp(fy_get(e, "mode", "rw"), "ro") ? FYAI_SB_RO : FYAI_SB_RW;
+		if (tmpfs_size_parse(fy_get(e, "size", fy_invalid), &size_bytes)) {
+			errno = EINVAL;
+			goto err_out;
+		}
 		target = fy_get(e, "target", fy_invalid);
 		path = realpath(fy_castp(&target, ""), NULL);
 		if (!path) {
@@ -331,8 +349,8 @@ int fyai_sandbox_tmpfs_paths(fy_generic policy, struct fyai_sandbox_path **paths
 			}
 		}
 		if (i == n)
-			paths[n++] = (struct fyai_sandbox_path){ .path = path, .mode = mode };
-		else if (paths[i].mode != mode) {
+			paths[n++] = (struct fyai_sandbox_path){ .path = path, .mode = mode, .size_bytes = size_bytes };
+		else if (paths[i].mode != mode || paths[i].size_bytes != size_bytes) {
 			errno = EINVAL;
 			goto err_out;
 		} else {

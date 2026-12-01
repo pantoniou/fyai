@@ -957,6 +957,37 @@ int fyai_shell_quote(struct fyai_buf *out, const char *s)
 	return rc ? rc : fyai_buf_append(out, "'");
 }
 
+/* Parse a positive byte count with an optional binary unit. */
+int fyai_parse_byte_size(const char *s, unsigned long long max, unsigned long long *size)
+{
+	unsigned long long n = 0, digit;
+	unsigned int shift = 0;
+
+	if (!s || *s < '1' || *s > '9')
+		return -1;
+	for (; *s >= '0' && *s <= '9'; s++) {
+		digit = (unsigned int)(*s - '0');
+		if (digit > max || n > (max - digit) / 10)
+			return -1;
+		n = n * 10 + digit;
+	}
+	if (*s) {
+		if (s[1])
+			return -1;
+		switch (*s) {
+		case 'k': shift = 10; break;
+		case 'M': shift = 20; break;
+		case 'G': shift = 30; break;
+		case 'T': shift = 40; break;
+		default: return -1;
+		}
+	}
+	if (n > (max >> shift))
+		return -1;
+	*size = n << shift;
+	return 0;
+}
+
 bool fyai_path_beneath(const char *path, const char *root)
 {
 	size_t length = strlen(root);

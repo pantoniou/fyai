@@ -188,13 +188,14 @@ static char *tmpfs_list(const struct fyai_sandbox_path *paths, size_t n)
 	char *list, *p;
 
 	for (i = 0; i < n; i++)
-		len += strlen(paths[i].path) + 2;
+		len += strlen(paths[i].path) + 24;
 	list = malloc(len);
 	if (!list)
 		return NULL;
 	p = list;
 	for (i = 0; i < n; i++) {
-		*p++ = paths[i].mode == FYAI_SB_RO ? 'r' : 'w';
+		p += sprintf(p, "%c%llu:", paths[i].mode == FYAI_SB_RO ? 'r' : 'w',
+		             paths[i].size_bytes);
 		p = stpcpy(p, paths[i].path);
 		*p++ = '\n';
 	}
@@ -205,17 +206,15 @@ static char *tmpfs_list(const struct fyai_sandbox_path *paths, size_t n)
 static bool holder_tmpfs_match(const struct fyai_cover *cover,
 			       const struct fyai_sandbox_path *paths, size_t n)
 {
-	const char *p = cover->tmpfs ? cover->tmpfs : "";
-	size_t i, len;
+	char *list;
+	bool match;
 
-	for (i = 0; i < n; i++) {
-		len = strlen(paths[i].path);
-		if (*p++ != (paths[i].mode == FYAI_SB_RO ? 'r' : 'w') ||
-		    strncmp(p, paths[i].path, len) || p[len] != '\n')
-			return false;
-		p += len + 1;
-	}
-	return !*p;
+	if (!n)
+		return !cover->tmpfs || !*cover->tmpfs;
+	list = tmpfs_list(paths, n);
+	match = list && cover->tmpfs && !strcmp(list, cover->tmpfs);
+	free(list);
+	return match;
 }
 
 static int cover_paths_set(struct fyai_cover *cover, const char *const *paths, size_t n,
@@ -417,11 +416,13 @@ static int holder_argv(const char *bwrap, const char *const *paths, size_t n,
 {
 	char **argv;
 	struct stat st;
-	size_t i, argc = 0;
+	size_t i, argc = 0, slots = 24 + 5 * n + 8 * tmpfs_n;
+	char *sizes;
 
-	argv = calloc(24 + 5 * n + 8 * tmpfs_n, sizeof(*argv));
+	argv = calloc(1, slots * sizeof(*argv) + 24 * tmpfs_n);
 	if (!argv)
 		return -1;
+	sizes = (char *)(argv + slots);
 	snprintf(num, num_size, "%d", info_fd);
 	/* The program runs when the mounts stand: it says so, and then waits on the pipe. */
 	snprintf(script, script_size, "echo >&%d; exec cat", ready_fd);
@@ -452,7 +453,9 @@ static int holder_argv(const char *bwrap, const char *const *paths, size_t n,
 	}
 	for (i = 0; i < tmpfs_n; i++) {
 		argv[argc++] = "--size";
-		argv[argc++] = "67108864";
+		snprintf(sizes, 24, "%llu", tmpfs[i].size_bytes ? tmpfs[i].size_bytes : FYAI_TMPFS_SIZE);
+		argv[argc++] = sizes;
+		sizes += 24;
 		argv[argc++] = "--perms";
 		argv[argc++] = tmpfs[i].mode == FYAI_SB_RO ? "0555" : "1777";
 		argv[argc++] = "--tmpfs";
