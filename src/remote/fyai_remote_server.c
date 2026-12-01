@@ -34,6 +34,7 @@
 #include "fyai_remote.h"
 #include "fyai_remote_http.h"
 #include "fyai_remote_int.h"
+#include "fyai_tools.h"
 #include "fyai_claude_sdk.h"
 #include "fyai_remote_tls.h"
 #include "fyai_sink.h"
@@ -104,6 +105,29 @@ struct fyai_remote_peer {
 	bool drain;			/* close peer once output flushes */
 };
 
+/*
+ * An event that a member of a conversation holds for its owner: the id of
+ * the message that carried it. The worker acknowledges it when it has
+ * published the turn, and the server passes that to the owner.
+ */
+struct remote_conv_ack {
+	struct remote_conv_ack *next;
+	char *id;
+};
+
+/*
+ * An MCP message of a member to an event source of its owner, on its way:
+ * the member and the id of its control request, and the id of the request
+ * that the server sent the owner.
+ */
+struct remote_relay {
+	struct remote_relay *next;
+	struct fyai_remote_session *member;
+	struct fyai_remote_session *owner;
+	char *member_rid;
+	char *rid;
+};
+
 struct fyai_remote_session {
 	struct fyai_remote_session *next;
 	struct fyai_remote_server *server;
@@ -147,6 +171,14 @@ struct fyai_remote_session {
 	 */
 	bool driven;
 	const char *branch;
+	/*
+	 * A member of a conversation: the branch of the session that runs its
+	 * event source, and the events it has not published yet.
+	 */
+	char *conv_owner;
+	struct remote_conv_ack *acks;
+	/* The root session of `fyai -b BRANCH serve`: it does not idle out. */
+	bool root;
 };
 
 /*
@@ -212,6 +244,16 @@ struct fyai_remote_server {
 	 */
 	fyai_event_ms_t idle_ms;
 	unsigned long idle_asks;
+	/* MCP messages of members on their way to their owners. */
+	struct remote_relay *relays;
+	unsigned long relay_seq;
+	/*
+	 * `fyai -b BRANCH serve`: the root session, a parked worker on BRANCH
+	 * that the server starts and starts again when it ends.
+	 */
+	const char *root_branch;
+	unsigned int root_restarts;
+	fyai_event_ms_t root_since;
 };
 
 static void remote_log(struct fyai_remote_server *server, const char *fmt, ...)
@@ -380,6 +422,9 @@ static bool remote_session_live(const struct fyai_remote_session *session)
 
 /* Request ID prefix for server-originated fyai_idle probes. */
 #define REMOTE_IDLE_PREFIX "fyai-idle-"
+/* A request of the server to the owner of a conversation; a registered
+ * owner answers it on its registration. */
+#define REMOTE_RELAY_PREFIX FYAI_REMOTE_WATCH_PREFIX "relay-"
 
 static int remote_to_worker(struct fyai_remote_session *session,
 			    fy_generic frame)
@@ -387,6 +432,17 @@ static int remote_to_worker(struct fyai_remote_session *session,
 	session->sent++;
 	return fyai_remote_send(session->worker, frame);
 }
+
+static void remote_conv_acks_fail(struct fyai_remote_session *session);
+static void remote_relay_drop(struct fyai_remote_session *session);
+static void remote_conv_send(struct fyai_remote_session *owner,
+			     fy_generic frame);
+static void remote_conv_ack_done(struct fyai_remote_session *session,
+				 const char *id);
+static void remote_relay_request(struct fyai_remote_session *member,
+				 fy_generic frame);
+static void remote_relay_response(struct fyai_remote_server *server,
+				  fy_generic response);
 
 /*
  * Notify peers that @session exited: send `ended` and drain persistent
@@ -396,6 +452,8 @@ static void remote_session_ended(struct fyai_remote_session *session)
 {
 	struct fyai_remote_peer *watcher;
 
+	remote_conv_acks_fail(session);
+	remote_relay_drop(session);
 	remote_states(session, "ended", fy_invalid);
 	if (session->peer)
 		session->peer->failed = true;
@@ -458,6 +516,23 @@ static void remote_worker_frame(struct jsonrpc_conn *conn, fy_generic frame,
 		remote_states(session, session->waiting ? "waiting" : "idle",
 			      fy_get(frame, "result", fy_value(gb, "")));
 	}
+	/* An owner sends an event to its conversation. */
+	if (fy_equal(fy_get(frame, "type", ""), "fyai_conv_send")) {
+		remote_conv_send(session, frame);
+		return;
+	}
+	/* A member published the turn of an event of a conversation. */
+	if (fy_equal(fy_get(frame, "type", ""), "fyai_event_ack")) {
+		remote_conv_ack_done(session, fy_get(frame, "id", ""));
+		return;
+	}
+	/* An MCP message of a member to an event source of its owner. */
+	if (fy_equal(fy_get(frame, "type", ""), "control_request") &&
+	    fy_equal(fy_get(fy_get(frame, "request", fy_invalid), "subtype", ""),
+		     "mcp_message")) {
+		remote_relay_request(session, frame);
+		return;
+	}
 	/* The registry learns the branch of the worker; no client sees it. */
 	if (fy_equal(fy_get(frame, "type", ""), "fyai_worker")) {
 		if (session->waiting != fy_get(frame, "waiting", false)) {
@@ -514,6 +589,11 @@ static void remote_worker_frame(struct jsonrpc_conn *conn, fy_generic frame,
 		if (!strncmp(id, REMOTE_IDLE_PREFIX,
 			     strlen(REMOTE_IDLE_PREFIX))) {
 			remote_idle_answer(session, response);
+			return;
+		}
+		if (!strncmp(id, REMOTE_RELAY_PREFIX,
+			     strlen(REMOTE_RELAY_PREFIX))) {
+			remote_relay_response(session->server, response);
 			return;
 		}
 		watcher = remote_watcher_of(session, id, &rest);
@@ -632,7 +712,7 @@ static char **remote_child_args(struct fyai_ctx *ctx, size_t extra,
 {
 	char *const *original = ctx->cfg->argv;
 	char **args;
-	size_t n;
+	size_t n, i, j;
 
 	*selfp = NULL;
 	for (n = 0; original[n] && strcmp(original[n], "serve"); n++)
@@ -645,10 +725,24 @@ static char **remote_child_args(struct fyai_ctx *ctx, size_t extra,
 			 strerror(errno));
 	args = calloc(n + extra + 1, sizeof(*args));
 	fyai_error_check(ctx, args, err, "cannot allocate the arguments of a child");
-	memcpy(args, original, n * sizeof(*args));
+	/*
+	 * Strip the server's `-b`/`--branch` (which selects the root session)
+	 * so spawned workers use their own requested branch.
+	 */
+	for (i = j = 0; i < n; i++) {
+		if (i && (!strcmp(original[i], "-b") ||
+			  !strcmp(original[i], "--branch")) && i + 1 < n) {
+			i++;
+			continue;
+		}
+		if (i && (!strncmp(original[i], "--branch=", 9) ||
+			  (!strncmp(original[i], "-b", 2) && original[i][2])))
+			continue;
+		args[j++] = original[i];
+	}
 	if (*selfp)
 		args[0] = *selfp;
-	*countp = n;
+	*countp = j;
 	return args;
 err:
 	free(*selfp);
@@ -657,13 +751,18 @@ err:
 }
 
 /*
- * Start a worker for @peer on @branch, or on a new branch for NULL, with the
- * global options @words of the client after those of this invocation.
+ * Start a worker on @branch, or on a new branch for NULL, in @dir, with the
+ * global options @words after those of this invocation. @peer is its client;
+ * NULL starts a parked worker that no client holds. A member of a
+ * conversation takes the event sources of its owner as servers of its
+ * controller (@mcp_config) and its lineage (@parent).
  */
-static int remote_spawn(struct fyai_remote_peer *peer, const char *branch,
-			fy_generic words)
+static int remote_spawn_worker(struct fyai_remote_server *server,
+			       struct fyai_remote_peer *peer, bool native,
+			       const char *dir, const char *branch,
+			       fy_generic words, const char *mcp_config,
+			       const char *parent)
 {
-	struct fyai_remote_server *server = peer->server;
 	struct fyai_ctx *ctx = fyai_cmd_call_ctx(server->call);
 	struct fyai_remote_session *session = NULL;
 	char **args = NULL, *self = NULL;
@@ -675,7 +774,7 @@ static int remote_spawn(struct fyai_remote_peer *peer, const char *branch,
 	pid_t pid = -1;
 
 	/* The worker runs with the global options this invocation had. */
-	args = remote_child_args(ctx, 6 + fy_len(words), &n, &self);
+	args = remote_child_args(ctx, 10 + fy_len(words), &n, &self);
 	if (!args)
 		goto out;
 	session = calloc(1, sizeof(*session));
@@ -688,10 +787,18 @@ static int remote_spawn(struct fyai_remote_peer *peer, const char *branch,
 		args[n++] = "--branch";
 		args[n++] = (char *)branch;
 	}
+	if (parent) {
+		args[n++] = "--fleet-parent";
+		args[n++] = (char *)parent;
+	}
 	args[n++] = "claude-sdk";
 	args[n++] = "--remote-worker";
 	args[n++] = "--session-type";
-	args[n] = peer->native ? "fyai" : "sdk";
+	args[n++] = native ? "fyai" : "sdk";
+	if (mcp_config) {
+		args[n++] = "--mcp-config";
+		args[n++] = (char *)mcp_config;
+	}
 	rc = fyai_remote_socketpair(SOCK_STREAM, channel);
 	fyai_error_check(ctx, !rc, out, "cannot make the channel of a "
 			 "worker: %s", strerror(errno));
@@ -711,7 +818,7 @@ static int remote_spawn(struct fyai_remote_peer *peer, const char *branch,
 	fyai_error_check(ctx, pid >= 0, out, "cannot fork a worker: %s",
 			 strerror(errno));
 	if (!pid)
-		remote_worker_exec(ctx, args[0], args, peer->dir, channel[1],
+		remote_worker_exec(ctx, args[0], args, dir, channel[1],
 				   agent[0], ctl[0], sync[0]);
 	if (ctx->transport->client) {
 		rc = fyai_transport_worker_admit(ctx->transport, pid, agent[1], ctl[1],
@@ -724,6 +831,8 @@ static int remote_spawn(struct fyai_remote_peer *peer, const char *branch,
 	fyai_error_check(ctx, !branch || session->branch, out,
 			 "cannot keep the branch of a worker");
 	session->anonymous = !branch;
+	/* Parked workers have no attached client and are subject to idle reap. */
+	session->keep = !peer;
 	session->server = server;
 	session->peer = peer;
 	session->pid = pid;
@@ -744,13 +853,18 @@ static int remote_spawn(struct fyai_remote_peer *peer, const char *branch,
 	channel[0] = -1;
 	session->next = server->sessions;
 	server->sessions = session;
-	peer->session = session;
+	if (peer)
+		peer->session = session;
 	session = NULL;
 	server->started = true;
 	server->dirty = true;
-	remote_log(server, "client %lu: started the worker %ld on %s%s%s", peer->id,
-		   (long)pid, branch ? "branch '" : "a new branch",
-		   branch ? branch : "", branch ? "'" : "");
+	if (peer)
+		remote_log(server, "client %lu: started the worker %ld on %s%s%s",
+			   peer->id, (long)pid, branch ? "branch '" : "a new branch",
+			   branch ? branch : "", branch ? "'" : "");
+	else
+		remote_log(server, "started the parked worker %ld on branch "
+			   "'%s'", (long)pid, branch);
 	rc = 0;
 out:
 	for (i = 0; i < 2; i++) {
@@ -773,6 +887,339 @@ out:
 	free(args);
 	free(self);
 	return rc;
+}
+
+/* Spawn a worker for @peer on @branch in @peer->dir. */
+static int remote_spawn(struct fyai_remote_peer *peer, const char *branch,
+			fy_generic words)
+{
+	return remote_spawn_worker(peer->server, peer, peer->native, peer->dir,
+				   branch, words, NULL, NULL);
+}
+
+/* Return the live session on @branch, or NULL. */
+static struct fyai_remote_session *
+remote_session_on(struct fyai_remote_server *server, const char *branch)
+{
+	struct fyai_remote_session *session;
+
+	for (session = server->sessions; session; session = session->next)
+		if (remote_session_live(session) && session->branch &&
+		    !strcmp(session->branch, branch))
+			return session;
+	return NULL;
+}
+
+/*
+ * Conversations of event sources. The session that runs a source (the
+ * owner) sends each event of a conversation here as fyai_conv_send; the
+ * server delivers it to the member on the branch of the conversation, and
+ * starts the member when none runs. The member acknowledges the event when it
+ * has published the turn, and calls the tools of the source through the
+ * server, which passes both to the owner. The server holds no event: a member
+ * that ends unpublished, or an owner that is gone, lets the source send the
+ * event again.
+ */
+
+/* Tell the owner of @branch that the event of message @id was published. */
+static void remote_conv_ack_owner(struct fyai_remote_server *server,
+				  const char *owner, const char *id,
+				  bool published)
+{
+	struct fy_generic_builder *gb =
+		fyai_ctx_transient_gb(fyai_cmd_call_ctx(server->call));
+	struct fyai_remote_session *session = remote_session_on(server, owner);
+
+	if (session)
+		(void)remote_to_worker(session, fy_mapping(gb,
+			"type", "fyai_event_ack", "id", id,
+			"published", published));
+}
+
+/* The member could not take its events: their sources send them again. */
+static void remote_conv_acks_fail(struct fyai_remote_session *session)
+{
+	struct remote_conv_ack *pending;
+
+	while ((pending = session->acks)) {
+		session->acks = pending->next;
+		if (session->conv_owner)
+			remote_conv_ack_owner(session->server,
+					      session->conv_owner, pending->id,
+					      false);
+		free(pending->id);
+		free(pending);
+	}
+}
+
+/* The member published the turn that holds the event of message @id. */
+static void remote_conv_ack_done(struct fyai_remote_session *session,
+				 const char *id)
+{
+	struct remote_conv_ack **link, *pending;
+
+	for (link = &session->acks; (pending = *link); link = &pending->next) {
+		if (strcmp(pending->id, id))
+			continue;
+		*link = pending->next;
+		remote_conv_ack_owner(session->server, session->conv_owner, id,
+				      true);
+		free(pending->id);
+		free(pending);
+		return;
+	}
+}
+
+/*
+ * Handle fyai_conv_send from @owner: locate or spawn the target conversation
+ * member and deliver the event with publish acknowledgement.
+ */
+static void remote_conv_send(struct fyai_remote_session *owner,
+			     fy_generic frame)
+{
+	struct fyai_remote_server *server = owner->server;
+	struct fyai_ctx *ctx = fyai_cmd_call_ctx(server->call);
+	struct fy_generic_builder *gb = fyai_ctx_transient_gb(ctx);
+	const char *branch = fy_get(frame, "branch", "");
+	const char *id = fy_get(frame, "ack", "");
+	const char *text = fy_get(frame, "text", "");
+	struct fyai_remote_session *member;
+	struct remote_conv_ack *pending = NULL;
+	char *copy = NULL;
+
+	if (!*id)
+		return;
+	if (!owner->branch || !fyai_branch_name_valid(branch) || !*text ||
+	    !strcmp(branch, owner->branch))
+		goto lost;
+	member = remote_session_on(server, branch);
+	if (!member) {
+		if (remote_spawn_worker(server, NULL, true, server->root, branch,
+					fy_seq_empty,
+					fy_get(frame, "mcp_config",
+					       (const char *)NULL),
+					fy_get(frame, "parent",
+					       (const char *)NULL)))
+			goto lost;
+		member = server->sessions;
+		remote_log(server, "worker %ld: a conversation of '%s'",
+			   (long)member->pid, owner->branch);
+	}
+	/* Last dispatching owner becomes the member's MCP relay target. */
+	if (!member->conv_owner || strcmp(member->conv_owner, owner->branch)) {
+		copy = strdup(owner->branch);
+		if (!copy)
+			goto lost;
+		free(member->conv_owner);
+		member->conv_owner = copy;
+	}
+	pending = calloc(1, sizeof(*pending));
+	if (pending)
+		pending->id = strdup(id);
+	if (!pending || !pending->id)
+		goto lost;
+	if (remote_to_worker(member, fy_mapping(gb,
+			"type", "control_request",
+			"request_id", fy_stringf(gb, "%s", id),
+			"request", fy_mapping(gb, "subtype", "fyai_message",
+					      "text", text,
+					      "from", fy_get(frame, "from",
+							     "event"),
+					      "ack", id))))
+		goto lost;
+	pending->next = member->acks;
+	member->acks = pending;
+	return;
+lost:
+	if (pending)
+		free(pending->id);
+	free(pending);
+	remote_log(server, "worker %ld: cannot deliver an event to '%s'",
+		   (long)owner->pid, branch);
+	(void)remote_to_worker(owner, fy_mapping(gb, "type", "fyai_event_ack",
+						 "id", id, "published", false));
+}
+
+/* Answer the control request @rid of @session with the MCP message @msg. */
+static void remote_relay_answer(struct fyai_remote_session *session,
+				const char *rid, fy_generic msg)
+{
+	struct fy_generic_builder *gb = fyai_ctx_transient_gb(
+		fyai_cmd_call_ctx(session->server->call));
+
+	(void)remote_to_worker(session, fy_mapping(gb,
+		"type", "control_response",
+		"response", fy_mapping(gb, "subtype", "success",
+				       "request_id", rid,
+				       "response", fy_is_valid(msg) ?
+				       fy_mapping(gb, "mcp_response", msg) :
+				       fy_map_empty)));
+}
+
+/* Return a JSON-RPC error when no live owner can serve a member MCP request. */
+static void remote_relay_refuse(struct fyai_remote_session *member,
+				const char *rid, fy_generic msg)
+{
+	struct fy_generic_builder *gb = fyai_ctx_transient_gb(
+		fyai_cmd_call_ctx(member->server->call));
+	fy_generic id = fy_get(msg, "id", fy_invalid);
+
+	remote_relay_answer(member, rid, fy_is_invalid(id) ? fy_invalid :
+		fy_mapping(gb, "jsonrpc", "2.0", "id", id, "error",
+			   fy_mapping(gb, "code", -32000LL, "message",
+				      "the event source of this conversation "
+				      "is not connected")));
+}
+
+static void remote_relay_free(struct remote_relay *relay)
+{
+	free(relay->member_rid);
+	free(relay->rid);
+	free(relay);
+}
+
+/* Relay an MCP tool request from @member to its conversation owner. */
+static void remote_relay_request(struct fyai_remote_session *member,
+				 fy_generic frame)
+{
+	struct fyai_remote_server *server = member->server;
+	struct fy_generic_builder *gb =
+		fyai_ctx_transient_gb(fyai_cmd_call_ctx(server->call));
+	fy_generic request = fy_get(frame, "request", fy_invalid);
+	fy_generic msg = fy_get(request, "message", fy_invalid);
+	const char *rid = fy_get(frame, "request_id", "");
+	struct fyai_remote_session *owner;
+	struct remote_relay *relay;
+	char id[64];
+
+	owner = member->conv_owner ?
+		remote_session_on(server, member->conv_owner) : NULL;
+	if (!owner) {
+		remote_relay_refuse(member, rid, msg);
+		return;
+	}
+	snprintf(id, sizeof(id), REMOTE_RELAY_PREFIX "%lu", ++server->relay_seq);
+	relay = calloc(1, sizeof(*relay));
+	if (relay) {
+		relay->member = member;
+		relay->owner = owner;
+		relay->member_rid = strdup(rid);
+		relay->rid = strdup(id);
+	}
+	if (!relay || !relay->member_rid || !relay->rid ||
+	    remote_to_worker(owner, fy_mapping(gb,
+			"type", "control_request", "request_id", id,
+			"request", fy_mapping(gb, "subtype", "fyai_conv_mcp",
+				"branch", member->branch,
+				"server_name", fy_get(request, "server_name", ""),
+				"message", msg)))) {
+		if (relay)
+			remote_relay_free(relay);
+		remote_relay_refuse(member, rid, msg);
+		return;
+	}
+	relay->next = server->relays;
+	server->relays = relay;
+}
+
+/* Forward an owner's control_response back to the waiting member session. */
+static void remote_relay_response(struct fyai_remote_server *server,
+				  fy_generic response)
+{
+	const char *id = fy_get(response, "request_id", "");
+	struct remote_relay **link, *relay;
+
+	for (link = &server->relays; (relay = *link); link = &relay->next) {
+		if (strcmp(relay->rid, id))
+			continue;
+		*link = relay->next;
+		if (relay->member)
+			remote_relay_answer(relay->member, relay->member_rid,
+				fy_get(fy_get(response, "response",
+					      fy_invalid), "mcp_response",
+				       fy_invalid));
+		remote_relay_free(relay);
+		return;
+	}
+}
+
+/*
+ * Clean up in-flight MCP relays when @session disconnects; reply with an empty
+ * response to members whose owner exited.
+ */
+static void remote_relay_drop(struct fyai_remote_session *session)
+{
+	struct fyai_remote_server *server = session->server;
+	struct remote_relay **link = &server->relays, *relay;
+
+	while ((relay = *link)) {
+		if (relay->member == session)
+			relay->member = NULL;
+		if (relay->owner != session && relay->member) {
+			link = &relay->next;
+			continue;
+		}
+		*link = relay->next;
+		if (relay->member)
+			remote_relay_answer(relay->member, relay->member_rid,
+				fy_invalid);
+		remote_relay_free(relay);
+	}
+}
+
+/* How often the root session may end in a minute before the server stops
+ * starting it. */
+#define REMOTE_ROOT_RESTARTS 3
+
+/* The branch that `-b` or `--branch` before `serve` names, or NULL. */
+static const char *remote_root_branch(struct fyai_ctx *ctx)
+{
+	char *const *argv = ctx->cfg->argv;
+	const char *branch = NULL;
+	size_t i;
+
+	for (i = 1; argv[i] && strcmp(argv[i], "serve"); i++) {
+		if ((!strcmp(argv[i], "-b") || !strcmp(argv[i], "--branch")) &&
+		    argv[i + 1])
+			branch = argv[++i];
+		else if (!strncmp(argv[i], "--branch=", 9))
+			branch = argv[i] + 9;
+		else if (!strncmp(argv[i], "-b", 2) && argv[i][2] &&
+			 argv[i][1] == 'b')
+			branch = argv[i] + 2;
+	}
+	return branch && fyai_branch_name_valid(branch) ? branch : NULL;
+}
+
+/* Ensure the configured root session is running, rate-limiting restarts. */
+static void remote_root_check(struct fyai_remote_server *server)
+{
+	fyai_event_ms_t now = fyai_event_now_ms();
+	struct fyai_remote_session *session;
+
+	if (!server->root_branch || server->stop ||
+	    remote_session_on(server, server->root_branch))
+		return;
+	if (now - server->root_since > 60000)
+		server->root_restarts = 0;
+	if (server->root_restarts++ >= REMOTE_ROOT_RESTARTS) {
+		remote_log(server, "the root session on '%s' ended %d times in a "
+			   "minute; it is not started again",
+			   server->root_branch, REMOTE_ROOT_RESTARTS);
+		server->root_branch = NULL;
+		return;
+	}
+	server->root_since = now;
+	if (remote_spawn_worker(server, NULL, true, server->root,
+				server->root_branch, fy_seq_empty, NULL, NULL)) {
+		remote_log(server, "cannot start the root session on '%s'",
+			   server->root_branch);
+		return;
+	}
+	session = server->sessions;
+	session->root = true;
+	remote_log(server, "worker %ld: the root session on '%s'",
+		   (long)session->pid, server->root_branch);
 }
 
 /*
@@ -1787,7 +2234,7 @@ static bool remote_idle_eligible(const struct fyai_remote_session *session)
 {
 	const struct fyai_remote_peer *watcher;
 
-	if (!remote_session_live(session) || !session->keep ||
+	if (!remote_session_live(session) || !session->keep || session->root ||
 	    session->driven || session->peer || session->due ||
 	    session->waiting || session->busy)
 		return false;
@@ -2689,6 +3136,9 @@ static void remote_session_free(struct fyai_remote_session *session)
 {
 	struct fyai_event_loop *loop = fyai_ctx_loop(fyai_cmd_call_ctx(session->server->call));
 
+	remote_conv_acks_fail(session);
+	remote_relay_drop(session);
+	free(session->conv_owner);
 	jsonrpc_conn_destroy(session->worker);
 	if (session->fd >= 0)
 		close(session->fd);
@@ -3165,6 +3615,11 @@ int fyai_cmd_remote_serve(struct fyai_cmd_call *call, fy_generic *result)
 		server.record = fyai_remote_record_path(server.path);
 		remote_record(&server);
 	}
+	/* `fyai -b BRANCH serve` maintains a persistent root session on BRANCH. */
+	if (!projects) {
+		server.root_branch = remote_root_branch(ctx);
+		remote_root_check(&server);
+	}
 	rc = 0;
 	while (!ctx->loop->terminate_pending && !fyai_interrupt_check(ctx) &&
 	       !server.stop) {
@@ -3181,6 +3636,7 @@ int fyai_cmd_remote_serve(struct fyai_cmd_call *call, fy_generic *result)
 		if (rc < 0)
 			break;
 		remote_reap(&server);
+		remote_root_check(&server);
 		wait = remote_idle_check(&server);
 		if (server.dirty)
 			remote_record(&server);
