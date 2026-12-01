@@ -1,10 +1,12 @@
 # Software Design Document: Durable event delivery
 
 - **Project:** pantoniou/fyai
-- **Status:** Steps 1 and 2 are built (sections 14 and 15): the inbox, the
+- **Status:** Steps 1 to 4 are built (sections 14 to 17): the inbox, the
   lanes and fences, the replay, the accept commit and the `inbox` command,
-  for the built-in sources, and the cursor of the sources that send again in
-  the store. Steps 3 and 4 of section 11 are not. It rests on the event
+  for the built-in sources, the cursor of the sources that send again in
+  the store, the delivery of conversation events through the inbox of the
+  member, and the age of a delivery that waited (a note for the model, and
+  `max_age` after which it is not delivered). It rests on the event
   core (`src/events/fyai_evcore.[ch]`, `doc/event-sources-sdd.md`), on
   attached sources (`doc/event-attach-sdd.md`) and on the store: the arena,
   the CASed root and the ref log (`doc/branching.md`, `fyai_publish_root()`).
@@ -282,7 +284,7 @@ A replayed event can be hours old. Each record keeps the time it was received,
 and the text for the model says so when it is older than a threshold (default
 one minute): `[event 'x/k'] id (received 3 h ago)`. A kind may set `max_age`;
 an older event is dropped at replay, with a trace, and the source is told
-(`dropped`).
+(`dropped`). Section 17 is how it is built, and where it differs from this.
 
 ## 8. Cost
 
@@ -672,3 +674,103 @@ lost message, or the read of earlier deliveries each fails one of them.
   the message path of step 2 (no lane), as before.
 - After three tries the event stays in the inbox until the source sends it
   again or another event wakes the member.
+
+## 17. Step 4, as built
+
+**The limits.** Three settings say how old a delivery may get; each is a
+number of seconds, 0 for no limit.
+
+| | Where | Default |
+|---|---|---|
+| `stale` | `events.stale`, or `stale` in the definition of a kind | 60 |
+| `max_age` | `events.max_age`, or `max_age` in the definition of a kind | none |
+
+The kind wins over the settings. A kind of a source that fyai starts or that
+attached sets it in the definition that it lists; the built-in kinds can set
+it in theirs (`evcore_age()` reads both keys, as it reads `durable`). The
+limits that a kind sets are resolved when the event is accepted and stored in
+its inbox entry (`stale` and `max_age`, only when the kind set them), so a
+member that takes the entry hours later, in another process, applies the limit
+of the kind that it did not list itself; the value of the settings is read
+where the event is queued, at replay or accept, in the session that queues it.
+
+**Where it is applied.** A delivery has when it was received (`received` in its
+entry) and its two limits from the moment it is queued, whether it was
+accepted by this session, replayed from the inbox at start or follow, or read
+by a member from the inbox of its branch. The check is where a turn takes the
+event, `fyai_event_take_live_input()`, which every taker reaches through
+`fyai_inbox_take()`, so an event that waited in the queue behind a long turn
+is aged too. Only events that are deliveries with an entry have an age: an
+event of a source that sends again, which the source holds, and a plain
+event of the session, have none.
+
+- Older than `stale`: the text gets `(received 3 h ago)` at the end of its
+  first line when that line is a header in brackets (`[message 'x']`,
+  `[event 'src/kind'] id from P (trust)`), or a first line `[received 3 h ago]`
+  when the text has no header (`fyai inbox add`). fyai writes the note, outside
+  the frame of the data, which is as it was; an event that did not wait reads
+  exactly as before. The units are `s`, `min`, `h` and `day`/`days`, rounded
+  down. The transcript draws the note in the header of the card
+  (`fyai_event_pretty()` takes it only in this exact form, so a line of the
+  body that says "(received" is not one).
+- Older than `max_age`: the event is not delivered. The queue traces it,
+  counts it (`expired` of the queue and of the source, shown in the rows of
+  the sources), tells its source, and keeps a mark without a text that the
+  fence passes: the next publish passes the fence of the lane over it, with
+  its cursor, so nothing replays it and nothing behind it waits. When the
+  mark is the only thing that moved, a flush of the loop publishes it
+  (`fyai_inbox_take()` queues it).
+
+**What the source hears.** The source's ack is `dropped` with the reason
+`expired`, the credit of the event returned and no cursor of its own, as for
+a drop by a route: for an MCP or attached source `notifications/fyai/ack`
+carries `{id, credits: 1, dropped: true, reason: "expired"}`. A conversation
+event that expires in a member: the member sends `fyai_event_ack {id,
+expired: true}`, the server hands it to the owner as `{published: false,
+expired: true}`, and the owner does not send the message again (it would be
+as old) but acknowledges the source as above; an event that expired in the
+queue before its message reached the member is told so when the message
+joins it. A message of the source `agents` (a `session send`) that expired
+tells its sender through the server: a sender that waits gets a refusal, "the
+message expired: the session took it later than events.max_age allows".
+
+**`fyai inbox`.** `inbox list` has an `AGE` column, how long ago each
+delivery was received. `inbox add` takes `--received TIME`, epoch seconds or a
+time before now (`-90s`, `-30min`, `-3h`, `-2d`), so that a delivery that
+waited can be planted. (Write `--received=-3h`: a separate `-3h` reads as an
+option.)
+
+**Deviations from sections 7 and 11.**
+
+- The note is not only for a replay: any delivery that waited past `stale` in
+  the queue gets it, because the age is checked where the turn takes the event.
+- An expired event is not dropped "at replay": it is queued with the others,
+  and dropped when its turn comes, which keeps the order of the lane and the
+  fence in order. An expired delivery below a fresh one passes the fence with
+  it.
+- `/event` shows no age: an event made by hand is always new.
+- The ring of ids of an expired event is not kept: a source that sends it
+  again after a crash that lost the `dropped` ack gets it as a new event.
+
+**Tests.** `inbox_age` plants three deliveries (3 hours, 30 seconds, now) and
+checks the note on the first alone, and the ages in the list; `inbox_expire`
+sets `events.max_age` and checks that the old delivery is never read, that the
+lane is not blocked, that the fence passes it, even alone, and that a session
+that starts later does not replay it; `serve_conv_expire` runs the
+conversation path with a kind whose `max_age` is 2 seconds: the generator is
+told `dropped`/`expired`, the lane goes on, and the model never reads the
+event; `serve_conv_stale` has a kind with `stale` 1 and `max_age` 3600 against
+a setting of 1 second, so the kind wins, and the event carries its age;
+`agents_expire` expires a `session send` and checks the refusal that its
+sender gets; `inbox_age_card` runs a terminal session and checks the header of
+the card and the text the model reads; `event_fmt/age` is the unit test of
+the words and the card. Each of the note, the expiry, the fence of the mark
+and the override of the kind was disabled in turn, and a test failed for each.
+
+**Not tested.** The message of a conversation event that reaches a member
+after the event expired there (`fyai_waitq_lane_attach()` tells the source
+then; every case has the message first). An event that ages in the queue of a
+running session (no inbox between): the age is checked there by the same code, but no case holds a
+turn longer than 60 seconds. The `expired` count in the rows of the sources is
+not asserted. A `max_age` that a kind lists on an MCP server over HTTP is read
+like any other key and is not exercised separately.

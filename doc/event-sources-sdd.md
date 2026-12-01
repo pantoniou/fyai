@@ -185,6 +185,9 @@ Per kind:
 | `conversation` | Pointers whose values together name the conversation the event belongs to. Used for routing and for threads. |
 | `summary` | A template for the card and for a one-line view of the event. |
 | `render` | How the transcript draws the data of the event: see "How the user sees an event". |
+| `durable` | Whether the event is committed to the inbox on accept; see "Conversations". Built-in kinds only. |
+| `stale` | Seconds after which an event that waited says so to the model, `(received 3 h ago)`. Overrides `events.stale` (default 60); 0 never says it. |
+| `max_age` | Seconds after which an event that waited is not delivered; the source is told `dropped` with the reason `expired`. Overrides `events.max_age` (default none). |
 | `actions` | Tools of this server that answer this kind, with arguments bound from the event. |
 
 A kind schema is a contract. fyai rejects a server whose schema uses a keyword
@@ -433,6 +436,10 @@ route:
 - `when` is a JSON Schema of the record `{source, kind, id, principal,
   trust, data}`, checked when the server is configured. Mind that
   `properties` and `required` hold only for objects: say `type: object`.
+- An event that waited longer than `max_age` in the inbox or the queue is
+  acknowledged with its id, `credits: 1` (it took one), `dropped: true` and
+  `reason: "expired"`, and no cursor; see `doc/event-durability-sdd.md`,
+  section 17.
 - A dropped event is acknowledged with its id, `credits: 0` and
   `dropped: true`, and no cursor: a cursor must not pass an event that is
   still on its way to a publish. `list` counts it as `dropped`.

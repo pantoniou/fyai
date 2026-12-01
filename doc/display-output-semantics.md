@@ -168,8 +168,10 @@ than selected by a `user` output tag.
 An event of a source (`[event 'SRC/KIND'] ...`) is a user turn for the model and
 is drawn as a card of its own, in Markdown, by `fyai_event_pretty()`: a header,
 the title and the text block of the render template of its kind, and the data
-as YAML. See "How the user sees an event" in `doc/event-sources-sdd.md`. With
-Markdown off, the text is shown as it is.
+as YAML. See "How the user sees an event" in `doc/event-sources-sdd.md`. An
+event that waited longer than `events.stale` has `(received 3 h ago)` at the
+end of its header line, written by fyai; the card shows it in its header.
+With Markdown off, the text is shown as it is.
 
 ### Separators and blank lines
 

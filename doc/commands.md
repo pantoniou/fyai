@@ -3038,7 +3038,7 @@ that the branch holds for each source that sends events again.
 
 add a delivery to the inbox of a branch
 
-**Usage:** `fyai inbox add BRANCH LANE TEXT...`
+**Usage:** `fyai inbox add [--received TIME] BRANCH LANE TEXT...`
 
 Add TEXT to the inbox of BRANCH, a stored branch, as a delivery of
 the lane LANE, which names the writer. The next seq of the lane is
@@ -3046,7 +3046,11 @@ taken in the root that the publish wins on; a lost race reads the
 root again. The head of the branch does not move. A session that
 runs the branch takes the delivery as an event the next time it
 follows the branch, and one that starts later takes it at its
-first look.
+first look. `--received` says when it was received, so that a
+delivery that waited can be planted: epoch seconds, or a time
+before now such as `-90s`, `-30min`, `-3h` or `-2d`. The model is
+told of a delivery that waited past `events.stale`, and does not
+get one that waited past `events.max_age`.
 
 
 ### Arguments
@@ -3061,6 +3065,7 @@ first look.
 
 | Option | Description |
 | --- | --- |
+| `--received TIME` | when it was received: epoch seconds, or -90s, -30min, -3h, -2d (default now) |
 | `--output FORMAT` | write the result as markdown, json, or yaml; see `help output` |
 | `-h`, `--help` | show this help |
 
@@ -6738,7 +6743,7 @@ that the branch holds for each source that sends events again.
 
 add a delivery to the inbox of a branch
 
-**Usage:** `/inbox add BRANCH LANE TEXT...`
+**Usage:** `/inbox add [--received TIME] BRANCH LANE TEXT...`
 
 Add TEXT to the inbox of BRANCH, a stored branch, as a delivery of
 the lane LANE, which names the writer. The next seq of the lane is
@@ -6746,7 +6751,11 @@ taken in the root that the publish wins on; a lost race reads the
 root again. The head of the branch does not move. A session that
 runs the branch takes the delivery as an event the next time it
 follows the branch, and one that starts later takes it at its
-first look.
+first look. `--received` says when it was received, so that a
+delivery that waited can be planted: epoch seconds, or a time
+before now such as `-90s`, `-30min`, `-3h` or `-2d`. The model is
+told of a delivery that waited past `events.stale`, and does not
+get one that waited past `events.max_age`.
 
 
 ### Arguments
@@ -6761,6 +6770,7 @@ first look.
 
 | Option | Description |
 | --- | --- |
+| `--received TIME` | when it was received: epoch seconds, or -90s, -30min, -3h, -2d (default now) |
 | `-h`, `--help` | show this help |
 
 ## /event
