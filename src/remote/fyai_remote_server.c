@@ -3706,6 +3706,13 @@ static enum fyai_event_action remote_front_receive(const struct fyai_event *ev)
 	return FYAIEA_CONTINUE;
 }
 
+/*
+ * Grace period (ms) between SIGTERM and SIGKILL when stopping a worker. Must
+ * exceed the 1.5 s MCP source teardown timeout in fyai_mcp.c so workers do not
+ * leave orphaned event sources writing to the project after server exit.
+ */
+#define REMOTE_WORKER_TERM_MS	5000
+
 static void remote_session_free(struct fyai_remote_session *session)
 {
 	struct fyai_event_loop *loop = fyai_ctx_loop(fyai_cmd_call_ctx(session->server->call));
@@ -3718,7 +3725,8 @@ static void remote_session_free(struct fyai_remote_session *session)
 		close(session->fd);
 	fyai_event_source_remove(session->child);
 	if (!session->exited && !session->adopted)
-		fyai_event_child_terminate(loop, session->pid, 0, 1000, NULL);
+		fyai_event_child_terminate(loop, session->pid, 0,
+					   REMOTE_WORKER_TERM_MS, NULL);
 	free(session);
 }
 

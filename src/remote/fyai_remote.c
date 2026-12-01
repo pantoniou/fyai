@@ -1194,9 +1194,37 @@ out:
 	return rc ? -1 : 0;
 }
 
-/* Ask the server at the endpoint of @call for @subtype, and give its answer. */
+/* Maximum wait for server shutdown after `fyai serve stop`, in ms. */
+#define REMOTE_STOP_WAIT_MS	15000
+
+/*
+ * Wait for server shutdown to complete: socket @path unlinked (after all
+ * workers exit and logs flush) and process @pid exited (which may lag under
+ * leak-checking builds). The server replies to stop before terminating
+ * workers, so returning immediately would race with shutdown I/O.
+ */
+static int remote_stop_wait(struct fyai_ctx *ctx, const char *path, pid_t pid)
+{
+	fyai_event_ms_t deadline = fyai_event_now_ms() + REMOTE_STOP_WAIT_MS;
+	struct timespec nap = { .tv_nsec = 5 * 1000 * 1000 };
+
+	while (!access(path, F_OK) || (pid > 1 && !kill(pid, 0))) {
+		if (fyai_event_now_ms() >= deadline) {
+			fyai_error(ctx, "the server at '%s' did not stop in %d "
+				   "seconds", path, REMOTE_STOP_WAIT_MS / 1000);
+			return -1;
+		}
+		nanosleep(&nap, NULL);
+	}
+	return 0;
+}
+
+/*
+ * Send server control request @subtype and return its response in *@result.
+ * When @wait is true, block until the server socket and process exit.
+ */
 static int remote_server_ask(struct fyai_cmd_call *call, const char *subtype,
-			     fy_generic *result)
+			     bool wait, fy_generic *result)
 {
 	struct fyai_ctx *ctx = fyai_cmd_call_ctx(call);
 	struct remote_client client = { .ctx = ctx, .gb = call->gb, .fd = -1 };
@@ -1213,18 +1241,21 @@ static int remote_server_ask(struct fyai_cmd_call *call, const char *subtype,
 	if (!rc)
 		*result = client.answer;
 	remote_client_close(&client);
+	if (!rc && wait)
+		rc = remote_stop_wait(ctx, path,
+				      (pid_t)fy_get(*result, "pid", 0LL));
 	free(path);
 	return rc;
 }
 
 int fyai_cmd_remote_serve_stop(struct fyai_cmd_call *call, fy_generic *result)
 {
-	return remote_server_ask(call, "fyai_server_stop", result);
+	return remote_server_ask(call, "fyai_server_stop", true, result);
 }
 
 int fyai_cmd_remote_serve_status(struct fyai_cmd_call *call, fy_generic *result)
 {
-	return remote_server_ask(call, "fyai_server_status", result);
+	return remote_server_ask(call, "fyai_server_status", false, result);
 }
 
 /* Send what standard input gives to the command at the server. */
