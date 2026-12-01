@@ -1259,9 +1259,14 @@ static size_t branch_parent_len(const char *name)
 	return slash ? (size_t)(slash - name) : 0;
 }
 
-int fyai_branch_create(struct fyai_ctx *ctx, const char *name,
-		       const char *start, const char *description,
-		       bool switch_to)
+/*
+ * Create branch @name from @start (or the current branch if NULL).
+ * When @empty is true, copy configuration, catalog, and skills from @start
+ * without inheriting its conversation history.
+ */
+static int branch_create(struct fyai_ctx *ctx, const char *name,
+			 const char *start, const char *description,
+			 bool switch_to, bool empty)
 {
 	struct fyai_branch b, cur, nb;
 	fy_generic head, entry, branches, desc, store, now;
@@ -1304,6 +1309,8 @@ int fyai_branch_create(struct fyai_ctx *ctx, const char *name,
 		nb.skills = ctx->bstate->skills;
 	}
 
+	if (empty)
+		head = fy_invalid;
 	desc = description ? fy_value(ctx->arena->gb, description) : fy_invalid;
 
 	now = fy_value(ctx->arena->gb, (long long)fyai_branch_timestamp());
@@ -1329,6 +1336,19 @@ int fyai_branch_create(struct fyai_ctx *ctx, const char *name,
 
 err_out:
 	return -1;
+}
+
+int fyai_branch_create(struct fyai_ctx *ctx, const char *name,
+		       const char *start, const char *description,
+		       bool switch_to)
+{
+	return branch_create(ctx, name, start, description, switch_to, false);
+}
+
+int fyai_branch_create_empty(struct fyai_ctx *ctx, const char *name,
+			     const char *start)
+{
+	return branch_create(ctx, name, start, NULL, false, true);
 }
 
 int fyai_branch_import(struct fyai_ctx *ctx, const char *name, fy_generic head,

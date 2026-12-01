@@ -313,6 +313,12 @@ int fyai_branch_show_data(struct fyai_ctx *ctx, struct fy_generic_builder *gb,
 int fyai_branch_create(struct fyai_ctx *ctx, const char *name,
 		       const char *start, const char *description,
 		       bool switch_to);
+/*
+ * Create branch @name copying configuration, catalog, and skills from @start
+ * (or the current branch if NULL) with no conversation history.
+ */
+int fyai_branch_create_empty(struct fyai_ctx *ctx, const char *name,
+			     const char *start);
 int fyai_branch_import(struct fyai_ctx *ctx, const char *name, fy_generic head,
 		       fy_generic provenance, fy_generic cwd,
 		       const char *description);
