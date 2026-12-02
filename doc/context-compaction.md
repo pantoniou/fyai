@@ -119,6 +119,28 @@ so the estimate reads low for a code-heavy conversation, and a projection
 driven by it errs toward letting a request through rather than refusing a
 valid one.
 
+## Searching what a compaction replaced
+
+A compaction keeps the old head as `compacted_from`, so the earlier turns
+stay in the arena. The model cannot see them, but it can search them with the
+`history_search` tool. A person has the same search as `/recall QUERY`, and
+`/recall --turn N` shows a turn that a row named.
+
+- `search` matches each word of the query, in any case, in the messages of a
+  turn. A row gives the branch, the turn number (from 0, oldest first),
+  `where` (`current` or `earlier`), the role, and the text around the first
+  word. `read` gives the messages of one turn.
+- `scope` selects the turns of the session branch: `earlier` (the default) is
+  the part that the latest compaction replaced, `current` is the part since
+  it, and `all` is both.
+- `branches` set to `descendants` adds the branches below the session branch,
+  such as those of sub-agents. These are searched whole, because none of them
+  is in this context. A turn that a branch shares with another one is
+  reported once.
+- `role` limits the search to `user`, `assistant` or `tool` messages.
+
+A turn has no time stamp, so the search has no time filter.
+
 ## Planned Messages implementation
 
 Native Anthropic compaction requires the `compact-2026-01-12` beta header and a

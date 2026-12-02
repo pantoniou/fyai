@@ -2025,6 +2025,8 @@ While a turn runs, the prompt mark is an ellipsis instead of the usual arrow. A 
 | `/branch [name\|list\|new\|delete\|rename\|show\|describe]` | List, create, inspect, modify, or switch branches |
 | `/clear` | Start a fresh conversation |
 | `/compact [hint]` | Summarize history into a fresh chain |
+| `/recall QUERY` | Search the conversation, also what a compaction replaced |
+| `/recall --turn N` | Show turn N, as a row of the search gave it |
 | `/model [name]` | Show or switch the model |
 | `/api [mode]` | Show or switch API grammar |
 | `/config ...` | Show, validate, describe, or edit configuration |
