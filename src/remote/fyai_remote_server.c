@@ -1598,6 +1598,23 @@ static void remote_source_detach(struct fyai_remote_server *server,
 			"type", "fyai_source_detach", "name", name));
 }
 
+/* Tell the client-driven sessions of @owner that source @name attached. */
+static void remote_sources_tell(struct fyai_remote_session *owner,
+				const char *name)
+{
+	struct fyai_remote_server *server = owner->server;
+	struct fy_generic_builder *gb =
+		fyai_ctx_transient_gb(fyai_cmd_call_ctx(server->call));
+	struct fyai_remote_session *session;
+
+	for (session = server->sessions; session; session = session->next)
+		if (session->driven && session->worker && session->conv_owner &&
+		    owner->branch && !strcmp(session->conv_owner, owner->branch))
+			(void)remote_to_worker(session, fy_mapping(gb,
+				"type", "fyai_sources",
+				"sources", fy_sequence(gb, name)));
+}
+
 /* Forward the owner's fyai_source_attach decision back to the generator. */
 static void remote_attach_response(struct fyai_remote_session *owner,
 				   fy_generic response)
@@ -1637,6 +1654,7 @@ static void remote_attach_response(struct fyai_remote_session *owner,
 		peer->role = REMOTE_PEER_SOURCE;
 		remote_log(server, "client %lu: the source '%s' is attached",
 			   peer->id, peer->source);
+		remote_sources_tell(owner, peer->source);
 		remote_reply(peer, fy_value(fyai_ctx_transient_gb(
 				fyai_cmd_call_ctx(server->call)), attach->rid),
 			     NULL, fy_get(response, "response", fy_map_empty));
@@ -3066,6 +3084,35 @@ static bool remote_words_valid(fy_generic words)
 }
 
 /*
+ * Tell a client-driven @session which event sources are attached to the root
+ * session, and make the root the target of its MCP requests: the session then
+ * reaches their tools as a conversation member does.
+ */
+static fy_generic remote_adopt_sources(struct fyai_remote_server *server,
+				       struct fyai_remote_session *session)
+{
+	struct fy_generic_builder *gb =
+		fyai_ctx_transient_gb(fyai_cmd_call_ctx(server->call));
+	struct fyai_remote_session *owner = remote_source_owner(server);
+	struct fyai_remote_peer *peer;
+	fy_generic names = fy_seq_empty;
+	char *copy;
+
+	if (!session->driven || !owner || owner == session)
+		return fy_map_empty;
+	copy = strdup(owner->branch);
+	if (!copy)
+		return fy_map_empty;
+	free(session->conv_owner);
+	session->conv_owner = copy;
+	for (peer = server->peers; peer; peer = peer->next)
+		if (peer->source && !peer->failed && peer->source_owner &&
+		    !strcmp(peer->source_owner, owner->branch))
+			names = fy_append(gb, names, peer->source);
+	return fy_mapping(gb, "sources", names);
+}
+
+/*
  * Handle fyai_session_adopt: take over @peer's socket as the worker channel
  * for @branch. When `driven` is true, registers a client-driven worker for
  * listing and watchers until promoted via remote_worker_driven(). Updates the
@@ -3079,6 +3126,7 @@ static void remote_adopt(struct fyai_remote_peer *peer, fy_generic id,
 	struct fyai_remote_session *session;
 	const char *branch = fy_get(request, "branch", (const char *)NULL);
 	long long pid = fy_get(request, "pid", 0LL);
+	fy_generic reply;
 
 	if (!branch || !fyai_branch_name_ref_valid(branch) || pid <= 0 ||
 	    peer->session || server->base) {
@@ -3124,7 +3172,8 @@ static void remote_adopt(struct fyai_remote_peer *peer, fy_generic id,
 	server->sessions = session;
 	server->started = true;
 	remote_record(server);
-	remote_reply(peer, id, NULL, fy_map_empty);
+	reply = remote_adopt_sources(server, session);
+	remote_reply(peer, id, NULL, reply);
 	peer->conn = NULL;
 	peer->fd = -1;
 	peer->role = REMOTE_PEER_HANDED;

@@ -67,10 +67,12 @@ int fyai_remote_adopt(struct fyai_ctx *ctx, const char *branch, bool busy,
  * Register a client-driven local worker session on @branch with the project
  * server or nearest ancestor server (doc/fyai-fleet-sdd.md, section 6.2).
  * Watchers attach through *@fdp; *@imagep indicates image support.
+ * The server names the event sources attached to its root session: *@sourcesp
+ * receives their names, separated by spaces, or NULL; the caller frees it.
  * Returns 0 on registration, 1 if no server is running, or -1 on error.
  */
 int fyai_remote_register(struct fyai_ctx *ctx, const char *branch, bool busy,
-			 int *fdp, bool *imagep);
+			 int *fdp, bool *imagep, char **sourcesp);
 
 /* Request ID prefix assigned by the server to watcher-originated requests. */
 #define FYAI_REMOTE_WATCH_PREFIX	"fyai-watch-"

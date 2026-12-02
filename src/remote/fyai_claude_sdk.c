@@ -206,6 +206,7 @@ struct sdk_tunnel {
 	struct sdk_server *srv;
 	const char *name;
 	struct jsonrpc_conn *conn;
+	bool uplink;	/* its requests go to the project server */
 };
 
 /* Max recent event IDs tracked per conversation branch. */
@@ -1306,13 +1307,22 @@ static void sdk_pending_free(struct sdk_pending *p)
  * Send @request as a control request; @done gets its response. The pending
  * entry is returned to fill in before the response can arrive.
  */
-static struct sdk_pending *sdk_request(struct sdk_server *srv,
-				       fy_generic request, sdk_done_fn done)
+static struct jsonrpc_conn *sdk_uplink(struct sdk_server *srv);
+
+/*
+ * As sdk_request(), but with @uplink the request goes to the project server
+ * only; a lost server fails the request and not the session.
+ */
+static struct sdk_pending *sdk_request_to(struct sdk_server *srv,
+					  fy_generic request, sdk_done_fn done,
+					  bool uplink)
 {
 	struct fy_generic_builder *gb = fyai_ctx_transient_gb(sdk_server_ctx(srv));
+	struct jsonrpc_conn *conn = uplink ? sdk_uplink(srv) : NULL;
+	fy_generic frame;
 	struct sdk_pending *p;
 
-	if (srv->failed)
+	if (srv->failed || (uplink && !conn))
 		return NULL;
 	p = calloc(1, sizeof(*p));
 	if (!p) {
@@ -1322,10 +1332,18 @@ static struct sdk_pending *sdk_request(struct sdk_server *srv,
 	snprintf(p->id, sizeof(p->id), "fyai_%llu", ++srv->requests);
 	p->done = done;
 	p->rpc_id = fy_invalid;
-	sdk_send(srv, fy_mapping(gb,
+	frame = fy_mapping(gb,
 		"type", "control_request",
 		"request_id", p->id,
-		"request", request));
+		"request", request);
+	if (uplink) {
+		if (fy_is_invalid(frame) || jsonrpc_conn_send_frame(conn, frame)) {
+			sdk_pending_free(p);
+			return NULL;
+		}
+	} else {
+		sdk_send(srv, frame);
+	}
 	if (srv->failed) {
 		sdk_pending_free(p);
 		return NULL;
@@ -1333,6 +1351,12 @@ static struct sdk_pending *sdk_request(struct sdk_server *srv,
 	p->next = srv->pending;
 	srv->pending = p;
 	return p;
+}
+
+static struct sdk_pending *sdk_request(struct sdk_server *srv,
+				       fy_generic request, sdk_done_fn done)
+{
+	return sdk_request_to(srv, request, done, false);
 }
 
 /* Complete the request that a control_response answers. */
@@ -2064,10 +2088,10 @@ static int sdk_mcp_send(void *userdata, fy_generic frame)
 	fy_generic id;
 	const char *json;
 
-	p = sdk_request(srv, fy_mapping(gb,
+	p = sdk_request_to(srv, fy_mapping(gb,
 		"subtype", "mcp_message",
 		"server_name", t->name,
-		"message", frame), sdk_mcp_done);
+		"message", frame), sdk_mcp_done, t->uplink);
 	if (!p)
 		return -1;
 	p->tunnel = t;
@@ -4220,6 +4244,17 @@ static char *sdk_line_take(struct fyai_ctx *ctx, void *data)
 	return text;
 }
 
+static void sdk_source_tunnel(struct sdk_server *srv, const char *name);
+
+/* The server names a source that attached to the root session. */
+static void sdk_sources_frame(struct sdk_server *srv, fy_generic frame)
+{
+	fy_generic name;
+
+	fy_foreach(name, fy_get(frame, "sources", fy_seq_empty))
+		sdk_source_tunnel(srv, fy_castp(&name, ""));
+}
+
 static void sdk_frame(struct jsonrpc_conn *conn, fy_generic frame, void *data)
 {
 	struct sdk_server *srv = data;
@@ -4237,6 +4272,8 @@ static void sdk_frame(struct jsonrpc_conn *conn, fy_generic frame, void *data)
 		sdk_conv_acked(srv, fy_get(frame, "id", ""),
 			       fy_get(frame, "published", false),
 			       fy_get(frame, "expired", false));
+	else if (fy_equal(type, "fyai_sources"))
+		sdk_sources_frame(srv, frame);
 	else if (fy_equal(type, "fyai_source_mcp") ||
 		 fy_equal(type, "fyai_source_detach"))
 		sdk_source_frame(srv, frame);
@@ -5370,6 +5407,53 @@ static void sdk_reg_free(struct sdk_server *srv)
 }
 
 /*
+ * Reach the event source @name of the root session as a conversation member
+ * does: a tunnel server whose requests the project server relays to the root.
+ * A server that exists already is kept.
+ */
+static void sdk_source_tunnel(struct sdk_server *srv, const char *name)
+{
+	struct fyai_ctx *ctx = sdk_server_ctx(srv);
+	struct jsonrpc_conn *conn;
+	struct sdk_tunnel *t;
+
+	if (fyai_mcp_has_server(ctx->mcp, name) ||
+	    fyai_setup_transient_builder(ctx))
+		return;
+	t = calloc(1, sizeof(*t));
+	if (!t)
+		goto out;
+	t->srv = srv;
+	t->name = fyai_ctx_keep_str(ctx, name);
+	t->uplink = true;
+	if (!t->name || fyai_mcp_add_tunnel(ctx->mcp, name, sdk_mcp_send, t,
+					    &conn)) {
+		fyai_warning(ctx, "claude-sdk: cannot reach the source '%s'",
+			     name);
+		free(t);
+		goto out;
+	}
+	t->conn = conn;
+	t->next = srv->tunnels;
+	srv->tunnels = t;
+out:
+	fyai_cleanup_transient_builder(ctx);
+}
+
+/* Reach the sources named in @names, separated by spaces. */
+static void sdk_source_tunnels(struct sdk_server *srv, const char *names)
+{
+	char *copy = strdup(names), *save, *name;
+
+	if (!copy)
+		return;
+	for (name = strtok_r(copy, " ", &save); name;
+	     name = strtok_r(NULL, " ", &save))
+		sdk_source_tunnel(srv, name);
+	free(copy);
+}
+
+/*
  * Register a client-driven worker with the project or nearest ancestor server
  * so it is visible in the fleet and watchable. Starts a directory watch if no
  * server is running; registration refusal is non-fatal and traced.
@@ -5380,14 +5464,15 @@ static void sdk_register(struct sdk_server *srv)
 	struct jsonrpc_conn *conn;
 	bool image = false;
 	int fd = -1, in, out, rc;
-	char *why;
+	char *why, *sources = NULL;
 
 	if (!srv->remote_worker || srv->at_server)
 		return;
 	/* Skip registration when branch_on_conflict=fork: branch may change. */
 	if (!strcmp(ctx->cfg->branch_on_conflict, "fork"))
 		return;
-	rc = fyai_remote_register(ctx, fyai_ctx_branch(ctx), srv->busy, &fd, &image);
+	rc = fyai_remote_register(ctx, fyai_ctx_branch(ctx), srv->busy, &fd, &image,
+				  &sources);
 	if (!rc) {
 		conn = sdk_server_conn(srv, fd, image, sdk_reg_closed, &in, &out);
 		rc = conn ? 0 : -1;
@@ -5403,6 +5488,7 @@ static void sdk_register(struct sdk_server *srv)
 		fyai_diag_tracef("fleet", "not registered: %s",
 				 why && *why ? why : "the registration failed");
 		free(why);
+		free(sources);
 		return;
 	}
 	sdk_watch_stop(srv);
@@ -5412,6 +5498,9 @@ static void sdk_register(struct sdk_server *srv)
 	free(srv->reported_branch);
 	srv->reported_branch = NULL;
 	sdk_report_branch(srv);
+	if (sources && *sources)
+		sdk_source_tunnels(srv, sources);
+	free(sources);
 }
 
 /*

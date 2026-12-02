@@ -918,11 +918,12 @@ static void mcp_startup_settle(struct mcp_startup *su,
 		fyai_diag_type(mc->diag, FYAIET_NOTICE,
 			       "source '%s' is up again", mcp->name);
 	/*
-	 * Sources started by the model, restarted, or attached arrive
-	 * mid-session; republish the tool catalogue so the model and
-	 * conversation members see their tools.
+	 * Sources started by the model, restarted, attached, or reached
+	 * through a tunnel arrive mid-session; republish the tool catalogue so
+	 * the model and conversation members see their tools.
 	 */
-	if ((mcp->by_model || mcp->restarts || mcp->attached) &&
+	if ((mcp->by_model || mcp->restarts || mcp->attached ||
+	     mcp->transport == MCP_TRANSPORT_TUNNEL) &&
 	    state == MCP_SRV_READY) {
 		fyai_mcp_publish_tools(fyai_mcp_state_ctx(mc));
 		(void)fyai_request_state_apply(fyai_mcp_state_ctx(mc));
@@ -4189,6 +4190,11 @@ char *fyai_mcp_source_config(const struct fyai_mcp *mc)
 		return NULL;
 	strcpy(out + len, "}}");
 	return out;
+}
+
+bool fyai_mcp_has_server(struct fyai_mcp *mc, const char *name)
+{
+	return mcp_find_server(mc, name) != NULL;
 }
 
 bool fyai_mcp_is_source(struct fyai_mcp *mc, const char *name)

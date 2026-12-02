@@ -331,6 +331,8 @@ void fyai_tool_job_group_destroy(struct fyai_tool_job_group *group);
 
 int fyai_mcp_refresh(struct fyai_mcp *mc);
 /* Return true if MCP server @name is registered as an event source. */
+/* True if a server named @name is configured, running or not. */
+bool fyai_mcp_has_server(struct fyai_mcp *mc, const char *name);
 bool fyai_mcp_is_source(struct fyai_mcp *mc, const char *name);
 /*
  * Inject a synthetic event of @kind with @data into MCP source @name, using

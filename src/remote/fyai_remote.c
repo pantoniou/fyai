@@ -1956,13 +1956,16 @@ static bool remote_answer_has(fy_generic list, const char *word)
 }
 
 int fyai_remote_register(struct fyai_ctx *ctx, const char *branch, bool busy,
-			 int *fdp, bool *imagep)
+			 int *fdp, bool *imagep, char **sourcesp)
 {
 	struct fy_generic_builder *gb = NULL;
 	struct remote_client client = { .ctx = ctx, .fd = -1, .ssh = -1 };
-	char *path;
+	fy_generic name;
+	char *path, *names = NULL, *grown;
+	size_t len = 0;
 	int rc = -1;
 
+	*sourcesp = NULL;
 	path = remote_session_endpoint(ctx);
 	if (!path)
 		return 1;
@@ -1986,12 +1989,22 @@ int fyai_remote_register(struct fyai_ctx *ctx, const char *branch, bool busy,
 			"pid", (long long)getpid(), "busy", busy, "keep", false,
 			"driven", true));
 	fyai_error_check(ctx, !rc, out, "cannot register '%s' with the server", branch);
+	fy_foreach(name, fy_get(client.answer, "sources", fy_seq_empty)) {
+		grown = realloc(names, len + strlen(fy_castp(&name, "")) + 2);
+		fyai_error_check(ctx, grown, out, "cannot keep the sources");
+		names = grown;
+		len += sprintf(names + len, "%s%s", len ? " " : "",
+			       fy_castp(&name, ""));
+	}
+	*sourcesp = names;
+	names = NULL;
 	*imagep = jsonrpc_conn_image(client.peer);
 	jsonrpc_conn_destroy(client.peer);
 	client.peer = NULL;
 	*fdp = client.fd;
 	client.fd = -1;
 out:
+	free(names);
 	remote_client_close(&client);
 	free(path);
 	if (gb)
