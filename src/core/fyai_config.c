@@ -3731,8 +3731,8 @@ static int config_resolve_catalog_model(struct fyai_cfg *cfg,
 static bool config_resolve_local_model(struct fyai_cfg *cfg, fy_generic catalog)
 {
 	const struct fyai_grammar *grammar;
-	fy_generic cat_model, offer;
-	const char *slash, *listed, *pmid;
+	fy_generic cat_model, offer, any_offer;
+	const char *slash, *listed, *pmid, *own;
 	size_t len;
 	long long max_out;
 
@@ -3748,6 +3748,25 @@ static bool config_resolve_local_model(struct fyai_cfg *cfg, fy_generic catalog)
 		cfg->api_mode = fyai_grammar_next(NULL)->mode;
 		cfg->api_url = NULL;
 		return false;
+	}
+	/*
+	 * A bare name that the catalogue knows only under a provider the
+	 * program does not serve (gpt-* on claude-code) leaves the program:
+	 * staying would keep the program's provider on a model it cannot run.
+	 */
+	if (fyai_grammar(cfg)->cli && !slash) {
+		own = fyai_grammar_catalog_provider(fyai_grammar(cfg), cfg);
+		if (own && *own &&
+		    fy_is_invalid(fyai_catalog_offering(
+				fyai_catalog_provider(catalog, own),
+				cfg->model, &any_offer)) &&
+		    fy_is_valid(fyai_catalog_provider_for_model(catalog,
+						cfg->model, &any_offer))) {
+			cfg->api_mode = fyai_grammar_next(NULL)->mode;
+			cfg->api_url = NULL;
+			cfg->provider = NULL;
+			return false;
+		}
 	}
 	fyai_grammar_foreach(grammar) {
 		if (!grammar->cli)
