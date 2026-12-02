@@ -23,7 +23,8 @@ steps:
   - type: "/fleet list"
   - wait-screen: "Sessions of the fleet"
   - type: "/branch list"
-  - wait-screen: "Branches"
+  - wait-count: "Branches"
+    more: 1
 PTY
 
 "$PYTHON" -I - "$TEST_DIR/pty.out" "$TESTS_DIR" <<'PY' || fail "a command output left the transcript"
