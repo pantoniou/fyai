@@ -20,6 +20,7 @@ steps:
   - wait: "⎿"
     timeout: 8
   - resize: "30x60"
+  - wait-gone: 'while ['
   # Unblock the shell command only after the resize has completed.
   - touch: "${TEST_DIR}/resized"
   - wait: FYAI_TEST_END_SHELL_BAND_HEAD_6f2c91a8
