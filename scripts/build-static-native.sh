@@ -24,7 +24,7 @@ set -eu
 
 here=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 build=
-libfyaml_ref=${LIBFYAML_REF:-41dfb98d56596cd295af902f280c24add27bd57d}
+libfyaml_ref=${LIBFYAML_REF:-2ca89265e773d8c8d0fa920eed7e199cb955b2cb}
 libfyaml_repo=${LIBFYAML_REPO:-https://github.com/pantoniou/libfyaml}
 jobs=${BUILD_JOBS:-2}
 type=${BUILD_TYPE:-Release}
