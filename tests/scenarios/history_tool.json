@@ -1,0 +1,241 @@
+{
+  "steps": [
+    {
+      "response": {
+        "id": "h0",
+        "object": "chat.completion",
+        "created": 1735689600,
+        "model": "bar",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "Seeded reply."
+            },
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 12,
+          "completion_tokens": 4,
+          "total_tokens": 16
+        }
+      }
+    },
+    {
+      "response": {
+        "id": "h1",
+        "object": "chat.completion",
+        "created": 1735689601,
+        "model": "bar",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "Child reply."
+            },
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 12,
+          "completion_tokens": 4,
+          "total_tokens": 16
+        }
+      }
+    },
+    {
+      "response": {
+        "id": "h2",
+        "object": "chat.completion",
+        "created": 1735689602,
+        "model": "bar",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "SUMMARY: seeded exchange."
+            },
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 12,
+          "completion_tokens": 4,
+          "total_tokens": 16
+        }
+      }
+    },
+    {
+      "response": {
+        "id": "h3",
+        "object": "chat.completion",
+        "created": 1735689603,
+        "model": "bar",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_h3",
+                  "type": "function",
+                  "function": {
+                    "name": "history_search",
+                    "arguments": "{\"action\": \"search\", \"query\": \"xyzzy\"}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 12,
+          "completion_tokens": 4,
+          "total_tokens": 16
+        }
+      }
+    },
+    {
+      "response": {
+        "id": "h4",
+        "object": "chat.completion",
+        "created": 1735689604,
+        "model": "bar",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "Found it."
+            },
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 12,
+          "completion_tokens": 4,
+          "total_tokens": 16
+        }
+      }
+    },
+    {
+      "response": {
+        "id": "h5",
+        "object": "chat.completion",
+        "created": 1735689605,
+        "model": "bar",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_h5",
+                  "type": "function",
+                  "function": {
+                    "name": "history_search",
+                    "arguments": "{\"action\": \"search\", \"query\": \"plugh\", \"branches\": \"descendants\"}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 12,
+          "completion_tokens": 4,
+          "total_tokens": 16
+        }
+      }
+    },
+    {
+      "response": {
+        "id": "h6",
+        "object": "chat.completion",
+        "created": 1735689606,
+        "model": "bar",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "Found the child."
+            },
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 12,
+          "completion_tokens": 4,
+          "total_tokens": 16
+        }
+      }
+    },
+    {
+      "response": {
+        "id": "h7",
+        "object": "chat.completion",
+        "created": 1735689607,
+        "model": "bar",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_h7",
+                  "type": "function",
+                  "function": {
+                    "name": "history_search",
+                    "arguments": "{\"action\": \"search\", \"query\": \"plugh\"}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 12,
+          "completion_tokens": 4,
+          "total_tokens": 16
+        }
+      }
+    },
+    {
+      "response": {
+        "id": "h8",
+        "object": "chat.completion",
+        "created": 1735689608,
+        "model": "bar",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "Not found."
+            },
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 12,
+          "completion_tokens": 4,
+          "total_tokens": 16
+        }
+      }
+    }
+  ]
+}
