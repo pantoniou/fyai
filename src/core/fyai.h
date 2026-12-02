@@ -187,7 +187,7 @@ static inline fy_generic fyai_generic_or_null(fy_generic v)
 /* Interactive prompt bubble: an empty prompt marker/top row keep the built-in
  * defaults; the bottom row is a {key} template reproducing the classic banner. */
 #define DEFAULT_PROMPT_BOTTOM \
-	" {model} · {provider} · {api}{effort}{summary}{temp}" \
+	" {model}{effort} · {provider} · {api}{summary}{temp}" \
 	"{tokens}{cache}{cost}{isolation}{view}"
 #define DEFAULT_PROMPT_TOP " {fleet}{location}{sandbox}"
 /* Streaming markdown render cadence / colour / theme defaults. */

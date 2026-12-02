@@ -183,6 +183,7 @@ static fy_generic ccli_identity(struct fyai_claude_cli *cli, fy_generic req)
 	return fy_gb_internalize(cli->gb, fy_mapping(tgb,
 		"model", fy_get(req, "model", ""),
 		"system", fy_get(req, "system", ""),
+		"effort", fy_get(req, "effort", ""),
 		"tools", fy_get(req, "tools", fy_seq_empty)));
 }
 
@@ -844,7 +845,7 @@ static int ccli_spawn(struct fyai_claude_cli *cli, fy_generic req)
 	struct fyai_ctx *ctx = fyai_claude_cli_ctx(cli);
 	int inpipe[2] = { -1, -1 }, outpipe[2] = { -1, -1 };
 	int errpipe[2] = { -1, -1 };
-	const char *argv[32], *command, *system, *model, *mcp;
+	const char *argv[32], *command, *system, *model, *mcp, *effort;
 	size_t argc = 0, i;
 	pid_t pid;
 	int rc;
@@ -852,6 +853,7 @@ static int ccli_spawn(struct fyai_claude_cli *cli, fy_generic req)
 	command = cli->command;
 	system = fy_get(req, "system", "");
 	model = fy_get(req, "model", "");
+	effort = fy_get(req, "effort", "");
 	fyai_error_check(ctx, strlen(system) < CCLI_ARG_MAX, err_out,
 			 "claude-code: the system prompt is %zu bytes; the "
 			 "limit is %d", strlen(system), CCLI_ARG_MAX);
@@ -884,6 +886,11 @@ static int ccli_spawn(struct fyai_claude_cli *cli, fy_generic req)
 	if (*model && strcmp(model, "default")) {
 		argv[argc++] = "--model";
 		argv[argc++] = model;
+	}
+	/* The CLI knows low..max; fyai's minimal is its low. */
+	if (*effort) {
+		argv[argc++] = "--effort";
+		argv[argc++] = strcmp(effort, "minimal") ? effort : "low";
 	}
 	argv[argc] = NULL;
 

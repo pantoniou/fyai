@@ -228,6 +228,8 @@ static fy_generic cc_build_request(struct fyai_ctx *ctx,
 	request = fy_mapping(gb,
 		"model", cfg->model ? cfg->model : "",
 		"system", req->instructions ? req->instructions : "",
+		"effort", fy_str_empty(cfg->reasoning_effort) ? "" :
+			 cfg->reasoning_effort,
 		"max_tokens", req->max_tokens,
 		"tools", fy_is_valid(ctx->tools) ? ctx->tools : fy_seq_empty,
 		"history", fy_value(gb, history.data ? history.data : ""),

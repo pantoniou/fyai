@@ -789,7 +789,7 @@ static int config_apply_branch(struct fyai_cfg *cfg, fy_generic root)
 			return -1;
 		}
 		if (CONFIG_VALIDATE_ENUM(cfg, v, "effort", "none",
-					 "minimal", "low", "medium", "high") ||
+					 "minimal", "low", "medium", "high", "xhigh", "max") ||
 		    CONFIG_VALIDATE_ENUM(cfg, v, "summary", "none",
 					 "auto", "concise", "detailed"))
 			return -1;
@@ -2165,9 +2165,10 @@ static fy_generic config_validate_report_shallow(struct fyai_cfg *cfg,
 		e = fy_get(v, "effort");
 		if (!fy_is_invalid(e) &&
 		    !config_contains(fy_sequence("none", "minimal", "low",
-						 "medium", "high"), e))
+						 "medium", "high", "xhigh",
+						 "max"), e))
 			problems = config_problem_add(cfg->gb, problems,
-				"invalid reasoning.effort '%s' (none|minimal|low|medium|high)",
+				"invalid reasoning.effort '%s' (none|minimal|low|medium|high|xhigh|max)",
 				fy_str(e));
 		s = fy_get(v, "summary");
 		if (!fy_is_invalid(s) &&
