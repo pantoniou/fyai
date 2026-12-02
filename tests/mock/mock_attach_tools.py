@@ -2,14 +2,14 @@
 # SPDX-License-Identifier: MIT
 """An event generator written with python/fyai_source.py that serves a tool.
 
-usage: mock_attach_tools.py SOCKET LOG SCALE
+usage: mock_attach_tools.py SOCKET LOG SCALE [GATE]
 
 It attaches as the source `slack`, sends one event of a kind that binds the
 arguments of its tool `reply`, and waits until the model of the conversation
 calls `mcp__slack__reply`: the call must come to the handler here with the
 arguments that the event bound. What the handler saw goes to the log, one JSON
 object a line, for the test (doc/event-attach-sdd.md, "Tools of an attached
-source").
+source"). With GATE it sends the event only after the file GATE exists.
 """
 import json
 import os
@@ -69,6 +69,10 @@ def reply(args):
 
 info = src.start_attach(path, timeout=30 * scale)
 record(attached=info)
+if len(sys.argv) > 4:
+    gate_end = time.monotonic() + 40 * scale
+    while not os.path.exists(sys.argv[4]) and time.monotonic() < gate_end:
+        time.sleep(0.05)
 src.send("message", "t1", {"room": "r1", "text": "hello tools"}, cursor="c1")
 end = time.monotonic() + 40 * scale
 with cond:

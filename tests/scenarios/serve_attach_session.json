@@ -1,0 +1,80 @@
+{
+  "steps": [
+    {
+      "match": {
+        "last_contains": "tool-replied"
+      },
+      "repeat": true,
+      "response": {
+        "choices": [
+          {
+            "message": {
+              "role": "assistant",
+              "content": "Handled."
+            },
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 10,
+          "completion_tokens": 2,
+          "total_tokens": 12
+        }
+      }
+    },
+    {
+      "match": {
+        "last_contains": "hello tools"
+      },
+      "repeat": true,
+      "response": {
+        "choices": [
+          {
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_t1",
+                  "type": "function",
+                  "function": {
+                    "name": "mcp__slack__reply",
+                    "arguments": "{\"text\": \"answer one\", \"event\": \"t1\"}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 10,
+          "completion_tokens": 5,
+          "total_tokens": 15
+        }
+      }
+    },
+    {
+      "match": {
+        "last_contains": "ping"
+      },
+      "repeat": true,
+      "response": {
+        "choices": [
+          {
+            "message": {
+              "role": "assistant",
+              "content": "pong"
+            },
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 5,
+          "completion_tokens": 1,
+          "total_tokens": 6
+        }
+      }
+    }
+  ]
+}
