@@ -50,6 +50,8 @@ steps:
   - wait-screen: "[live · running]"
   - write: "/two\r"
   - wait-gone: "one [current]"
+  # The list is empty while the filter is applied; select once it is filled.
+  - wait-screen: "- two [live · running]"
   - frame: 2
   - write: "\r"
   - wait-gone: "toggle foreign sessions"
