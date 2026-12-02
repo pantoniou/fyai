@@ -390,6 +390,7 @@ struct fyai_ignore_tree {
 	struct fyai_scratch scratch;
 	const struct fyai_ignore_scope *config;
 	bool gitignore;
+	bool projects;
 	int root;
 	struct ignore_dir *dirs;
 	size_t count, capacity;
@@ -480,7 +481,7 @@ struct fyai_ignore_tree *fyai_ignore_tree_open(const struct fyai_ignore_spec *sp
 	const char *pattern;
 	size_t count, used = 0;
 
-	if (!spec || (!spec->gitignore && !fy_len(spec->patterns)))
+	if (!spec || (!spec->gitignore && !spec->projects && !fy_len(spec->patterns)))
 		return NULL;
 	tree = calloc(1, sizeof(*tree));
 	if (!tree)
@@ -491,6 +492,7 @@ struct fyai_ignore_tree *fyai_ignore_tree_open(const struct fyai_ignore_spec *sp
 		return NULL;
 	}
 	tree->gitignore = spec->gitignore;
+	tree->projects = spec->projects;
 	count = fy_len(spec->patterns);
 	if (count) {
 		lines = fyai_scratch_calloc(&tree->scratch, count, sizeof(*lines));
@@ -509,6 +511,18 @@ struct fyai_ignore_tree *fyai_ignore_tree_open(const struct fyai_ignore_spec *sp
 fail:
 	fyai_ignore_tree_close(tree);
 	return NULL;
+}
+
+/* Whether the directory below the root holds the arena of a nested project. */
+static bool ignore_tree_is_project(const struct fyai_ignore_tree *tree, const char *dir,
+				   size_t length)
+{
+	char probe[PATH_MAX];
+	int n;
+
+	n = snprintf(probe, sizeof(probe), "%.*s/.fyai/arena", (int)length, dir);
+	return n > 0 && (size_t)n < sizeof(probe) &&
+	       !faccessat(tree->root, probe, F_OK, AT_SYMLINK_NOFOLLOW);
 }
 
 bool fyai_ignore_tree_match(struct fyai_ignore_tree *tree, const char *path, bool is_dir)
@@ -539,6 +553,9 @@ bool fyai_ignore_tree_match(struct fyai_ignore_tree *tree, const char *path, boo
 			}
 		}
 		if (fyai_ignore_match(tree->config, scope, prefix, slash ? true : is_dir))
+			return true;
+		if (tree->projects && (slash || is_dir) &&
+		    ignore_tree_is_project(tree, prefix, length))
 			return true;
 		if (!slash)
 			return false;

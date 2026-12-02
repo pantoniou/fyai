@@ -262,6 +262,35 @@ int ignore_tree(void)
 	spec.patterns = fy_seq_empty;
 	CHECK(fyai_ignore_tree_open(&spec, root) == NULL);
 
+	/* A directory that holds an arena is a nested project, with its whole tree. */
+	mkdirat(root, "member", 0755);
+	mkdirat(root, "member/.fyai", 0755);
+	mkdirat(root, "member/sub", 0755);
+	mkdirat(root, "plain", 0755);
+	mkdirat(root, ".fyai", 0755);
+	put_file(root, "member/.fyai/arena", "");
+	put_file(root, ".fyai/arena", "");
+	spec.projects = true;
+	tree = fyai_ignore_tree_open(&spec, root);
+	CHECK(tree != NULL);
+	expect_tree(tree, "member", true, true);
+	expect_tree(tree, "member/main.c", false, true);
+	expect_tree(tree, "member/sub/deep.c", false, true);
+	expect_tree(tree, "plain", true, false);
+	expect_tree(tree, "plain/main.c", false, false);
+	/* A file of that name is not a project, and the root is never one. */
+	expect_tree(tree, "main.c", false, false);
+	fyai_ignore_tree_close(tree);
+	spec.projects = false;
+	CHECK(fyai_ignore_tree_open(&spec, root) == NULL);
+	unlinkat(root, "member/.fyai/arena", 0);
+	unlinkat(root, ".fyai/arena", 0);
+	unlinkat(root, "member/.fyai", AT_REMOVEDIR);
+	unlinkat(root, "member/sub", AT_REMOVEDIR);
+	unlinkat(root, "member", AT_REMOVEDIR);
+	unlinkat(root, "plain", AT_REMOVEDIR);
+	unlinkat(root, ".fyai", AT_REMOVEDIR);
+
 	tree_cleanup(root, base);
 	close(root);
 	return failures ? 1 : 0;

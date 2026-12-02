@@ -77,8 +77,8 @@ struct fyai_ignore_tree;
 struct fyai_ignore_spec;
 
 /*
- * Return the matcher, or NULL when the spec ignores nothing (no .gitignore files and
- * no rules) or memory is short (errno set). The descriptor is duplicated. The spec's
+ * Return the matcher, or NULL when the spec ignores nothing (no .gitignore files, no
+ * rules and no nested projects) or memory is short (errno set). The descriptor is duplicated. The spec's
  * rules must outlive the matcher.
  */
 struct fyai_ignore_tree *fyai_ignore_tree_open(const struct fyai_ignore_spec *spec, int root);
@@ -92,6 +92,13 @@ void fyai_ignore_tree_close(struct fyai_ignore_tree *tree);
  */
 struct fyai_ignore_spec {
 	bool gitignore;
+	/*
+	 * A directory below the root that holds .fyai/arena is a nested project, a
+	 * member of a fleet. It is ignored as a whole: it is not captured as a part of
+	 * the project and its changes are not shown or applied. Set by the caller that
+	 * faces the user; a view baseline does not use a spec and keeps the members.
+	 */
+	bool projects;
 	/* A sequence of strings. A zeroed spec holds an empty one: no rules. */
 	fy_generic patterns;
 };

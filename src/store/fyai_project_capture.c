@@ -90,6 +90,7 @@ struct project_capture {
 	/* The rules of the configuration: they outrank the ignore files of the project. */
 	const struct fyai_ignore_scope *ignore_config;
 	bool gitignore;
+	bool projects;
 	/* The baseline manifest, or NULL. */
 	const struct fyai_manifest *base;
 	struct fy_blake3_hasher *finish_hasher;
@@ -1011,6 +1012,13 @@ static int capture_scan_entry(struct scan_dir *d, const struct dirent *dent)
 		if (n < (int)sizeof(child_path) &&
 		    fyai_ignore_match(capture->ignore_config, capture->nodes[index].ignore,
 				      child_path, S_ISDIR(before.st_mode)))
+			return 1;
+	}
+	/* A nested project, a member of a fleet, is not a part of this project. */
+	if (capture->projects && S_ISDIR(before.st_mode) && !capture->nodes[index].git) {
+		n = snprintf(child_path, sizeof(child_path), "%s/.fyai/arena", dent->d_name);
+		if (n < (int)sizeof(child_path) &&
+		    !faccessat(d->current, child_path, F_OK, AT_SYMLINK_NOFOLLOW))
 			return 1;
 	}
 	projected = !depth && !strcmp(dent->d_name, ".git") && capture->git_private >= 0;
@@ -2590,6 +2598,7 @@ static int capture_run_init(struct capture_run *r)
 		return -1;
 	if (opts && opts->ignore) {
 		capture->gitignore = opts->ignore->gitignore;
+		capture->projects = opts->ignore->projects;
 		count = fy_len(opts->ignore->patterns);
 		if (count) {
 			lines = fyai_scratch_calloc(&capture->scratch, count, sizeof(*lines));

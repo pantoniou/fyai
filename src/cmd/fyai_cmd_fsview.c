@@ -1090,6 +1090,8 @@ static struct fyai_ignore_tree *view_ignore_tree(struct fyai_ctx *ctx, struct fy
 	if (fy_str_empty(project))
 		return NULL;
 	fyai_ignore_spec_load(spec, fyai_ignore_record(gb, ctx->cfg->config_doc, NULL, fy_invalid));
+	/* A view holds the members of a fleet; their changes are theirs, not the project's. */
+	spec->projects = true;
 	root = open(project, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
 	if (root < 0)
 		return NULL;
@@ -4433,6 +4435,7 @@ int fyai_project_state_capture(struct fyai_ctx *ctx, fy_generic *ref)
 		return 0;
 	fyai_ignore_spec_load(&ignore, fyai_ignore_record(ctx->arena->gb, ctx->cfg->config_doc, root,
 							  ctx->cfg->ignore_paths));
+	ignore.projects = true;
 	opts.ignore = &ignore;
 	rc = tool_diff_storage(ctx, root, &storage, &objects, &views);
 	if (rc)
