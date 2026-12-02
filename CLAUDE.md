@@ -586,17 +586,19 @@ commit messages.
 
 Imperative subject with a subsystem prefix (`cli: add interactive prompt
 mode`), two or three short body lines (what and why), wrapped at 80, ending
-with exactly:
+with one sign-off of the person who commits, from `git config user.name` and
+`git config user.email`:
 
 ```text
-Signed-off-by: Pantelis Antoniou <pantelis.antoniou@konsulko.com>
+Signed-off-by: Name <email>
 ```
 
-No other attribution trailer. One logical change per patch, each buildable,
-in the order implementation, tests, documentation. Fold fixes into the patch
-that introduced the defect. No temporary notes. Run `git diff --check` on
-each patch, tests after each test patch, and normal and ASAN suites on the
-final patch.
+Use `git commit -s`. Never sign off as another person. If no identity is set,
+stop and ask. No other attribution trailer. One logical change per patch, each
+buildable, in the order implementation, tests, documentation.  Fold fixes into
+the patch that introduced the defect. No temporary notes. Run `git diff
+--check` on each patch, tests after each test patch, and normal and ASAN suites
+on the final patch.
 
 ## Patch review workflow
 
