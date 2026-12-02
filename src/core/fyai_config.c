@@ -752,6 +752,7 @@ static int config_apply_branch(struct fyai_cfg *cfg, fy_generic root)
 {
 	const struct fyai_grammar *grammar;
 	fy_generic v;
+	long long t;
 
 	v = fy_get(root, "branch");
 	if (!fy_is_invalid(v)) {
@@ -764,6 +765,21 @@ static int config_apply_branch(struct fyai_cfg *cfg, fy_generic root)
 			return -1;
 		cfg->branch_on_conflict = fy_get(v, "on_conflict",
 						 cfg->branch_on_conflict);
+	}
+
+	v = fy_get(root, "compact");
+	if (!fy_is_invalid(v)) {
+		if (!fy_is_mapping(v)) {
+			fyai_cfg_error(cfg, "compact must be a mapping");
+			return -1;
+		}
+		t = fy_get(v, "threshold", (long long)cfg->compact_threshold);
+		if (t < 0 || t > 100) {
+			fyai_cfg_error(cfg,
+				       "compact/threshold must be 0 to 100");
+			return -1;
+		}
+		cfg->compact_threshold = (int)t;
 	}
 
 	v = fy_get(root, "reasoning");
@@ -3363,6 +3379,7 @@ void fyai_config_set_defaults(struct fyai_cfg *cfg)
 	cfg->idle_poll_ms = 16;
 	cfg->tool_detail = DEFAULT_TOOL_DETAIL;
 	cfg->branch_on_conflict = DEFAULT_BRANCH_ON_CONFLICT;
+	cfg->compact_threshold = DEFAULT_COMPACT_THRESHOLD;
 	cfg->transcript_system = false;
 	/* Use the defaults in the schema. */
 	cfg->enable_tools = true;

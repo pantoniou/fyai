@@ -698,6 +698,12 @@ branch:
   # branch. Other branches do not conflict.
   on_conflict: abort
 
+# Automatic compaction.
+compact:
+  # Compact the conversation after a turn when its prompt fills this percent
+  # of the model's context window. 0 disables it; /compact still works.
+  threshold: 60
+
 # New project views flush their snapshots before they publish them.
 view:
   durability: durable

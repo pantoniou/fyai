@@ -390,6 +390,22 @@ properties:
           the first change that both sides made.
           Invocations on *different* branches never conflict.
 
+  compact:
+    x-fyai-model: review
+    type: object
+    description: >-
+      Configure automatic compaction of the conversation.
+    properties:
+      threshold:
+        type: integer
+        minimum: 0
+        maximum: 100
+        default: 60
+        description: >-
+          Compact the conversation after a turn when its prompt fills at
+          least this percent of the model's context window. `0` disables
+          automatic compaction; `/compact` still works. The default is 60.
+
   reasoning:
     x-fyai-model: write
     type: object

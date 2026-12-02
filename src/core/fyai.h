@@ -227,6 +227,9 @@ static inline fy_generic fyai_generic_or_null(fy_generic v)
  */
 #define DEFAULT_BRANCH_ON_CONFLICT "abort"
 
+/* Percent of the context window that triggers an automatic compaction. */
+#define DEFAULT_COMPACT_THRESHOLD 60
+
 enum fyai_api_mode {
 	FYAI_API_RESPONSES,
 	FYAI_API_CHAT_COMPLETIONS,
@@ -581,6 +584,8 @@ struct fyai_cfg {
 	bool root_pinned;
 	/* Policy for a concurrent change to the active branch. */
 	const char *branch_on_conflict;
+	/* Percent of the context window that triggers auto-compaction; 0 = off. */
+	int compact_threshold;
 	/*
 	 * Stack an in-memory builder over the durable arena so every config and
 	 * state write this session is ephemeral (never published to the arena).

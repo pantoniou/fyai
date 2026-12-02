@@ -32,6 +32,7 @@ int fyai_session_clear(struct fyai_ctx *ctx);
 /* Summarize the history with one model call and restart the chain from the
  * summary; @hint optionally focuses the summary. Needs request credentials. */
 int fyai_session_compact(struct fyai_ctx *ctx, const char *hint);
+int fyai_session_auto_compact(struct fyai_ctx *ctx);
 
 /*
  * Set the branch description to a title. Uses @text if non-empty; otherwise

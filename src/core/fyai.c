@@ -3717,6 +3717,9 @@ int fyai_prompt_interactive(struct fyai_ctx *ctx)
 		ctx->turn->last_message = v;
 		if (fyai_publish_state(ctx))
 			goto err_out;
+		/* A failed compaction keeps the conversation; the next turn
+		 * retries. */
+		(void)fyai_session_auto_compact(ctx);
 		fyai_session_title_auto(ctx);
 
 		/*

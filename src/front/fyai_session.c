@@ -519,6 +519,28 @@ out:
 static fy_generic session_compact_source(struct fyai_ctx *ctx,
 					 fy_generic messages);
 
+/* Compact when the prompt reaches compact/threshold percent of the window. */
+int fyai_session_auto_compact(struct fyai_ctx *ctx)
+{
+	struct fyai_context_prompt p;
+	long long window;
+
+	if (ctx->cfg->compact_threshold <= 0 || ctx->turn->compacting)
+		return 0;
+	window = fyai_context_window(ctx);
+	if (window <= 0 || fy_is_invalid(ctx->turn->last_message) ||
+	    fy_is_null(ctx->turn->last_message))
+		return 0;
+
+	fyai_context_prompt_at(ctx, ctx->turn->last_message, &p);
+	if (p.prompt * 100 < window * ctx->cfg->compact_threshold)
+		return 0;
+
+	fyai_result(ctx, "context at %lld%%: compacting automatically\n",
+		    p.prompt * 100 / window);
+	return fyai_session_compact(ctx, NULL);
+}
+
 int fyai_session_compact(struct fyai_ctx *ctx, const char *hint)
 {
 	struct fyai_cfg *cfg = ctx->cfg;
