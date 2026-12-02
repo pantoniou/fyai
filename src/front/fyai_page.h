@@ -106,6 +106,9 @@ struct fyai_page_state {
 	/* A fullscreen page draws committed rows and the live tail in one region. */
 	bool fullscreen;
 	int transcript_rows;
+	/* The view stands back from the end of the transcript: the header says
+	 * so, and a click anywhere on the header row returns to the end. */
+	bool transcript_scrolled;
 	const char *const *transcript_lines;
 	int transcript_nlines;
 	/* The popup of a fullscreen page covers it while @popup_title is set:

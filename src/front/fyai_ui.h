@@ -142,6 +142,9 @@ void fyai_ui_update_banner(struct fyai_ctx *ctx, const char *top,
 			   const char *bottom);
 /* Present the header and the status from the session store of the UI model. */
 void fyai_ui_header_refresh(struct fyai_ctx *ctx);
+/* Columns the header may fill: the frame width less the scrolled hint. 0 when
+ * the width is not known. */
+int fyai_ui_header_room(struct fyai_ctx *ctx);
 int fyai_ui_update_prompt_style(struct fyai_ctx *ctx);
 int fyai_ui_external_begin(struct fyai_ctx *ctx);
 int fyai_ui_external_end(struct fyai_ctx *ctx);

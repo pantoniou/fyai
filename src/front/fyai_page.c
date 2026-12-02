@@ -3310,6 +3310,20 @@ int fyai_page_publish(struct fyai_page *pg, struct fytim *ft,
 			n++;
 		}
 	}
+	/* A click anywhere on the header row of a view scrolled back returns
+	 * it to the end; the acts of the header above stand first. */
+	for (i = 0; i < count && st->transcript_scrolled &&
+	     n < FYTIM_PAGE_REGIONS_MAX; i++) {
+		if (fr[i].kind == FYMD_REGION_ACT || strcmp(fr[i].id, "header"))
+			continue;
+		regions[n].id = "transcript.bottom";
+		regions[n].kind = FYTIM_PAGE_ACT;
+		regions[n].row = (int)fr[i].row + (int)fr[i].height - 1;
+		regions[n].col = fr[i].col;
+		regions[n].width = fr[i].width;
+		regions[n].height = 1;
+		n++;
+	}
 	/* The acts of the heads are the page's. */
 	for (i = 0; i < count; i++) {
 		t = fr[i].kind == FYMD_REGION_ACT ? NULL :

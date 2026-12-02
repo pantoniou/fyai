@@ -159,6 +159,7 @@ struct fyai_ui {
 	char *status_bottom;
 	char *status_top;
 	char *status_top_source;	/* Markdown of the header, for the page */
+	int header_cols;		/* frame width the header was made for */
 	const char *status_hint;	/* the focus hint row, or NULL */
 	struct fyai_page *page;		/* the page renderer, or NULL */
 	bool page_review;		/* paint and name the areas of the page */
@@ -191,6 +192,7 @@ struct fyai_ui {
 	bool capture;
 	bool recalled;
 	bool frame_pending;
+	bool scrolled;			/* the view stands back from the end */
 	unsigned long typed_hash;	/* the line being typed, to see it change */
 	int render_rows;		/* height used to arrange work-pane tiles */
 	int render_cols;		/* width used to wrap screen rows */
@@ -2404,6 +2406,25 @@ static void ui_popup_expand_act(struct fyai_ctx *ctx, const char *arg)
 		ui_popup_set(ctx->screen->ui, UI_POPUP_FULL);
 }
 
+/* The word the header shows while the transcript is scrolled back. */
+#define UI_SCROLLED_WORD " · scrolled"
+
+/* Return the view of a fullscreen page to the end of the transcript. */
+static void ui_view_to_end(struct fyai_ui *ui)
+{
+	if (!ui->fullscreen || !ui->view ||
+	    fyai_transcript_view_at_end(ui->view))
+		return;
+	fyai_transcript_view_scroll(ui->view, INT_MIN / 2, ui->view_rows);
+	ui->frame_pending = true;
+}
+
+static void ui_transcript_bottom_act(struct fyai_ctx *ctx, const char *arg)
+{
+	(void)arg;
+	ui_view_to_end(ctx->screen->ui);
+}
+
 static void ui_popup_clear_act(struct fyai_ctx *ctx, const char *arg)
 {
 	(void)arg;
@@ -2484,6 +2505,7 @@ static const struct fyai_page_action ui_page_action_table[] = {
 	{ "popup.hide", ui_popup_hide_act },
 	{ "popup.expand", ui_popup_expand_act },
 	{ "popup.clear", ui_popup_clear_act },
+	{ "transcript.bottom", ui_transcript_bottom_act },
 	{ "popup.level", ui_popup_level_act },
 	{ "popup.scroll", ui_popup_scroll_act },
 };
@@ -2926,7 +2948,7 @@ struct ui_page_frame {
 	struct fyai_page_ask_option ask_options[FYAI_ASK_OPTIONS_MAX];
 	struct fyai_page_ask_review ask_lines[FYAI_ASK_QUESTIONS_MAX];
 	char ask_answers[FYAI_ASK_QUESTIONS_MAX][256];
-	char elapsed[24], cap[512], hint_fit[256];
+	char elapsed[24], cap[512], hint_fit[256], header_fit[1024], header_row_fit[1024];
 	char *activity;
 	int cols, rows;
 	int sep_cols;
@@ -2956,15 +2978,27 @@ static int ui_page_frame_header(struct fyai_ui *ui, struct ui_page_frame *f)
 			 "the page document has a layout that is not valid");
 	/* The header names the layout. It is made again before this frame
 	 * reads it: the f->rows it replaces are the header of the frame. */
-	if (strcmp(ui->layout, layout->name)) {
+	if (strcmp(ui->layout, layout->name) || ui->header_cols != f->cols) {
 		snprintf(ui->layout, sizeof(ui->layout), "%s", layout->name);
+		ui->header_cols = f->cols;
 		fyai_session_banner_update(ctx);
 	}
 	/* A delegated sub-agent draws no header: the head of its tile in the
 	 * parent names it already. */
 	if (!fyai_agent_delegated(ctx)) {
 		st->header = ui->status_top_source;
+		ui->scrolled = ui->fullscreen && ui->view &&
+			       !fyai_transcript_view_at_end(ui->view);
 		st->header_row = ui->status_top;
+		if (ui->scrolled && !fy_str_empty(st->header)) {
+			snprintf(f->header_fit, sizeof(f->header_fit), "%s%s",
+				 ui->status_top_source, UI_SCROLLED_WORD);
+			st->header = f->header_fit;
+			snprintf(f->header_row_fit, sizeof(f->header_row_fit),
+				 "%s%s", ui->status_top ? ui->status_top : "",
+				 UI_SCROLLED_WORD);
+			st->header_row = f->header_row_fit;
+		}
 	}
 	st->header_right = ui->panel;
 	st->header_right_cols = ui->panel_cols;
@@ -3257,8 +3291,15 @@ static int ui_page_frame_fit(struct fyai_ui *ui, struct ui_page_frame *f)
 	/* The tiles that hold a surface, which the page draws itself. */
 	/* What the user types shows the live rows of a tile of text again. */
 	typed = fytim_input(ui->ft);
-	if (ui_typed_changed(ui, typed))
+	if (ui_typed_changed(ui, typed)) {
 		fyai_workpane_bands_follow(ctx->screen->workpane);
+		/* Typing shows the end of the transcript, where the reply
+		 * will stand. */
+		ui_view_to_end(ui);
+	}
+	ui->scrolled = ui->fullscreen && ui->view &&
+		       !fyai_transcript_view_at_end(ui->view);
+	st->transcript_scrolled = ui->scrolled;
 	st->ntiles = fyai_workpane_page_tiles(ctx->screen->workpane, tiles,
 					     FYAI_WORKPANE_TILES_MAX);
 	st->tiles = tiles;
@@ -3567,8 +3608,11 @@ static void ui_click_off_tiles(struct fyai_ui *ui, const struct fytim_event *ev)
 	}
 	if (sf && fyai_tools_focus_tile(fyai_ui_ctx(ui), sf))
 		return;
-	if (ev->text && ev->text_len == 6 && !memcmp(ev->text, "prompt", 6))
+	if (ev->text && ev->text_len == 6 && !memcmp(ev->text, "prompt", 6)) {
 		ui_page_focus(fyai_ui_ctx(ui), "prompt");
+		/* A click on the input box returns to the end. */
+		ui_view_to_end(ui);
+	}
 	else if (ev->text && ev->text_len > 6 && !memcmp(ev->text, "panel:", 6)) {
 		const char *focus = fyai_page_panel_focus(ui->page,
 			fy_sprintfa("%.*s", (int)ev->text_len - 6, ev->text + 6));
@@ -5528,6 +5572,16 @@ void fyai_ui_panel_update(struct fyai_ctx *ctx)
  * Present the header and the status from the session store of the UI model,
  * at the layout of the last frame.
  */
+int fyai_ui_header_room(struct fyai_ctx *ctx)
+{
+	int room;
+
+	if (!fyai_ui_active(ctx) || ctx->screen->ui->header_cols <= 0)
+		return 0;
+	room = ctx->screen->ui->header_cols - (int)strlen(UI_SCROLLED_WORD);
+	return room > 0 ? room : 0;
+}
+
 void fyai_ui_header_refresh(struct fyai_ctx *ctx)
 {
 	char *top = NULL, *bottom = NULL, *top_md;

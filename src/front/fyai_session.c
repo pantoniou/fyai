@@ -1993,6 +1993,32 @@ fy_generic fyai_session_values(struct fyai_ctx *ctx,
 	return v;
 }
 
+#define SESSION_DIR_MIN_COLS 8
+
+/*
+ * The directory @cwd as it fits in @room columns: the last components, with
+ * "…" for those that are left out. @room <= 0 keeps it whole. The caller
+ * frees the result.
+ */
+static char *session_clip_dir(const char *cwd, int room)
+{
+	const char *tail, *slash;
+	size_t len = strlen(cwd);
+	char *clip;
+
+	if (room <= 0 || len <= (size_t)room)
+		return strdup(cwd);
+	/* One column goes to the "…". */
+	tail = cwd + len - (room > 1 ? room - 1 : 1);
+	while ((*tail & 0xc0) == 0x80)
+		tail++;
+	/* Start at a component when the tail holds one. */
+	slash = strchr(tail, '/');
+	if (slash && slash[1])
+		tail = slash;
+	return asprintf(&clip, "\u2026%s", tail) < 0 ? NULL : clip;
+}
+
 int fyai_session_header_format(struct fyai_ctx *ctx, fy_generic values,
 			       const char *layout, char **topp,
 			       char **bottomp)
@@ -2008,13 +2034,27 @@ int fyai_session_header_format(struct fyai_ctx *ctx, fy_generic values,
 	fy_generic item;
 	long long used, window, input, cached;
 	double delta;
-	char *directory, *branch, *location = NULL, *back;
-	size_t i;
-	int rc;
+	char *directory, *branch, *location = NULL, *back, *clipped;
+	size_t i, fixed;
+	int rc, room;
 
 	*topp = *bottomp = NULL;
 	attached = fy_get(values, "attached", (const char *)NULL);
-	directory = fyai_prompt_literal(fy_get(values, "cwd", "?"));
+	/* The directory gives way to the rest of the location, which the
+	 * header cuts at its end: "fyai: ", the branch and " · " stay. */
+	text = attached ? attached : fy_get(values, "branch", "");
+	room = fyai_ui_header_room(ctx);
+	if (room > 0) {
+		fixed = strlen(attached ? "attached" : "fyai") + 5 +
+			strlen(text);
+		room -= (int)fixed;
+		/* A directory is never clipped below a few columns. */
+		if (room < SESSION_DIR_MIN_COLS)
+			room = SESSION_DIR_MIN_COLS;
+	}
+	clipped = session_clip_dir(fy_get(values, "cwd", "?"), room);
+	directory = clipped ? fyai_prompt_literal(clipped) : NULL;
+	free(clipped);
 	branch = fyai_prompt_literal(attached ? attached :
 				     fy_get(values, "branch", ""));
 	if (!directory || !branch ||
