@@ -250,6 +250,10 @@ and the server, while replies and snapshots go only to the requesting channel
 (watcher requests carry server-assigned prefixes). The worker reports `busy`
 and `waiting` states via `fyai_worker` frames.
 
+When the server has a root session with attached event sources, the reply to
+`fyai_session_adopt` names them and the worker reaches their tools through the
+server (`doc/event-attach-sdd.md`, section 1.6).
+
 - On `/background` or client disconnect, the worker reuses the registration
   connection by sending `fyai_worker` with `driven: false` and `keep`,
   promoting that connection to its primary channel without opening a second

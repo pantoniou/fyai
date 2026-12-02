@@ -289,6 +289,36 @@ request: the tool is not listed.
 attached; the library does not offer it); a member that started while the
 source was detached has no tools of it, and keeps none after it returns.
 
+## 1.6 The tools of an attached source in an interactive session
+
+A user can open the branch of a conversation by hand (`fyai -b BRANCH`) when
+no worker of the server runs it. The session registers with the server as a
+client-driven worker (`fyai_session_adopt` with `driven`), and the server then
+delivers the events of that branch to it. It reaches the sources as a member
+does:
+
+- The reply to `fyai_session_adopt` carries `sources`, the names of the
+  generators attached to the root session. The server also makes the root the
+  target of the MCP requests of the session (`conv_owner`).
+- For each name the session adds a tunnel server. Its requests are
+  `control_request` frames of subtype `mcp_message` on the registration
+  connection; the server relays them to the root, which answers as it does for
+  a member (section 6). The tools join the catalogue when the server is ready.
+- When a generator attaches later, the server sends `fyai_sources` with its
+  name to each client-driven session of the root, and the session adds the
+  tunnel.
+- If the registration connection is lost, a request of a tunnel fails with an
+  error, and the session continues without the tools until it registers again.
+
+At most one session runs a branch. A branch that a worker of the server runs
+refuses a second registration, and the session that the user opened runs
+without the tools and without the events of the source; the worker keeps both.
+
+**Tests.** `serve_attach_session` (the session opened before the generator
+attached) and `serve_attach_session_known` (opened after): the event arrives
+in the session, which lists `mcp__slack__reply`; the model calls it and the
+handler of the generator gets the bound arguments.
+
 ## 2. Goals and non-goals
 
 Goals:
