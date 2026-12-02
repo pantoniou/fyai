@@ -928,6 +928,8 @@ static void mcp_startup_settle(struct mcp_startup *su,
 		fyai_mcp_publish_tools(fyai_mcp_state_ctx(mc));
 		(void)fyai_request_state_apply(fyai_mcp_state_ctx(mc));
 	}
+	if (mcp->attached && state == MCP_SRV_READY && mc->source_ready)
+		mc->source_ready(mc->source_ready_data, mcp->name);
 }
 
 static const char *mcp_startup_phase_name(enum mcp_startup_phase phase)

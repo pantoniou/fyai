@@ -3518,6 +3518,18 @@ static void sdk_source_lost(void *userdata)
 			"type", "fyai_source_close", "name", t->name));
 }
 
+/* Tell the project server that attached source @name has its tools. */
+static void sdk_source_ready(void *data, const char *name)
+{
+	struct sdk_server *srv = data;
+	struct jsonrpc_conn *conn = sdk_uplink(srv);
+
+	if (conn)
+		(void)jsonrpc_conn_send_frame(conn, fy_mapping(
+			fyai_ctx_transient_gb(sdk_server_ctx(srv)),
+			"type", "fyai_source_ready", "name", name));
+}
+
 /* Handle a server-relayed fyai_source_attach control request. */
 static void sdk_source_attach(struct sdk_server *srv, fy_generic id,
 			      fy_generic req)
@@ -3583,8 +3595,10 @@ static void sdk_conv_free(struct sdk_server *srv)
 	int i;
 
 	if (sdk_server_ctx(srv) && sdk_server_ctx(srv)->mcp &&
-	    sdk_server_ctx(srv)->mcp->conv_sink == sdk_conv_sink)
+	    sdk_server_ctx(srv)->mcp->conv_sink == sdk_conv_sink) {
 		sdk_server_ctx(srv)->mcp->conv_sink = NULL;
+		sdk_server_ctx(srv)->mcp->source_ready = NULL;
+	}
 	sdk_conv_calls_reap(srv, true);
 	sdk_conv_lost(srv);
 	while ((m = srv->conv_members)) {
@@ -5054,6 +5068,8 @@ static int sdk_cmd_setup(struct fyai_cmd_call *call, struct sdk_server *srv)
 	if (srv->remote_worker) {
 		ctx->mcp->conv_sink = sdk_conv_sink;
 		ctx->mcp->conv_sink_data = srv;
+		ctx->mcp->source_ready = sdk_source_ready;
+		ctx->mcp->source_ready_data = srv;
 	}
 	srv->denials = fy_seq_empty;
 	srv->agents = fy_seq_empty;

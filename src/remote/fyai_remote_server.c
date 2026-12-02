@@ -110,6 +110,7 @@ struct fyai_remote_peer {
 	 */
 	char *source;
 	char *source_owner;
+	bool source_ready;		/* the owner discovered its tools */
 };
 
 /*
@@ -494,6 +495,8 @@ static void remote_attach_response(struct fyai_remote_session *owner,
 static void remote_source_from_owner(struct fyai_remote_session *owner,
 				     fy_generic frame);
 static void remote_sources_drop(struct fyai_remote_session *owner);
+static void remote_source_ready(struct fyai_remote_session *owner,
+				const char *name);
 static void remote_source_close(struct fyai_remote_session *owner,
 				fy_generic frame);
 
@@ -588,6 +591,11 @@ static void remote_worker_frame(struct jsonrpc_conn *conn, fy_generic frame,
 	/* Owner sends an MCP frame to an attached generator. */
 	if (fy_equal(fy_get(frame, "type", ""), "fyai_source_mcp")) {
 		remote_source_from_owner(session, frame);
+		return;
+	}
+	/* Owner has the tools of an attached source: sessions may reach them. */
+	if (fy_equal(fy_get(frame, "type", ""), "fyai_source_ready")) {
+		remote_source_ready(session, fy_get(frame, "name", ""));
 		return;
 	}
 	/* Owner requests closing an unresponsive attached generator. */
@@ -1598,7 +1606,7 @@ static void remote_source_detach(struct fyai_remote_server *server,
 			"type", "fyai_source_detach", "name", name));
 }
 
-/* Tell the client-driven sessions of @owner that source @name attached. */
+/* Tell the client-driven sessions of @owner that source @name is usable. */
 static void remote_sources_tell(struct fyai_remote_session *owner,
 				const char *name)
 {
@@ -1607,12 +1615,39 @@ static void remote_sources_tell(struct fyai_remote_session *owner,
 		fyai_ctx_transient_gb(fyai_cmd_call_ctx(server->call));
 	struct fyai_remote_session *session;
 
-	for (session = server->sessions; session; session = session->next)
-		if (session->driven && session->worker && session->conv_owner &&
-		    owner->branch && !strcmp(session->conv_owner, owner->branch))
-			(void)remote_to_worker(session, fy_mapping(gb,
-				"type", "fyai_sources",
-				"sources", fy_sequence(gb, name)));
+	for (session = server->sessions; session; session = session->next) {
+		if (!session->driven || !session->worker || !owner->branch)
+			continue;
+		/* A session that registered before the root was live. */
+		if (!session->conv_owner)
+			session->conv_owner = strdup(owner->branch);
+		if (!session->conv_owner ||
+		    strcmp(session->conv_owner, owner->branch))
+			continue;
+		(void)remote_to_worker(session, fy_mapping(gb,
+			"type", "fyai_sources",
+			"sources", fy_sequence(gb, name)));
+	}
+}
+
+/*
+ * The owner holds the tools of source @name: only now can a session list
+ * them through the owner.
+ */
+static void remote_source_ready(struct fyai_remote_session *owner,
+				const char *name)
+{
+	struct fyai_remote_peer *peer;
+
+	for (peer = owner->server->peers; peer; peer = peer->next) {
+		if (!peer->source || strcmp(peer->source, name) ||
+		    !peer->source_owner || !owner->branch ||
+		    strcmp(peer->source_owner, owner->branch))
+			continue;
+		peer->source_ready = true;
+		remote_sources_tell(owner, name);
+		return;
+	}
 }
 
 /* Forward the owner's fyai_source_attach decision back to the generator. */
@@ -1654,7 +1689,6 @@ static void remote_attach_response(struct fyai_remote_session *owner,
 		peer->role = REMOTE_PEER_SOURCE;
 		remote_log(server, "client %lu: the source '%s' is attached",
 			   peer->id, peer->source);
-		remote_sources_tell(owner, peer->source);
 		remote_reply(peer, fy_value(fyai_ctx_transient_gb(
 				fyai_cmd_call_ctx(server->call)), attach->rid),
 			     NULL, fy_get(response, "response", fy_map_empty));
@@ -3106,7 +3140,8 @@ static fy_generic remote_adopt_sources(struct fyai_remote_server *server,
 	free(session->conv_owner);
 	session->conv_owner = copy;
 	for (peer = server->peers; peer; peer = peer->next)
-		if (peer->source && !peer->failed && peer->source_owner &&
+		if (peer->source && peer->source_ready && !peer->failed &&
+		    peer->source_owner &&
 		    !strcmp(peer->source_owner, owner->branch))
 			names = fy_append(gb, names, peer->source);
 	return fy_mapping(gb, "sources", names);

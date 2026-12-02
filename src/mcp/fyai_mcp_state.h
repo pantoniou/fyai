@@ -68,6 +68,9 @@ struct fyai_mcp {
 	/* Conversation route sink; NULL wakes the session directly. */
 	fyai_mcp_conv_sink_fn conv_sink;
 	void *conv_sink_data;
+	/* Called when an attached source has discovered its tools. */
+	void (*source_ready)(void *data, const char *name);
+	void *source_ready_data;
 };
 
 void fyai_mcp_state_init(struct fyai_mcp *mcp, struct fyai_loop *loop,
