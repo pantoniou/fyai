@@ -18,6 +18,7 @@
 #include <string.h>
 
 #include "fyai.h"
+#include "fyai_history.h"
 #include "fyai_transport_boot.h"
 #include "fyai_cmd.h"
 #include "fyai_cmd_int.h"
@@ -639,6 +640,75 @@ int fyai_cmd_compact(struct fyai_cmd_call *call, fy_generic *result)
 {
 	(void)result;
 	return fyai_session_compact(fyai_cmd_call_ctx(call), fyai_cmd_arg_str(call, "hint"));
+}
+
+/*
+ * Present the rows of a search as a table of @keys, and name the words of
+ * @query when no row holds them. A handler calls it after the search
+ * succeeded.
+ */
+void fyai_cmd_found_table(struct fyai_cmd_call *call, fy_generic keys,
+			  const char *query)
+{
+	struct fy_generic_builder *gb = call->gb;
+	fy_generic empty;
+	char *words;
+
+	words = fyai_prompt_literal(query);
+	if (!words)
+		return;
+	empty = fy_stringf(gb, "%s not found", words);
+	free(words);
+	call->renderopts = fy_mapping(gb, "empty", empty, "keys", keys);
+}
+
+int fyai_cmd_history_search(struct fyai_cmd_call *call, fy_generic *result)
+{
+	struct fyai_history_query q;
+	struct fy_generic_builder *gb = call->gb;
+	fy_generic keys, turn;
+	const char *query = fyai_cmd_arg_str(call, "query");
+	long long index;
+	int rc;
+
+	/* A turn that a search found: its messages, as Markdown. */
+	index = fy_get(call->args, "turn", -1LL);
+	if (index >= 0) {
+		fyai_error_check(fyai_cmd_call_ctx(call), fy_str_empty(query),
+				 err, "recall: give words to find, or --turn, "
+				 "not both");
+		rc = fyai_history_read(fyai_cmd_call_ctx(call), gb,
+				       fyai_cmd_arg_str(call, "branch"), index,
+				       &turn);
+		if (rc)
+			return rc;
+		*result = fy_stringf(gb, "**%s** · turn %lld · %s\n\n%s",
+				     fy_get(turn, "branch", ""), index,
+				     fy_get(turn, "where", ""),
+				     fy_get(turn, "text", ""));
+		return 0;
+	}
+	fyai_error_check(fyai_cmd_call_ctx(call), !fy_str_empty(query), err,
+			 "recall: give words to find, or --turn");
+	q.query = query;
+	q.scope = fyai_history_scope_parse(fyai_cmd_arg_str(call, "scope"));
+	q.branches = fyai_history_branches_parse(
+		fyai_cmd_arg_str(call, "branches"));
+	q.role = fyai_history_role_parse(fyai_cmd_arg_str(call, "role"));
+	q.limit = fy_get(call->args, "limit", 0LL);
+	if (q.scope < 0 || q.branches < 0 || q.role < 0) {
+		fyai_error(fyai_cmd_call_ctx(call),
+			   "recall: unknown scope, branches or role");
+		return -1;
+	}
+	rc = fyai_history_search(fyai_cmd_call_ctx(call), gb, &q, result);
+	if (rc)
+		return rc;
+	keys = fy_sequence(gb, "branch", "turn", "where", "role", "text");
+	fyai_cmd_found_table(call, keys, q.query);
+	return 0;
+err:
+	return -1;
 }
 
 int fyai_cmd_title(struct fyai_cmd_call *call, fy_generic *result)

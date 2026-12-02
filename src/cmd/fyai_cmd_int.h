@@ -200,6 +200,9 @@ int fyai_cmd_fleet_start(struct fyai_cmd_call *call, fy_generic *result);
 int fyai_cmd_fleet_tasks(struct fyai_cmd_call *call, fy_generic *result);
 int fyai_cmd_fleet_task(struct fyai_cmd_call *call, fy_generic *result);
 int fyai_cmd_fleet_search(struct fyai_cmd_call *call, fy_generic *result);
+void fyai_cmd_found_table(struct fyai_cmd_call *call, fy_generic keys,
+			  const char *query);
+int fyai_cmd_history_search(struct fyai_cmd_call *call, fy_generic *result);
 int fyai_cmd_fleet_jump(struct fyai_cmd_call *call, fy_generic *result);
 int fyai_cmd_fleet_root(struct fyai_cmd_call *call, fy_generic *result);
 int fyai_cmd_fleet_attach(struct fyai_cmd_call *call, fy_generic *result);

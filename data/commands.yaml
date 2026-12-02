@@ -1593,6 +1593,76 @@ commands:
           x-fyai-rest: true
           x-fyai-meta: HINT
 
+  - command: recall
+    title: search the conversation, also what a compaction replaced
+    description: |
+      Find the turns of this session that hold each word of QUERY, in any
+      case. By default the search looks in the part that the latest compaction
+      replaced; `--scope` selects the turns since it, or both. A branch below
+      this one is always searched whole. `--branches
+      descendants` adds the branches below this one, such as those of
+      sub-agents. `--role` limits the search to user, assistant or tool
+      messages. Each row gives the branch, the turn number, and the text
+      around the first word. `--turn N` shows the messages of turn N of this
+      branch, or of `--branch`, as a row gave it, in place of a search. The
+      model has the same search and read as the `history_search` tool.
+    surfaces: [session]
+    handler: history_search
+    flags: [no-storage]
+    while_busy: run
+    render:
+      table:
+        empty: not found
+        keys: [branch, turn, where, role, text]
+    arguments:
+      type: object
+      additionalProperties: false
+      properties:
+        query:
+          type: string
+          minLength: 1
+          description: the words to find
+          x-fyai-positional: 0
+          x-fyai-rest: true
+          x-fyai-meta: QUERY
+        scope:
+          type: string
+          enum: [earlier, current, all]
+          description: the turns to search (default earlier)
+          x-fyai-long: scope
+          x-fyai-meta: SCOPE
+        branches:
+          type: string
+          enum: [self, descendants]
+          description: this branch, or also the branches below it (default self)
+          x-fyai-long: branches
+          x-fyai-meta: BRANCHES
+        role:
+          type: string
+          enum: [any, user, assistant, tool]
+          description: the messages to search (default any)
+          x-fyai-long: role
+          x-fyai-meta: ROLE
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 50
+          description: the most rows to give (default 20)
+          x-fyai-long: limit
+          x-fyai-meta: N
+        turn:
+          type: integer
+          minimum: 0
+          description: show this turn, as a row of the search gave it
+          x-fyai-long: turn
+          x-fyai-meta: TURN
+        branch:
+          type: string
+          minLength: 1
+          description: the branch of the turn (default this one)
+          x-fyai-long: branch
+          x-fyai-meta: BRANCH
+
   - command: title
     title: give the session a title that the model writes
     description: |

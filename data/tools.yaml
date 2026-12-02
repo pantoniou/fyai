@@ -9,7 +9,7 @@
 # Tool order is fixed: tool_search, mcp_resource, read_file, write_file,
 # apply_patch, shell, shell_input,
 # shell_output, shell_close, monitor, source_start, ask_user, ask_parent, agent, list, settings,
-# fleet, todo_write, time, wait,
+# fleet, history_search, todo_write, time, wait,
 # skill, decide, structured_output.
 - type: function
   function:
@@ -1025,6 +1025,53 @@
             For `task`: the new state of the task.
       required:
         - action
+      additionalProperties: false
+- type: function
+  function:
+    name: history_search
+    description: >-
+      Search the conversation of this session, also the part that a compaction replaced and,
+      with `branches` set to `descendants`, the branches below this one, such as those of
+      sub-agents. This is not `tool_search`, which finds MCP tools. `search` matches each word of
+      `query`, in any case, in the messages of a turn, and gives rows of `branch`, `turn`,
+      `where` (`current` or `earlier`, the part before the latest compaction), `role` and the
+      text around the first word. `read` gives the messages of one `turn` of a `branch`.
+      Turns count from 0, oldest first.
+    parameters:
+      type: object
+      properties:
+        action:
+          type: string
+          enum: [search, read]
+          description: What to do.
+        query:
+          type: string
+          description: For `search`, words that a turn must all hold.
+        scope:
+          type: string
+          enum: [earlier, current, all]
+          description: >-
+            For `search`: the turns of this branch since the latest compaction (`current`), before it
+            (`earlier`, the default), or both. A branch below this one is searched whole.
+        branches:
+          type: string
+          enum: [self, descendants]
+          description: >-
+            For `search`: this branch only (`self`, the default), or this branch and those below it.
+        role:
+          type: string
+          enum: [any, user, assistant, tool]
+          description: For `search`, the messages to look in. Omit for `any`.
+        limit:
+          type: integer
+          description: For `search`, the most rows to give, up to 50. Omit for 20.
+        branch:
+          type: string
+          description: For `read`, the branch of the turn. Omit for this branch.
+        turn:
+          type: integer
+          description: For `read`, the number of the turn, as `search` gives it.
+      required: [action]
       additionalProperties: false
 - type: function
   function:

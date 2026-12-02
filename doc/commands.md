@@ -5297,6 +5297,42 @@ summary.
 | --- | --- |
 | `-h`, `--help` | show this help |
 
+## /recall
+
+search the conversation, also what a compaction replaced
+
+**Usage:** `/recall [--scope SCOPE] [--branches BRANCHES] [--role ROLE] [--limit N] [--turn TURN] [--branch BRANCH] [QUERY...]`
+
+Find the turns of this session that hold each word of QUERY, in any
+case. By default the search looks in the part that the latest compaction
+replaced; `--scope` selects the turns since it, or both. A branch below
+this one is always searched whole. `--branches
+descendants` adds the branches below this one, such as those of
+sub-agents. `--role` limits the search to user, assistant or tool
+messages. Each row gives the branch, the turn number, and the text
+around the first word. `--turn N` shows the messages of turn N of this
+branch, or of `--branch`, as a row gave it, in place of a search. The
+model has the same search and read as the `history_search` tool.
+
+
+### Arguments
+
+| Argument | Description |
+| --- | --- |
+| `QUERY` | the words to find |
+
+### Options
+
+| Option | Description |
+| --- | --- |
+| `--scope SCOPE` | the turns to search (default earlier) (earlier, current, all) |
+| `--branches BRANCHES` | this branch, or also the branches below it (default self) (self, descendants) |
+| `--role ROLE` | the messages to search (default any) (any, user, assistant, tool) |
+| `--limit N` | the most rows to give (default 20) |
+| `--turn TURN` | show this turn, as a row of the search gave it |
+| `--branch BRANCH` | the branch of the turn (default this one) |
+| `-h`, `--help` | show this help |
+
 ## /title
 
 give the session a title that the model writes

@@ -102,6 +102,7 @@ static const struct {
 	{ "log",		fyai_cmd_log },
 	{ "secret",		fyai_cmd_secret },
 	{ "compact",		fyai_cmd_compact },
+	{ "history_search",	fyai_cmd_history_search },
 	{ "title",		fyai_cmd_title },
 	{ "dump",		fyai_cmd_dump },
 	{ "import",		fyai_cmd_import },

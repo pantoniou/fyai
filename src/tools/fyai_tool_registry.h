@@ -137,6 +137,8 @@ extern const struct fyai_tool_def fyai_settings_defs[];
 extern const size_t fyai_settings_defs_count;
 extern const struct fyai_tool_def fyai_fleet_defs[];
 extern const size_t fyai_fleet_defs_count;
+extern const struct fyai_tool_def fyai_history_defs[];
+extern const size_t fyai_history_defs_count;
 extern const struct fyai_tool_def fyai_decide_defs[];
 extern const size_t fyai_decide_defs_count;
 
