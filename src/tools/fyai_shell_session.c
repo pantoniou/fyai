@@ -1754,8 +1754,8 @@ int fyai_tools_kill(struct fyai_ctx *ctx, const char *name,
  */
 static int fyai_tools_user_start(struct fyai_ctx *ctx, const char *command,
 				 const char *prefix, const char *what,
-				 fy_generic env_keep, const char *title,
-				 int rows, int cols,
+				 fy_generic env_keep, bool unconfined,
+				 const char *title, int rows, int cols,
 				 struct fyai_shell_session **sessp)
 {
 	struct fyai_tool_job *job = NULL;
@@ -1799,8 +1799,11 @@ static int fyai_tools_user_start(struct fyai_ctx *ctx, const char *command,
 				"cols", (long long)cols);
 	/* A program of the configuration runs as the catalogue verb does. */
 	if (fy_is_valid(args) && fy_is_sequence(env_keep))
-		args = fy_assoc(gb, args, "_fyai_env_keep", env_keep,
-				"_fyai_unconfined", true);
+		args = fy_assoc(gb, args, "_fyai_env_keep", env_keep);
+	/* A program of the user is not a tool of the model: the sandbox of
+	 * the tools does not hide the files that it works on. */
+	if (fy_is_valid(args) && (unconfined || fy_is_sequence(env_keep)))
+		args = fy_assoc(gb, args, "_fyai_unconfined", true);
 	args_text = emit_json_string(gb, args);
 	call = fy_mapping(gb,
 			  "type", "function_call",
@@ -1828,8 +1831,8 @@ static int fyai_tools_bang_start(struct fyai_ctx *ctx, const char *command,
 {
 	struct fyai_shell_session *sess;
 
-	if (fyai_tools_user_start(ctx, command, prefix, what, env_keep, title,
-				  rows, cols, &sess))
+	if (fyai_tools_user_start(ctx, command, prefix, what, env_keep, false,
+				  title, rows, cols, &sess))
 		return -1;
 	if (sess)
 		sess->keep_tile = true;
@@ -2074,8 +2077,8 @@ fyai_tools_program_start(struct fyai_ctx *ctx, const char *command,
 {
 	struct fyai_shell_session *sess;
 
-	if (fyai_tools_user_start(ctx, command, prefix, what, env_keep, NULL,
-				  0, 0, &sess))
+	if (fyai_tools_user_start(ctx, command, prefix, what, env_keep, true,
+				  NULL, 0, 0, &sess))
 		return NULL;
 	fyai_error_check(ctx, sess, err,
 			 "the %s was given no terminal session", what);
