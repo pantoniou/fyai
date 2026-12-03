@@ -174,6 +174,9 @@ int fyai_event_child_try_reap(struct fyai_event_source *src);
 bool fyai_event_signal_first_ref(struct fyai_loop *loop, int signo);
 bool fyai_event_signal_last_unref(struct fyai_loop *loop, int signo);
 
+/* Discard a pending SIGPIPE before SIGPIPE is unblocked. */
+void fyai_event_sigpipe_discard(void);
+
 /* After fork(): the mask and dispositions are inherited, not owned here. */
 void fyai_event_signal_forget(struct fyai_loop *loop);
 

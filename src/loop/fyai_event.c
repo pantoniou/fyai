@@ -504,10 +504,31 @@ void fyai_ctx_loop_abandon(struct fyai_ctx *ctx)
 	fyai_loop_abandon(ctx->loop);
 }
 
+/*
+ * A write that fails with EPIPE while SIGPIPE is blocked leaves SIGPIPE
+ * pending. The writer handled the failure, but the default action of the
+ * pending signal ends the process when the signal is unblocked. A pending
+ * SIGPIPE is blocked, thus sigwait() returns at once.
+ */
+void fyai_event_sigpipe_discard(void)
+{
+	sigset_t pipe_set, pending;
+	int signo;
+
+	if (sigpending(&pending) || !sigismember(&pending, SIGPIPE))
+		return;
+	sigemptyset(&pipe_set);
+	sigaddset(&pipe_set, SIGPIPE);
+	(void)sigwait(&pipe_set, &signo);
+}
+
 void fyai_loop_restore_signal_mask(const struct fyai_loop *loop)
 {
-	if (loop && loop->signal_mask_valid)
-		(void)sigprocmask(SIG_SETMASK, &loop->signal_mask, NULL);
+	if (!loop || !loop->signal_mask_valid)
+		return;
+	if (!sigismember(&loop->signal_mask, SIGPIPE))
+		fyai_event_sigpipe_discard();
+	(void)sigprocmask(SIG_SETMASK, &loop->signal_mask, NULL);
 }
 
 void fyai_loop_init(struct fyai_loop *loop, struct fyai_diag *diag)

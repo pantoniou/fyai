@@ -173,6 +173,8 @@ static void unblock_signal(struct fyai_event_source *src)
 	if (src->loop->owner->signal_was_blocked[src->signo])
 		return;
 
+	if (src->signo == SIGPIPE)
+		fyai_event_sigpipe_discard();
 	sigemptyset(&mask);
 	sigaddset(&mask, src->signo);
 	sigprocmask(SIG_UNBLOCK, &mask, NULL);
