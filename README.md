@@ -174,7 +174,8 @@ terminal](doc/img/demo.gif)
 - Trace logs (`log wire`, `$FYAI_TRACE`), crash backtrace and a diagnostic
   dump on SIGUSR2.
 - Native C build with CMake. Dynamic, mostly-static glibc, static musl, and
-  memory-safe [Fil-C](doc/filc.md) builds. Linux and macOS.
+  memory-safe [Fil-C](doc/filc.md) builds. Linux and macOS. See the
+  [build how-to](doc/BUILD-HOWTO.md).
 
 ## Quick start
 
@@ -220,6 +221,8 @@ fyai help branch
 - [Transport isolation](doc/agent-transport-isolation-sdd.md)
 - [Sub-agent protocol](doc/agent-protocol.md) and
   [fork model](doc/agent-fork-model.md)
+- [Build how-to](doc/BUILD-HOWTO.md): requirements, CMake options and
+  targets, static builds, and the web and desktop app
 - [Static builds](doc/user-guide.md#build) and
   [Fil-C builds](doc/filc.md)
 - [System requirements and design](doc/srd/fyai-srd.md)
