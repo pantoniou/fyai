@@ -2085,7 +2085,13 @@ int fyai_session_header_format(struct fyai_ctx *ctx, fy_generic values,
 				     (double)used * 100.0 / (double)window);
 		session_token_count(used_str, sizeof(used_str), used);
 		session_token_count(window_str, sizeof(window_str), window);
-		tokens = fy_sprintfa(" · ctx %s/%s (%.0f%%)", used_str,
+		if (ctx->cfg->compact_threshold > 0)
+			tokens = fy_sprintfa(" · ctx %s/%s (%.0f%% ac %d%%)",
+				     used_str, window_str,
+				     (double)used * 100.0 / (double)window,
+				     ctx->cfg->compact_threshold);
+		else
+			tokens = fy_sprintfa(" · ctx %s/%s (%.0f%%)", used_str,
 				     window_str,
 				     (double)used * 100.0 / (double)window);
 	}
