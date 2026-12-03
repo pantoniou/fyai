@@ -154,6 +154,26 @@ static inline struct fyai_ctx *fyai_browser_ctx(const struct fyai_browser *o)
 	return o->ctx;
 }
 
+/*
+ * The name of @text for a heading of rendered rows: the bytes as they are,
+ * with no Markdown escape, less the control bytes. The caller frees it.
+ */
+static char *browser_heading_text(const char *text)
+{
+	const unsigned char *p;
+	char *out, *q;
+
+	out = malloc(strlen(text ? text : "") + 1);
+	if (!out)
+		return NULL;
+	q = out;
+	for (p = (const unsigned char *)(text ? text : ""); *p; p++)
+		if (*p >= 32 && *p != 127)
+			*q++ = (char)*p;
+	*q = '\0';
+	return out;
+}
+
 /* Cycled by p; index into the branch_preview enum order. */
 static const char *const browser_preview_names[] = { "off", "right", "bottom", "auto" };
 static const char browser_resume_footer[] =
@@ -2567,7 +2587,7 @@ static int browser_present(struct fyai_browser *b, const char *md,
 			split == FYAI_SINK_SPLIT_BOTTOM ? cols : extent,
 			split == FYAI_SINK_SPLIT_BOTTOM ? extent : rows);
 	if (b->preview) {
-		heading = fyai_prompt_literal(b->preview_branch);
+		heading = browser_heading_text(b->preview_branch);
 		page.aside = fy_sprintfa("%s%s%s · session end\n\n%s",
 					 color ? FYAI_ANSI_BOLD : "",
 					 heading ? heading : "",
