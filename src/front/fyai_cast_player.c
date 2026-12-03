@@ -499,9 +499,10 @@ static void draw_list(struct player *p, struct frame_regions *fr)
 		first = p->nmarks > (size_t)rows ? p->nmarks - (size_t)rows : 0;
 	for (i = 0; i < rows; i++) {
 		idx = first + (size_t)i;
-		if (idx >= p->nmarks) {
-			snprintf(line, sizeof(line), "\x1b[7m%*s\x1b[0m", p->w - 4, "");
-		} else {
+		/* The list hides the screen: a row is reverse to its end. */
+		snprintf(line, sizeof(line), "\x1b[7m%*s\x1b[0m", p->w - 4, "");
+		grid_text(p, top + i, 2, p->w - 4, line);
+		if (idx < p->nmarks) {
 			format_time(tm, sizeof(tm), p->ev[p->marks[idx]].t);
 			snprintf(line, sizeof(line), "%s %s %-9s %.400s\x1b[0m",
 				 idx == p->list_sel ? "\x1b[1;7m" : "\x1b[7m",
@@ -509,8 +510,8 @@ static void draw_list(struct player *p, struct frame_regions *fr)
 				 p->pool + p->ev[p->marks[idx]].off);
 			snprintf(id, sizeof(id), "mark:%zu", idx);
 			region_add(fr, id, FYTIM_PAGE_ACT, top + i, 2, p->w - 4, 1);
+			grid_text(p, top + i, 2, p->w - 4, line);
 		}
-		grid_text(p, top + i, 2, p->w - 4, line);
 	}
 }
 
