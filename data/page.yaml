@@ -337,7 +337,8 @@ pages:
     - each: ask.options
       body:
         # The option under the cursor stands on the ground of the theme and
-        # carries its bar, which its description shares.
+        # carries its bar, which its description shares. A description is
+        # text to read: text.dim, not the faint chrome.
         - if: selected
           row:
             - space: 2
@@ -361,7 +362,7 @@ pages:
                 items:
                   - space: 4
                   - role:
-                      name: chrome
+                      name: text.dim
                       items:
                         - text: "{description}"
                   - fill: {}
@@ -369,7 +370,7 @@ pages:
           row:
             - space: 7
             - role:
-                name: chrome
+                name: text.dim
                 items:
                   - text: "{description}"
 

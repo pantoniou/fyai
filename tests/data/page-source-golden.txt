@@ -249,13 +249,13 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -313,13 +313,13 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -381,7 +381,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Preview · No <b></fy-role>
 
@@ -491,7 +491,7 @@ STATUS line
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="page.focus:prompt" role="select.label">Other: type a reply below</fy-act>
 
@@ -570,7 +570,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -633,7 +633,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act><fy-fill/></fy-role>
 
@@ -841,7 +841,7 @@ HINT <b>x</b>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · or type an answer</fy-role>
 
@@ -951,7 +951,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · or type an answer</fy-role>
 
@@ -1131,7 +1131,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -1190,7 +1190,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
@@ -1276,7 +1276,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
 
@@ -1389,7 +1389,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · or type an answer</fy-role>
 
@@ -1461,13 +1461,13 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Preview · No <b></fy-role>
 
@@ -1540,7 +1540,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
 
@@ -1817,7 +1817,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Preview · No <b></fy-role>
 
@@ -2052,13 +2052,13 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Preview · No <b></fy-role>
 
@@ -2104,7 +2104,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act><fy-fill/></fy-role>
 
@@ -2177,7 +2177,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
 
@@ -2228,7 +2228,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
 
@@ -2281,7 +2281,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · or type an answer</fy-role>
 
@@ -2313,7 +2313,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act><fy-fill/></fy-role>
 
@@ -2347,7 +2347,7 @@ HINT <b>x</b>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
@@ -2442,7 +2442,7 @@ HINT <b>x</b>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">or type an answer</fy-role>
 
@@ -2506,7 +2506,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
@@ -2615,7 +2615,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · ← back · or type an answer</fy-role>
 
@@ -2706,13 +2706,13 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · ← back · or type an answer</fy-role>
 
@@ -2762,7 +2762,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
@@ -2808,7 +2808,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act><fy-fill/></fy-role>
 
@@ -2876,7 +2876,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act><fy-fill/></fy-role>
 
@@ -2967,13 +2967,13 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">or type an answer</fy-role>
 
@@ -3137,7 +3137,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
@@ -3194,7 +3194,7 @@ HINT <b>x</b>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
@@ -3232,7 +3232,7 @@ HINT <b>x</b>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
@@ -3415,7 +3415,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">← back · or type an answer</fy-role>
 
@@ -3451,7 +3451,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -3576,7 +3576,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -3634,13 +3634,13 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:3" role="select.label">3. Other</fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">something else</fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">something else</fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">or type an answer</fy-role>
 
@@ -3820,7 +3820,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
@@ -3865,7 +3865,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -3975,7 +3975,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
@@ -4069,7 +4069,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="page.focus:prompt" role="select.label">Other: type a reply below</fy-act>
 
@@ -4121,7 +4121,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act><fy-fill/></fy-role>
 
@@ -4242,13 +4242,13 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · ← back · or type an answer</fy-role>
 
@@ -4310,7 +4310,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · or type an answer</fy-role>
 
@@ -4411,7 +4411,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
@@ -4469,7 +4469,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
@@ -4517,7 +4517,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -4557,7 +4557,7 @@ STATUS line
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
@@ -4630,7 +4630,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · or type an answer</fy-role>
 
@@ -4766,7 +4766,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
@@ -4825,13 +4825,13 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -4886,7 +4886,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -4966,7 +4966,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act><fy-fill/></fy-role>
 
@@ -5149,7 +5149,7 @@ STATUS line
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · ← back · or type an answer</fy-role>
 
@@ -5328,7 +5328,7 @@ HINT <b>x</b>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
 
@@ -5378,7 +5378,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
@@ -5581,7 +5581,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
 
@@ -5686,7 +5686,7 @@ STATUS line
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · or type an answer</fy-role>
 
@@ -5811,13 +5811,13 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · ← back · or type an answer</fy-role>
 
@@ -5867,7 +5867,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">← back · or type an answer</fy-role>
 
@@ -6041,7 +6041,7 @@ STATUS line
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -6263,7 +6263,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · ← back · or type an answer</fy-role>
 
@@ -6470,13 +6470,13 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">or type an answer</fy-role>
 
@@ -6536,13 +6536,13 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">something else</fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">something else</fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -6631,7 +6631,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
@@ -6773,7 +6773,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act><fy-fill/></fy-role>
 
@@ -6941,7 +6941,7 @@ STATUS line
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · or type an answer</fy-role>
 
@@ -7079,7 +7079,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -7129,7 +7129,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -7179,7 +7179,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -7288,7 +7288,7 @@ STATUS line
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act><fy-fill/></fy-role>
 
@@ -7368,7 +7368,7 @@ STATUS line
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
@@ -7456,7 +7456,7 @@ STATUS line
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act><fy-fill/></fy-role>
 
@@ -7520,7 +7520,7 @@ STATUS line
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
@@ -7673,7 +7673,7 @@ STATUS line
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act><fy-fill/></fy-role>
 
@@ -7803,7 +7803,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -7892,7 +7892,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -7951,7 +7951,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
 
@@ -8058,13 +8058,13 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/><fy-act id="page.focus:prompt" role="select.label">Other: type a reply below</fy-act>
 
@@ -8116,7 +8116,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -8225,7 +8225,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
@@ -8415,13 +8415,13 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:3" role="select.label">3. Other</fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">something else</fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">something else</fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Preview · No <b></fy-role>
 
@@ -8502,7 +8502,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
@@ -8572,7 +8572,7 @@ HINT <b>x</b>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
 
@@ -8651,7 +8651,7 @@ HINT <b>x</b>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="page.focus:prompt" role="select.label">Other: type a reply below</fy-act>
 
@@ -8707,7 +8707,7 @@ HINT <b>x</b>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
@@ -8827,7 +8827,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
@@ -8916,13 +8916,13 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:3" role="select.label">3. Other</fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">something else</fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">something else</fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Preview · No <b></fy-role>
 
@@ -8998,13 +8998,13 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -9117,7 +9117,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · or type an answer</fy-role>
 
@@ -9315,7 +9315,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
@@ -9374,7 +9374,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
 
@@ -9432,7 +9432,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
@@ -9534,7 +9534,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="page.focus:prompt" role="select.label">Other: type a reply below</fy-act>
 
@@ -9689,7 +9689,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">← back · or type an answer</fy-role>
 
@@ -9772,13 +9772,13 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -9956,7 +9956,7 @@ HINT <b>x</b>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · or type an answer</fy-role>
 
@@ -10103,7 +10103,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -10177,7 +10177,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · ← back · or type an answer</fy-role>
 
@@ -10259,7 +10259,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act><fy-fill/></fy-role>
 
@@ -10369,7 +10369,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
@@ -10428,7 +10428,7 @@ HINT <b>x</b>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
@@ -10534,7 +10534,7 @@ HINT <b>x</b>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Preview · No <b></fy-role>
 
@@ -10616,13 +10616,13 @@ HINT <b>x</b>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">something else</fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">something else</fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · or type an answer</fy-role>
 
@@ -10810,7 +10810,7 @@ HINT <b>x</b>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -10921,13 +10921,13 @@ STATUS line
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">something else</fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">something else</fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · ← back · or type an answer</fy-role>
 
@@ -10991,7 +10991,7 @@ STATUS line
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
@@ -11074,7 +11074,7 @@ STATUS line
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
@@ -11152,7 +11152,7 @@ HINT <b>x</b>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="page.focus:prompt" role="select.label">Other: type a reply below</fy-act>
 
@@ -11304,7 +11304,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -11380,7 +11380,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · ← back · or type an answer</fy-role>
 
@@ -11481,7 +11481,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">← back · or type an answer</fy-role>
 
@@ -11523,7 +11523,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">← back · or type an answer</fy-role>
 
@@ -11642,13 +11642,13 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · or type an answer</fy-role>
 
@@ -11701,7 +11701,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
@@ -11892,13 +11892,13 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">something else</fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">something else</fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · ← back · or type an answer</fy-role>
 
@@ -12027,13 +12027,13 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:3" role="select.label">3. Other</fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">something else</fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">something else</fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="page.focus:prompt" role="select.label">Other: type a reply below</fy-act>
 
@@ -12126,7 +12126,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
@@ -12192,7 +12192,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
@@ -12303,7 +12303,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
@@ -12350,13 +12350,13 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Preview · No <b></fy-role>
 
@@ -12673,13 +12673,13 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -12773,7 +12773,7 @@ HINT <b>x</b>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
 
@@ -12817,7 +12817,7 @@ HINT <b>x</b>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Preview · No <b></fy-role>
 
@@ -12864,13 +12864,13 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">or type an answer</fy-role>
 
@@ -12988,7 +12988,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">← back · or type an answer</fy-role>
 
@@ -13047,7 +13047,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · or type an answer</fy-role>
 
@@ -13128,13 +13128,13 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/><fy-act id="page.focus:prompt" role="select.label">Other: type a reply below</fy-act>
 
@@ -13329,7 +13329,7 @@ STATUS line
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act><fy-fill/></fy-role>
 
@@ -13394,7 +13394,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
@@ -13453,13 +13453,13 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:3" role="select.label">3. Other</fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">something else</fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">something else</fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Preview · No <b></fy-role>
 
@@ -13506,13 +13506,13 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:3" role="select.label">3. Other</fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">something else</fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">something else</fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="page.focus:prompt" role="select.label">Other: type a reply below</fy-act>
 
@@ -13615,7 +13615,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -13836,13 +13836,13 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · or type an answer</fy-role>
 
@@ -14045,7 +14045,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · or type an answer</fy-role>
 
@@ -14199,7 +14199,7 @@ HINT <b>x</b>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -14239,7 +14239,7 @@ HINT <b>x</b>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
@@ -14331,13 +14331,13 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:3" role="select.label">3. Other</fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">something else</fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">something else</fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="page.focus:prompt" role="select.label">Other: type a reply below</fy-act>
 
@@ -14571,7 +14571,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act><fy-fill/></fy-role>
 
@@ -14708,13 +14708,13 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/><fy-act id="page.focus:prompt" role="select.label">Other: type a reply below</fy-act>
 
@@ -14808,7 +14808,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
 
@@ -14859,13 +14859,13 @@ STATUS line
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Preview · No <b></fy-role>
 
@@ -15167,7 +15167,7 @@ STATUS line
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
@@ -15347,13 +15347,13 @@ STATUS line
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · or type an answer</fy-role>
 
@@ -15418,7 +15418,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
 
@@ -15468,13 +15468,13 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · ← back · or type an answer</fy-role>
 
@@ -15536,7 +15536,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · ← back · or type an answer</fy-role>
 
@@ -15570,7 +15570,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · ← back · or type an answer</fy-role>
 
@@ -15815,13 +15815,13 @@ STATUS line
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Preview · No <b></fy-role>
 
@@ -15983,7 +15983,7 @@ STATUS line
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
@@ -16027,13 +16027,13 @@ STATUS line
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -16083,13 +16083,13 @@ STATUS line
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -16150,7 +16150,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · or type an answer</fy-role>
 
@@ -16202,7 +16202,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · ← back · or type an answer</fy-role>
 
@@ -16261,13 +16261,13 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -16359,7 +16359,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
@@ -16456,13 +16456,13 @@ HINT <b>x</b>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -16586,13 +16586,13 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -16638,13 +16638,13 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -16722,7 +16722,7 @@ STATUS line
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · or type an answer</fy-role>
 
@@ -16851,7 +16851,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
@@ -16961,13 +16961,13 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">something else</fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">something else</fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · or type an answer</fy-role>
 
@@ -17066,7 +17066,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
@@ -17227,13 +17227,13 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · ← back · or type an answer</fy-role>
 
@@ -17409,13 +17409,13 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -17479,13 +17479,13 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Preview · No <b></fy-role>
 
@@ -17678,7 +17678,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">or type an answer</fy-role>
 
@@ -17874,7 +17874,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · or type an answer</fy-role>
 
@@ -17964,7 +17964,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act><fy-fill/></fy-role>
 
@@ -18239,13 +18239,13 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">something else</fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">something else</fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · or type an answer</fy-role>
 
@@ -18463,7 +18463,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · or type an answer</fy-role>
 
@@ -18577,7 +18577,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
@@ -18675,7 +18675,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -18813,13 +18813,13 @@ STATUS line
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · or type an answer</fy-role>
 
@@ -19012,7 +19012,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Preview · No <b></fy-role>
 
@@ -19092,13 +19092,13 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/><fy-act id="page.focus:prompt" role="select.label">Other: type a reply below</fy-act>
 
@@ -19148,13 +19148,13 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -19257,7 +19257,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Preview · No <b></fy-role>
 
@@ -19390,7 +19390,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · ← back · or type an answer</fy-role>
 
@@ -19578,7 +19578,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
@@ -19627,7 +19627,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act><fy-fill/></fy-role>
 
@@ -19689,7 +19689,7 @@ STATUS line
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Preview · No <b></fy-role>
 
@@ -19841,7 +19841,7 @@ STATUS line
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
@@ -20141,13 +20141,13 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">something else</fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">something else</fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · or type an answer</fy-role>
 
@@ -20346,13 +20346,13 @@ STATUS line
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">something else</fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">something else</fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -20402,7 +20402,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · ← back · or type an answer</fy-role>
 
@@ -20497,13 +20497,13 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">something else</fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">something else</fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -20548,13 +20548,13 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -20620,7 +20620,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · ← back · or type an answer</fy-role>
 
@@ -20778,7 +20778,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
@@ -20846,13 +20846,13 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -21039,7 +21039,7 @@ STATUS line
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act><fy-fill/></fy-role>
 
@@ -21130,7 +21130,7 @@ STATUS line
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
@@ -21203,7 +21203,7 @@ STATUS line
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -21307,7 +21307,7 @@ HINT <b>x</b>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Preview · No <b></fy-role>
 
@@ -21353,7 +21353,7 @@ HINT <b>x</b>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
@@ -21393,13 +21393,13 @@ HINT <b>x</b>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -21658,7 +21658,7 @@ STATUS line
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -21768,7 +21768,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -21841,7 +21841,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
@@ -22124,13 +22124,13 @@ HINT <b>x</b>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Preview · No <b></fy-role>
 
@@ -22341,7 +22341,7 @@ HINT <b>x</b>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
@@ -22389,13 +22389,13 @@ HINT <b>x</b>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -22423,7 +22423,7 @@ HINT <b>x</b>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
@@ -22526,13 +22526,13 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">or type an answer</fy-role>
 
@@ -22607,7 +22607,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -22667,7 +22667,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
@@ -22781,7 +22781,7 @@ HINT <b>x</b>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
@@ -22956,13 +22956,13 @@ HINT <b>x</b>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:3" role="select.label">3. Other</fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">something else</fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">something else</fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="page.focus:prompt" role="select.label">Other: type a reply below</fy-act>
 
@@ -23028,13 +23028,13 @@ HINT <b>x</b>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">something else</fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">something else</fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · ← back · or type an answer</fy-role>
 
@@ -23084,7 +23084,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · ← back · or type an answer</fy-role>
 
@@ -23132,7 +23132,7 @@ STATUS line
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
@@ -23222,7 +23222,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -23294,7 +23294,7 @@ HINT <b>x</b>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
@@ -23328,13 +23328,13 @@ HINT <b>x</b>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">something else</fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">something else</fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · ← back · or type an answer</fy-role>
 
@@ -23694,7 +23694,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">or type an answer</fy-role>
 
@@ -23780,13 +23780,13 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · or type an answer</fy-role>
 
@@ -23864,7 +23864,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -23927,7 +23927,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
@@ -23981,13 +23981,13 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">something else</fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">something else</fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -24070,7 +24070,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
@@ -24143,7 +24143,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
@@ -24212,7 +24212,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -24250,7 +24250,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
 
@@ -24430,7 +24430,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
 
@@ -24486,7 +24486,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
 
@@ -24605,7 +24605,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act><fy-fill/></fy-role>
 
@@ -24823,7 +24823,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="page.focus:prompt" role="select.label">Other: type a reply below</fy-act>
 
@@ -24879,7 +24879,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -24926,13 +24926,13 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · ← back · or type an answer</fy-role>
 
@@ -25121,13 +25121,13 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:3" role="select.label">3. Other</fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">something else</fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">something else</fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Preview · No <b></fy-role>
 
@@ -25424,7 +25424,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
 
@@ -25488,7 +25488,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
 
@@ -25691,7 +25691,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · or type an answer</fy-role>
 
@@ -25757,7 +25757,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -25813,7 +25813,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">← back · or type an answer</fy-role>
 
@@ -25920,13 +25920,13 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/><fy-act id="page.focus:prompt" role="select.label">Other: type a reply below</fy-act>
 
@@ -26084,7 +26084,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
@@ -26184,13 +26184,13 @@ STATUS line
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · ← back · or type an answer</fy-role>
 
@@ -26285,7 +26285,7 @@ STATUS line
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -26361,7 +26361,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act><fy-fill/></fy-role>
 
@@ -26422,7 +26422,7 @@ STATUS line
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="page.focus:prompt" role="select.label">Other: type a reply below</fy-act>
 
@@ -26490,7 +26490,7 @@ STATUS line
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-act id="page.focus:prompt" role="select.label">Other: type a reply below</fy-act>
 
@@ -26818,7 +26818,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
@@ -26925,7 +26925,7 @@ CAP <fy-fill/>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -27205,13 +27205,13 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · ← back · or type an answer</fy-role>
 
@@ -27249,7 +27249,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -27337,7 +27337,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
@@ -27448,13 +27448,13 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">← back · or type an answer</fy-role>
 
@@ -27589,13 +27589,13 @@ HINT <b>x</b>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">something else</fy-role>
+<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · or type an answer</fy-role>
 
@@ -27764,7 +27764,7 @@ HINT <b>x</b>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
 
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="chrome">means <i>yes</i></fy-role><fy-fill/></fy-role>
+<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/>Scope <b>: Small, Medium
 
@@ -27955,7 +27955,7 @@ CAP <fy-fill/>
 
 <fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
 
-<fy-space n="7"/><fy-role name="chrome">means <i>yes</i></fy-role>
+<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
 
