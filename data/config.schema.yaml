@@ -131,11 +131,13 @@ properties:
     x-fyai-model: review
     x-fyai-complete: model
     type: string
+    # A `provider/` prefix with no model after it names no model.
+    pattern: '(^$|[^/]$)'
     description: >-
       Select the model. The catalogue maps it to provider, endpoint, grammar,
       and wire ID. A `provider/` prefix pins a specific provider
-      offering it (e.g. openrouter/glm-5.2). No default; falls back to a
-      built-in model when unset.
+      offering it (e.g. openrouter/glm-5.2); a model name must follow it.
+      No default; falls back to a built-in model when unset.
   api:
     x-fyai-model: review
     type: string

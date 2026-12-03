@@ -3825,6 +3825,12 @@ int fyai_config_resolve_model(struct fyai_cfg *cfg)
 	/* Use a grammar-specific model when none is configured. */
 	if (!cfg->model || !*cfg->model)
 		cfg->model = fyai_grammar(cfg)->default_model;
+	/* A provider prefix with nothing after it names no model. */
+	if (cfg->model[strlen(cfg->model) - 1] == '/') {
+		fyai_cfg_error(cfg, "model '%s' names a provider and no model",
+			       cfg->model);
+		return -1;
+	}
 
 	catalog = fyai_catalog_effective(cfg->catalog, cfg->gb);
 
