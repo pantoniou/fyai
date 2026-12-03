@@ -4280,6 +4280,11 @@ void fyai_ui_config_changed(struct fyai_ctx *ctx)
 	fyai_workpane_adopt_config(ctx->screen->workpane);
 	fyai_workpane_configure(ctx->screen->workpane);
 	fyai_workpane_reconcile(ctx->screen->workpane);
+	/* The rows of the transcript hold the styles of the theme they were
+	 * made with: make them again, as a change of width does. */
+	fyai_transcript_view_invalidate(ui->view);
+	ui->reflow_pending = true;
+	ui->repaint_pending = true;
 	ui->frame_pending = true;
 }
 
