@@ -1038,6 +1038,12 @@ static void sdk_send(struct sdk_server *srv, fy_generic frame)
 	route = srv->reg ? sdk_frame_route(srv, frame) : SDK_ROUTE_CLIENT;
 	if (route != SDK_ROUTE_WATCH &&
 	    (fy_is_invalid(frame) || jsonrpc_conn_send_frame(srv->conn, frame))) {
+		/*
+		 * A client that left reads no frame. That is no error: the
+		 * close of the channel decides how the session ends.
+		 */
+		if (fy_is_valid(frame) && jsonrpc_conn_peer_left(srv->conn))
+			return;
 		fyai_error(sdk_server_ctx(srv), "claude-sdk: cannot send a frame");
 		srv->failed = true;
 		return;

@@ -160,6 +160,8 @@ bool jsonrpc_conn_has_output(const struct jsonrpc_conn *conn);
 /* Bytes queued for a stdio peer; zero for other transports. */
 size_t jsonrpc_conn_output_size(const struct jsonrpc_conn *conn);
 bool jsonrpc_conn_closed(const struct jsonrpc_conn *conn);
+/* Whether a write found that the peer closed its end (EPIPE). */
+bool jsonrpc_conn_peer_left(const struct jsonrpc_conn *conn);
 
 void jsonrpc_conn_defer(struct jsonrpc_conn *conn);
 

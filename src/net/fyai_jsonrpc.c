@@ -107,6 +107,7 @@ struct jsonrpc_conn {
 	bool protocol_failed;			/* peer sent an invalid frame */
 	bool closed;
 	bool write_failed;			/* the peer takes no more output */
+	bool peer_left;				/* a write found the peer gone */
 	unsigned int late_close_tries;		/* deferred drain count */
 	jsonrpc_serve_fn serve;
 	void *serve_userdata;
@@ -757,6 +758,7 @@ static enum fyai_event_action jsonrpc_conn_writable(const struct fyai_event *ev)
 		 */
 		peer_closed = n < 0 && errno == EPIPE;
 		conn->write_failed = true;
+		conn->peer_left = peer_closed;
 		if (!peer_closed)
 			fyai_error(jsonrpc_conn_ctx(conn), "%s stdio write failed", conn->name);
 		jsonrpc_drop_source(&conn->write_src);
@@ -815,6 +817,11 @@ static int jsonrpc_conn_arm_read(struct jsonrpc_conn *conn)
 bool jsonrpc_conn_closed(const struct jsonrpc_conn *conn)
 {
 	return !conn || conn->closed;
+}
+
+bool jsonrpc_conn_peer_left(const struct jsonrpc_conn *conn)
+{
+	return conn && conn->peer_left;
 }
 
 bool jsonrpc_conn_has_output(const struct jsonrpc_conn *conn)
