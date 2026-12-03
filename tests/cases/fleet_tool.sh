@@ -52,6 +52,12 @@ member = [r for r in reqs if any(m.get("role") == "user" and m.get("content") ==
 assert len(member) == 1, len(member)
 PY
 
+# A search that finds nothing names the words.
+"$FYAI_BIN" fleet search zzzmissing >"$TEST_DIR/search.out" 2>&1 ||
+	fail "the fleet search failed: $(cat "$TEST_DIR/search.out")"
+grep -q "zzzmissing not found" "$TEST_DIR/search.out" ||
+	fail "the empty search does not name the words: $(cat "$TEST_DIR/search.out")"
+
 "$FYAI_BIN" fleet tasks --output json >"$TEST_DIR/tasks.json"
 "$PYTHON" - "$TEST_DIR/tasks.json" <<'PY' || fail "the root keeps no task: $(cat "$TEST_DIR/tasks.json")"
 import json, sys
