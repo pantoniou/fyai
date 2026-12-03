@@ -219,7 +219,9 @@ void markdown_tool_marker(const struct fyai_cfg *cfg, char *buf, size_t size)
 int markdown_fullscreen_ground_sgr(const struct fyai_cfg *cfg,
 				   char *buf, size_t size)
 {
-	int n;
+	const struct fypal_caps *caps;
+	const char *ink;
+	int n, m;
 
 	if (!buf || !size)
 		return 0;
@@ -234,7 +236,19 @@ int markdown_fullscreen_ground_sgr(const struct fyai_cfg *cfg,
 		buf[0] = '\0';
 		return 0;
 	}
-	return n;
+	/* The ink of the theme goes with its ground: the foreground of the
+	 * terminal can be the colour of the ground of the other variant. With
+	 * 16 colours the ground is the terminal's own, and so is the ink. */
+	caps = fypal_ctx_caps(cfg->palette);
+	if (!caps || caps->depth < FYPAL_DEPTH_256)
+		return n;
+	ink = markdown_role_on(cfg, "text", "");
+	m = snprintf(buf + n, size - (size_t)n, "%s", ink);
+	if (m < 0 || (size_t)m >= size - (size_t)n) {
+		buf[n] = '\0';
+		return n;
+	}
+	return n + m;
 }
 
 const char *markdown_role_on(const struct fyai_cfg *cfg, const char *role,

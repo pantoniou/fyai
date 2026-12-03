@@ -109,8 +109,9 @@ bool markdown_command_ground(const struct fyai_cfg *cfg, uint32_t *rgb);
 int markdown_ground_rows(const struct fyai_cfg *cfg, uint32_t rgb,
 			 const char *text, size_t len,
 			 struct fyai_buf *out);
-/* Write the palette ground escape for a fullscreen page using theme ground.
- * Return its length, or zero with an empty buffer when no ground applies. */
+/* Write the palette ground escape for a fullscreen page using theme ground,
+ * with the ink of the theme (role `text`) as the foreground. Return its
+ * length, or zero with an empty buffer when no ground applies. */
 int markdown_fullscreen_ground_sgr(const struct fyai_cfg *cfg,
 				   char *buf, size_t size);
 /* Create a renderer for @rcfg that takes the palette of @fcfg, if any. */

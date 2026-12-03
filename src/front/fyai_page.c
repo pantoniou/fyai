@@ -3062,10 +3062,13 @@ static int page_canvas(struct fyai_page *pg, struct fytim *ft,
 		rc = fytim_cells_draw_text(&ground, 1, 1, 0, 0, 1, 1, sgr, n);
 		fyai_error_check(ctx, rc >= 0, err_out,
 				 "cannot read the fullscreen palette ground");
-		/* Explicit backgrounds and attributes belong to their content. */
-		for (i = 0; i < need; i++)
+		/* Explicit colours and attributes belong to their content. */
+		for (i = 0; i < need; i++) {
 			if (pg->cells[i].bg == FYTIM_COLOR_DEFAULT)
 				pg->cells[i].bg = ground.bg;
+			if (pg->cells[i].fg == FYTIM_COLOR_DEFAULT)
+				pg->cells[i].fg = ground.fg;
+		}
 	}
 	if (st->review) {
 		rc = fyai_page_review_paint(ctx->cfg, pg->cells, nrows, cols,
