@@ -3873,8 +3873,13 @@ static void sdk_control(struct sdk_server *srv, fy_generic frame)
 		sdk_respond(srv, id, fy_invalid, rc ? "cannot import the session" : NULL);
 		return;
 	}
-		if (!strcmp(subtype, "fyai_record") && srv->model_stream) {
-		/* The command and its output, as the client drew them. */
+		/*
+		 * The command and its output, as the client drew them. A
+		 * worker that restarts reads the records sent to the one before
+		 * it, before its stream starts: it has no such command and
+		 * drops them.
+		 */
+		if (!strcmp(subtype, "fyai_record")) {
 		sdk_record_take(srv, fy_get(req, "command", ""),
 				fy_get(req, "line", ""),
 				fy_get(req, "output", (const char *)NULL));
