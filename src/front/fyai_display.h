@@ -84,8 +84,14 @@ void fyai_render_tool_result_exchange(struct fyai_ctx *ctx,
 int fyai_record_shell_screen(struct fyai_ctx *ctx, const char *description,
 			     const char *command, const char *output,
 			     bool ok, const char *cause);
+/* @shown: a band or a surface of the call presented it while it ran. */
 int fyai_record_tool_exchange(struct fyai_ctx *ctx, fy_generic tool_call,
-			      fy_generic tool_result, bool tool_ok);
+			      fy_generic tool_result, bool tool_ok, bool shown);
+/* Draw the title row or a body of a recorded call that nothing presented. */
+int fyai_display_recorded_head(struct fyai_ctx *ctx, const char *md,
+			       size_t len, bool ok, const char *cause);
+int fyai_display_recorded_body(struct fyai_ctx *ctx, const char *md,
+			       size_t len, const char *lang, const char *tool);
 /*
  * Present and record a call that the provider ran, such as web_search. It
  * stores a title row with the outcome and no result fragment.

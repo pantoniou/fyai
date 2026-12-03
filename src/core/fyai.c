@@ -323,6 +323,7 @@ static fy_generic fyai_finish_tool_call(struct fyai_ctx *ctx, fy_generic turn,
 	bool session_display;
 	bool agent_display;
 	bool isolated_tool;
+	bool shown;
 	int rc;
 
 	assert(ctx->transient->gb);
@@ -352,6 +353,9 @@ static fy_generic fyai_finish_tool_call(struct fyai_ctx *ctx, fy_generic turn,
 	agent_display = agent && fyai_ui_active(ctx);
 	marked = fyai_is_tool_marked(name) && !session_display;
 	isolated_tool = fyai_output_renders_live(ctx);
+	/* A band or the surface of the call presented it while it ran. */
+	shown = banded || agent_display ||
+		(marked && fyai_sink_bands_available(ctx->out->sink));
 
 	/*
 	 * Providers do not have to terminate assistant prose with a newline, but
@@ -404,7 +408,8 @@ static fy_generic fyai_finish_tool_call(struct fyai_ctx *ctx, fy_generic turn,
 	 * calls that drive it add nothing to the transcript here.
 	 */
 	rc = session_display ? 0 :
-		fyai_record_tool_exchange(ctx, tool_call, tool_result, tool_ok);
+		fyai_record_tool_exchange(ctx, tool_call, tool_result, tool_ok,
+					  shown);
 	fyai_error_check(ctx, !rc, err_resume,
 		"could not record tool display output");
 	rc = fyai_output_resume(ctx);

@@ -289,10 +289,10 @@ err:
 /* Store a tool title fragment and its outcome. */
 int fyai_output_add_tool_head_fragment(struct fyai_ctx *ctx, size_t start,
 				       size_t end, const char *tool, bool ok,
-				       const char *cause)
+				       const char *cause, bool shown)
 {
 	struct fyai_display_output *output;
-	fy_generic fragment;
+	fy_generic fragment, mirrored;
 	int rc;
 
 	if (!ctx || !ctx->out->display_output || end < start)
@@ -305,7 +305,12 @@ int fyai_output_add_tool_head_fragment(struct fyai_ctx *ctx, size_t start,
 		"tool", !fy_str_empty(tool) ? fy_value(tool) : fy_null,
 		"ok", ok ? fy_true : fy_false,
 		"cause", !fy_str_empty(cause) ? fy_value(cause) : fy_null);
-	fyai_uitranscript_fragment(ctx, fragment);
+	/* How the call was presented is not part of the record. */
+	mirrored = shown ? fy_assoc(ctx->transient->gb, fragment, "shown",
+				    fy_true) : fragment;
+	fyai_error_check(ctx, fy_is_valid(mirrored), err,
+			 "could not make the tool head fragment of the display");
+	fyai_uitranscript_fragment(ctx, mirrored);
 	output->fragments = fy_append(ctx->transient->gb, output->fragments,
 				      fragment);
 	fyai_error_check(ctx, fy_is_valid(output->fragments), err,

@@ -2953,7 +2953,8 @@ int fyai_record_shell_screen(struct fyai_ctx *ctx, const char *description,
 	head = nl ? (size_t)(nl - md) : 0;
 	if (head && (!blocks.count || head <= blocks.item[0].start)) {
 		rc = fyai_output_add_tool_head_fragment(ctx, base, base + head,
-							"shell", ok, cause);
+							"shell", ok, cause,
+							true);
 		fyai_error_check(ctx, !rc, err,
 				 "could not record the session title");
 	}
@@ -3272,7 +3273,8 @@ int fyai_present_hosted_call(struct fyai_ctx *ctx, const char *name,
 			 "could not record the %s call", name);
 	if (head) {
 		rc = fyai_output_add_tool_head_fragment(ctx, base, base + head,
-							name, ok, cause);
+							name, ok, cause,
+							false);
 		fyai_error_check(ctx, !rc, err_resume,
 				 "could not record the %s call title", name);
 		if (ctx->cfg->markdown)
@@ -3312,7 +3314,7 @@ err:
 }
 
 int fyai_record_tool_exchange(struct fyai_ctx *ctx, fy_generic tool_call,
-			      fy_generic tool_result, bool tool_ok)
+			      fy_generic tool_result, bool tool_ok, bool shown)
 {
 	struct fyai_md_blocks blocks = {0};
 	struct fyai_tool_view tv;
@@ -3350,7 +3352,7 @@ int fyai_record_tool_exchange(struct fyai_ctx *ctx, fy_generic tool_call,
 	if (head && (!blocks.count || head <= blocks.item[0].start)) {
 		rc = fyai_output_add_tool_head_fragment(ctx, base, base + head,
 							tv.name, tool_ok,
-							cause);
+							cause, shown);
 		fyai_error_check(ctx, !rc, err,
 				 "could not record tool head fragment");
 	}
@@ -3667,6 +3669,39 @@ int fyai_display_recorded_result(struct fyai_ctx *ctx, const char *md,
 			  lang && *lang ? lang : NULL, fy_invalid,
 			  preview < 0 ? 0 : (size_t)preview);
 	return 0;
+}
+
+/*
+ * Present the title row of a recorded call that no band or surface showed
+ * while it ran, as a local session presents it when the call ends.
+ */
+int fyai_display_recorded_head(struct fyai_ctx *ctx, const char *md,
+			       size_t len, bool ok, const char *cause)
+{
+	return fyai_display_tool_head(ctx, md, len, ok, cause);
+}
+
+/* Present a body of such a call: its preview rows, or the first rows of a
+ * command. */
+int fyai_display_recorded_body(struct fyai_ctx *ctx, const char *md,
+			       size_t len, const char *lang, const char *tool)
+{
+	struct fyai_cfg *cfg = ctx->cfg;
+	int preview = fyai_tool_preview_lines(cfg, tool);
+	bool command;
+	int rc;
+
+	command = cfg->tool_command_lines > 0 &&
+		  fyai_tool_has(tool, FYAI_TOOL_COMMAND_BODY);
+	if (command)
+		preview = cfg->tool_command_lines;
+	rc = fyai_sink_unit(ctx->out->sink, FYAI_SINK_TRANSCRIPT,
+			    FYAI_FLOW_TOOL_BODY);
+	if (rc)
+		return rc;
+	return fyai_display_tool_body(ctx, md, len, lang,
+				      preview > 0 ? (size_t)preview : 0,
+				      command);
 }
 
 /*

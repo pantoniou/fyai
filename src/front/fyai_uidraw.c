@@ -42,6 +42,9 @@ struct fyai_uidraw {
 	long long live_source;
 	size_t live_shown;
 	size_t frag_next;		/* the next fragment to look at */
+	/* The call of the last title row was not presented while it ran:
+	 * this display draws its title and its bodies. */
+	bool call_unshown;
 	char live_tag[16];
 	bool live_paused;
 	/* The newest entry of the log shown. A mirror does not show the
@@ -91,13 +94,17 @@ static enum fyai_sink_doc_kind uidraw_doc_kind(const char *tag)
 /*
  * A tool result that the worker recorded without presenting it was shown by a
  * band while the call ran. A local session prints the result when the band
- * is gone, so this display does the same with the fragments that came.
+ * is gone, so this display does the same with the fragments that came. A
+ * call that no band or surface showed (`shown` is not set on its title)
+ * draws in a local session whole when it ends: this display draws its title
+ * and its bodies too.
  */
 static void uidraw_results(struct fyai_ctx *ctx, struct fyai_uidraw *d,
 			   fy_generic live, size_t len, const char *text)
 {
 	fy_generic frags = fy_get(live, "fragments", fy_seq_empty), frag, range;
 	size_t n = fy_len(frags), start, end, rs, re;
+	const char *kind;
 	bool covered, diff;
 	int rc;
 
@@ -107,9 +114,11 @@ static void uidraw_results(struct fyai_ctx *ctx, struct fyai_uidraw *d,
 		end = fy_get(frag, "end", (size_t)0);
 		if (end > len)
 			return;
-		diff = fy_equal(fy_get(frag, "kind", ""), "tool_text") &&
+		kind = fy_get(frag, "kind", "");
+		diff = !strcmp(kind, "tool_text") &&
 		       fy_equal(fy_get(frag, "tool", ""), "diff");
-		if (!diff && !fy_equal(fy_get(frag, "kind", ""), "tool_result"))
+		if (!diff && strcmp(kind, "tool_result") &&
+		    strcmp(kind, "tool_head") && strcmp(kind, "tool_body"))
 			continue;
 		covered = false;
 		fy_foreach(range, fy_get(live, "recorded", fy_seq_empty)) {
@@ -117,8 +126,29 @@ static void uidraw_results(struct fyai_ctx *ctx, struct fyai_uidraw *d,
 			re = fy_number(fy_get_at(range, 1), (size_t)0);
 			covered = covered || (rs <= start && end <= re);
 		}
+		if (!strcmp(kind, "tool_head"))
+			d->call_unshown = covered &&
+					  !fy_get(frag, "shown", false);
 		if (!covered)
 			continue;
+		if (!strcmp(kind, "tool_head")) {
+			if (!d->call_unshown)
+				continue;
+			rc = fyai_display_recorded_head(ctx, text + start,
+				end - start, fy_get(frag, "ok", true),
+				fy_get(frag, "cause", ""));
+			uidraw_warn_check(ctx, !rc, "a tool title");
+			continue;
+		}
+		if (!strcmp(kind, "tool_body")) {
+			if (!d->call_unshown)
+				continue;
+			rc = fyai_display_recorded_body(ctx, text + start,
+				end - start, fy_get(frag, "lang", ""),
+				fy_get(frag, "tool", ""));
+			uidraw_warn_check(ctx, !rc, "a tool body");
+			continue;
+		}
 		if (diff)
 			rc = fyai_display_recorded_diff(ctx, text + start,
 							end - start);
@@ -213,6 +243,7 @@ static void uidraw_live_end(struct fyai_ctx *ctx, struct fyai_uidraw *d,
 	d->live_source = 0;
 	d->live_shown = 0;
 	d->frag_next = 0;
+	d->call_unshown = false;
 	d->live_paused = false;
 }
 
@@ -234,6 +265,7 @@ static void uidraw_transcript(struct fyai_ctx *ctx, struct fyai_uidraw *d,
 		d->live_source = source;
 		d->live_shown = 0;
 		d->frag_next = 0;
+		d->call_unshown = false;
 		d->live_paused = false;
 		snprintf(d->live_tag, sizeof(d->live_tag), "%s",
 			 fy_get(live, "tag", "assistant"));

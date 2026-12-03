@@ -36,10 +36,14 @@ int fyai_output_resume(struct fyai_ctx *ctx);
 int fyai_output_add_fragment(struct fyai_ctx *ctx, const char *kind,
 			     size_t start, size_t end, const char *lang,
 			     const char *tool);
-/* Mark a tool title row and store the outcome that replay draws from. */
+/*
+ * Mark a tool title row and store the outcome that replay draws from.
+ * @shown says that a path a mirror sees (a band, a session screen) presented
+ * the call; the transcript store carries it, the stored fragment does not.
+ */
 int fyai_output_add_tool_head_fragment(struct fyai_ctx *ctx, size_t start,
 				       size_t end, const char *tool, bool ok,
-				       const char *cause);
+				       const char *cause, bool shown);
 fy_generic fyai_output_finalize(struct fyai_ctx *ctx, fy_generic turn,
 				bool aborted);
 fy_generic fyai_output_record(struct fyai_ctx *ctx, fy_generic turn,
