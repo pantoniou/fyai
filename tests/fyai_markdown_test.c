@@ -473,6 +473,8 @@ int markdown_fullscreen_ground_test(void)
 	cfg.palette = palette;
 	FYAI_TCHECK(markdown_fullscreen_ground_sgr(&cfg, sgr, sizeof(sgr)) > 0);
 	FYAI_TCHECK(strstr(sgr, "48;2;") != NULL);
+	/* The ink of the theme goes with its ground. */
+	FYAI_TCHECK(strstr(sgr, "38;2;") != NULL);
 
 	caps.depth = FYPAL_DEPTH_256;
 	fypal_ctx_set_caps(palette, &caps);
