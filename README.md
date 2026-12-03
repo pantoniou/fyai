@@ -1,138 +1,357 @@
 # fyai
 
-`fyai` is an AI coding assistant written in C. It has no required daemon and
-keeps no hidden process state.
+`fyai` is an AI coding assistant for the terminal, written in C. It reads and
+changes your project, runs commands in a sandbox, delegates work to
+sub-agents, and draws Markdown, tables and diagrams in the terminal. It works
+with OpenAI, Anthropic, Google, OpenRouter and other providers, and with
+self-hosted servers.
+
+![fyai reads a file, patches it, builds it and runs the test](doc/img/demos/coding.gif)
+
+## Why fyai
+
+- **No hidden state.** Each run opens the state of the project, does one
+  complete model and tool loop, publishes the result in one atomic step and
+  exits. The state is a content-addressed, immutable store in `.fyai`. A
+  crash loses no completed work: `/continue` resumes it.
+- **Branches of conversations.** Every conversation is a branch with its own
+  configuration, history and reflog. Fork, rewind, rebase and merge
+  conversations as you do with code.
+- **Any model, at any time.** The stored conversation does not depend on the
+  provider. Change the model or the provider in the middle of a conversation.
+- **A real sandbox.** Tool commands run under Landlock with profiles, a
+  private home and port limits. A session can run in a private overlay of the
+  project and apply its changes only when you accept them. Provider keys can
+  stay in a separate process.
+- **A terminal UI that is a document.** The screen is a YAML page document
+  with tiles for live shells and sub-agents, a todo panel, questions with
+  previews, and themes.
+- **Small and fast.** One native binary, with static builds for Linux, and
+  a macOS build.
+
+[All features](doc/features.md) are in one list.
+
+## A tour
+
+The recordings are made with `ninja -C build demos` against a mock provider.
+The scripts are in [doc/demos](doc/demos).
+
+### Markdown, tables and diagrams
+
+Answers are rendered as they stream: headings, code with syntax colours,
+tables fitted to the width, and Mermaid diagrams drawn in the terminal.
+
+![Markdown, a table and a Mermaid diagram in the terminal](doc/img/demos/markdown.gif)
+
+### Sub-agents in parallel
+
+The model gives tasks to sub-agents. Each one runs on its own branch and shows
+its live terminal in a tile of the work pane.
+
+![Three sub-agents work in parallel in tiles](doc/img/demos/agents.gif)
+
+### Shells and your own commands
+
+Long commands of the model and your own `!` commands run side by side in tiles.
+Zoom a tile to give it the keys.
+
+![Parallel shells and a bang command in tiles](doc/img/demos/shells.gif)
+
+### Interactive programs
+
+The model drives a program on a terminal (an editor, a REPL, a monitor) by
+keys, and reads its screen.
+
+![The model drives an interactive program](doc/img/demos/terminal.gif)
+
+### Questions with previews
+
+When the model needs a decision, it asks. Each option can have a preview,
+diagrams included.
+
+![A question with options and previews](doc/img/demos/ask.gif)
+
+### The todo panel
+
+A task of many steps gets a todo list. The panel above the prompt follows the
+work.
+
+![The todo panel follows a task of four steps](doc/img/demos/todo.gif)
+
+### Side questions
+
+`/btw` asks a question in a tile while the turn continues.
+
+![/btw answers a side question during a turn](doc/img/demos/btw.gif)
+
+### Diffs and undo
+
+Every group of tool calls shows what it changed. `/undo` takes the change
+back, and it does not overwrite changes made after it.
+
+![/undo takes back a group of tool calls](doc/img/demos/undo.gif)
+
+### Branches
+
+`/branches` shows the conversations as a tree or as a git graph, with a
+preview. Create, rename, merge, rebase or reset a branch from it.
+
+![The branch browser](doc/img/demos/branches.gif)
+
+### Resume
+
+`fyai resume` lists the sessions of the directory with a preview, and also
+the sessions of Claude Code and Codex.
+
+![The resume picker](doc/img/demos/resume.gif)
+
+### Change the model
+
+Continue the same conversation on another model or provider.
+
+![The model changes in the middle of a conversation](doc/img/demos/model.gif)
+
+### Settings that the model proposes
+
+The model can propose a change to its configuration. You see the proposal
+and the diff, and you decide.
+
+![A settings proposal under review](doc/img/demos/settings.gif)
+
+### Lockdown
+
+`/session lockdown` confines the tools: no secrets, no network, and the
+changes stay in a private view of the project until you apply them.
+
+![The lockdown sandbox confines the tools](doc/img/demos/lockdown.gif)
+
+### Themes
+
+Palette themes with dark and light variants, on the ground of the terminal or
+of the theme.
+
+![Themes](doc/img/demos/themes.gif)
+
+### The page is a document
+
+The whole screen is a page document that you can replace. `/page review`
+names each area of the live page.
+
+![/page review names the areas of the page](doc/img/demos/page-review.gif)
+
+### Record and replay
+
+`--cast` records a session. `fyai cast play` replays it with a timeline and
+jumps between turns and tool calls.
+
+![The cast player](doc/img/demos/cast.gif)
+
+## In depth
 
 Each invocation opens the durable state of the project, runs one command or one
 complete model and tool loop, publishes the changes in one atomic step, and
-exits. An interactive session keeps one process alive for the terminal UI. It
-uses the same durable state. An optional `fyai serve` process hosts remote and
-background sessions without keeping canonical state of its own.
-
-![An interactive fyai session: a Python program written, run through the shell
-tool, read back, and its algorithm drawn as a diagram in the
-terminal](doc/img/demo.gif)
-
-## Features
+exits. An interactive session is a terminal client of a local worker process
+that holds the model, the tools and the store; the worker survives the loss of
+the terminal. An optional `fyai serve` process hosts remote and background
+sessions without keeping canonical state of its own.
 
 ### Conversation state
 
-- Content-addressed, immutable libfyaml arena in `.fyai/arena`. One atomic root
-  is the only mutable value.
-- Durable mode (`durable`, on by default): publishes each completed tool round
-  and active background work (waits, monitors, commands, sub-agents, queued
-  events, and session views) as checkpoints so crashed runs recover on restart
-  and resume with `/continue`.
+- Content-addressed, immutable libfyaml arena in `.fyai/arena`, with
+  structural sharing. One atomic root is the only mutable value.
+- Durable mode (on by default): each completed tool round is a checkpoint,
+  with the active background work (waits, monitors, commands, sub-agents,
+  queued events, session views). A crashed run keeps its completed rounds and
+  `/continue` resumes it.
 - Provider-independent conversation content. A branch can continue on another
   model, provider or API grammar.
-- Branches that each own a conversation and a configuration. A branch start
-  point supplies both.
-- Symbolic references: `branch`, `branch~N` (turns) and `branch@{N}` (reflog).
-- Reflog for every branch. `reset` and `rewind` can be undone.
+- Branches each own a conversation, a configuration, a model catalogue,
+  skills and a todo list. A branch start point supplies all of them.
+- Symbolic references: `branch`, `branch~N` (turns), `branch^^` and
+  `branch@{N}` (reflog). No numeric object references: GC can move objects.
+- Reflog for every branch. `reset` and `rewind` can be undone; `fyai diff`
+  compares two reflog entries.
 - `rebase` and `merge` join append-only exchanges. `rebase` puts theirs first.
-  `merge` orders exchanges by recorded time.
+  `merge` orders exchanges by recorded time. Concurrent writers to one branch
+  abort, rebase, merge, or fork onto a new branch (`branch/on_conflict`).
 - `root print` and `--root` give a stable, read-only handle for one exact
   state, for automation.
-- Export and import in a textual format. Import of foreign sessions.
-- `compact` summarizes a conversation into a new chain. `clear` starts over.
-- `history`, `transcript`, `dump`, `diff`, `stats` and `context` inspect state,
-  token use, cost and context fill.
-- `gc` collects the arena and the project storage.
+- Export and import of a branch as one Markdown document (configuration,
+  catalogue, skills and images included). Import of Claude Code and Codex
+  sessions.
+- `compact` summarizes a conversation into a new chain, also automatically
+  past a context threshold. `/recall` and the `history_search` tool search
+  what compaction replaced. `clear` starts over.
+- `history`, `transcript`, `dump`, `stats`, `context` and `query` inspect
+  state, token use, cost and context fill. `replay` sends the user turns of a
+  branch again.
+- Session titles written by the model, stored as the branch description.
+- `gc` collects the arena and the project storage and bounds the reflogs.
 
 ### Models and providers
 
 - Three API grammars: OpenAI Responses, OpenAI Chat Completions and Anthropic
   Messages.
-- Built-in model catalogue with provider, endpoint, grammar, context window
-  and output limit. Each branch owns its catalogue.
-- Self-hosted OpenAI-compatible servers by an explicit `api_url`.
-- Image and text-file attachments (`@PATH`, `/attach`, `/image`, `--image`).
-- Reasoning effort and summary settings, structured output, and a budget limit
-  for SDK runs.
-- Retry with backoff for transient provider failures.
+- Built-in model catalogue of nine providers with endpoint, grammar, context
+  window, output limit, modalities and prices. Each branch owns its
+  catalogue; `catalog update` refreshes it in a child that keeps only the
+  credentials it needs.
+- The installed Claude Code CLI as a backend (`-m claude-code/MODEL`): it
+  uses its own login, and fyai runs every tool itself.
+- Self-hosted OpenAI-compatible servers by an explicit `api_url`, with no key
+  if the server needs none.
+- Image (PNG, JPEG, GIF, WebP) and text-file attachments (`@PATH`, `/attach`,
+  `/image add|paste`, `--image`), stored in the arena with the message.
+- Reasoning effort and summary, temperature, forced tool choice, structured
+  output, and a budget limit for SDK runs.
+- The context guard refuses a prompt that cannot fit and shrinks the output
+  allowance to fit. Requests keep the provider cache prefix.
+- Retry with jittered backoff for transient provider failures, with
+  `Retry-After`.
+- Cost from the provider when it reports one, else an estimate from the
+  catalogue prices.
 - Provider web search through hosted tools.
+
+### Decisions
+
+- Decision models: models that are built to decide, not to write, such as
+  TypeSafe's Jev. They answer a choice among options, a score on ordered
+  levels, or the probability that a statement is true, with probabilities
+  and a confidence. One request asks up to eight questions, answered in
+  parallel in about a quarter of a second.
+- Jev from TypeSafe's own API (`typesafe/jev-latest`), from
+  decisions-api.dev, or through OpenRouter (`openrouter/typesafe/jev-1.14`).
+  The catalogue lists OpenRouter's decision models.
+- Deciders (`data/decisions.yaml`, `decisions/*`): a named choice with its
+  options, instructions and model, run by `fyai decide`, the `decide` tool,
+  event routes and `fyai source decide`. The options and their arguments map
+  to the questions of a decision model. Images can be part of the input.
+- A choice under `min_probability`, or one that needs text, goes to a
+  fallback decider on a chat model, which is told what the decision model
+  chose.
+- Ready deciders: `triage`, `yes-no`, and `shell-gate` and `triage-fast` on
+  Jev.
 
 ### Authentication
 
 - API keys by environment variable or by a machine-local secret
-  (`fyai secret`). Raw keys are rejected from stored configuration.
-- ChatGPT subscription login for OpenAI Responses (`fyai auth openai`).
-- OAuth for MCP servers, with dynamic client registration.
+  (`fyai secret`: kernel keyring on Linux, Keychain on macOS). Raw keys are
+  rejected at every point of entry.
+- ChatGPT subscription login for OpenAI Responses (`fyai auth`), with more
+  than one account.
+- OAuth for MCP servers, with PKCE and dynamic client registration.
 - Credential transport: a separate process holds the keys. Agents and tools run
-  without them (Linux).
+  without them (Linux, experimental).
 
 ### Tools
 
-- File tools: `read_file`, `write_file` and `apply_patch`. A patch can be a
-  unified diff.
-- Shell: `exec_command` with a time limit, a choice of shell, background
-  commands and named terminal sessions (`shell_input`, `shell_output`,
-  `shell_close`).
+- File tools: `read_file` (line and byte windows), `write_file` and
+  `apply_patch`. A patch can be a unified diff.
+- Shell: `exec_command` with a time limit, a choice of shell, a work
+  directory, background commands and named terminal sessions on a PTY
+  (`shell_input`, `shell_output`, `shell_close`). A program that draws is
+  returned as its rendered screen.
 - `monitor` for a long-running command. Each output line reaches the model as
   an event.
 - `wait`, `cancel`, `list` and `time` for work that the model started.
 - `ask_user` asks one to four questions with two to four options each, with
-  multiple choice, Markdown previews and background questions. `ask_parent`
-  is the same for sub-agents.
+  multiple choice, Markdown and diagram previews, a review step and
+  background questions. `ask_parent` is the same for sub-agents.
 - `todo_write` keeps a task list on the branch. The terminal UI shows it as a
   panel, and `fyai todo` prints it.
-- `skill`, `settings` and `structured_output`.
+- `settings` reads the configuration and the catalogue and proposes changes;
+  `skill`, `decide`, `history_search` and `structured_output`.
+- Independent calls of one response run in parallel. Each group of calls
+  shows the diff it made to the project; `/undo` takes it back.
 - `fyai tool` runs one built-in tool from the command line.
 
 ### Sub-agents
 
 - The `agent` tool runs a task on its own `agent:` branch. A forked agent
-  inherits the conversation. A fresh agent starts from the task.
-- Personas select instructions, reasoning, tools, model and time limit.
-- Concurrent and background agents. `agent_message` and `agent_input` send
-  text to a running agent.
+  inherits the conversation. A fresh agent starts from the task. Calling the
+  same name again continues that agent.
+- Personas select instructions, reasoning, tools, model and time limit. A
+  persona with a result schema returns a typed result.
+- Concurrent and background agents, with time, hang, depth and live-count
+  limits. `agent_message` and `agent_input` send text to a running agent.
+- Each direct sub-agent draws its own terminal in a tile. `/branch attach`
+  shows its screen and gives it the keys.
 - Optional view for each agent, and `project_view` to review and apply the
   result.
+- `/btw` asks a side question on a forked `agent:btw-N` branch while a turn
+  runs.
 - `fyai agent` runs one transient agent. `fyai agent --rpc` serves it over
   JSON-RPC.
-- `fyai acp` serves the Agent Client Protocol to an editor. `fyai claude-sdk`
-  serves the Claude Agent SDK protocol.
 
-### Sandbox (Linux)
+### Skills
 
-- Landlock confinement of tool commands: project grant, extra paths, denied
-  paths and TCP and UDP port limits.
-- Profiles: `dev` (default), `lockdown`, `build`, `yocto`, `docker` (trusted work only) and your own.
-  Profiles can extend each other.
-- A private home for tools, with copied files and extra mounts.
+- Skills in the Agent Skills format (`SKILL.md` and files), stored on the
+  branch and inherited by sessions, branches and agents.
+- Import from a directory or from Claude Code; `skill new` and `skill edit`
+  in your editor; enable, disable, export.
+- `/NAME ARGS` runs a skill. A skill with `context: fork` runs as a
+  sub-agent with its own persona, model and tools.
+
+### Sandbox
+
+- Landlock confinement of tool commands on Linux: project grant, extra paths,
+  denied paths and TCP and UDP port limits. Seatbelt on macOS with the same
+  profiles.
+- Profiles as data: `dev` (default), `lockdown`, `build`, `yocto`, `docker`
+  (trusted work only) and your own. Profiles can extend each other.
+  `fyai sandbox show|profiles|enter` inspects and tries them.
+- A private home for tools, with copied files, extra mounts and sized private
+  scratch space.
 - Cover of the project arena in a mount namespace (user namespace or
   bubblewrap). `fyai sandbox apparmor` writes the AppArmor profile that
   Ubuntu 24.04 needs.
 - One scope for the processes of an exchange. A detached process lives until
   the exchange ends, and `list daemons` shows it.
+- Children lose credentials and file descriptors before `exec`.
+- Session presets: `/session dev`, `lockdown` (credential transport, lockdown
+  profile and a session view) and `yolo`.
 - `sandbox_on_failure` chooses between a warning and a stop when the sandbox
   cannot be set up.
 
-### Project views (Linux)
+### Project views
 
-- A view is a private, writable overlay of the project. Changes stay in the
-  view until you apply them.
-- `view create`, `enter`, `diff`, `apply`, `ls`, `cp`, `rm` and `update`.
-  Apply decides each path by a three-way check and reports conflicts.
-- A whole session, or each sub-agent, can run in a view.
+- A view is a private, writable overlay of the project (OverlayFS on Linux, a
+  cloned directory on macOS). Changes stay in the view until you apply them.
+- `view create`, `enter`, `diff`, `apply`, `ls`, `cp`, `rm`, `sync` and
+  `update`. Apply decides each path by a three-way check and reports
+  conflicts.
+- A whole session, or each sub-agent, can run in a view; `/session push` and
+  `pull` move changes between the view and the project.
 - `.gitignore` rules keep build output out of diffs and applies.
 - Optional project state in each reflog entry, so `reset` rewinds the files
-  too. `/undo` takes back the file changes of a group of tool calls.
+  too.
 
 ### Terminal UI
 
-- Fullscreen page with a scrollable transcript, or inline mode that keeps the
-  scrollback.
+- Fullscreen page with a scrollable transcript, the primary screen, or inline
+  mode that keeps the scrollback.
+- The screen is a page document (`data/page.yaml`) with layouts chosen by the
+  size of the terminal. Replace it; `/page review` names its areas.
 - Work pane with one tile for each live shell or sub-agent, with mouse
-  controls, scroll, zoom and a header panel.
-- `!` runs a command of your own in a tile.
-- Progressive Markdown, syntax highlighting and tables. Mermaid diagrams are
-  drawn in the terminal, also in question previews. `fyai render` draws a file.
-- Palette themes, configurable keys, prompt templates and completion
-  (bash, zsh, fish).
-- Slash commands for every verb, session settings, queued input during a turn,
-  resume and a branch browser.
-- `--cast` records a session. `fyai cast play` plays it.
+  controls, scroll, zoom and focus keys. Work with no room gets one row in a
+  live panel.
+- `!` runs a command of your own in a tile; `fyai term` runs one in a
+  terminal that fyai draws.
+- Progressive Markdown, syntax highlighting and tables. Mermaid diagrams
+  (flowchart, sequence, class, state, ER, Gantt, git graph, pie, mind map and
+  more) are drawn in the terminal, also in question previews. `fyai render`
+  draws a file.
+- Palette themes with light and dark variants, on the ground of the terminal
+  or of the theme.
+- Configurable keys and chords, prompt templates, persistent prompt history,
+  a completion popup, and shell completion (bash, zsh, fish).
+- Slash commands for every verb, session settings, and queued input during a
+  turn.
+- A branch browser (tree or git graph, preview, actions) and a resume picker.
+- A review panel for settings proposals and fleet approvals: the proposal
+  and the computed diff, side by side.
+- `--cast` records a session with markers for turns and tool calls.
+  `fyai cast play` replays it with a timeline and jumps between markers.
 
 ### Servers, remotes, and fleets
 
@@ -146,36 +365,50 @@ terminal](doc/img/demo.gif)
 - Background sessions: `/background` (and unexpected terminal disconnect) hands
   live work off to a server; `session list`/`kill`/`send`/`interrupt`/`answer`
   manage live sessions; parked idle workers exit after `serve/idle_ms`.
+- `/split` opens a second session on the same branch in a tile.
 - Fleet operations under a root project (`init --root`): `fleet scan`, `list`,
   `create`, `start`, `search`, `read`, `attach`, `tasks` and `kill` discover
   and control nested projects and their sessions.
 - Root sessions supervise members with the `fleet` tool (`fleet/approve`,
-  `fleet/max_live`), `/session adopt` and the live fleet panel. `/jump`,
-  `/root`, and `/split` switch between fleet sessions or open them side by side
-  in work-pane tiles.
+  `fleet/max_live`), `/session adopt` and the live fleet panel. `/jump` and
+  `/root` switch between fleet sessions.
+
+### Events
+
+- MCP servers with the `fyai/events` extension deliver events to a session,
+  with credits, acknowledgements and restart. Each source has routes, a
+  trust level and actions that the model can call.
+- External programs attach to `fyai serve` or to a session as event
+  sources. `fyai source lines -- CMD` makes the lines of a command into
+  events, and `fyai source decide` puts a decider in front of a source.
+- Fleet, agent, monitor and sub-agent events go through the same core.
+- Durable inbox for each branch, with replay and expiry.
+- A Python client library (`python/fyai_source.py`) for event generators.
 
 ### Integration
 
 - MCP servers over Streamable HTTP or stdio, with `tool_search` and
   `mcp_resource`.
-- Skills stored on the branch.
+- `fyai acp` serves the Agent Client Protocol to an editor. `fyai claude-sdk`
+  is the program behind the Claude Agent SDK.
 - Repository instructions from `AGENTS.md` and `CLAUDE.md`.
 - Web page and desktop app served by a local bridge.
-- JSON-RPC control protocol and the `schema` verb for the command and
-  configuration schemas.
+- JSON-RPC control protocol, `--output json|yaml` on every verb, and the
+  `schema` verb for the command and configuration schemas.
 
 ### Configuration and operation
 
 - One layered configuration, checked against a schema. Each key has a model
   access level: `hidden`, `read`, `review` or `write`. The model proposes
-  changes, and you review them.
+  changes, and you review them; `config undo` takes a change back.
 - `--set` and `--delete` persist by default. `--transient` keeps a change to
   one invocation.
-- Trace logs (`log wire`, `$FYAI_TRACE`), crash backtrace and a diagnostic
-  dump on SIGUSR2.
+- Trace logs (`fyai log`, `$FYAI_TRACE`), compiler-style diagnostics where
+  the first error is the cause, crash backtrace and a diagnostic dump on
+  SIGUSR2.
 - Native C build with CMake. Dynamic, mostly-static glibc, static musl, and
-  memory-safe [Fil-C](doc/filc.md) builds. Linux and macOS. See the
-  [build how-to](doc/BUILD-HOWTO.md).
+  memory-safe [Fil-C](doc/filc.md) builds; Dockerfiles for each. Linux and
+  macOS. See the [build how-to](doc/BUILD-HOWTO.md).
 
 ## Quick start
 
@@ -195,20 +428,22 @@ answer and exits. With no prompt, or with `-i`, it opens the interactive
 terminal.
 
 ```sh
+fyai                  # an interactive session
+fyai resume           # continue a session
 fyai transcript       # show the stored conversation
 fyai context          # context fill and token estimate
 fyai list models
-fyai config effective
 fyai help branch
 ```
 
 ## Documentation
 
+- [Features](doc/features.md): the complete list
 - [User guide](doc/user-guide.md): workflows, configuration, tools, sandbox and
   command reference
+- [Command reference](doc/commands.md)
 - [fyai on macOS](doc/macos.md): install the release app and program, and
   store an API key in the Keychain
-- [Command reference](doc/commands.md)
 - [Annotated configuration](config.yaml.sample)
 - [Changelog](CHANGELOG.md)
 - [Branching](doc/branching.md)
@@ -223,8 +458,7 @@ fyai help branch
   [fork model](doc/agent-fork-model.md)
 - [Build how-to](doc/BUILD-HOWTO.md): requirements, CMake options and
   targets, static builds, and the web and desktop app
-- [Static builds](doc/user-guide.md#build) and
-  [Fil-C builds](doc/filc.md)
+- [Fil-C builds](doc/filc.md)
 - [System requirements and design](doc/srd/fyai-srd.md)
 
 ## Status
