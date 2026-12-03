@@ -4593,7 +4593,8 @@ int fyai_project_state_restore(struct fyai_ctx *ctx, const char *spec, bool forc
 		goto out;
 	/* The project holds the state now, so the entry of the reset records it. */
 	ctx->bstate->project_state = target.reference;
-	*report = fy_stringf(gb, "%zu paths restored", summary.applied);
+	*report = fy_stringf(gb, "%zu path%s restored", summary.applied,
+			     summary.applied == 1 ? "" : "s");
 out:
 	saved = errno;
 	if (project >= 0)

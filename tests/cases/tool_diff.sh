@@ -149,7 +149,7 @@ printf 'edit the files\n/undo\n/undo\n/exit\n' | "$FYAI_BIN" -k test-key --color
 	--set api_url="$MOCK_URL/v1/chat/completions" -m mock-model -i >"$TEST_DIR/out" 2>"$TEST_DIR/err"
 set -e
 grep -qF 'diff --git a/made.txt b/made.txt' "$TEST_DIR/out" || fail 'the session showed no diff'
-grep -qE '[1-9][0-9]* paths restored, 0 left as changed since' "$TEST_DIR/out" || fail 'undo reported nothing'
+grep -qE 'paths restored: [1-9][0-9]*; paths left as changed since: 0' "$TEST_DIR/out" || fail 'undo reported nothing'
 [ ! -e made.txt ] || fail 'undo left the new file'
 [ "$(head -n 1 existing.txt)" = 'alpha line' ] || fail 'undo did not restore the line'
 [ -e ignored.log ] || fail 'undo touched an ignored path'
