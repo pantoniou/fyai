@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: MIT
+# The replies of the session that the player replays: the coding demo, slower.
+replies:
+- text: 'I will look at the program first.
+
+    '
+  calls:
+  - read_file:
+      path: primes.py
+  delay: 0.8
+  speed: 0.08
+- text: '`primes()` tests every earlier prime. A sieve is faster; I will
+
+    rewrite it and add a command-line limit.
+
+    '
+  calls:
+  - apply_patch:
+      patch: "--- a/primes.py\n+++ b/primes.py\n@@ -1,8 +1,14 @@\n+import sys\n\
+        +\n+\n def primes(n):\n-    out = []\n-    for i in range(2, n):\n-    \
+        \    if all(i % p for p in out):\n-            out.append(i)\n-    return\
+        \ out\n+    sieve = [True] * n\n+    for i in range(2, int(n ** 0.5) + 1):\n\
+        +        if sieve[i]:\n+            sieve[i * i::i] = [False] * len(sieve[i\
+        \ * i::i])\n+    return [i for i in range(2, n) if sieve[i]]\n \n-print(primes(30))\n\
+        +\n+print(primes(int(sys.argv[1]) if len(sys.argv) > 1 else 30))\n"
+  delay: 0.8
+  speed: 0.08
+- text: 'Now I run it to check the result.
+
+    '
+  calls:
+  - exec_command:
+      command: python3 primes.py 60
+      description: run the new sieve
+  delay: 0.8
+  speed: 0.08
+- speed: 0.08
+  text: 'Done. `primes.py` now uses a **sieve of Eratosthenes**:
+
+
+    - it takes the limit as an argument (`python3 primes.py 60`);
+
+    - it prints the same primes as before;
+
+    - it marks multiples in place, so it is *O(n log log n)*.
+
+    '
+  delay: 0.8

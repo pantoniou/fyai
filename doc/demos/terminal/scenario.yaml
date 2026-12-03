@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: MIT
+# The model opens a Python REPL as a named terminal session and types into it.
+replies:
+  - text: "I will open a Python session and measure it there.\n"
+    calls:
+      - exec_command: {command: "python3 -q", name: py, tty: true, description: python session}
+  - calls:
+      - shell_input: {name: py, input: "import yaml, timeit"}
+  - calls:
+      - shell_input: {name: py, input: "doc = {'items': [{'id': i, 'tags': ['a', 'b']} for i in range(2000)]}"}
+  - calls:
+      - shell_input: {name: py, input: "text = yaml.safe_dump(doc); len(text)", wait_ms: 600}
+  - calls:
+      - shell_input: {name: py, input: "timeit.timeit(lambda: yaml.safe_load(text), number=3) / 3", wait_ms: 3000}
+  - calls:
+      - shell_input: {name: py, input: "exit()"}
+  - speed: 0.04
+    text: |
+      The document is about **60 KB** of YAML, and PyYAML takes about half a second
+      to load it. That is the baseline for the comparison with `fy-tool`.

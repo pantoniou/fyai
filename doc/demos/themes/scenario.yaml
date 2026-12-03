@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: MIT
+replies:
+  - speed: 0.02
+    text: |
+      ## The emitter modes
+
+      | Mode     | Output                 | Round-trips |
+      |----------|------------------------|-------------|
+      | `block`  | indented YAML          | yes         |
+      | `flow`   | `{a: 1, b: [2, 3]}`    | yes         |
+      | `json`   | strict JSON            | no comments |
+
+      ```mermaid
+      flowchart LR
+          D[document] --> E{mode}
+          E -->|block| B[YAML]
+          E -->|json| J[JSON]
+      ```
+
+      ```c
+      fy_emit_document_to_fp(fyd, FYECF_MODE_JSON, stdout);
+      ```

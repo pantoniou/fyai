@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: MIT
+# The main turn runs a slow benchmark; a side question is answered on its
+# own branch meanwhile. The last main reply waits for the marker
+# release-main, which the script makes after the side answer closes.
+replies:
+  - match: "zero-copy"
+    role: user
+    speed: 0.04
+    text: |
+      **Zero-copy**: a token does not own its text. An *atom* points
+      into the input buffer; text is copied only for a C string.
+  - match: "benchmark the scanner"
+    role: user
+    text: "I will run the scanner benchmark on the three test documents.\n"
+    calls:
+      - exec_command:
+          description: scanner benchmark
+          command: "for d in small.yaml config.yaml big-10MB.yaml; do for r in 1 2 3; do echo \"bench $d run $r: $(( (RANDOM % 40) + 180 )) MB/s\"; sleep 0.7; done; done"
+  - role: tool
+    wait_for: release-main
+    speed: 0.04
+    text: |
+      The scanner runs at about **200 MB/s** on every document size, so the
+      cost is linear in the input.

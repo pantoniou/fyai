@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: MIT
+# A theme change repaints the transcript at the next resize; each switch
+# changes the width by one column and back.
+rows: 34
+cols: 110
+background: rgb:2727/2828/2222
+demo:
+  title: "fyai: themes"
+steps:
+  - pause: 0.6
+  - type: which emitter modes are there?
+  - wait-screen: FYECF_MODE_JSON
+    timeout: session
+  - wait-screen: "❯"
+  - pause: 1.5
+  - write: "/theme "
+  - wait-input: /theme
+  - pause: 0.4
+  - write: "\t"
+  - frame: 3
+  - pause: 2.5
+  - write: "\x15"
+  - frame: 2
+  - type: /theme catppuccin:dark
+  - frame: 4
+  - resize: 34x111
+  - frame: 4
+  - resize: 34x110
+  - frame: 4
+  - pause: 2.5
+  - type: /theme default:dark
+  - frame: 4
+  - resize: 34x111
+  - frame: 4
+  - resize: 34x110
+  - frame: 4
+  - pause: 2.5
+  - type: /theme ember:dark
+  - frame: 4
+  - resize: 34x111
+  - frame: 4
+  - resize: 34x110
+  - frame: 4
+  - pause: 2.5

@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: MIT
+replies:
+  - text: "Two designs fit. I need your choice before I change the code.\n"
+    calls:
+      - ask_user:
+          questions:
+            - header: Cache
+              question: Where should the parsed documents be cached?
+              options:
+                - label: in memory
+                  description: An LRU map in the process. Fast, lost at exit.
+                  preview: |
+                    ```mermaid
+                    flowchart LR
+                        R[request] --> L{LRU hit?}
+                        L -->|yes| D[document]
+                        L -->|no| P[parse] --> D
+                    ```
+                - label: on disk
+                  description: Content-addressed files beside the input.
+                  preview: |
+                    ```mermaid
+                    flowchart LR
+                        R[request] --> H[hash input]
+                        H --> F{file exists?}
+                        F -->|yes| M[mmap] --> D[document]
+                        F -->|no| P[parse] --> W[write] --> D
+                    ```
+                - label: no cache
+                  description: Parse each time. Simplest.
+            - header: Eviction
+              question: Which limit evicts entries?
+              multi_select: true
+              options:
+                - label: entries
+                  description: At most 256 documents.
+                - label: bytes
+                  description: At most 64 MiB of documents.
+                - label: age
+                  description: Entries older than one hour.
+  - speed: 0.04
+    text: |
+      I will add an **on-disk** cache keyed by the BLAKE3 hash of the input,
+      evicted by *bytes* and *age*.

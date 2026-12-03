@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: MIT
+rows: 36
+cols: 120
+background: rgb:2727/2828/2222
+demo:
+  title: "fyai: resume a session"
+steps:
+  - pause: 0.8
+  - type: /resume
+  - wait-screen: filter
+    timeout: session
+  - pause: 2
+  - write: "\e[A"
+  - wait-screen: is the table version faster?
+  - pause: 2
+  - write: "\r"
+  - wait-gone: Enter resume
+  - wait-screen: "fyai: session/20261202T101744"
+  - wait-screen: "F0 9F 98 80"
+  - frame: 4
+  - pause: 2
+  - type: what is next?
+  - wait-screen: testerrors.test
+    timeout: session
+  - wait-screen: "\u276f"
+  - pause: 4

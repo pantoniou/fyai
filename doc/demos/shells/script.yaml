@@ -1,0 +1,121 @@
+# SPDX-License-Identifier: MIT
+rows: 42
+cols: 120
+background: rgb:2727/2828/2222
+demo:
+  title: "fyai: parallel shells and your own commands in tiles"
+steps:
+  - pause: 0.8
+  - type: build every configuration
+  - wait-screen: "[asan] src/lib/fy-doc.o"
+    timeout: session
+  - pause: 0.5
+  - pause: 0.7
+  - write: "!"
+  - pause: 0.06
+  - write: "p"
+  - pause: 0.06
+  - write: "y"
+  - pause: 0.06
+  - write: "t"
+  - pause: 0.06
+  - write: "h"
+  - pause: 0.06
+  - write: "o"
+  - pause: 0.06
+  - write: "n3"
+  - pause: 0.06
+  - write: " "
+  - pause: 0.06
+  - write: "-"
+  - pause: 0.06
+  - write: "q"
+  - pause: 0.06
+  - write: "\n"
+  - wait-screen: ">>>"
+    timeout: session
+  - pause: 0.7
+  - write: "s"
+  - pause: 0.06
+  - write: "u"
+  - pause: 0.06
+  - write: "m"
+  - pause: 0.06
+  - write: "("
+  - pause: 0.06
+  - write: "i"
+  - pause: 0.06
+  - write: " "
+  - pause: 0.06
+  - write: "*"
+  - pause: 0.06
+  - write: " "
+  - pause: 0.06
+  - write: "i"
+  - pause: 0.06
+  - write: " "
+  - pause: 0.06
+  - write: "f"
+  - pause: 0.06
+  - write: "o"
+  - pause: 0.06
+  - write: "r"
+  - pause: 0.06
+  - write: " "
+  - pause: 0.06
+  - write: "i"
+  - pause: 0.06
+  - write: " "
+  - pause: 0.06
+  - write: "i"
+  - pause: 0.06
+  - write: "n"
+  - pause: 0.06
+  - write: " "
+  - pause: 0.06
+  - write: "r"
+  - pause: 0.06
+  - write: "a"
+  - pause: 0.06
+  - write: "n"
+  - pause: 0.06
+  - write: "g"
+  - pause: 0.06
+  - write: "e"
+  - pause: 0.06
+  - write: "(10"
+  - pause: 0.06
+  - write: "*"
+  - pause: 0.06
+  - write: "*6"
+  - pause: 0.06
+  - write: ")"
+  - pause: 0.06
+  - write: ")"
+  - pause: 0.06
+  - write: "\n"
+  - wait-screen: "333332833333500000"
+  - pause: 1.5
+  - write: "e"
+  - pause: 0.06
+  - write: "x"
+  - pause: 0.06
+  - write: "i"
+  - pause: 0.06
+  - write: "t"
+  - pause: 0.06
+  - write: "("
+  - pause: 0.06
+  - write: ")"
+  - pause: 0.06
+  - write: "\n"
+  - pause: 0.8
+  - write: "\x1d"
+  - wait-gone: "Ctrl-] returns to the prompt"
+  - wait-screen: Both configurations built
+    timeout: session
+  - wait-screen: "❯"
+  - pause: 1
+  - click: "×"
+  - wait-gone: "bang-1"
+  - pause: 4

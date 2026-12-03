@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MIT
+# The session that `fyai --cast` records for the player to replay.
+rows: 30
+cols: 100
+background: rgb:2727/2828/2222
+timeout: 60
+wait_timeout: 30
+steps:
+  - type: make primes.py faster and let me pass the limit
+  - wait-screen: log log n
+    timeout: session
+  - wait-screen: "❯"

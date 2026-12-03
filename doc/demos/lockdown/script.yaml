@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+rows: 34
+cols: 110
+background: rgb:2727/2828/2222
+demo:
+  title: "fyai: the lockdown sandbox confines the tools"
+steps:
+  - wait-screen: sandbox lockdown
+  - pause: 1.5
+  - type: try to read my ssh key and reach the network
+  - wait-screen: stays readable and writable
+    timeout: session
+  - wait-screen: "❯"
+  - pause: 4

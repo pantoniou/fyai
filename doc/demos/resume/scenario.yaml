@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+# Replies 1-5 answer the runs of after-init.sh; reply 6 answers the session.
+replies:
+  - text: "The emitter writes a block scalar with `|` when a line has a trailing space.\n"
+  - text: "`fy-tool --dump` now takes `--width` and `--indent`.\n"
+  - text: |
+      The UTF-8 decoder rejects overlong forms. I added a table-driven check:
+
+      | Input            | Result   |
+      |------------------|----------|
+      | `C0 80`          | rejected |
+      | `E0 80 80`       | rejected |
+      | `F0 9F 98 80`    | 😀       |
+  - text: "The decoder is now 18% faster with the table.\n"
+  - text: "The CMake package exports `libfyaml::libfyaml` with the reflection flag.\n"
+  - speed: 0.04
+    text: |
+      Next: add the 4-byte boundary cases (`F4 90 80 80` is above U+10FFFF) to
+      the table and to `test/testerrors.test`.

@@ -774,6 +774,18 @@ add_custom_target(docs-commands
     COMMENT "Writing doc/commands.md"
     VERBATIM)
 
+# Record the README demos (doc/demos) against the mock provider into
+# doc/img/demos: a cast and a GIF for each. The GIF needs agg. Not part of
+# the default build: a demo runs for tens of seconds.
+add_custom_target(demos
+    COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/doc/demos/record.sh"
+            -b "$<TARGET_FILE:fyai>"
+    DEPENDS fyai
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    COMMENT "Recording the demos into doc/img/demos"
+    USES_TERMINAL
+    VERBATIM)
+
 # The C23 __isoc23_* redirect wrappers exist only so portable mostly-static
 # glibc binaries do not require GLIBC_2.38; fully dynamic builds use the host
 # glibc directly (and the interposers break ASAN's own interceptors).

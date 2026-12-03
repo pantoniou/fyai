@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: MIT
+display:
+  theme: "ember:dark"
+  theme_ground: theme

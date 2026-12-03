@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+replies:
+  - text: "I will plan the work and start the build.\n"
+    calls:
+      - todo_write:
+          todos:
+            - {content: Build the library, status: in_progress, priority: high}
+            - {content: Run the test suite, status: pending, priority: high}
+            - {content: Update the changelog, status: pending, priority: low}
+      - exec_command:
+          command: "for i in $(seq 1 20); do echo \"[$i/20] CC src/lib/fy-part$i.o\"; sleep 0.2; done"
+          description: build the library
+  - speed: 0.04
+    text: "The build finished.\n"

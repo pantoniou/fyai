@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MIT
+replies:
+  - text: "I will raise the limits with one edit.\n"
+    calls:
+      - exec_command:
+          command: sed -i -e 's/256$/4096/' -e 's/4096$/65536/' -e 's/80$/120/' config.h
+          description: raise the limits
+  - speed: 0.04
+    text: |
+      Done: the limits are raised and the emitter width is 120.

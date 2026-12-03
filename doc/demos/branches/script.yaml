@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: MIT
+rows: 36
+cols: 140
+background: rgb:2727/2828/2222
+demo:
+  title: "fyai: the branch browser"
+steps:
+  - pause: 0.8
+  - type: /branches
+  - wait-screen: Branches
+    timeout: session
+  - pause: 1
+  - write: "\e[A"
+  - frame: 2
+  - pause: 1.2
+  - write: "\e[A"
+  - frame: 2
+  - pause: 0.6
+  - write: "\e[A"
+  - wait-screen: port the fast path
+  - pause: 2
+  - write: "g"
+  - wait-screen: gitgraph
+  - pause: 2.5
+  - write: "g"
+  - wait-screen: "· tree ·"
+  - pause: 1
+  - write: "\e\x00"
+  - wait-gone: Branches
+  - pause: 1

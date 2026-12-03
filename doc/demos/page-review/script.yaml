@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MIT
+rows: 34
+cols: 110
+background: rgb:2727/2828/2222
+demo:
+  title: "fyai: the page is a document; /page review names its areas"
+steps:
+  - pause: 0.6
+  - type: build it and plan the release
+  - wait-screen: "[4/20]"
+    timeout: session
+  - pause: 1
+  - say: /page review on
+  - wait-screen: status.row
+  - pause: 5
+  - say: /page review off
+  - wait-gone: status.row
+  - wait-screen: The build finished.
+    timeout: session
+  - wait-screen: "\u276f"
+  - pause: 3

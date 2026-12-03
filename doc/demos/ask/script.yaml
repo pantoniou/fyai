@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: MIT
+rows: 34
+cols: 110
+background: rgb:2727/2828/2222
+demo:
+  title: "fyai: questions with previews"
+steps:
+  - pause: 0.8
+  - type: add a cache for parsed documents
+  - wait-screen: "Preview · in memory"
+    timeout: session
+  - pause: 1.5
+  - write: "\e[B"
+  - wait-screen: "Preview · on disk"
+  - pause: 2
+  - write: "\e[B"
+  - wait-gone: "Preview · on disk"
+  - pause: 1
+  - write: "\e[A"
+  - wait-screen: "Preview · on disk"
+  - pause: 1
+  - write: "\r"
+  - wait-screen: Which limit evicts entries?
+  - pause: 1
+  - write: "\e[B"
+  - frame: 2
+  - pause: 0.5
+  - write: " "
+  - frame: 2
+  - pause: 0.6
+  - write: "\e[B"
+  - frame: 2
+  - pause: 0.5
+  - write: " "
+  - frame: 2
+  - pause: 1.2
+  - write: "\r"
+  - wait-screen: Send these answers?
+  - pause: 1.5
+  - write: "\r"
+  - wait-screen: evicted by
+  - wait-screen: "❯"
+  - pause: 4

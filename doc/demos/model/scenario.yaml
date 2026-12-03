@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MIT
+replies:
+  - speed: 0.04
+    text: |
+      `fy_emit_document_to_string()` returns a buffer that the caller frees
+      with `free()`.
+  - speed: 0.04
+    text: |
+      Yes. The same buffer from `fy_emit_document_to_string()` is yours to
+      free; with `FYECF_MODE_JSON` the text is JSON.

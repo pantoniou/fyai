@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MIT
+replies:
+  - text: "I will propose the change; the prompt marker needs your review.\n"
+    calls:
+      - settings:
+          action: change
+          changes:
+            - {path: display/prompt, value: "λ "}
+            - {path: display/theme, value: "catppuccin:dark"}
+          explanation: |
+            Use a **λ** as the prompt marker and switch to the
+            *catppuccin* dark theme.
+  - speed: 0.04
+    text: |
+      Done: the new prompt marker and the **catppuccin:dark** theme apply now.
+      `fyai config changes` lists the change, and `/config revert` takes it back.

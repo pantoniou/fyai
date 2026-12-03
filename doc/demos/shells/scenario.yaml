@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT
+# Two slow builds run as parallel shell calls; each has its own tile.
+replies:
+  - match: "build every configuration"
+    role: user
+    text: "I will build the two configurations in parallel.\n"
+    calls:
+      - exec_command:
+          description: build release
+          command: "for f in fy-parse fy-doc fy-emit fy-composer fy-docbuilder fy-path fy-token fy-atom fy-input fy-diag fy-walk fy-generic; do echo \"  CC [release] src/lib/$f.o\"; sleep 0.8; done; echo '  LD  [release] libfyaml.so'"
+      - exec_command:
+          description: build debug + ASAN
+          command: "for f in fy-parse fy-doc fy-emit fy-composer fy-docbuilder fy-path fy-token fy-atom fy-input fy-diag; do echo \"  CC [asan] src/lib/$f.o\"; sleep 1.0; done; echo '  LD  [asan] libfyaml.so'"
+  - role: tool
+    speed: 0.04
+    text: |
+      Both configurations built: **release** and **debug + ASAN**.

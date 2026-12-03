@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+replies:
+  - text: "I will check what the tools can reach.\n"
+    calls:
+      - exec_command: {command: "cat ../../.ssh/id_ed25519", description: read a key outside the project}
+      - exec_command: {command: "curl -sS -m 5 http://93.184.215.14/ -o /dev/null", description: reach the network}
+      - exec_command: {command: "echo ok > note.txt && cat note.txt", description: work in the project}
+  - speed: 0.04
+    text: |
+      The sandbox holds:
+
+      - the key outside the project is **denied**;
+      - the network is **denied**;
+      - the project itself stays readable and writable.

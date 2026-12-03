@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: MIT
+rows: 34
+cols: 110
+background: rgb:2727/2828/2222
+demo:
+  title: "fyai: change the model in the middle of a conversation"
+steps:
+  - pause: 0.8
+  - type: who frees the string that fy_emit_document_to_string returns?
+  - wait-screen: the caller frees
+    timeout: session
+  - wait-screen: "❯"
+  - pause: 1.5
+  - write: "/"
+  - wait-input: "/"
+  - write: "m"
+  - wait-input: "/m"
+  - write: "o"
+  - wait-input: "/mo"
+  - write: "d"
+  - wait-input: "/mod"
+  - write: "e"
+  - wait-input: "/mode"
+  - write: "l"
+  - wait-input: "/model"
+  - write: " l"
+  - wait-input: "/model l"
+  - write: "o"
+  - wait-input: "/model lo"
+  - write: "c"
+  - wait-input: "/model loc"
+  - write: "a"
+  - wait-input: "/model loca"
+  - write: "l"
+  - wait-input: "/model local"
+  - write: "/"
+  - wait-input: "/model local/"
+  - pause: 0.3
+  - write: "\t"
+  - frame: 2
+  - pause: 2
+  - write: "k"
+  - wait-input: /model local/k
+  - pause: 0.4
+  - write: "\t"
+  - wait-input: kimi-k3
+  - pause: 1
+  - write: "\r"
+  - wait-screen: "model: "
+  - pause: 1.5
+  - type: and for JSON output too?
+  - wait-screen: is yours to free
+    timeout: session
+  - wait-screen: "❯"
+  - pause: 4

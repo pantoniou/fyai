@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MIT
+display:
+  tool_display: pane
+  work_layout: columns
+  work_columns: 3

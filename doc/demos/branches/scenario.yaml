@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: MIT
+# Replies 1-6 answer the runs of after-init.sh; the session sends no prompt.
+replies:
+  - text: "The scanner spends most of its time in `fy_scan_plain()` and `fy_utf8_get()`.\n"
+  - text: "Added a SIMD fast path for plain scalars: 16 bytes are tested at once for the indicators.\n"
+  - text: "The fast path parses a 120 MB document 2.3 times faster with AVX2.\n"
+  - text: "The NEON variant follows the same mask layout as the AVX2 one.\n"
+  - text: "Fixed: a UTF-8 BOM in the middle of a stream is now an error, as the spec says.\n"
+  - text: "The arena collector now walks only the reachable roots.\n"

@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: MIT
+replies:
+  - speed: 0.05
+    reasoning: |
+      The user asks how a request moves through the parser. A table of the
+      stages and a diagram of the flow answer it best.
+    text: |
+      ## How a request flows
+
+      | Stage    | Owner          | Output            |
+      |----------|----------------|-------------------|
+      | scan     | `fy-input.c`   | atoms (zero copy) |
+      | parse    | `fy-parse.c`   | events            |
+      | compose  | `fy-composer.c`| document tree     |
+
+      ```mermaid
+      flowchart LR
+          A[input] --> B[scanner]
+          B --> C[parser]
+          C --> D{document?}
+          D -->|yes| E[composer]
+          D -->|no| F[event stream]
+      ```
+
+      ```c
+      struct fy_document *fyd = fy_document_build_from_file(NULL, "a.yaml");
+      fy_emit_document_to_fp(fyd, FYECF_MODE_FLOW_ONELINE, stdout);
+      ```
+
+      The scanner hands out **atoms**: references into the input, never copies.

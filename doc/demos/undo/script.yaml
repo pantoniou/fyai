@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: MIT
+rows: 34
+cols: 110
+background: rgb:2727/2828/2222
+demo:
+  title: "fyai: /undo takes back a group of tool calls"
+steps:
+  - pause: 0.8
+  - type: raise all the limits in config.h
+  - wait-screen: width is 120
+    timeout: session
+  - wait-screen: "❯"
+  - pause: 2.5
+  - type: /undo
+  - wait-screen: paths restored
+  - pause: 1.5
+  - type: "!grep -n . config.h"
+  - wait-screen: "3:#define"
+  - wait-screen: Esc closes
+  - pause: 1
+  - write: "\x1d"
+  - frame: 2
+  - pause: 4

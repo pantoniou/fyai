@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: MIT
+rows: 36
+cols: 120
+background: rgb:2727/2828/2222
+demo:
+  title: "fyai: /btw asks a side question while a turn runs"
+steps:
+  - pause: 0.8
+  - type: benchmark the scanner
+  - wait-screen: "run 2"
+    timeout: session
+  - say: /btw what does zero-copy mean in libfyaml?
+  - wait-screen: "for a C string"
+    timeout: session
+  - wait-screen: Esc closes
+  - pause: 3
+  - write: "\e"
+  - wait-gone: "for a C string"
+  - touch: "${TEST_DIR}/release-main"
+  - wait-screen: "linear in the input"
+    timeout: session
+  - wait-screen: "❯"
+  - pause: 4

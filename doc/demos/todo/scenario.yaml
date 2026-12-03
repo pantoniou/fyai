@@ -1,0 +1,113 @@
+# SPDX-License-Identifier: MIT
+replies:
+- text: 'This has four steps. I will track them.
+
+    '
+  calls:
+  - todo_write:
+      todos:
+      - content: Read src/hexdump.c
+        status: in_progress
+        priority: high
+      - content: Add an ASCII column to hexdump()
+        status: pending
+        priority: high
+      - content: Write a test in tests/hexdump_test.c
+        status: pending
+        priority: medium
+      - content: Build and run the test
+        status: pending
+        priority: medium
+  - read_file:
+      path: src/hexdump.c
+- text: 'Now the ASCII column.
+
+    '
+  calls:
+  - todo_write:
+      todos:
+      - content: Read src/hexdump.c
+        status: completed
+        priority: high
+      - content: Add an ASCII column to hexdump()
+        status: in_progress
+        priority: high
+      - content: Write a test in tests/hexdump_test.c
+        status: pending
+        priority: medium
+      - content: Build and run the test
+        status: pending
+        priority: medium
+  - write_file:
+      path: src/hexdump.c
+      content: "#include <ctype.h>\n#include <stdio.h>\n\nvoid hexdump(const unsigned char *p, size_t\
+        \ n)\n{\n\tsize_t i, j;\n\n\tfor (i = 0; i < n; i += 16) {\n\t\tprintf(\"%08zx \", i);\n\t\tfor\
+        \ (j = i; j < i + 16; j++)\n\t\t\tj < n ? printf(\" %02x\", p[j]) : printf(\"   \");\n\t\tprintf(\"\
+        \  |\");\n\t\tfor (j = i; j < i + 16 && j < n; j++)\n\t\t\tputchar(isprint(p[j]) ? p[j] : '.');\n\
+        \t\tprintf(\"|\\n\");\n\t}\n}\n"
+  delay: 1.4
+- text: 'A test that dumps a known string.
+
+    '
+  calls:
+  - todo_write:
+      todos:
+      - content: Read src/hexdump.c
+        status: completed
+        priority: high
+      - content: Add an ASCII column to hexdump()
+        status: completed
+        priority: high
+      - content: Write a test in tests/hexdump_test.c
+        status: in_progress
+        priority: medium
+      - content: Build and run the test
+        status: pending
+        priority: medium
+  - write_file:
+      path: tests/hexdump_test.c
+      content: "#include <string.h>\n\nvoid hexdump(const unsigned char *p, size_t n);\n\nint main(void)\n\
+        {\n\tconst char *s = \"libfyaml: zero-copy YAML\\n\";\n\n\thexdump((const unsigned char *)s, strlen(s));\n\
+        \treturn 0;\n}\n"
+  delay: 1.4
+- calls:
+  - todo_write:
+      todos:
+      - content: Read src/hexdump.c
+        status: completed
+        priority: high
+      - content: Add an ASCII column to hexdump()
+        status: completed
+        priority: high
+      - content: Write a test in tests/hexdump_test.c
+        status: completed
+        priority: medium
+      - content: Build and run the test
+        status: in_progress
+        priority: medium
+  - exec_command:
+      command: cc -Wall -o hexdump_test src/hexdump.c tests/hexdump_test.c && ./hexdump_test
+      description: build and run the test
+  delay: 1.4
+- calls:
+  - todo_write:
+      todos:
+      - content: Read src/hexdump.c
+        status: completed
+        priority: high
+      - content: Add an ASCII column to hexdump()
+        status: completed
+        priority: high
+      - content: Write a test in tests/hexdump_test.c
+        status: completed
+        priority: medium
+      - content: Build and run the test
+        status: completed
+        priority: medium
+  delay: 1.4
+- speed: 0.04
+  text: 'All four steps are done: `hexdump()` prints offsets, hex bytes and an **ASCII column**, and the
+    test passes.
+
+    '
+  delay: 1.4

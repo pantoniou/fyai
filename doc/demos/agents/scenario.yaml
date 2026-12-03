@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: MIT
+# Each sub-agent runs one slow review command, then reports. The steps of the
+# sub-agents come first: a request takes the first step whose match fits.
+replies:
+  - match: "REVIEW scanner"
+    role: user
+    text: "Reviewing the scanner.\n"
+    calls:
+      - exec_command:
+          description: check the scanner
+          command: "for f in fy-input.c fy-atom.c fy-utf8.c fy-ctype.c fy-token.c; do echo \"scanner: $f ... ok\"; sleep 1.0; done; echo SCANNER-DONE"
+  - match: "REVIEW parser"
+    role: user
+    text: "Reviewing the parser.\n"
+    calls:
+      - exec_command:
+          description: check the parser
+          command: "for s in stream document block-mapping flow-sequence anchors tags; do echo \"parser: $s state ... ok\"; sleep 0.9; done; echo PARSER-DONE"
+  - match: "REVIEW emitter"
+    role: user
+    text: "Reviewing the emitter.\n"
+    calls:
+      - exec_command:
+          description: check the emitter
+          command: "for m in block flow json pretty oneline; do echo \"emitter: mode $m round-trip ... ok\"; sleep 1.1; done; echo EMITTER-DONE"
+  - match: "REVIEW tests"
+    role: user
+    text: "Running the tests.\n"
+    calls:
+      - exec_command:
+          description: run the test suite
+          command: "for i in $(seq 1 8); do echo \"test-suite: batch $i/8 ... 42 passed\"; sleep 0.7; done; echo TESTS-DONE"
+  - match: "SCANNER-DONE"
+    role: tool
+    text: "The scanner keeps zero-copy atoms; no issue found."
+  - match: "PARSER-DONE"
+    role: tool
+    text: "The parser states are complete; no issue found."
+  - match: "EMITTER-DONE"
+    role: tool
+    text: "All five emitter modes round-trip."
+  - match: "TESTS-DONE"
+    role: tool
+    text: "336 tests passed."
+  - match: "review the library"
+    role: user
+    text: "I will split the review into four parallel sub-agents.\n"
+    calls:
+      - agent: {name: scanner, description: review the scanner, context: fresh, task: "REVIEW scanner: check src/lib/fy-input.c and the atoms."}
+      - agent: {name: parser, description: review the parser, context: fresh, task: "REVIEW parser: check the state machine of src/lib/fy-parse.c."}
+      - agent: {name: emitter, description: review the emitter, context: fresh, task: "REVIEW emitter: round-trip every emitter mode."}
+      - agent: {name: tests, description: run the tests, context: fresh, task: "REVIEW tests: run the test suite and report."}
+  - role: tool
+    speed: 0.04
+    text: |
+      ## Review summary
+
+      | Area     | Result                         |
+      |----------|--------------------------------|
+      | scanner  | zero-copy atoms, no issue      |
+      | parser   | all states covered             |
+      | emitter  | five modes round-trip          |
+      | tests    | **336 passed**                 |
+
+      Each sub-agent kept its conversation on its own `agent:` branch.
