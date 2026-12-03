@@ -5128,8 +5128,7 @@ commands:
         while_busy: run
         render:
           table:
-            title: Found in the fleet
-            empty: nothing holds the words
+            empty: not found
             keys: [name, kind, where, text]
         arguments:
           type: object

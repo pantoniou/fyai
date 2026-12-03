@@ -249,9 +249,17 @@ int fyai_cmd_fleet_tasks(struct fyai_cmd_call *call, fy_generic *result)
 
 int fyai_cmd_fleet_search(struct fyai_cmd_call *call, fy_generic *result)
 {
-	return fyai_fleet_rows_search(fyai_cmd_call_ctx(call), call->gb,
-				      fyai_cmd_arg_str(call, "query"),
-				      fy_get(call->args, "limit", 0LL), result);
+	const char *query = fyai_cmd_arg_str(call, "query");
+	fy_generic keys;
+	int rc;
+
+	rc = fyai_fleet_rows_search(fyai_cmd_call_ctx(call), call->gb, query,
+				    fy_get(call->args, "limit", 0LL), result);
+	if (rc)
+		return rc;
+	keys = fy_sequence(call->gb, "name", "kind", "where", "text");
+	fyai_cmd_found_table(call, keys, query);
+	return 0;
 }
 
 int fyai_cmd_fleet_read(struct fyai_cmd_call *call, fy_generic *result)
