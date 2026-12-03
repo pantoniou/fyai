@@ -13,18 +13,11 @@ set -eu
 
 FYAI_TMPDIR_BASE="$(dirname "$FYAI_BIN")"
 fyai_test_setup
-# Keep the draft and the FIFO outside both the project and the private /tmp.
-# Grant the confined editor access only to this case's scratch directory.
+# Keep the draft and the FIFO outside both the project and the private /tmp: a
+# view covers the scratch directory with an empty tmpfs. The editor is the
+# program of the user and the sandbox does not cover it, so it reaches both.
 fyai_test_scratch
 MOCK_NOTIFY_DIR="$(mktemp -d "$TEST_SCRATCH/fyai-mock-XXXXXX")"
-cat >"$TEST_DIR/editor.yaml" <<YAML
-sandbox_profile: editor
-sandbox_profiles:
-  editor:
-    extends: dev
-    allow:
-      - { path: "$TEST_SCRATCH", mode: rw }
-YAML
 
 session()
 {
@@ -41,6 +34,7 @@ session()
 #!/bin/sh
 printf 'EDITOR-RUNNING\n'
 read -r _ <"$MOCK_NOTIFY_DIR/release-$name"
+grep -q 'draft prompt' "\$1" || exit 1
 printf 'edited prompt' >"\$1"
 EOF
     chmod +x "$TEST_DIR/editor-$name.sh"
@@ -48,7 +42,6 @@ EOF
     EDITOR="$TEST_DIR/editor-$name.sh" \
     pty_run "$TEST_DIR/$name.out" \
         "$FYAI_BIN" -b "editor-$name" -k test-key --theme dark \
-        --config "$TEST_DIR/editor.yaml" \
         --set display/markdown=true --set display/stream=true \
         --set display/screen=inline \
         --set api=chat-completions \
