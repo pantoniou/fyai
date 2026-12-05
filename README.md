@@ -1,33 +1,118 @@
 # fyai
 
-`fyai` is an AI coding assistant for the terminal, written in C. It reads and
-changes your project, runs commands in a sandbox, delegates work to
-sub-agents, and draws Markdown, tables and diagrams in the terminal. It works
-with OpenAI, Anthropic, Google, OpenRouter and other providers, and with
-self-hosted servers.
+`fyai` (pronounced "FYI") is a harness for AI agents, written in C. The
+harness gives a model its tools, keeps its state, and sets what it can reach.
+
+fyai started as a coding agent and is a complete one. It also runs agents in
+scripts, CI jobs, build systems and servers, against cloud models or models
+on your own hardware. Four properties define it:
+
+- **Any provider.** fyai stores the conversation in its own canonical form.
+  A conversation continues on another provider, API or model at any turn.
+- **An immutable record.** fyai writes every prompt, response, tool call and
+  configuration change to a content-addressed store and never changes them.
+- **Local models.** A llama.cpp, Ollama or vLLM server is a provider like any
+  other. fyai needs no account and sends no telemetry.
+- **Confinement.** The kernel limits the files and the network of the tools.
+  fyai does not ask for approval of each call.
+
+fyai is one native binary with no language runtime. It builds with CMake and
+has static builds for Linux.
 
 ![fyai reads a file, patches it, builds it and runs the test](doc/img/demos/coding.gif)
 
-## Why fyai
+## More than a coding agent
 
-- **No hidden state.** Each run opens the state of the project, does one
-  complete model and tool loop, publishes the result in one atomic step and
-  exits. The state is a content-addressed, immutable store in `.fyai`. A
-  crash loses no completed work: `/continue` resumes it.
-- **Branches of conversations.** Every conversation is a branch with its own
+### No resident state
+
+Each invocation opens the store, runs one command or one complete model and
+tool loop, publishes the result in one atomic step, and exits. fyai keeps no
+canonical state in a process. Scripts and build systems run it as they run
+git or make. Two invocations can work on one project at the same time, and a
+kill does not corrupt the store.
+
+### Local and cloud models on one branch
+
+The model and the provider are part of the branch configuration. Do the
+first turns on a cloud model, then continue the same branch on a local
+server:
+
+```sh
+fyai -m claude-sonnet-5.5 "review this patch"
+fyai --set api=chat-completions \
+     --set api_url=http://localhost:8080/v1/chat/completions \
+     --set no_auth=true \
+     -m local-model "now fix what it found"
+```
+
+### Provenance
+
+The store keeps:
+
+- each prompt, response and tool call in canonical form, and the raw
+  provider data beside it;
+- each change of state as a reflog entry with the name of its operation; a
+  reset adds an entry and removes none;
+- the configuration, the model and the provider of each turn;
+- the conversation of each sub-agent on its own branch;
+- optionally, the state of the project files in each reflog entry.
+
+A sub-agent stays in the store after it reports. Call it again by name, and
+it answers from the context that it had, not from a summary.
+
+### Confinement
+
+fyai has no per-call permission prompts and no permission classifier.
+Instead, the agent runs in an external sandbox that you supply, or under
+fyai lockdown:
+
+- Landlock limits the paths and the TCP and UDP ports of each tool command.
+  The tools cannot reach the `.fyai` store, so the model cannot edit its own
+  record.
+- A project view holds the changes of a session or a sub-agent in a private
+  overlay. You read them with `fyai view diff` and take them with
+  `fyai view apply`.
+- A separate transport process can hold the provider keys, so the agent and
+  its commands run with no key.
+
+`/session lockdown` turns on the strongest set that the host supports.
+
+### Decisions, events and servers
+
+- **Decision models** return a choice, a score or a probability, not text.
+  A decider names the options, the instructions and the model, and falls
+  back to a chat model when the probability is too low.
+- **Events** from MCP servers, external programs and command output reach a
+  session through a durable inbox, with routes and trust levels.
+- **`fyai serve`** hosts remote and background sessions. A root project
+  controls a fleet of projects and their sessions.
+
+### Applications
+
+fyai serves the protocol of the Claude Agent SDK. A Python or TypeScript SDK
+program runs on fyai when it sets fyai as its CLI path, or when a `claude`
+link to fyai comes first on `PATH`. The program then uses each provider that
+fyai supports, and fyai stores each SDK session as a branch. `fyai acp`
+serves editors over the Agent Client Protocol. Every verb takes
+`--output json|yaml`.
+
+## A complete coding agent
+
+fyai reads and changes your project, runs commands in a sandbox, gives tasks
+to sub-agents, and draws Markdown, tables and diagrams in the terminal. It
+works with OpenAI, Anthropic, Google, OpenRouter and other providers, and
+with self-hosted servers.
+
+- **Branches of conversations.** Each conversation is a branch with its own
   configuration, history and reflog. Fork, rewind, rebase and merge
   conversations as you do with code.
-- **Any model, at any time.** The stored conversation does not depend on the
-  provider. Change the model or the provider in the middle of a conversation.
-- **A real sandbox.** Tool commands run under Landlock with profiles, a
-  private home and port limits. A session can run in a private overlay of the
-  project and apply its changes only when you accept them. Provider keys can
-  stay in a separate process.
-- **A terminal UI that is a document.** The screen is a YAML page document
-  with tiles for live shells and sub-agents, a todo panel, questions with
-  previews, and themes.
-- **Small and fast.** One native binary, with static builds for Linux, and
-  a macOS build.
+- **Change the model at any turn.** When you stay on one provider, fyai
+  sends the earlier turns unchanged and keeps the provider cache.
+- **No lost work.** fyai stores each completed tool round as a checkpoint.
+  After a crash, `/continue` resumes the turn.
+- **A terminal UI that is a document.** A YAML page document defines the
+  screen, with tiles for live shells and sub-agents, a todo panel, questions
+  with previews, and themes.
 
 [All features](doc/features.md) are in one list.
 
@@ -419,7 +504,15 @@ export PATH="$PWD/build:$PATH"
 
 cd your-project
 fyai init
-export OPENAI_API_KEY=...
+
+# a cloud provider: a key in the environment, or a ChatGPT login
+export OPENAI_API_KEY=...        # or ANTHROPIC_API_KEY, or: fyai auth openai login
+
+# or a local model (llama.cpp, Ollama, vLLM), with no key
+fyai config set api chat-completions
+fyai config set api_url http://localhost:8080/v1/chat/completions
+fyai config set no_auth true
+
 fyai "inspect this repository and propose the highest-value cleanup"
 ```
 
