@@ -72,7 +72,7 @@ exit: {status: 0}
 steps:
   - wait-screen: "openai (no credentials)"
   - type: "/model anthropic/claude-sonnet-5.5"
-  - wait-screen: "anthropic (ready)"
+  - wait-screen: "anthropic · messages"
   - type: "/exit"
 PTY
 
