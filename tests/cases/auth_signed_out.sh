@@ -48,4 +48,32 @@ else
 	assert_stderr_contains 'does not authorize ChatGPT plan usage'
 fi
 
+# An interactive session with the same signed-out state reaches the footer.
+write_record '{"client_id": "oaiapp_test", "registrations": {}}'
+pty_run "$TEST_DIR/pty.out" "$FYAI_BIN" --set display/markdown=true \
+	--set auth=chatgpt -m gpt-5.4-mini -i <<'PTY' || fail "signed-out session"
+cols: 100
+rows: 28
+exit: {status: 0}
+steps:
+  - wait-screen: "openai (no credentials)"
+  - type: "hello"
+  - wait-screen: "no API key or ChatGPT login"
+  - type: "/exit"
+PTY
+
+# A provider with an API key can be selected in the same kind of session.
+ANTHROPIC_API_KEY=test pty_run "$TEST_DIR/pty.out" "$FYAI_BIN" \
+	--set display/markdown=true --set auth=auto -m gpt-5.4-mini -i \
+	<<'PTY' || fail "provider switch"
+cols: 100
+rows: 28
+exit: {status: 0}
+steps:
+  - wait-screen: "openai (no credentials)"
+  - type: "/model anthropic/claude-sonnet-5.5"
+  - wait-screen: "anthropic (ready)"
+  - type: "/exit"
+PTY
+
 pass

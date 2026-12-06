@@ -92,13 +92,13 @@ grep -q "mock-model" cat-export.yaml
 
 run_fyai -m cat-model list --raw providers
 assert_status 0
-assert_stdout_contains "| Provider | Models |"
-assert_stdout_contains "| **mock** | **cat-model** |"
+assert_stdout_contains "| Provider | Available | Models |"
+assert_stdout_contains "| **mock** | yes | **cat-model** |"
 
 run_fyai -m cat-model list --raw models
 assert_status 0
-assert_stdout_contains "| Model | Providers | Context | Max Output | Open |"
-assert_stdout_contains "| **cat-model** | **mock** | 32000 | 1234 | no |"
+assert_stdout_contains "| Model | Providers | Available providers | Context | Max Output | Open |"
+assert_stdout_contains "| **cat-model** | **mock** | mock | 32000 | 1234 | no |"
 
 # no api_url / no api selection: the catalogue resolves endpoint, grammar and
 # wire model id from the canonical name
