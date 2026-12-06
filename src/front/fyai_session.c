@@ -2163,8 +2163,9 @@ int fyai_session_header_format(struct fyai_ctx *ctx, fy_generic values,
 	back = fy_str_empty(text) ? NULL : fyai_prompt_literal(text);
 	vars[17] = (struct fyai_tmpl_var){ "fleet", back ?
 		fy_sprintfa("jumped from %s · /root returns · ", back) : "" };
-	vars[18] = (struct fyai_tmpl_var){ "credential", attached ? "" :
-		fy_get(values, "available", false) ? " (ready)" : " (no credentials)" };
+	vars[18] = (struct fyai_tmpl_var){ "credential",
+		attached || fy_get(values, "available", false) ?
+		"" : " (no credentials)" };
 	if (attached) {
 		vars[1].val = "agent";
 		vars[2].val = fy_get(values, "attached_state", (const char *)NULL);
