@@ -40,7 +40,7 @@
 #include "utils.h"
 #include "fyai_test_diag.h"
 
-#define STEP_BOUND 2000
+#define STEP_TIMEOUT_MS 10000
 
 static struct fyai_cfg cfg;
 static struct fyai_loop loop = { .dump_fd = -1 };
@@ -121,11 +121,11 @@ __attribute__((unused)) static void store_remove(const char *dir)
 	rmdir(dir);
 }
 
-/* Step the loop until @cond holds; a bound on the steps, not a delay. */
+/* Empty loop steps do not measure time until the next event. */
 #define STEP_UNTIL(el, cond)						\
 	do {								\
-		int steps_ = 0;						\
-		while (!(cond) && steps_++ < STEP_BOUND)		\
+		fyai_event_ms_t end_ = fyai_event_now_ms() + STEP_TIMEOUT_MS; \
+		while (!(cond) && fyai_event_now_ms() < end_)		\
 			FYAI_TCHECK(fyai_event_loop_step((el), 100) >= 0); \
 		FYAI_TCHECK(cond);					\
 	} while (0)
