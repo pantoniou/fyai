@@ -658,6 +658,7 @@ set(FYAI_SOURCES
     src/loop/fyai_waitq.c
     src/loop/fyai_waitq.c
     src/front/fyai_terminal.c
+    src/front/fyai_resume_report.c
     src/front/fyai_terminal_session.c
     src/front/fyai_terminal_view.c
     src/core/fyai_schema.c
