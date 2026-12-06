@@ -179,6 +179,7 @@ struct driver {
 	int exit_status;
 	int exit_signal;
 	bool exit_clear;
+	bool exit_send;
 	struct step *steps;
 	size_t nsteps;
 	struct fyai_cast *cast;	/* the recording, or NULL */
@@ -1518,6 +1519,7 @@ static int script_load(struct driver *d, const char *path)
 	d->session_sec = SESSION_DEFAULT * d->scale;
 	d->wait_sec = WAIT_DEFAULT * d->scale;
 	d->ready = READY_DEFAULT;
+	d->exit_send = true;
 	doc = fy_parse_file(d->gb, FYAI_YAML_PARSE_FLAGS, path);
 	fyai_error_check(driver_ctx(d), fy_is_mapping(doc), err,
 			 "script: cannot parse %s", path);
@@ -1592,6 +1594,7 @@ static int script_load(struct driver *d, const char *path)
 			name = fy_castp(&key, "");
 			fyai_error_check(driver_ctx(d), !strcmp(name, "status") ||
 					 !strcmp(name, "signal") ||
+					 !strcmp(name, "send") ||
 					 !strcmp(name, "clear"), err,
 					 "script: unknown key 'exit/%s'", name);
 		}
@@ -1611,6 +1614,7 @@ static int script_load(struct driver *d, const char *path)
 					 "script: exit/signal is a number or a name");
 		}
 		d->exit_clear = fy_get(exit, "clear", false);
+		d->exit_send = fy_get(exit, "send", true);
 	}
 	steps = fy_get(doc, "steps", fy_seq_empty);
 	fyai_error_check(driver_ctx(d), fy_is_sequence(steps), err,
@@ -1741,12 +1745,14 @@ static int session_exit(struct driver *d)
 	 * exit line asks a session that still runs to leave; no step depends
 	 * on it. */
 	fyai_cast_marker(d->cast, "exit");
-	if (d->exit_clear) {
-		fyai_cast_input(d->cast, "\x15", 1);
-		write_quiet(d->master, "\x15", 1);
+	if (d->exit_send) {
+		if (d->exit_clear) {
+			fyai_cast_input(d->cast, "\x15", 1);
+			write_quiet(d->master, "\x15", 1);
+		}
+		fyai_cast_input(d->cast, "/exit\n", 6);
+		write_quiet(d->master, "/exit\n", 6);
 	}
-	fyai_cast_input(d->cast, "/exit\n", 6);
-	write_quiet(d->master, "/exit\n", 6);
 	while (fyai_monotonic_sec() < d->session_end) {
 		if (!d->eof)
 			pump(d, POLL_MS);
