@@ -50,6 +50,7 @@
       "done": true
     },
     {
+      "wait_for": "release-second-answer",
       "sse": [
         {
           "id": "chatcmpl-card-separation",
