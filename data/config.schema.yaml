@@ -2288,8 +2288,8 @@ properties:
           "{model}{effort} · {provider}{credential} · {api}{summary}{temp}{tokens}{cache}{cost}{isolation}{view}".
           {branch} is the invocation branch, {cwd} is its working directory,
           and {location} combines both. {layout} is the layout of the page
-          in use. {credential} shows whether the selected provider is ready
-          or has no credentials. {isolation} is " · isolated LEVEL" while
+          in use. {credential} shows " (no credentials)" when the selected
+          provider needs credentials. {isolation} is " · isolated LEVEL" while
           credential isolation is on, and empty otherwise; `/status` gives the detail. {view} is
           " · view session" while the session runs in a view
           (view/isolate_session), and empty otherwise. The default top row shows location;
