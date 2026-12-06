@@ -29,6 +29,22 @@ See `doc/source-layout.md` for per-file ownership and
   `fyai_image_load()`, keeping text parsing as the fallback
   (`doc/embedded-images.md`).
 
+## State machines
+
+- **Model lifecycles as a state machine, not as flags.** A component whose
+  behaviour depends on where it has got to (a stream, an OAuth login, a
+  resume report) has one `enum NAME_state` field, and each event is a function
+  that switches on the state. Do not combine booleans such as `enabled`,
+  `sent` or `signalled`: they allow combinations that mean nothing, and each
+  reader has to rediscover which ones are reachable.
+- Name the states for what is true in them, make the terminal state absorbing
+  (no event leaves it), and expose a `NAME_state()` reader for tests.
+- Write the transition table in a comment above the event functions, and give
+  each transition a test. A failed action leaves the state unchanged, so the
+  next event retries it.
+- Reference examples: `fyai_stream_state`, `fyai_oauth_state`,
+  `fyai_resume_state` (`src/front/fyai_resume_report.h`).
+
 ## Diagnostics and tracing
 
 - Collect errors in `cfg->diag` and drain them only at turn, verb, and
