@@ -95,7 +95,7 @@ The script is a YAML mapping. Each key is optional, except `steps`.
 | `emoji_vs` | `narrow` plays a terminal that draws a base with U+FE0F in one column. |
 | `snapshot` | A file for the capture at the end of the steps. A `snapshot` step takes the capture earlier. |
 | `mask` | A list of extended regular expressions. A `checkpoint` writes each cell of a match as `?` with no style: text that differs by design, such as the name of a temporary file. |
-| `exit` | How the program must end: `status` (default 0), `signal` (a number or a name), and `clear` (send Ctrl-U before the exit line). |
+| `exit` | How the program must end: `status` (default 0), `signal` (a number or a name), `clear` (send Ctrl-U before the exit line), and `send: false` (wait for the program to end on its own). |
 | `steps` | The sequence of steps. |
 
 Every deadline is multiplied by `$FYAI_TIMEOUT_SCALE`, or by
@@ -114,8 +114,9 @@ take the Escape as a lone key at once.
 
 The driver does these things in order. It starts the program and waits for
 `ready`. It does the steps. It writes the snapshot, when the script asks for
-one. It sends the line `/exit` and waits for the program to end. If the
-program does not end by the deadline, the driver sends SIGTERM, then SIGKILL.
+one. It sends the line `/exit` unless `exit.send` is false, and waits for the
+program to end. If the program does not end by the deadline, the driver sends
+SIGTERM, then SIGKILL.
 
 ## Checkpoints
 
