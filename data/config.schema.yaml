@@ -2069,6 +2069,16 @@ properties:
           ends. fullscreen takes the alternate screen: the transcript is a view
           of the page, and the terminal shows what it showed before when the
           session ends. It takes effect when the session starts.
+      resume_report:
+        type: string
+        enum: [auto, off, always]
+        default: auto
+        description: >-
+          Select whether an interactive session tells its terminal how to bring
+          it back (OSC 7577, the Program Resume Protocol). auto reports in a
+          terminal that offers the protocol, except when the user is root.
+          always reports as root too. off never reports. It takes effect when
+          the session starts.
       work_controls:
         type: string
         enum: [none, zoom, full]

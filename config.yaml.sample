@@ -473,6 +473,9 @@ display:
   # primary takes the whole normal screen and sends the rows that leave it to
   # the terminal scrollback; inline uses terminal scrollback.
   screen: fullscreen
+  # Tell a terminal that offers OSC 7577 (Rex) how to bring the session back:
+  # auto reports unless the user is root; always reports as root too.
+  resume_report: auto
   # YAML page document; empty selects embedded data/page.yaml.
   # `/page` reports the document in use.
   page: ""
