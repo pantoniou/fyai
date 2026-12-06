@@ -7,7 +7,17 @@ set -eu
 . "$(dirname "$0")/../harness.sh"
 
 fyai_test_setup
-mock_start ui_card_separation.json
+"$PYTHON" - "$SCENARIOS_DIR/ui_card_separation.json" \
+    > "$TEST_DIR/held-answer.json" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as source:
+    scenario = json.load(source)
+scenario["steps"][1]["wait_for"] = "release-second-answer"
+json.dump(scenario, sys.stdout)
+PY
+mock_start "$TEST_DIR/held-answer.json"
 pty_run "$TEST_DIR/pty.out" \
     "$FYAI_BIN" -k test-key --theme dark \
     --set display/markdown=true --set display/stream=true \
