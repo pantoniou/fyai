@@ -65,52 +65,37 @@ assert_stdout_contains "+  config/temperature: 0.25"
 # Markdown; a pipe gets the text, as the cases above read it. The
 # diff view of a palette theme washes a changed row with a colour mixed with
 # the background that the terminal reports, and draws no ground of its own.
-cat > "$TEST_DIR/diff_pty.py" <<'PY'
-import os, pty, re, select, sys, time
-from term_reply import answer_da1
+diff_pty() (
+	local mode="$1" background="${2:-}" out="$TEST_DIR/diff.pty"
+	local -a options=() args=()
+	case "$mode" in
+	view) options=(--theme ember:dark --set display/markdown=true) ;;
+	unified) args=(-u) ;;
+	esac
+	# The wash is compared as an RGB value.
+	export TERM=xterm-256color COLORTERM=truecolor
+	pty_run "$out" "$FYAI_BIN" -k test-key --color on \
+		${options[@]+"${options[@]}"} diff before-quarter main \
+		${args[@]+"${args[@]}"} <<PTY || return 1
+ready: "0.25"
+exit: {send: false}
+steps: []
+${background:+background: $background}
+PTY
+	"$PYTHON" - "$out" "$mode" <<'PY'
+import re
+import sys
+from pathlib import Path
 
-BIN, DIR, MODE = sys.argv[1], sys.argv[2], sys.argv[3]
-BACKGROUND = sys.argv[4].encode() if len(sys.argv) > 4 else None
-args = [BIN, "-k", "test-key", "--color", "on"]
-if MODE == "view":
-    args += ["--theme", "ember:dark", "--set", "display/markdown=true"]
-# A --set publishes: name both entries, not the last change.
-args += ["diff", "before-quarter", "main"]
-if MODE == "unified":
-    args.append("-u")
-pid, fd = pty.fork()
-if pid == 0:
-    os.chdir(DIR)
-    os.environ["TERM"] = "xterm-256color"
-    # the wash is compared as a truecolor value; a runner states no depth
-    os.environ["COLORTERM"] = "truecolor"
-    os.execv(BIN, args)
-scale = float(os.environ.get("FYAI_TIMEOUT_SCALE", "1"))
-buf, end = b"", time.time() + 20 * scale
-while time.time() < end:
-    if select.select([fd], [], [], 0.2)[0]:
-        try:
-            chunk = os.read(fd, 65536)
-        except OSError:
-            break
-        if not chunk:
-            break
-        if BACKGROUND and b"\x1b]11;?" in chunk:
-            os.write(fd, b"\x1b]11;" + BACKGROUND + b"\x1b\\")
-        answer_da1(fd, chunk)
-        buf += chunk
-try:
-    os.close(fd)
-except OSError:
-    pass
-os.waitpid(pid, 0)
+buf = Path(sys.argv[1]).read_bytes()
+mode = sys.argv[2]
 rows = buf.split(b"\n")
 plain = lambda l: re.sub(rb"\x1b\[[0-9;]*m", b"", l)
 row = [l for l in rows if b"config/temperature: 0.25" in plain(l)]
 if len(row) != 1:
     sys.exit("no single temperature row: %r" % buf[-400:])
 row = row[0]
-if MODE in ("color", "unified"):
+if mode in ("color", "unified"):
     if b"\x1b[" not in row or b"[48;" in row:
         sys.exit("color row: %r" % row)
     sys.exit(0)
@@ -125,14 +110,12 @@ if not context or any(b"[48;" in l for l in context):
     sys.exit("a context row has a background: %r" % context[:1])
 print(wash.group(1).decode())
 PY
+)
 for mode in color unified; do
-	"$PYTHON" "$TEST_DIR/diff_pty.py" "$FYAI_BIN" "$TEST_DIR" "$mode" || \
-		fail "diff on a terminal ($mode)"
+	diff_pty "$mode" || fail "diff on a terminal ($mode)"
 done
-wash_a=$("$PYTHON" "$TEST_DIR/diff_pty.py" "$FYAI_BIN" "$TEST_DIR" view \
-	rgb:1010/1010/1010) || fail "diff view: $wash_a"
-wash_b=$("$PYTHON" "$TEST_DIR/diff_pty.py" "$FYAI_BIN" "$TEST_DIR" view \
-	rgb:2828/2020/1818) || fail "diff view: $wash_b"
+wash_a=$(diff_pty view rgb:1010/1010/1010) || fail "diff view: $wash_a"
+wash_b=$(diff_pty view rgb:2828/2020/1818) || fail "diff view: $wash_b"
 [ "$wash_a" != "$wash_b" ] || \
 	fail "the wash did not follow the terminal background ($wash_a)"
 
