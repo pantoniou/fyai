@@ -478,6 +478,8 @@ static bool browser_has_row(const struct fyai_browser *b, const char *name)
 	return false;
 }
 
+static void browser_select_visible(struct fyai_browser *b);
+
 static void browser_foreign_scan(void *userdata)
 {
 	struct fyai_browser *b = userdata;
@@ -550,6 +552,8 @@ static void browser_foreign_scan(void *userdata)
 				break;
 			}
 	free(selected);
+	if (*b->filter)
+		browser_select_visible(b);
 	fy_generic_builder_destroy(gb);
 	b->dirty = true;
 	fyai_ui_wake(fyai_browser_ctx(b));
@@ -589,6 +593,8 @@ static void browser_rows_finish(struct fyai_browser *b, struct browser_row *old,
 				b->selected = i;
 				break;
 			}
+	if (*b->filter)
+		browser_select_visible(b);
 	for (i = 0; i < old_count; i++)
 		browser_row_clear(&old[i]);
 	free(old);
@@ -909,6 +915,21 @@ static bool browser_visible(struct fyai_browser *b, size_t n)
 		    fyai_branch_is_below(b->rows[n].name, b->rows[i].name))
 			return false;
 	return true;
+}
+
+/* Select the first visible row if the current selection is hidden. */
+static void browser_select_visible(struct fyai_browser *b)
+{
+	size_t i;
+
+	if (b->selected < b->count && browser_visible(b, b->selected))
+		return;
+	for (i = 0; i < b->count; i++) {
+		if (browser_visible(b, i)) {
+			b->selected = i;
+			return;
+		}
+	}
 }
 
 static void browser_move(struct fyai_browser *b, int delta)
@@ -1819,8 +1840,7 @@ bool fyai_browser_input(struct fyai_ctx *ctx, const char *line)
 		memcpy(b->filter, line, len + 1);
 		b->input_mode = BROWSER_INPUT_NONE;
 		b->selected = b->top = 0;
-		if (b->count && !browser_visible(b, 0))
-			browser_move(b, 1);
+		browser_select_visible(b);
 	} else {
 		memcpy(b->input, line, len + 1);
 		browser_accept(b);
