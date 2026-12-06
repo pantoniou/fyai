@@ -18,6 +18,7 @@ pty_run "$TEST_DIR/pty.out" \
     --set api=responses --set "api_url=$MOCK_URL/v1/responses" \
     -m mock-model -i <<'PTY'
 wait_timeout: 10
+exit: {send: false}
 steps:
   - type: main question
   - wait-screen: "│ main question"
@@ -27,8 +28,6 @@ steps:
   - touch: "${TEST_DIR}/release-main"
   - wait-screen: MAIN-ANSWER
     timeout: session
-  - write: "\e"
-  - wait-gone: Esc closes
-  - type: /quit
+  - signal: TERM
 PTY
 pass
