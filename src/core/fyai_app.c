@@ -15,6 +15,7 @@
 #include <string.h>
 
 #include "fyai_app.h"
+#include "fyai_resume_report.h"
 #include "fyai_claude_cli.h"
 #include "fyai_config.h"
 #include "fyai_orphan.h"
@@ -194,6 +195,8 @@ void fyai_app_cleanup(struct fyai_app *app)
 	fyai_loop_cleanup(&app->loop);
 	fyai_config_cleanup(&app->cfg);
 	app->cfg.diag = NULL;
+	fyai_resume_report_close(app->resume);
+	app->resume = NULL;
 	fyai_diag_cleanup(&app->diag);
 }
 

@@ -32,6 +32,7 @@
 #include "fyai_transport_ctl.h"
 #include "fyai_transport_sock.h"
 #include "utils.h"
+#include "fyai_resume_report.h"
 
 extern char **environ;
 
@@ -577,7 +578,10 @@ int fyai_transport_bootstrap(struct fyai_cfg *cfg, int argc, char **argv)
 	setenv(FYAI_TRANSPORT_ISOLATION_ENV, fyai_transport_level_name(level), 1);
 
 	fyai_transport_grant_clear(&grant);
+	/* The transport is forked already; only the next image gets the token. */
+	fyai_resume_handoff();
 	fyai_exec_self((const char *const *)nargv);
+	fyai_resume_handoff_end();
 	fyai_cfg_error(cfg, "credential isolation: cannot execute this program "
 		       "again: %s", strerror(errno));
 err:

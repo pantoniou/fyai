@@ -41,6 +41,8 @@
  * the components in dependency order and wires the pointers;
  * fyai_app_cleanup() destroys them in the reverse order.
  */
+struct fyai_resume_report;
+
 struct fyai_app {
 	struct fyai_diag diag;		/* depends on nothing */
 	struct fyai_loop loop;		/* depends on diag */
@@ -66,6 +68,11 @@ struct fyai_app {
 	struct fyai_link link;		/* depends on loop and cred */
 	struct fyai_cred cred;		/* depends on loop */
 	struct fyai_cfg cfg;		/* depends on diag */
+	/*
+	 * The OSC 7577 reporter, or NULL when the terminal offers no token. It
+	 * owns the token that main() took out of the environment.
+	 */
+	struct fyai_resume_report *resume;
 	/*
 	 * The context of the invocation. It is embedded so that a component of
 	 * the app finds it by position and holds no pointer back to it.

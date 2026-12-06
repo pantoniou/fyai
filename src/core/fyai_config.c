@@ -51,6 +51,7 @@
 #include "fyai_fsview.h"
 #include "utils.h"
 #include "fyai_editor.h"
+#include "fyai_resume_report.h"
 
 #define FYAI_RELOAD_FD_ENV "FYAI_RELOAD_FD"
 
@@ -236,7 +237,9 @@ int fyai_config_reload_exec(struct fyai_cfg *cfg)
 		argv[argc++] = "-i";
 	}
 	argv[argc] = NULL;
+	fyai_resume_handoff();
 	fyai_exec_self(argv);
+	fyai_resume_handoff_end();
 	fyai_cfg_error(cfg, "reload: cannot execute this binary: %s",
 		       strerror(errno));
 	unsetenv(FYAI_RELOAD_FD_ENV);

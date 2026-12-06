@@ -41,6 +41,7 @@
 #include "fyai_terminal.h"
 #include "fyai_prof.h"
 #include "fyai_app.h"
+#include "fyai_resume_report.h"
 
 /*
  * libcurl initialises itself, and OpenSSL with it, when the first handle is
@@ -84,6 +85,12 @@ int main(int argc, char **argv)
 		free(sdk_argv);
 		return EXIT_FAILURE;
 	}
+	/*
+	 * The terminal token goes out of the environment before any child can
+	 * start, in every mode: a worker or a tool must never inherit it.
+	 */
+	app.resume = fyai_resume_report_open();
+
 	rc = fyai_config_setup(cfg, argc, argv);
 	/*
 	 * Report what the option parsing raised before the verb runs - it has
@@ -134,6 +141,13 @@ int main(int argc, char **argv)
 		free(next);
 		attach = next = NULL;
 	}
+	/*
+	 * The attach and the follow-up replace this process by a client that
+	 * reports for itself. The cleanup closes the reporter, so the token goes
+	 * back to the environment first; nothing starts a child from here.
+	 */
+	if (attach || next)
+		fyai_resume_handoff();
 	fyai_app_cleanup(&app);
 	curl_global_cleanup();
 	fyai_prof_report();
@@ -141,6 +155,7 @@ int main(int argc, char **argv)
 	if (attach) {
 		(void)fyai_remote_attach_exec(argv[0], attach_dir, attach, attach_watch,
 					      attach_return);
+		fyai_resume_handoff_end();
 		perror("fyai: cannot start the client of the live session");
 		free(attach);
 		ret = EXIT_FAILURE;
@@ -150,6 +165,7 @@ int main(int argc, char **argv)
 	/* Exec follow-up session after handoff; returns only on error. */
 	if (next) {
 		(void)fyai_remote_next_exec(argv[0], next);
+		fyai_resume_handoff_end();
 		perror("fyai: cannot start the next session");
 		free(next);
 		ret = EXIT_FAILURE;
