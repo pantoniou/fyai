@@ -21,8 +21,7 @@ steps:
   - wait-screen: "❯"
   - checkpoint: $TEST_DIR/before.txt
   - type: /theme catppuccin:dark
-  - wait-screen: "catppuccin:dark"
-  - frame: 2
+  - wait-frame: Flow
   - checkpoint: $TEST_DIR/after.txt
 PTY
     fail "the session did not run: $(tail -c 2000 "$TEST_DIR/pty.out")"
