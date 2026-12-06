@@ -9,10 +9,13 @@ set -eu
 
 fyai_test_setup
 mock_start ask_user_preview.json
+"$FYAI_BIN" serve --daemon >/dev/null 2>&1 || fail "the server did not start"
+fyai_test_on_exit '"$FYAI_BIN" serve stop >/dev/null 2>&1 || true'
 pty_run "$TEST_DIR/pty.out" \
     "$FYAI_BIN" -k test-key --set display/stream=false --set tools=true \
     --set api=chat-completions \
     --set "api_url=$MOCK_URL/v1/chat/completions" -m mock-model -i <<'PTY' ||
+exit: {send: false}
 steps:
   - type: ask me about the layout
   - wait-screen: "Which layout?"
