@@ -5,150 +5,63 @@ set -eu
 . "$(dirname "$0")/../harness.sh"
 
 fyai_test_setup
+fyai_test_scratch
 mock_start tool_terminate.json
 
-"$PYTHON" - "$FYAI_BIN" "$MOCK_URL/v1/responses" <<'EOF' || fail "cancelled tool did not terminate cleanly"
-import fcntl
-import os
-import pty
-import select
-import struct
-import subprocess
-import sys
-import tempfile
-import termios
-import time
-from term_reply import answer_da1
+cat >term-child.sh <<'SH'
+if [ "$1" = stubborn ]; then
+    trap '' TERM
+fi
+printf '%s ready\n' "$$" >"$1.pid"
+while :; do sleep 1; done
+SH
 
-BIN, URL = sys.argv[1], sys.argv[2]
-TAGS = ("fyai-term-stubborn", "fyai-term-polite")
-SCALE = float(os.environ.get("FYAI_TIMEOUT_SCALE", "1"))
+# Keep the client open until both tool processes have exited.
+mkfifo "$TMPDIR/check-children"
+(
+    : <"$TMPDIR/check-children"
+    for name in stubborn polite; do
+        read -r child ready <"$name.pid"
+        if ! "$PYTHON" "$TESTS_DIR/wait_exit.py" "$child" "$((20 * FYAI_TIMEOUT_SCALE))"; then
+            echo "$name process $child did not exit" >"$TEST_DIR/children-state"
+            exit 1
+        fi
+    done
+    echo exited >"$TEST_DIR/children-state"
+) &
+checker=$!
+fyai_test_on_exit 'if [ -n "${checker:-}" ]; then kill "$checker" 2>/dev/null || true; fi'
+fyai_test_on_exit '
+    for name in stubborn polite; do
+        [ -f "$name.pid" ] || continue
+        read -r child ready <"$name.pid"
+        if [ "$(ps -p "$child" -o args=)" = "sh $TEST_DIR/term-child.sh $name" ]; then
+            kill -KILL "$child" 2>/dev/null || true
+        fi
+    done'
 
-
-def descendants(root):
-    """Every process below @root, by walking the parent map once.
-
-    The terminal is read while ps runs: a pty holds 1 KiB on macOS, and a
-    program that fills it waits in its write for the next read.
-    """
-    with tempfile.TemporaryFile("w+") as out:
-        proc = subprocess.Popen(["ps", "-eo", "pid,ppid,args"], stdout=out,
-                                text=True)
-        while proc.poll() is None:
-            drain(0.05)
-        out.seek(0)
-        ps = out.read()
-    rows = []
-    for line in ps.split("\n")[1:]:
-        parts = line.strip().split(None, 2)
-        if len(parts) == 3:
-            rows.append((int(parts[0]), int(parts[1]), parts[2]))
-    children = {}
-    for cpid, ppid, args in rows:
-        children.setdefault(ppid, []).append((cpid, args))
-    out, stack = [], [root]
-    while stack:
-        for cpid, args in children.get(stack.pop(), []):
-            out.append((cpid, args))
-            stack.append(cpid)
-    return out
-
-
-def tagged():
-    """Our tagged processes, below this run's fyai alone.
-
-    The tags are unique across tools but not across concurrent runs of this
-    case, so the search is scoped to the process tree this test started.
-    """
-    return ["%d %s" % (cpid, args) for cpid, args in descendants(pid)
-            if any(t in args for t in TAGS) and "ps -eo" not in args]
-
-
-pid, fd = pty.fork()
-if pid == 0:
-    os.environ["TERM"] = "xterm-256color"
-    os.execv(BIN, [BIN, "-k", "test-key", "--theme", "dark",
-                   "--set", "display/markdown=true",
-                   "--set", "display/stream=false",
-                   "--set", "builtin_shell=true", "--set", "api=responses",
-                   "--set", "api_url=" + URL, "-m", "mock-model", "-i"])
-fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 100, 0, 0))
-
-buf = b""
-
-
-def drain(seconds):
-    global buf
-    end = time.monotonic() + seconds
-    while time.monotonic() < end:
-        if select.select([fd], [], [], 0.1)[0]:
-            try:
-                chunk = os.read(fd, 65536)
-                answer_da1(fd, chunk)
-            except OSError:
-                return
-            if not chunk:
-                return
-            buf += chunk
-
-
-def die(msg):
-    for t in tagged():                      # never leave them behind
-        try:
-            os.kill(int(t.split()[0]), 9)
-        except (OSError, ValueError):
-            pass
-    try:
-        os.kill(pid, 9)
-        os.waitpid(pid, 0)
-    except OSError:
-        pass
-    raise SystemExit(msg)
-
-
-# The session is ready once it draws its prompt.
-deadline = time.monotonic() + 20 * SCALE
-while time.monotonic() < deadline and "❯".encode() not in buf:
-    drain(0.2)
-if "❯".encode() not in buf:
-    die("the session never drew its prompt")
-if tagged():
-    die("tagged processes existed before the run: %r" % tagged())
-
-os.write(fd, b"run it\n")
-deadline = time.monotonic() + 20 * SCALE
-while time.monotonic() < deadline and len(tagged()) < 2:
-    drain(0.2)
-if len(tagged()) < 2:
-    die("the tool never started its children: %r" % tagged())
-
-buf = b""
-os.write(fd, b"\x03")
-
-# The ladder is SIGTERM then, after a grace period, SIGKILL. Allow well past
-# it: this asserts termination happens, not how fast.
-deadline = time.monotonic() + 20 * SCALE
-while time.monotonic() < deadline and tagged():
-    drain(0.2)
-
-left = tagged()
-if left:
-    die("cancelled tool left processes behind: %r" % left)
-
-# And the turn must actually end - a cancel that kills the tool but leaves the
-# turn running is the same hang from the user's side.
-deadline = time.monotonic() + 15 * SCALE
-while time.monotonic() < deadline and "❯".encode() not in buf:
-    drain(0.2)
-if "❯".encode() not in buf:
-    die("the prompt never came back after cancelling the tool")
-
-try:
-    os.kill(pid, 9)
-    os.waitpid(pid, 0)
-except OSError:
-    pass
-EOF
+pty_run "$TEST_DIR/pty.out" \
+    "$FYAI_BIN" -k test-key --theme dark \
+    --set display/markdown=true --set display/stream=false \
+    --set builtin_shell=true --set api=responses \
+    --set "api_url=$MOCK_URL/v1/responses" -m mock-model -i <<'PTY' ||
+steps:
+  - type: run it
+  - wait-file: "${TEST_DIR}/stubborn.pid"
+    contains: " ready"
+  - wait-file: "${TEST_DIR}/polite.pid"
+    contains: " ready"
+  - wait-screen: "…"
+  - write: "\x03"
+  - touch: "${TMPDIR}/check-children"
+  - wait-file: "${TEST_DIR}/children-state"
+    equals: exited
+    timeout: session
+  - wait-screen: "❯"
+PTY
+    fail "cancelled tool did not terminate cleanly: $(cat "$TEST_DIR/children-state" 2>/dev/null || true)"
+wait "$checker"
+checker=
 
 mock_stop 1
 pass

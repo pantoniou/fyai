@@ -15,7 +15,7 @@
       "action": {
        "type": "exec",
        "commands": [
-        "sh -c 'trap \"\" TERM; while :; do sleep 1; done' fyai-term-stubborn & sh -c 'sleep 120' fyai-term-polite & echo TOOL-RUNNING; wait"
+        "sh \"$PWD/term-child.sh\" stubborn & sh \"$PWD/term-child.sh\" polite & wait"
        ],
        "max_output_length": 65536
       }
