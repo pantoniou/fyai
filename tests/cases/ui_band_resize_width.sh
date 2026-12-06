@@ -17,13 +17,13 @@ cols: 100
 timeout: 60
 steps:
   - type: count
-  - wait: "⎿"
+  - wait-screen: "while ["
     timeout: 8
   - resize: "30x60"
-  - wait-gone: 'while ['
+  - wait-row: '⎿  for i in $(seq 1 20); do printf ''%s\n'' "$i"; sleep 0.1…'
   # Unblock the shell command only after the resize has completed.
   - touch: "${TEST_DIR}/resized"
-  - wait: FYAI_TEST_END_SHELL_BAND_HEAD_6f2c91a8
+  - wait-screen: FYAI_TEST_END_SHELL_BAND_HEAD_6f2c91a8
     timeout: session
 PTY
 
