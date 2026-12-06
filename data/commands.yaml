@@ -1141,9 +1141,10 @@ commands:
     description: |
       List the configured providers, the models of the catalogue, the
       deciders, the stored turns, the exchanges, or the ref log of the
-      branch. `models` leaves out the decision models, which cannot chat;
-      `decider-models` lists them, and `deciders` shows each decider with
-      its model.
+      branch. The model and provider lists show which providers have usable
+      credentials or can run without them. `models` leaves out the decision
+      models, which cannot chat. `decider-models` lists them, and `deciders`
+      shows each decider with its model.
 
       In a session, `sessions` lists the live shells and sub-agents, and
       `shells`, `agents`, `waits`, `monitors`, `daemons`, `questions`,
@@ -2785,7 +2786,7 @@ commands:
 
       - command: list
         title: list the models or the providers
-        description: List the models, or the providers, of the catalogue.
+        description: List catalogue models or providers with their credential availability.
         handler: catalog_list
         flags: [model-state]
         view: true
@@ -2803,7 +2804,7 @@ commands:
               x-fyai-meta: WHAT
             available:
               type: boolean
-              description: list only what has a credential here
+              description: list only providers that can run here, or their models
 
       - command: tools
         title: list the tools of a coding agent

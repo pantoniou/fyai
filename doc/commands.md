@@ -800,9 +800,10 @@ list providers, models, turns, exchanges, the ref log, or live work
 
 List the configured providers, the models of the catalogue, the
 deciders, the stored turns, the exchanges, or the ref log of the
-branch. `models` leaves out the decision models, which cannot chat;
-`decider-models` lists them, and `deciders` shows each decider with
-its model.
+branch. The model and provider lists show which providers have usable
+credentials or can run without them. `models` leaves out the decision
+models, which cannot chat. `decider-models` lists them, and `deciders`
+shows each decider with its model.
 
 In a session, `sessions` lists the live shells and sub-agents, and
 `shells`, `agents`, `waits`, `monitors`, `daemons`, `questions`,
@@ -2539,7 +2540,7 @@ list the models or the providers
 
 **Usage:** `fyai catalog list [--available] [WHAT]`
 
-List the models, or the providers, of the catalogue.
+List catalogue models or providers with their credential availability.
 
 ### Arguments
 
@@ -2551,7 +2552,7 @@ List the models, or the providers, of the catalogue.
 
 | Option | Description |
 | --- | --- |
-| `--available` | list only what has a credential here |
+| `--available` | list only providers that can run here, or their models |
 | `--output FORMAT` | write the result as markdown, json, or yaml; see `help output` |
 | `-h`, `--help` | show this help |
 
@@ -4992,9 +4993,10 @@ list providers, models, turns, exchanges, the ref log, or live work
 
 List the configured providers, the models of the catalogue, the
 deciders, the stored turns, the exchanges, or the ref log of the
-branch. `models` leaves out the decision models, which cannot chat;
-`decider-models` lists them, and `deciders` shows each decider with
-its model.
+branch. The model and provider lists show which providers have usable
+credentials or can run without them. `models` leaves out the decision
+models, which cannot chat. `decider-models` lists them, and `deciders`
+shows each decider with its model.
 
 In a session, `sessions` lists the live shells and sub-agents, and
 `shells`, `agents`, `waits`, `monitors`, `daemons`, `questions`,
@@ -6302,7 +6304,7 @@ list the models or the providers
 
 **Usage:** `/catalog list [--available] [WHAT]`
 
-List the models, or the providers, of the catalogue.
+List catalogue models or providers with their credential availability.
 
 ### Arguments
 
@@ -6314,7 +6316,7 @@ List the models, or the providers, of the catalogue.
 
 | Option | Description |
 | --- | --- |
-| `--available` | list only what has a credential here |
+| `--available` | list only providers that can run here, or their models |
 | `-h`, `--help` | show this help |
 
 ## /catalog tools
