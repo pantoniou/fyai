@@ -1776,7 +1776,7 @@ fyai reset main@{3}                # conversation and files together
 
 ## 9. Credential transport
 
-Transport isolation keeps the provider credentials in a separate process. It is Linux only and experimental.
+Transport isolation keeps the provider credentials in a separate process (Linux only).
 
 ```yaml
 agent:

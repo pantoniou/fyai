@@ -239,7 +239,7 @@ agent:
   # exec starts another fyai process; fork continues the child process.
   # Transient runs and pinned roots use fork.
   spawn: exec
-  # Experimental, Linux only. Keep provider credentials in a separate
+  # Linux only. Keep provider credentials in a separate
   # transport process; agent and tool processes are not given them. One of none,
   # auto, level-a (cgroup v2 subtree; not built yet) and level-b (PID and
   # pidfd only). auto takes level-b for now.

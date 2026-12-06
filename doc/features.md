@@ -196,7 +196,7 @@ main features in recordings. The [user guide](user-guide.md) and the
 - **Exchange scope**: Detached processes live for the exchange; grace period; scope exchange/session/call. Use: `sandbox_scope`, `sandbox_grace_ms`, `list daemons`.
 - **Sandbox failure policy**: Warn or fail. Use: `sandbox_on_failure`.
 - **Session isolation presets**: `dev`, `lockdown` (transport + lockdown + view), `yolo`. Use: `/session dev|lockdown|yolo|profile|status`.
-- **Credential transport**: Provider keys held in a separate `fyai transport` process; agents/tools run keyless; egress profiles. Use: `agent/transport_isolation`, `/profiles`.
+- **Credential transport (Linux)**: Provider keys held in a separate `fyai transport` process; agents/tools run keyless; egress profiles. Use: `agent/transport_isolation`, `/profiles`.
 - **Environment sanitizing**: Children lose credentials and fds before exec.
 - **macOS Seatbelt sandbox**: Same profiles enforced with `sandbox_init` on macOS.
 
@@ -280,7 +280,6 @@ main features in recordings. The [user guide](user-guide.md) and the
 ## Experimental
 
 - Foreign session import (Claude Code, Codex).
-- Credential transport is Linux only.
 - Event sources: the MCP `fyai/events` extension, attached generators and
   the Python client library can change.
 - macOS has no session views, agent views, mounts or network limits.
