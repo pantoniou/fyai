@@ -47,6 +47,7 @@ grep -q "expired" "$TEST_DIR/wait.out" ||
 # The lane is not blocked: a message sent after it is delivered.
 run_fyai session send --wait stored third one
 assert_status 0
+wait_requests 2
 "$PYTHON" -I - "$TEST_DIR/requests.jsonl" <<'PY' || fail "the model read the expired message, or missed the others"
 import json, sys
 reqs = [json.loads(l)["body"] for l in open(sys.argv[1])]
