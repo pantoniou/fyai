@@ -211,6 +211,44 @@ Resuming restores the conversation and the branch configuration. It does not
 change the working directory of the process, and it does not move arena `HEAD`:
 a resumed session is selected for that invocation, exactly as `--branch` is.
 
+### Resuming after the terminal restarts
+
+A terminal that supports the Program Resume Protocol (OSC 7577), such as Rex,
+gives the first process of each pane a token in `OSC7577_TOKEN`. An interactive
+session that has a stored branch reports `fyai resume BRANCH` and the directory
+the branch started in. After a restart the terminal can run that command in the
+pane: it rejoins the live session at its server, or starts the session from the
+store when the server is gone.
+
+- The record is removed when you quit and when you run `/background` or
+  `/detach`. It is kept when the terminal ends (SIGHUP, SIGTERM, a lost
+  terminal), because that is when it is needed.
+- The record holds only the path of the program, `resume`, the branch name and
+  the directory. It holds no key, prompt or setting. A session that needs a
+  state or arena directory that the new terminal does not provide does not
+  resume.
+- fyai takes the token out of its environment at start. No tool, MCP server,
+  editor or shell that fyai starts can report for the terminal. A restart of
+  fyai itself (`/reload`, the credential transport, attach) passes the token on
+  to the next image only.
+- Without the token, or in `serve`, a worker or a batch run, nothing is
+  reported. `fyai config set display/resume_report off` never reports, and
+  `always` also reports as root, which `auto` (the default) does not.
+- The terminal decides whether to resume. Rex resumes only commands that a
+  trust rule names, and it ships none for fyai yet. Until it does, add one to
+  `init.lua` of the Rex server (the rule format is on the Resume Rules page of
+  the Rex documentation; this rule has not been tried against a Rex release):
+
+  ```lua
+  rex.set("resume.trust.fyai", {
+    command = { "fyai", "resume", rex.match.name },
+  })
+  ```
+
+  The rule has no flags, so Rex runs `fyai resume BRANCH` and nothing more.
+  Rex does not trust a program that runs under another program that is not a
+  shell, such as a sandbox, and it does not resume as root.
+
 With no argument, `resume` opens the branch hierarchy over the whole window
 and selects the most recently used session. Branch name components form
 collapsible groups.

@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Terminal program resume (OSC 7577).** In a terminal that offers the
+  Program Resume Protocol, such as Rex, an interactive session reports
+  `fyai resume BRANCH` and the directory of the branch, so that the terminal
+  can bring the session back after a restart. The command rejoins the live
+  session of a server, or starts it from the store. fyai removes the record
+  when the user quits or runs `/background`, and keeps it when the terminal
+  ends. The terminal token is taken out of the environment at start, so no
+  tool, MCP server or other child process can inherit it.
+
 ## 0.5.2 - 2026-11-24
 
 ### Changed

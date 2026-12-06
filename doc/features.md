@@ -16,6 +16,7 @@ main features in recordings. The [user guide](user-guide.md) and the
 - **Pre-supplied answers**: Answer `ask_user` questions in advance for scripted runs. Use: `--answer`.
 - **Image on the command line**: Attach an image to the prompt. Use: `--image FILE`.
 - **Resume a session**: Continue a stored (or live) session; picker, by name, `--last`, `--all` dirs. Use: `fyai resume`, `/resume` (`/switch`).
+- **Terminal program resume (OSC 7577)**: In a terminal that offers the protocol (Rex), report `fyai resume BRANCH` so the pane comes back in the same session after a restart. Needs a trust rule at the terminal.
 - **Sessions per directory**: A session records its start directory; resume offers that directory's sessions first. Use: `resume --all`.
 - **Config inherited by new sessions**: A new session takes the config of the branch last updated in this directory.
 - **Repository instructions**: `AGENTS.md` then `CLAUDE.md` are folded into the system prompt.
