@@ -1057,10 +1057,11 @@ static int remote_view_run(struct remote_client *client, bool watch)
 	}
 	client->released = fyai_remote_ui_released(client->view);
 	/*
-	 * Explicit quit terminates our split worker; terminal hangup leaves it
-	 * to hand itself off to a server.
+	 * Explicit quit and SIGTERM end the split worker. A terminal hangup
+	 * lets the worker hand off to a server.
 	 */
-	if (rc == 1 && !client->released && client->split)
+	if (client->split && !client->released &&
+	    (rc == 1 || ctx->loop->terminate_signo == SIGTERM))
 		remote_quit_send(client);
 	left = fyai_remote_ui_take_left(client->view, &parked);
 	fyai_remote_ui_close(client->view);

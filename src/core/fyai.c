@@ -87,6 +87,7 @@ static enum fyai_event_action fyai_signal_cb(const struct fyai_event *ev)
 		return FYAIEA_CONTINUE;
 	ctx->loop->interrupt_pending = true;
 	ctx->loop->terminate_pending = true;
+	ctx->loop->terminate_signo = ev->signo;
 	fyai_ui_signal(ctx, ev->signo);
 	return FYAIEA_CONTINUE;
 }

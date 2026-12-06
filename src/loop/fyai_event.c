@@ -579,6 +579,7 @@ void fyai_loop_reset_interrupt(struct fyai_loop *loop)
 	loop->interrupt_seq = 0;
 	loop->interrupt_seen = 0;
 	loop->terminate_pending = false;
+	loop->terminate_signo = 0;
 }
 
 void fyai_event_loop_destroy(struct fyai_event_loop *el)

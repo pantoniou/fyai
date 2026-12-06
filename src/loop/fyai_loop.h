@@ -73,6 +73,7 @@ struct fyai_loop {
 	sig_atomic_t interrupt_seen;
 	/* A request that ends the invocation: SIGTERM, or a cancel of an agent. */
 	bool terminate_pending;
+	int terminate_signo;		/* zero for termination without a signal */
 	/* The diagnostic output of the loop dump (SIGUSR2). */
 	int dump_fd;
 	char *dump_dir, *dump_file;	/* the dump file; NULL for dump_fd */
