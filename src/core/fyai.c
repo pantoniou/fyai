@@ -65,6 +65,7 @@
 #include "fyai_storage.h"
 #include "fyai_stream.h"
 #include "fyai_transport_boot.h"
+#include "fyai_transport_client.h"
 #include "fyai_xfer.h"
 #include "fyai_terminal.h"
 #include "fyai_terminal_session.h"
@@ -2801,6 +2802,28 @@ int fyai_curl_easy_reinit(struct fyai_ctx *ctx)
 	return 0;
 }
 
+bool fyai_cfg_session_mode(const struct fyai_cfg *cfg)
+{
+	return cfg->interactive ||
+	       (cfg->cmd.run == FYAI_RUN_CMD &&
+		fyai_cmd_state_is(&cfg->cmd.reg, "claude-sdk") &&
+		fy_get(cfg->cmd.reg.args, "remote_worker", false));
+}
+
+bool fyai_credential_available(const struct fyai_ctx *ctx)
+{
+	const struct fyai_cfg *cfg = ctx->cfg;
+
+	if (cfg->no_auth || fyai_api_local(cfg->api_mode))
+		return true;
+	if (cfg->auth_mode == FYAI_AUTH_CHATGPT && !cfg->chatgpt_auth)
+		return false;
+	if (ctx->transport && ctx->transport->client)
+		return ctx->link->transport_credential &&
+		       fyai_tclient_alive(ctx->transport->client);
+	return !fy_str_empty(cfg->api_key) || cfg->chatgpt_auth;
+}
+
 /* A run with no transport has no request state: there is nothing to apply. */
 int fyai_request_state_apply(struct fyai_ctx *ctx)
 {
@@ -2828,11 +2851,14 @@ int fyai_request_state_apply(struct fyai_ctx *ctx)
 		ctx->link->auth_header = NULL;
 	}
 	ctx->tools = fy_invalid;
+	ctx->link->transport_credential = ctx->transport->client &&
+		fyai_transport_have_credential(ctx->transport, cfg);
 
 	/* A local server without authentication gets no API-key header. */
-	if (!cfg->chatgpt_auth && !cfg->no_auth && !ctx->transport->client &&
+	if (!cfg->chatgpt_auth && cfg->auth_mode != FYAI_AUTH_CHATGPT &&
+	    !cfg->no_auth && !ctx->transport->client &&
 	    !grammar->cli &&
-	    (!cfg->interactive || (cfg->api_key && *cfg->api_key))) {
+	    (!fyai_cfg_session_mode(cfg) || !fy_str_empty(cfg->api_key))) {
 		ctx->link->auth_header = grammar->key_header ?
 			make_header(fy_sprintfa("%s: ", grammar->key_header),
 				    cfg->api_key) :
@@ -3672,15 +3698,16 @@ int fyai_prompt_interactive(struct fyai_ctx *ctx)
 				break;
 			continue;
 		}
-		if (!fyai_credential_available(ctx)) {
-			fyai_error(ctx, "no API key or ChatGPT login is available");
+		/* The turn starts from what the branch holds now. */
+		if (fyai_session_follow(ctx)) {
 			fyai_ui_diag_drain(ctx, "error");
 			free(line);
 			line = NULL;
 			continue;
 		}
-		/* The turn starts from what the branch holds now. */
-		if (fyai_session_follow(ctx)) {
+		if (!fyai_credential_available(ctx)) {
+			fyai_error(ctx, "no API key or ChatGPT login is available for provider '%s'",
+				   ctx->cfg->provider ? ctx->cfg->provider : "?");
 			fyai_ui_diag_drain(ctx, "error");
 			free(line);
 			line = NULL;

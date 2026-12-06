@@ -2787,6 +2787,7 @@ commands:
         title: list the models or the providers
         description: List the models, or the providers, of the catalogue.
         handler: catalog_list
+        flags: [model-state]
         view: true
         while_busy: run
         arguments:

@@ -448,7 +448,7 @@ int fyai_transport_bootstrap(struct fyai_cfg *cfg, int argc, char **argv)
 	struct admit_arg admit;
 	struct boot b = { .cfg = cfg };
 	const char *why = NULL;
-	bool login = false, has_credential;
+	bool login, has_credential, session = fyai_cfg_session_mode(cfg);
 	char **nargv = NULL, fdbuf[16];
 	int ctl[2] = { -1, -1 }, agent[2] = { -1, -1 };
 	pid_t pid = -1;
@@ -475,11 +475,6 @@ int fyai_transport_bootstrap(struct fyai_cfg *cfg, int argc, char **argv)
 			     "level-a, or level-b", cfg->agent_transport_isolation);
 	if (level == FYAI_TL_NONE)
 		return 0;
-	/* An idle interactive run can wait for a provider key. */
-	if (cfg->interactive && !cfg->no_auth &&
-	    !fyai_api_local(cfg->api_mode) &&
-	    fy_str_empty(cfg->api_key) && !transport_wants_chatgpt(cfg))
-		return 0;
 	/* The host is asked for the best it has; a level that it lacks is an error. */
 	if (level == FYAI_TL_AUTO)
 		level = FYAI_TL_B;
@@ -488,21 +483,24 @@ int fyai_transport_bootstrap(struct fyai_cfg *cfg, int argc, char **argv)
 		goto err;
 
 	/* The transport resolves the login source without exposing its tokens. */
-	if (transport_wants_chatgpt(cfg)) {
+	login = transport_wants_chatgpt(cfg) && !cfg->no_auth &&
+		!fyai_api_local(cfg->api_mode);
+	if (login) {
 		rc = fyai_auth_chatgpt_eligible(cfg, &why);
-		fyai_cfg_error_check(cfg, !rc, err, "%s", why);
+		fyai_cfg_error_check(cfg, !rc || session, err, "%s", why);
+		login = !rc;
+	}
+	if (login) {
 		cfg->api_key_ref = FYAI_AUTH_CHATGPT_REF;
 		cfg->chatgpt_auth = true;
 		cfg->api_url = fyai_auth_chatgpt_url();
-		login = true;
-	} else {
-		/* A local program holds its own login (fyai_claude_cli.c). */
-		has_credential = cfg->no_auth || !fy_str_empty(cfg->api_key) ||
-				 fyai_api_local(cfg->api_mode);
-		fyai_cfg_error_check(cfg, has_credential,
-				     err, "no API key: credential isolation needs "
-				     "an API key, a login, or a provider that takes none");
 	}
+	/* A local program holds its own login (fyai_claude_cli.c). */
+	has_credential = login || cfg->no_auth || !fy_str_empty(cfg->api_key) ||
+			 fyai_api_local(cfg->api_mode);
+	fyai_cfg_error_check(cfg, has_credential || session,
+			     err, "no API key: credential isolation needs "
+			     "an API key, a login, or a provider that takes none");
 
 	rc = fyai_transport_profiles_add(&grant, cfg, &why);
 	if (rc) {
@@ -529,7 +527,7 @@ int fyai_transport_bootstrap(struct fyai_cfg *cfg, int argc, char **argv)
 	ctl[1] = -1;
 
 	rc = boot_send(&b, build_init, &level, -1, &why);
-	if (!rc && login) {
+	if (!rc && login && !session) {
 		rc = boot_send(&b, build_probe, (void *)FYAI_AUTH_CHATGPT_REF, -1, &why);
 		if (!rc && !b.found) {
 			why = cfg->auth_mode == FYAI_AUTH_CHATGPT ?

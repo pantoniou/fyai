@@ -141,6 +141,7 @@ bool fyai_session_working(struct fyai_ctx *ctx);
  * configuration that changed applies. Returns 0, or -1 with a diagnostic.
  */
 int fyai_session_follow(struct fyai_ctx *ctx);
+int fyai_session_refresh_credentials(struct fyai_ctx *ctx);
 /* Hand off active session to server and exec @next ("" = new, else target). */
 int fyai_session_leave(struct fyai_ctx *ctx, const char *next);
 int fyai_session_branch_switch(struct fyai_ctx *ctx, const char *name,

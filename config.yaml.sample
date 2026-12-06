@@ -553,7 +553,7 @@ display:
   # Gitgraph label fit: legend moves labels, shrink compresses, clip crops.
   # Tree layout clips long labels for every fit policy.
   diagram_fit: legend
-  prompt_bottom: " {model}{effort} · {provider} · {api}{summary}{temp}{tokens}{cache}{cost}{isolation}{view}"
+  prompt_bottom: " {model}{effort} · {provider}{credential} · {api}{summary}{temp}{tokens}{cache}{cost}{isolation}{view}"
   # Work-pane tile arrangement: auto, columns, stack, main-top, or main-left.
   work_layout: auto
   work_columns: 0

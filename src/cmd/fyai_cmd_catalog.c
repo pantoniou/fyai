@@ -49,7 +49,7 @@ int fyai_cmd_catalog_list(struct fyai_cmd_call *call, fy_generic *result)
 	call->renderopts = !strcmp(what, "providers") ?
 		fy_mapping(call->gb, "title", "Providers",
 			   "keys", fy_sequence(call->gb, "name", "root_url",
-					       "protocols"),
+					       "protocols", "available"),
 			   "columns", fy_mapping(call->gb,
 				"root_url", fy_mapping(call->gb, "name",
 						       "Root URL"))) :
@@ -57,7 +57,7 @@ int fyai_cmd_catalog_list(struct fyai_cmd_call *call, fy_generic *result)
 			   "keys", fy_sequence(call->gb, "name",
 					       "context_window",
 					       "max_output_tokens",
-					       "key_provider"));
+					       "available_providers"));
 	return 0;
 }
 

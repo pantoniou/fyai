@@ -27,6 +27,9 @@
 #include "fyai_markdown.h"
 #include "fyai_schema.h"
 #include "fyai_secret.h"
+#include "fyai_auth.h"
+#include "fyai_cred.h"
+#include "fyai_transport_cfg.h"
 #include "fyai_storage.h"
 #include "fyai_tool_spec.h"
 #include "fyai_tools.h"
@@ -1259,67 +1262,77 @@ err:
 	return NULL;
 }
 
-/*
- * True when a model request to the provider @name can be authenticated from
- * here: its key variable is set, the kernel keyring holds its key, or the
- * run has a login or no authentication for it. A credential transport holds
- * keys this image cannot see, so it counts as present.
- */
-static bool catalog_provider_keyed(struct fyai_ctx *ctx, const char *name)
+bool fyai_catalog_provider_available(struct fyai_ctx *ctx, const char *name)
 {
 	const struct fyai_cfg *cfg = ctx->cfg;
-	const char *env, *val;
-	char *secret = NULL;
-	size_t len = 0;
+	struct fyai_cfg source = *cfg;
+	struct curl_slist *headers = NULL;
+	char ref[512], *secret = NULL;
+	size_t len;
+	const char *why;
+	bool selected = cfg->provider && !strcmp(cfg->provider, name);
 	int rc;
 
+	if (selected && ctx->link->curl)
+		return fyai_credential_available(ctx);
+	if (ctx->transport->client && ctx->transport->ctl <= STDERR_FILENO)
+		return false;
+	if (!selected) {
+		source.provider = name;
+		source.api_key = NULL;
+		source.api_key_ref = NULL;
+		source.no_auth = false;
+	}
+	if (selected && (cfg->no_auth || fyai_api_local(cfg->api_mode)))
+		return true;
+	if (cfg->auth_mode != FYAI_AUTH_CHATGPT) {
+		if (!fy_str_empty(source.api_key))
+			return true;
+		if (fyai_transport_credential_source(&source, ref, sizeof(ref))) {
+			if (ctx->transport->client) {
+				if (fyai_transport_have_source(ctx->transport, ref))
+					return true;
+			} else {
+				rc = fyai_cred_get(ctx->cred, ref, &secret, &headers);
+				len = secret ? strlen(secret) : 0;
+				fyai_secret_clear_and_free(&secret, &len);
+				curl_slist_free_all(headers);
+				if (!rc)
+					return true;
+			}
+		}
+	}
+	if (cfg->auth_mode == FYAI_AUTH_API_KEY || strcmp(name, "openai") ||
+	    (selected && fyai_auth_chatgpt_eligible(cfg, &why)))
+		return false;
 	if (ctx->transport->client)
-		return true;
-	if (cfg->provider && !strcmp(cfg->provider, name) &&
-	    (cfg->chatgpt_auth || cfg->no_auth))
-		return true;
-	env = fyai_config_provider_env_key(ctx->cfg->gb, name);
-	if (!env)
-		return false;
-	val = getenv(env);
-	if (val && *val)
-		return true;
-	rc = fyai_secret_kernel_get(fy_sprintfa("fyai:api-key/%s", name),
-				    &secret, &len);
-	if (rc != FYAI_SECRET_OK)
-		return false;
-	fyai_secret_clear_and_free(&secret, &len);
-	return true;
+		return fyai_transport_have_source(ctx->transport, FYAI_AUTH_CHATGPT_REF);
+	return fyai_auth_login_available(ctx->cred);
 }
 
-/*
- * The name of a keyed provider that offers the model @model, interned in
- * @gb, else "". @keyed is the sequence of the keyed providers.
- */
-static const char *catalog_model_key_provider(struct fy_generic_builder *gb,
-					      fy_generic keyed,
-					      const char *model)
+static fy_generic catalog_model_key_providers(struct fy_generic_builder *gb,
+					       fy_generic keyed, fy_generic model)
 {
-	fy_generic p, o, v;
+	fy_generic p, o, names = fy_seq_empty;
 
 	fy_foreach(p, keyed) {
 		fy_foreach(o, fy_get(p, "models", fy_invalid)) {
-			v = fy_get(o, "canonical_id", fy_invalid);
-			if (!fy_is_string(v) || strcmp(fy_castp(&v, ""), model))
+			if (!fy_equal(fy_get(o, "canonical_id", fy_invalid), model))
 				continue;
-			v = fy_get(p, "name", fy_invalid);
-			return fy_gb_intern_string(gb, fy_castp(&v, ""));
+			names = fy_append(gb, names, fy_get(p, "name", fy_invalid));
+			break;
 		}
 	}
-	return "";
+	return names;
 }
 
 fy_generic fyai_catalog_list_data(struct fyai_ctx *ctx,
 				  struct fy_generic_builder *gb,
 				  const char *what, bool available)
 {
-	fy_generic cat, rows, m, p, e, protocols, keyed, v;
-	const char *name, *key;
+	fy_generic cat, rows, m, p, e, protocols, keyed, v, names, key;
+	const char *name;
+	bool ready;
 
 	cat = fyai_catalog_effective(ctx->bstate->catalog, ctx->cfg->gb);
 	fyai_error_check(ctx, fy_is_valid(cat), err, "none available");
@@ -1328,7 +1341,8 @@ fy_generic fyai_catalog_list_data(struct fyai_ctx *ctx,
 		fy_foreach(p, fy_get(cat, "providers", fy_invalid)) {
 			v = fy_get(p, "name", fy_invalid);
 			name = fy_castp(&v, "");
-			if (available && !catalog_provider_keyed(ctx, name))
+			ready = fyai_catalog_provider_available(ctx, name);
+			if (available && !ready)
 				continue;
 			protocols = fy_seq_empty;
 			fy_foreach(e, fy_get(p, "endpoints", fy_invalid))
@@ -1337,7 +1351,7 @@ fy_generic fyai_catalog_list_data(struct fyai_ctx *ctx,
 			rows = fy_append(gb, rows, fy_mapping(gb,
 				"name", fy_get(p, "name", fy_invalid),
 				"root_url", fy_get(p, "root_url", ""),
-				"protocols", protocols));
+				"protocols", protocols, "available", ready));
 		}
 		return rows;
 	}
@@ -1345,21 +1359,21 @@ fy_generic fyai_catalog_list_data(struct fyai_ctx *ctx,
 	fy_foreach(p, fy_get(cat, "providers", fy_invalid)) {
 		v = fy_get(p, "name", fy_invalid);
 		name = fy_castp(&v, "");
-		if (catalog_provider_keyed(ctx, name))
+		if (fyai_catalog_provider_available(ctx, name))
 			keyed = fy_append(gb, keyed, p);
 	}
 	fy_foreach(m, fy_get(cat, "models", fy_invalid)) {
 		v = fy_get(m, "name", fy_invalid);
-		name = fy_castp(&v, "");
-		key = catalog_model_key_provider(gb, keyed, name);
-		if (available && !*key)
+		names = catalog_model_key_providers(gb, keyed, v);
+		key = fy_get(names, 0, fy_value(""));
+		if (available && fy_empty(names))
 			continue;
 		rows = fy_append(gb, rows, fy_mapping(gb,
 			"name", fy_get(m, "name", fy_invalid),
 			"context_window", fy_get(m, "context_window", 0LL),
 			"max_output_tokens", fy_get(m, "max_output_tokens",
 						    0LL),
-			"key_provider", key));
+			"key_provider", key, "available_providers", names));
 	}
 	return rows;
 err:

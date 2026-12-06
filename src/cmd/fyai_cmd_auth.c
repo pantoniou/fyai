@@ -23,6 +23,7 @@
 #include "fyai_transport_boot.h"
 #include "fyai_ui.h"
 #include "fyai_sink.h"
+#include "fyai_session.h"
 
 #define FYAI_MODULE FYAIEM_AUTH
 
@@ -89,6 +90,12 @@ int fyai_cmd_auth_usage(struct fyai_cmd_call *call, fy_generic *result)
 			       call->format != FYAI_CMD_OUT_MARKDOWN, result);
 }
 
+static int auth_session_refresh(struct fyai_cmd_call *call)
+{
+	return call->surface == FYAI_CMD_SESSION ?
+		fyai_session_refresh_credentials(fyai_cmd_call_ctx(call)) : 0;
+}
+
 static void auth_logout_complete(struct fyai_auth_logout_request *request,
 				 void *userdata)
 {
@@ -98,6 +105,8 @@ static void auth_logout_complete(struct fyai_auth_logout_request *request,
 	if (!fyai_auth_logout_done(request))
 		return;
 	rc = fyai_auth_logout_collect(request);
+	if (!rc)
+		rc = auth_session_refresh(call);
 	fyai_cmd_done(call, rc ? -1 : 0,
 		      rc ? fy_invalid : fy_mapping(call->gb, "logged_out", true));
 }
@@ -123,7 +132,7 @@ int fyai_cmd_auth_logout(struct fyai_cmd_call *call, fy_generic *result)
 	if (fyai_cmd_call_ctx(call)->transport->client) {
 		fy_generic data;
 
-		if (auth_forward(call, "logout", &data))
+		if (auth_forward(call, "logout", &data) || auth_session_refresh(call))
 			return -1;
 		*result = fy_mapping(call->gb, "logged_out", true);
 		return 0;
@@ -154,6 +163,8 @@ static void auth_login_complete(struct fyai_auth_login_request *request,
 	rc = fyai_auth_login_collect(request);
 	if (rc)
 		fyai_error(fyai_cmd_call_ctx(call), "login failed");
+	else
+		rc = auth_session_refresh(call);
 	fyai_cmd_done(call, rc ? -1 : 0,
 		      rc ? fy_invalid : fy_mapping(call->gb, "login", true));
 }
@@ -195,12 +206,15 @@ static void auth_child_exited(void *userdata, int exit_code, int signal)
 {
 	struct auth_child *child = userdata;
 	struct fyai_cmd_call *call = child->call;
+	int rc = -1;
 
 	child->session = NULL;
 	if (exit_code || signal)
 		fyai_error(fyai_cmd_call_ctx(call), "login failed; its output is in its tile");
-	fyai_cmd_done(call, exit_code || signal ? -1 : 0,
-		      exit_code || signal ? fy_invalid :
+	else
+		rc = auth_session_refresh(call);
+	fyai_cmd_done(call, rc ? -1 : 0,
+		      rc ? fy_invalid :
 		      fy_mapping(call->gb, "login", true));
 }
 

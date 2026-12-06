@@ -7,6 +7,7 @@
 #ifndef FYAI_LINK_H
 #define FYAI_LINK_H
 
+#include <stdbool.h>
 #include <curl/curl.h>
 
 struct fyai_claude_cli;
@@ -32,6 +33,7 @@ struct fyai_link {
 	CURL *curl;
 	struct curl_slist *headers;
 	char *auth_header;
+	bool transport_credential;	/* selected source when request state was applied */
 	char *user_agent;
 	/* The curl multi state of this run; it stands on the loop. */
 	struct fyai_curl_state *curl_state;

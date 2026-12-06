@@ -130,6 +130,7 @@ time_t fyai_auth_store_due_at(const struct fyai_cred *cred);
 bool fyai_auth_store_valid(const struct fyai_cred *cred);
 const char *fyai_auth_store_token(const struct fyai_cred *cred);
 /* True when the loaded login holds a registration that authorizes the plan. */
+bool fyai_auth_login_available(struct fyai_cred *cred);
 bool fyai_auth_store_ready(const struct fyai_cred *cred);
 /* The credential source that names the login held by the transport. */
 #define FYAI_AUTH_CHATGPT_REF "oauth:chatgpt"

@@ -187,7 +187,7 @@ static inline fy_generic fyai_generic_or_null(fy_generic v)
 /* Interactive prompt bubble: an empty prompt marker/top row keep the built-in
  * defaults; the bottom row is a {key} template reproducing the classic banner. */
 #define DEFAULT_PROMPT_BOTTOM \
-	" {model}{effort} · {provider} · {api}{summary}{temp}" \
+	" {model}{effort} · {provider}{credential} · {api}{summary}{temp}" \
 	"{tokens}{cache}{cost}{isolation}{view}"
 #define DEFAULT_PROMPT_TOP " {fleet}{location}{sandbox}"
 /* Streaming markdown render cadence / colour / theme defaults. */
@@ -1047,18 +1047,10 @@ int fyai_request_state_apply(struct fyai_ctx *ctx);
  */
 int fyai_curl_easy_reinit(struct fyai_ctx *ctx);
 
-/*
- * True if a model request can be authenticated: this image holds a key, a
- * ChatGPT login, or needs none, or the key is at the credential transport,
- * which this image cannot see.
- */
-static inline bool fyai_credential_available(const struct fyai_ctx *ctx)
-{
-	const struct fyai_cfg *cfg = ctx->cfg;
+/* True for a local prompt or the worker of an interactive session. */
+bool fyai_cfg_session_mode(const struct fyai_cfg *cfg);
 
-	return (cfg->api_key && *cfg->api_key) || cfg->chatgpt_auth ||
-	       cfg->no_auth || ctx->transport->client ||
-	       fyai_api_local(cfg->api_mode);
-}
+/* True if the selected endpoint has a usable credential or needs none. */
+bool fyai_credential_available(const struct fyai_ctx *ctx);
 
 #endif

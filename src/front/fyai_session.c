@@ -1098,7 +1098,8 @@ static int session_model(struct fyai_ctx *ctx, const char *name, bool live,
 		return -1;
 	session_login_ref(&tmp);
 	/* Only a live session sends the next request with it. */
-	if (live && !fyai_transport_have_credential(ctx->transport, &tmp) &&
+	if (live && (!fyai_cfg_session_mode(cfg) || !persist) &&
+	    !fyai_transport_have_credential(ctx->transport, &tmp) &&
 	    !session_chatgpt_capable(cfg, &tmp)) {
 		fyai_error(ctx, "model: no API key for provider '%s' (set %s%s)",
 			   tmp.provider ? tmp.provider : "?",
@@ -1205,7 +1206,8 @@ int fyai_session_api(struct fyai_ctx *ctx, const char *arg, bool live)
 		return -1;
 	session_login_ref(&tmp);
 	/* Only a live session sends the next request with it. */
-	if (live && !fyai_transport_have_credential(ctx->transport, &tmp) &&
+	if (live && !fyai_cfg_session_mode(cfg) &&
+	    !fyai_transport_have_credential(ctx->transport, &tmp) &&
 	    !session_chatgpt_capable(cfg, &tmp)) {
 		fyai_error(ctx, "api: no API key for provider '%s' (set %s%s)",
 			   tmp.provider ? tmp.provider : "?",
@@ -1754,7 +1756,7 @@ static void session_token_count(char *buf, size_t size, long long tokens)
 		snprintf(buf, size, "%lld", tokens);
 }
 
-#define SESSION_HEADER_VARS	18
+#define SESSION_HEADER_VARS	19
 
 /*
  * Colour and expand the header and the status from @vars, the
@@ -1814,6 +1816,7 @@ static int session_header_expand(struct fyai_ctx *ctx,
 	/* The name of the profile takes a colour, and is escaped, as the layout does. */
 	top_vars[16] = vars[16];
 	top_vars[17] = vars[17];
+	top_vars[18] = vars[18];
 	if (colour_ok && profile) {
 		name_c = session_series_text(cfg, 13, profile, true);
 		colour_ok = name_c && asprintf(&sandbox_c, " · sandbox %s", name_c) >= 0;
@@ -1937,6 +1940,8 @@ fy_generic fyai_session_values(struct fyai_ctx *ctx,
 	model = fyai_agents_model(ctx) ? fyai_agents_model(ctx) : cfg->model;
 	v = session_put_str(gb, v, "model", model);
 	v = session_put_str(gb, v, "provider", cfg->provider);
+	v = session_put(gb, v, "available",
+			fy_value(gb, fyai_credential_available(ctx)));
 	v = session_put_str(gb, v, "effort",
 			    fy_str_empty(cfg->reasoning_effort) ? NULL :
 			    cfg->reasoning_effort);
@@ -2158,6 +2163,8 @@ int fyai_session_header_format(struct fyai_ctx *ctx, fy_generic values,
 	back = fy_str_empty(text) ? NULL : fyai_prompt_literal(text);
 	vars[17] = (struct fyai_tmpl_var){ "fleet", back ?
 		fy_sprintfa("jumped from %s · /root returns · ", back) : "" };
+	vars[18] = (struct fyai_tmpl_var){ "credential", attached ? "" :
+		fy_get(values, "available", false) ? " (ready)" : " (no credentials)" };
 	if (attached) {
 		vars[1].val = "agent";
 		vars[2].val = fy_get(values, "attached_state", (const char *)NULL);
@@ -2382,6 +2389,21 @@ rollback:
 
 err_out:
 	return -1;
+}
+
+int fyai_session_refresh_credentials(struct fyai_ctx *ctx)
+{
+	int rc;
+
+	if (ctx->cfg->api_key_auto)
+		ctx->cfg->api_key = NULL;
+	rc = fyai_config_rederive(ctx);
+	if (!rc)
+		rc = fyai_auth_resolve(ctx);
+	if (!rc)
+		rc = fyai_request_state_apply(ctx);
+	fyai_session_banner_update(ctx);
+	return rc;
 }
 
 int fyai_session_follow(struct fyai_ctx *ctx)

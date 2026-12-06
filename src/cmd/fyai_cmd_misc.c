@@ -204,6 +204,8 @@ static fy_generic list_providers(struct fyai_cmd_call *call)
 		}
 		rows = fy_append(gb, rows, fy_mapping(gb,
 			"name", name, "active", active, "models", models,
+			"available", fyai_catalog_provider_available(
+				fyai_cmd_call_ctx(call), fy_castp(&name, "")),
 			"active_model", active_model));
 	}
 	return rows;
@@ -238,10 +240,16 @@ static fy_generic list_models(struct fyai_cmd_call *call, bool full,
 {
 	struct fyai_cfg *cfg = fyai_cmd_call_ctx(call)->cfg;
 	struct fy_generic_builder *gb = call->gb;
-	fy_generic cat, m, p, o, rows, names, name;
+	fy_generic cat, m, p, o, rows, names, name, ready, ready_names, provider;
 	bool active;
 
 	cat = fyai_catalog_effective(cfg->catalog, gb);
+	ready = fy_map_empty;
+	fy_foreach(p, fy_get(cat, "providers", fy_invalid)) {
+		provider = fy_get(p, "name", fy_invalid);
+		ready = fy_assoc(gb, ready, provider, fyai_catalog_provider_available(
+			fyai_cmd_call_ctx(call), fy_castp(&provider, "")));
+	}
 	rows = fy_seq_empty;
 	fy_foreach(m, fy_get(cat, "models", fy_invalid)) {
 		if (fyai_catalog_model_has_cap(m, "decisions") != decisions)
@@ -249,13 +257,16 @@ static fy_generic list_models(struct fyai_cmd_call *call, bool full,
 		name = fy_get(m, "name", fy_invalid);
 		active = false;
 		names = fy_seq_empty;
+		ready_names = fy_seq_empty;
 		fy_foreach(p, fy_get(cat, "providers", fy_invalid)) {
 			fy_foreach(o, fy_get(p, "models", fy_invalid)) {
 				if (!fy_equal(fy_get(o, "canonical_id",
 						     fy_invalid), name))
 					continue;
-				names = fy_append(gb, names,
-						  fy_get(p, "name", fy_invalid));
+				provider = fy_get(p, "name", fy_invalid);
+				names = fy_append(gb, names, provider);
+				if (fy_get(ready, provider, false))
+					ready_names = fy_append(gb, ready_names, provider);
 				active |= list_model_active(cfg, p, name);
 				break;
 			}
@@ -264,6 +275,7 @@ static fy_generic list_models(struct fyai_cmd_call *call, bool full,
 			"name", name,
 			"active", active,
 			"providers", names,
+			"available_providers", ready_names,
 			"context_window", fy_get(m, "context_window", 0LL),
 			"max_output_tokens", fy_get(m, "max_output_tokens", 0LL),
 			"open_source", fy_get(m, "open_source", false),
@@ -366,11 +378,12 @@ static fy_generic list_renderopts(struct fy_generic_builder *gb,
 					"no models" : "no decision models",
 			"keys", full ?
 				fy_sequence(gb, "name", "display_name",
-					    "providers", "context_window",
+					    "providers", "available_providers",
+					    "context_window",
 					    "max_output_tokens", "open_source",
 					    "modalities", "capabilities") :
 				fy_sequence(gb, "name", "providers",
-					    "context_window",
+					    "available_providers", "context_window",
 					    "max_output_tokens", "open_source"),
 			"columns", fy_mapping(gb,
 				"name", fy_mapping(gb, "name", "Model"),
@@ -389,7 +402,7 @@ static fy_generic list_renderopts(struct fy_generic_builder *gb,
 	    !strcmp(what, "messages") || !strcmp(what, "sources"))
 		return fy_mapping(gb, "empty", "none");
 	return fy_mapping(gb, "empty", "no providers configured",
-		"keys", fy_sequence(gb, "name", "models"),
+		"keys", fy_sequence(gb, "name", "available", "models"),
 		"columns", fy_mapping(gb,
 			"name", fy_mapping(gb, "name", "Provider")));
 }
@@ -482,12 +495,16 @@ int fyai_cmd_list(struct fyai_cmd_call *call, fy_generic *result)
 	struct fyai_ctx *ctx = fyai_cmd_call_ctx(call);
 	const char *what = fyai_cmd_arg_str(call, "what");
 	bool full = fyai_cmd_arg_bool(call, "full");
+	const char *why;
 	struct fyai_auth_models_request *request;
 	fy_generic rows, live;
 
 	live = list_live(ctx, call->gb, what);
 	if (!strcmp(what, "models") &&
-	    ctx->cfg->auth_mode == FYAI_AUTH_CHATGPT) {
+	    ctx->cfg->auth_mode == FYAI_AUTH_CHATGPT &&
+	    !ctx->transport->client && !ctx->cfg->no_auth &&
+	    !fyai_auth_chatgpt_eligible(ctx->cfg, &why) &&
+	    fyai_catalog_provider_available(ctx, "openai")) {
 		request = fyai_auth_models_submit(ctx->cred, list_models_complete,
 						  call);
 		fyai_error_check(ctx, request, err, "list: cannot fetch the "
@@ -613,6 +630,7 @@ int fyai_cmd_secret(struct fyai_cmd_call *call, fy_generic *result)
 {
 	fy_generic cmd = fy_get(call->def, "command", fy_invalid);
 	enum fyai_secret_command command;
+	int rc;
 
 	command = fy_equal(cmd, "set") ? FYAI_SECRET_SET :
 		  fy_equal(cmd, "delete") ? FYAI_SECRET_DELETE :
@@ -629,9 +647,12 @@ int fyai_cmd_secret(struct fyai_cmd_call *call, fy_generic *result)
 	}
 	/* A value is read from the terminal, or from standard input with
 	 * --stdin: never from the command line. */
-	return fyai_secret_action(fyai_cmd_call_ctx(call), command,
-				  fyai_cmd_arg_str(call, "name"),
-				  fyai_cmd_arg_bool(call, "stdin"));
+	rc = fyai_secret_action(fyai_cmd_call_ctx(call), command,
+			fyai_cmd_arg_str(call, "name"),
+			fyai_cmd_arg_bool(call, "stdin"));
+	if (!rc && call->surface == FYAI_CMD_SESSION)
+		rc = fyai_session_refresh_credentials(fyai_cmd_call_ctx(call));
+	return rc;
 err:
 	return -1;
 }

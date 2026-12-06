@@ -4742,6 +4742,9 @@ static void sdk_turn(struct sdk_server *srv, const struct sdk_input *in)
 	rc = fyai_session_follow(ctx);
 	if (rc)		/* fyai_session_follow() says why */
 		goto done;
+	fyai_error_check(ctx, fyai_credential_available(ctx), done,
+			 "no API key or ChatGPT login is available for provider '%s'",
+			 ctx->cfg->provider ? ctx->cfg->provider : "?");
 	if (in->event) {
 		rc = sdk_add_event(srv, &in->ev);
 		if (rc)		/* sdk_add_event() says why */
@@ -5061,6 +5064,10 @@ static int sdk_cmd_setup(struct fyai_cmd_call *call, struct sdk_server *srv)
 						fy_true);
 		if (!rc)
 			rc = fyai_config_rederive(ctx);
+		if (!rc)
+			rc = fyai_auth_resolve(ctx);
+		if (!rc)
+			rc = fyai_request_state_apply(ctx);
 		fyai_error_check(ctx, !rc, out,
 				 "claude-sdk: cannot render for a remote client");
 	}

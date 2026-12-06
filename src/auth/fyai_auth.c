@@ -35,6 +35,7 @@
 #include "fyai_auth_util.h"
 #include "fyai_cred.h"
 #include "fyai_transport_server.h"
+#include "fyai_transport_boot.h"
 #include "fyai_display.h"
 #include "fyai_markdown.h"
 #include "fyai_render.h"
@@ -1794,6 +1795,13 @@ int fyai_auth_store_load(struct fyai_cred *cred)
 	return auth_load(cred, &cred->auth);
 }
 
+bool fyai_auth_login_available(struct fyai_cred *cred)
+{
+	struct fyai_credentials c = { .registrations = fy_invalid };
+
+	return !auth_load(cred, &c) && fyai_auth_credentials_ready(&c);
+}
+
 bool fyai_auth_store_ready(const struct fyai_cred *cred)
 {
 	return fyai_auth_credentials_ready(&cred->auth);
@@ -1854,32 +1862,33 @@ int fyai_auth_chatgpt_eligible(const struct fyai_cfg *cfg, const char **why)
 
 /*
  * Choose the credentials. A token that is due is not renewed here: the
- * request that uses it waits for the refresh (fyai_cred_prepare(()->cred)).
+ * request that uses it waits for the refresh (fyai_cred_prepare()).
  */
 int fyai_auth_resolve(struct fyai_ctx *ctx)
 {
 	struct fyai_cfg *cfg = ctx->cfg;
 	const char *why = NULL;
-	bool want_chatgpt;
+	bool want_chatgpt, idle = fyai_cfg_session_mode(cfg) && !cfg->agent_child;
 	int rc;
 
-	/*
-	 * The login is at the transport: this image has no token and routes the
-	 * requests through it. A model that the login cannot serve leaves that
-	 * source for the provider default.
-	 */
-	if (fyai_auth_uses_transport(cfg)) {
+	cfg->chatgpt_auth = false;
+	if (cfg->no_auth || fyai_api_local(cfg->api_mode))
+		return 0;
+
+	if (ctx->transport->client) {
+		want_chatgpt = fyai_auth_uses_transport(cfg) ||
+			cfg->auth_mode == FYAI_AUTH_CHATGPT;
+		if (fyai_auth_uses_transport(cfg))
+			cfg->api_key_ref = NULL;
 		rc = fyai_auth_chatgpt_eligible(cfg, &why);
-		if (!rc) {
-			cfg->chatgpt_auth = true;
-			cfg->api_url = fyai_auth_chatgpt_url();
-			cfg->stream = true;
-			cfg->token_extents = false;
-			cfg->response_compaction_supported = false;
-			return 0;
+		if (!rc && cfg->auth_mode != FYAI_AUTH_API_KEY &&
+		    (want_chatgpt ||
+		     (idle && !fyai_transport_have_credential(ctx->transport, cfg) &&
+		      fyai_transport_have_source(ctx->transport, FYAI_AUTH_CHATGPT_REF)))) {
+			cfg->api_key_ref = FYAI_AUTH_CHATGPT_REF;
+			goto chatgpt;
 		}
-		cfg->api_key_ref = NULL;
-		if (cfg->auth_mode == FYAI_AUTH_CHATGPT) {
+		if (rc && cfg->auth_mode == FYAI_AUTH_CHATGPT && !idle) {
 			fyai_error(ctx, "%s", why);
 			return -1;
 		}
@@ -1887,14 +1896,14 @@ int fyai_auth_resolve(struct fyai_ctx *ctx)
 	}
 
 	want_chatgpt = cfg->auth_mode == FYAI_AUTH_CHATGPT ||
-		(cfg->auth_mode == FYAI_AUTH_AUTO && (!cfg->api_key || !*cfg->api_key) &&
-		 /* The key is at the transport, which this image cannot see. */
-		 !ctx->transport->client);
+		(cfg->auth_mode == FYAI_AUTH_AUTO && (!cfg->api_key || !*cfg->api_key));
 
 	if (!want_chatgpt)
 		return 0;
 
 	rc = fyai_auth_chatgpt_eligible(cfg, &why);
+	if (idle && rc)
+		return 0;
 	if (rc == -ENOTSUP) {
 		if (cfg->auth_mode == FYAI_AUTH_CHATGPT)
 			fyai_error(ctx, "%s", why);
@@ -1913,14 +1922,18 @@ int fyai_auth_resolve(struct fyai_ctx *ctx)
 	 */
 	if (auth_load(ctx->cred, &ctx->cred->auth) ||
 	    fy_str_empty(ctx->cred->auth.access_token)) {
-		if (cfg->auth_mode == FYAI_AUTH_CHATGPT)
-			fyai_error(ctx, "not logged in; run `fyai auth login`");
-		return cfg->auth_mode == FYAI_AUTH_CHATGPT ? -1 : 0;
+		if (cfg->auth_mode != FYAI_AUTH_CHATGPT || idle)
+			return 0;
+		fyai_error(ctx, "not logged in; run `fyai auth login`");
+		return -1;
 	}
 	if (!fyai_auth_credentials_ready(&ctx->cred->auth)) {
+		if (idle)
+			return 0;
 		fyai_error(ctx, "saved login does not authorize ChatGPT plan usage; run `fyai auth login` again");
 		return -1;
 	}
+chatgpt:
 	cfg->chatgpt_auth = true;
 	cfg->api_url = OPENAI_RESPONSES_URL;
 	cfg->stream = true;
@@ -2095,6 +2108,7 @@ fy_generic fyai_auth_models_collect(const struct fyai_auth_models_request *reque
 			"name", fy_value(gb, slug),
 			"active", active,
 			"providers", providers,
+			"available_providers", providers,
 			"context_window", fy_get(m, "context_window", 0LL),
 			"max_output_tokens", fy_get(m, "max_output_tokens", 0LL),
 			"open_source", false,
