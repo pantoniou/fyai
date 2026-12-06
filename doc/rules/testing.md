@@ -1,0 +1,41 @@
+# Testing rules
+
+See `doc/pty-driver.md` for PTY script syntax and `doc/mock-provider.md` for
+mock provider scenarios.
+
+- **ASAN:** Run the full functional test suite under ASAN whenever changing
+  parsers, storage, tools, event-loop code, or YAML handling.
+  `FYAI_TIMEOUT_SCALE` scales failure deadlines only, never test pacing.
+- **Unit tests:** The unit test binary links production sources directly
+  (everything except `main.c`) with no stubs. Register tests with
+  `FYAI_TEST_ENTRY(suite, name, entry)` in `tests/fyai_*_test.c`.
+- **Hermetic functional tests:** Bind only to localhost and isolate `HOME` and
+  `XDG_*`. Scope process checks to the test run; never `pkill` a global
+  pattern. Tests that kill `fyai` must clean up every child process they
+  recorded.
+- **PTY driver scripts:** Write PTY functional tests as YAML scripts executed
+  by `fyai __pty-driver` via `pty_run` (`doc/pty-driver.md`); do not use
+  `FYAI_PTY_*` environment variables (`tests/case-lint.sh`). Synchronize on
+  rendered screen state (`wait-screen`, `wait-row`, `wait-gone`,
+  `wait-repaint`, `wait-copy`, `frame`), never raw byte streams. Batch a
+  no-op key with the following key in a single `write`. Drivers must drain the
+  PTY continuously for the entire run and answer `DA1` queries.
+- **No sleep-based pacing:** Never synchronize tests with `sleep` or scenario
+  `delay` (except when explicitly testing a wait/timeout). Synchronize on
+  state instead: `wait-file` on `served`, `mock_watch` + `wait_requests N`,
+  FIFOs outside the project tree, `tests/wait_exit.py`, mock `wait_for:`
+  markers (failing on `stream-wait-failed`), and `match` predicates for reply
+  selection.
+- **Flake check:** Before pushing any PTY or timing-sensitive change, run
+  `ctest --test-dir build -j96 --repeat until-fail:5`. Fix ordering races
+  rather than inflating timeouts.
+- **Static link verification:** `FYAI_MOSTLY_STATIC` allows only `libc`,
+  `libm`, and the dynamic loader in `ldd`; `FYAI_MUSL_STATIC` must produce a
+  non-dynamic executable; `FYAI_STATIC` is the legacy alias.
+- **Terminal cell oracles:** Whenever correctness depends on terminal cells,
+  wrapping, cursor position, fill, or SGR attributes, write a dedicated CTest
+  case using `libfyvterm`: compare two `struct fyvt_screen` instances (direct
+  `libfymd4c` output vs. the `libfytimui` path) using
+  `fyvt_screen_convert_color_to_rgb()` and `fyvt_color_is_equal()`, never
+  `memcmp()`. Verify the test fails before the fix, and run both `libfytimui`
+  and `fyai` test suites.
