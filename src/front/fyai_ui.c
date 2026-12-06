@@ -23,6 +23,9 @@
 #include <libfypalette.h>
 
 #include "fyai.h"
+#include "fyai_app.h"
+#include "fyai_resume_report.h"
+#include "fyai_host.h"
 #include "fyai_cmd.h"
 #include "fyai_agent.h"
 #include "fyai_diag.h"
@@ -4150,6 +4153,57 @@ void fyai_ui_marker(struct fyai_ctx *ctx, const char *label)
 		ctx->uistores->marker(label, ctx->uistores->marker_data);
 }
 
+/*
+ * The session store names the branch to resume. This process owns the
+ * terminal, so it reports it: `fyai resume BRANCH` rejoins the live session
+ * at its server, or starts it from the store.
+ */
+static void ui_resume_model(void *data, enum fyai_ui_store store,
+			    unsigned long long seq, fy_generic root)
+{
+	struct fyai_ctx *ctx = data;
+	struct fyai_resume_report *r = fyai_ctx_app(ctx)->resume;
+	fy_generic v;
+	const char *argv[3], *branch, *cwd;
+	char exe[PATH_MAX];
+	ssize_t n;
+
+	(void)seq;
+	if (store != FYAI_UI_SESSION || !r)
+		return;
+	v = fy_get(root, "resume", fy_null);
+	if (!fy_is_mapping(v)) {
+		(void)fyai_resume_report_clear(r);
+		return;
+	}
+	branch = fy_get(v, "branch", "");
+	cwd = fy_get(v, "cwd", "");
+	/* The environment of a new terminal can differ: name the program. */
+	n = fyai_host_executable(exe, sizeof(exe) - 1);
+	if (n > 0) {
+		exe[n] = '\0';
+		argv[0] = exe;
+	} else {
+		argv[0] = "fyai";
+	}
+	argv[1] = "resume";
+	argv[2] = branch;
+	(void)fyai_resume_report_set(r, argv, 3, *cwd ? cwd : NULL);
+}
+
+/*
+ * Whether this process may report. A terminal that runs as root should not
+ * resume programs, so auto leaves root out; always is the explicit opt-in.
+ */
+static bool ui_resume_allowed(const struct fyai_ctx *ctx)
+{
+	const char *mode = ctx->cfg->resume_report;
+
+	if (!mode || !strcmp(mode, "auto"))
+		return geteuid() != 0;
+	return !strcmp(mode, "always");
+}
+
 int fyai_ui_open(struct fyai_ctx *ctx)
 {
 	const struct fypal_term *term;
@@ -4161,6 +4215,9 @@ int fyai_ui_open(struct fyai_ctx *ctx)
 	if (!ctx || !ctx->cfg->interactive || !isatty(STDIN_FILENO) ||
 	    !isatty(STDOUT_FILENO))
 		return 0;
+	/* This process owns the terminal: it may report how to resume it. */
+	if (ui_resume_allowed(ctx))
+		fyai_resume_report_enable(fyai_ctx_app(ctx)->resume);
 	ui = calloc(1, sizeof(*ui));
 	if (!ui) return -1;
 	ui->ctx = ctx;
@@ -4169,6 +4226,10 @@ int fyai_ui_open(struct fyai_ctx *ctx)
 	ui->err.saved = ui->err.reader = -1;
 	ui->tty_fd = -1;
 	ctx->screen->ui = ui;
+	/* The report follows the session store, and starts from what it holds. */
+	if (fyai_uimodel_subscribe(ctx, ui_resume_model, ctx) == 0)
+		ui_resume_model(ctx, FYAI_UI_SESSION, 0,
+				fyai_uimodel_get(ctx, FYAI_UI_SESSION));
 	ttyout = dup(STDOUT_FILENO);
 	if (ttyout < 0) goto fail;
 	fytim_cfg_default(&cfg);
@@ -4303,6 +4364,14 @@ void fyai_ui_close(struct fyai_ctx *ctx)
 	struct ui_question *q;
 	struct ui_line *l, *n;
 	if (!ui) return;
+	/*
+	 * The user ended this terminal program: remove its record. A signal is
+	 * the terminal ending, and an exec is this program continuing as the
+	 * next image, which reports for itself.
+	 */
+	if (!ctx->cfg->attach_branch &&
+	    !ctx->cfg->next_session && !ctx->cfg->reload_branch)
+		(void)fyai_resume_report_clear(fyai_ctx_app(ctx)->resume);
 	fyai_browser_close(ctx);
 	fyai_agents_detach(ctx);
 	fyai_ui_drain_output(ctx);
@@ -4386,6 +4455,7 @@ void fyai_ui_close(struct fyai_ctx *ctx)
 	ctx->cfg->render_width = 0;
 	for (l = ui->head; l; l = n) { n = l->next; free(l->text); free(l); }
 	free(ui);
+	fyai_uimodel_unsubscribe(ctx, ui_resume_model, ctx);
 	ctx->screen->ui = NULL;
 }
 
@@ -5527,6 +5597,8 @@ void fyai_ui_signal(struct fyai_ctx *ctx, int signo)
 {
 	if (!fyai_ui_active(ctx)) return;
 	if (signo != SIGINT) {
+		/* The terminal is ending: its record is what brings this back. */
+		fyai_resume_report_lost(fyai_ctx_app(ctx)->resume);
 		ctx->screen->ui->quit = true;
 		ctx->screen->ui->ready = true;
 		fyai_editor_cancel(ctx->screen->ui->editor_request);

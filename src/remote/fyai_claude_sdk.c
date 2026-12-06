@@ -2754,6 +2754,8 @@ static void sdk_model_start(struct sdk_server *srv, fy_generic id)
 	if (fy_is_valid(root))
 		sdk_model_store(srv, FYAI_UI_STATE,
 				fyai_uimodel_seq(ctx, FYAI_UI_STATE), root);
+	/* The terminal of the client reports how to resume this session. */
+	fyai_session_resume_publish(ctx);
 	for (store = 0; store < FYAI_UI_STORE_COUNT; store++) {
 		root = fyai_uimodel_get(ctx, store);
 		if (store != FYAI_UI_STATE && fy_is_valid(root))

@@ -144,6 +144,16 @@ int fyai_session_follow(struct fyai_ctx *ctx);
 int fyai_session_refresh_credentials(struct fyai_ctx *ctx);
 /* Hand off active session to server and exec @next ("" = new, else target). */
 int fyai_session_leave(struct fyai_ctx *ctx, const char *next);
+/*
+ * Publish what a terminal needs to bring this session back, as the `resume`
+ * member of the session store: the branch and the directory it started in, or
+ * null when the session has nothing stored to resume. The process with the
+ * terminal reports it (OSC 7577, see fyai_ui.c); a worker has no terminal and
+ * only publishes. Idempotent, so any point that may have changed the branch
+ * can call it.
+ */
+void fyai_session_resume_publish(struct fyai_ctx *ctx);
+
 int fyai_session_branch_switch(struct fyai_ctx *ctx, const char *name,
 			       bool create, bool keep_head);
 

@@ -2230,6 +2230,8 @@ void fyai_session_head_set(struct fyai_ctx *ctx, fy_generic entry)
 				"updated", fy_get(entry, "updated", 0LL),
 				"op", fy_get(entry, "op", "")) : fy_null);
 	fyai_uimodel_end(ctx);
+	/* A new head is a stored exchange or a branch change. */
+	fyai_session_resume_publish(ctx);
 }
 
 void fyai_session_banner_update(struct fyai_ctx *ctx)
@@ -2298,6 +2300,37 @@ int fyai_session_leave(struct fyai_ctx *ctx, const char *next)
 	return rc;
 err:
 	return -1;
+}
+
+void fyai_session_resume_publish(struct fyai_ctx *ctx)
+{
+	struct fy_generic_builder *gb;
+	struct fyai_branch b;
+	const char *cwd = NULL, *name;
+	fy_generic value = fy_null;
+
+	if (!fyai_uimodel_consumed(ctx) || fyai_agent_delegated(ctx))
+		return;
+	name = fyai_ctx_branch(ctx);
+	/* A session that is not stored, or cannot be read by a server, has no
+	 * command that brings it back. */
+	if (name && *name && !ctx->bstate->session_unstored &&
+	    !ctx->cfg->transient && !ctx->cfg->root_pinned &&
+	    fyai_branch_lookup(ctx->bstate->branches, name, &b)) {
+		if (fy_generic_is_string(b.cwd))
+			cwd = fy_castp(&b.cwd, "");
+		if (cwd && *cwd != '/')
+			cwd = NULL;
+	} else {
+		name = NULL;
+	}
+	gb = fyai_uimodel_begin(ctx);
+	if (gb && name)
+		value = fy_mapping(gb, "branch", name, "cwd", cwd ? cwd : "");
+	if (gb)
+		(void)fyai_uimodel_set_member(ctx, FYAI_UI_SESSION, "resume",
+					      value);
+	fyai_uimodel_end(ctx);
 }
 
 /*
@@ -2373,6 +2406,7 @@ int fyai_session_branch_switch(struct fyai_ctx *ctx, const char *name,
 	}
 
 	fyai_session_banner_update(ctx);
+	fyai_session_resume_publish(ctx);
 	fyai_ui_repaint(ctx);
 	return 0;
 

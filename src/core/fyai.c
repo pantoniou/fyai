@@ -3642,6 +3642,8 @@ int fyai_prompt_interactive(struct fyai_ctx *ctx)
 	 */
 	prompt = cfg->prompt_marker && *cfg->prompt_marker ?
 		cfg->prompt_marker : "> ";
+	/* A resumed session has a stored branch from the start: tell the terminal. */
+	fyai_session_resume_publish(ctx);
 	if (cfg->markdown && ctx->tty->stdout_tty) {
 		/* The top row and the bottom status row (both {key} templates)
 		 * are installed by the banner update, which frames the input. */
