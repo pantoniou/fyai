@@ -33,6 +33,7 @@
 #include "fyai_transport_sock.h"
 #include "fyai_agent.h"
 #include "fyai_monitor.h"
+#include "fyai_tool_meter.h"
 #include "fyai_tool_registry.h"
 #include "fyai_branch.h"
 #include "fyai_browser.h"
@@ -748,6 +749,32 @@ static size_t fyai_read_max_bytes(struct fyai_ctx *ctx, fy_generic args)
 	return n > 0 ? (size_t)n : 0;
 }
 
+/*
+ * Format shared between fyai_read_file_tool() and read_note_parse() for the
+ * truncation note appended to partial reads, so the meter parses the exact
+ * string emitted by the tool.
+ */
+#define READ_NOTE_PREFIX	"\n[fyai: lines "
+#define READ_NOTE_WINDOW	"%lld-%lld of %lld shown"
+
+/* Get the window of the last note in @result. Return 0, or -1 without one. */
+static int read_note_parse(const char *result, long long *first,
+			   long long *last, long long *total)
+{
+	const char *p, *n;
+	int end = 0;
+
+	for (p = NULL, n = strstr(result, READ_NOTE_PREFIX); n;
+	     n = strstr(n + 1, READ_NOTE_PREFIX))
+		p = n;
+	if (!p)
+		return -1;
+	if (sscanf(p + sizeof(READ_NOTE_PREFIX) - 1, READ_NOTE_WINDOW "%n",
+		   first, last, total, &end) != 3 || !end)
+		return -1;
+	return 0;
+}
+
 /* Return a bounded file result and report truncation. */
 static char *fyai_read_file_tool(struct fyai_ctx *ctx, fy_generic args)
 {
@@ -790,14 +817,14 @@ static char *fyai_read_file_tool(struct fyai_ctx *ctx, fy_generic args)
 	/* Report the returned window and the next offset. */
 	if (info.byte_capped)
 		rc = asprintf(&out,
-			      "%s\n[fyai: lines %lld-%lld of %lld shown "
+			      "%s" READ_NOTE_PREFIX READ_NOTE_WINDOW " "
 			      "(byte limit reached); continue with "
 			      "offset_bytes=%zu]\n",
 			      text, info.first_line, info.last_line,
 			      info.total_lines, info.next_byte);
 	else
 		rc = asprintf(&out,
-			      "%s\n[fyai: lines %lld-%lld of %lld shown; "
+			      "%s" READ_NOTE_PREFIX READ_NOTE_WINDOW "; "
 			      "continue with offset=%lld]\n",
 			      text, info.first_line, info.last_line,
 			      info.total_lines, info.last_line + 1);
@@ -1730,6 +1757,67 @@ static fy_generic fyai_tool_result_text(struct fyai_ctx *ctx, fy_generic result)
 	return fy_value(ctx->transient->gb, text);
 }
 
+/*
+ * Compute the line window for a read_file call from the truncation note
+ * written by fyai_read_file_tool(). Without a note, the result covers the
+ * whole file or its tail starting at @offset. Byte-offset reads without a
+ * note, binary files, and empty-window notices omit the meter.
+ */
+static void tool_read_file_meter(fy_generic args, const char *result,
+				 struct fyai_tool_meter *m)
+{
+	long long first, last, total, offset;
+	size_t bytes;
+	int end;
+
+	if (!result)
+		return;
+	if (read_note_parse(result, &first, &last, &total)) {
+		end = 0;
+		if (!strncmp(result, "[fyai: ", 7))
+			return;
+		if (!strchr(result, '\n') &&
+		    sscanf(result, "binary file: %zu bytes%n", &bytes,
+			   &end) == 1 && end && !result[end])
+			return;
+		if (fy_get(args, "offset_bytes", -1LL) >= 0)
+			return;
+		offset = fy_get(args, "offset", 0LL);
+		first = offset > 1 ? offset : 1;
+		last = first + text_lines(result) - 1;
+		total = last;
+	}
+	*m = (struct fyai_tool_meter){ .kind = FYAI_TOOL_METER_LINES,
+				       .first = first, .last = last,
+				       .total = total };
+}
+
+/*
+ * Count lines added and removed by a patch. A "--- " line followed by a
+ * "+++ " line is a unified-diff file header and counts as neither.
+ */
+static void tool_apply_patch_meter(fy_generic args, const char *result,
+				   struct fyai_tool_meter *m)
+{
+	fy_generic gpatch = fy_get(args, "patch");
+	const char *patch, *p, *next;
+	long long added = 0, removed = 0;
+
+	(void)result;
+	patch = fy_castp(&gpatch, "");
+	for (p = patch; *p; p = next) {
+		next = text_next_line(p);
+		if (!strncmp(p, "--- ", 4) && !strncmp(next, "+++ ", 4))
+			next = text_next_line(next);
+		else if (*p == '+')
+			added++;
+		else if (*p == '-')
+			removed++;
+	}
+	*m = (struct fyai_tool_meter){ .kind = FYAI_TOOL_METER_DIFF,
+				       .added = added, .removed = removed };
+}
+
 /* The tools whose behaviour is a short function of the arguments. */
 static fy_generic tool_read_file(struct fyai_ctx *ctx, fy_generic args,
 				 bool *okp)
@@ -2051,12 +2139,14 @@ static void tool_head_agent_input(struct fyai_ctx *ctx, FILE *mf,
  */
 const struct fyai_tool_def fyai_tools_defs[] = {
 	{ .name = "read_file", .run = tool_read_file,
-	  .head = fyai_tool_head_read_file, .flags = FYAI_TOOL_MARKED },
+	  .head = fyai_tool_head_read_file, .meter = tool_read_file_meter,
+	  .flags = FYAI_TOOL_MARKED },
 	{ .name = "write_file", .run = tool_write_file,
 	  .head = fyai_tool_head_write_file, .flags = FYAI_TOOL_MARKED,
 	  .effect = FYAI_TOOL_EFFECT_FILES },
 	{ .name = "apply_patch", .run = tool_apply_patch,
-	  .head = fyai_tool_head_apply_patch, .flags = FYAI_TOOL_MARKED,
+	  .head = fyai_tool_head_apply_patch, .meter = tool_apply_patch_meter,
+	  .flags = FYAI_TOOL_MARKED,
 	  .effect = FYAI_TOOL_EFFECT_FILES },
 	{ .name = "shell", .run = fyai_run_shell_command,
 	  .head = fyai_tool_head_shell, .in_parent = fyai_shell_background_requested,
