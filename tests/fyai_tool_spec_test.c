@@ -17,6 +17,7 @@
 #include "fyai.h"
 #include "fyai_tool_spec.h"
 #include "fyai_tool_template.h"
+#include "fyai_tool_meter.h"
 #include "fyai_tool_registry.h"
 #include <sys/stat.h>
 #include <unistd.h>
@@ -32,6 +33,7 @@ FYAI_TEST_ENTRY(tools, cache, tools_cache)
 FYAI_TEST_ENTRY(tools, templates, tools_templates)
 FYAI_TEST_ENTRY(tools, registry, tools_registry)
 FYAI_TEST_ENTRY(tools, result_format, tools_result_format)
+FYAI_TEST_ENTRY(tools, meter, tools_meter)
 
 static struct fyai_cfg test_cfg;
 static struct fyai_ctx test_ctx;
@@ -406,6 +408,93 @@ static void test_templates(void)
 	require(!rmdir(arena), "remove .fyai");
 	require(!rmdir(root), "remove the project");
 #endif
+}
+
+/* Run read_file on @path from @offset for @limit lines; return its meter. */
+static struct fyai_tool_meter read_meter(const char *path, long long offset,
+					 long long limit)
+{
+	struct fy_generic_builder *gb = fyai_test_transient_of(&test_ctx)->gb;
+	const struct fyai_tool_def *def = fyai_tool_find("read_file");
+	struct fyai_tool_meter m;
+	fy_generic args, result;
+	bool ok = false;
+
+	args = fy_mapping(gb, "path", path, "offset", offset, "limit", limit);
+	result = def->run(&test_ctx, args, &ok);
+	require(ok, "read_file failed");
+	fyai_tool_meter_of("read_file", args, result, ok, &m);
+	return m;
+}
+
+static bool meter_lines(const struct fyai_tool_meter *m, long long first,
+			long long last, long long total)
+{
+	return m->kind == FYAI_TOOL_METER_LINES && m->first == first &&
+	       m->last == last && m->total == total;
+}
+
+/*
+ * Verify read_file meters (from truncation notes, full files, and tail reads)
+ * and apply_patch meters (counting added and removed lines while excluding
+ * unified-diff file headers).
+ */
+static void test_meter(void)
+{
+	struct fy_generic_builder *gb = fyai_test_transient_of(&test_ctx)->gb;
+	char path[] = "/tmp/fyai-tool-meter-XXXXXX";
+	struct fyai_tool_meter m;
+	fy_generic args;
+	FILE *fp;
+	int fd, i;
+
+	fd = mkstemp(path);
+	require(fd >= 0, "mkstemp");
+	fp = fdopen(fd, "w");
+	require(fp != NULL, "fdopen");
+	for (i = 1; i <= 200; i++)
+		fprintf(fp, "line %d\n", i);
+	require(!fclose(fp), "fclose");
+
+	m = read_meter(path, 41, 40);
+	require(meter_lines(&m, 41, 80, 200), "a window of the file");
+	m = read_meter(path, 0, 0);
+	require(meter_lines(&m, 1, 200, 200), "the whole file");
+	m = read_meter(path, 181, 0);
+	require(meter_lines(&m, 181, 200, 200), "the end of the file");
+	m = read_meter(path, 500, 0);
+	require(m.kind == FYAI_TOOL_METER_NONE, "a read past the end");
+	require(!unlink(path), "unlink");
+
+	args = fy_mapping(gb, "path", "x.bin");
+	fyai_tool_meter_of("read_file", args,
+			   fy_value(gb, "binary file: 12 bytes"), true, &m);
+	require(m.kind == FYAI_TOOL_METER_NONE, "a binary file");
+	/* A call that failed shows no meter. */
+	fyai_tool_meter_of("read_file", args, fy_value(gb, "one\n"), false, &m);
+	require(m.kind == FYAI_TOOL_METER_NONE, "a failed call");
+
+	args = fy_mapping(gb, "patch",
+		"--- a/f.c\n+++ b/f.c\n@@ -1,3 +1,4 @@\n ctx\n-old\n+new\n"
+		"+more\n--- -- a removed row that a removed row follows\n"
+		"--- x\n");
+	fyai_tool_meter_of("apply_patch", args, fy_value(gb, "ok"), true, &m);
+	require(m.kind == FYAI_TOOL_METER_DIFF && m.added == 2 &&
+		m.removed == 3, "the lines of a unified diff");
+	args = fy_mapping(gb, "patch",
+		"*** Begin Patch\n*** Update File: f.c\n@@\n-a\n+b\n+c\n"
+		"*** End Patch\n");
+	fyai_tool_meter_of("apply_patch", args, fy_value(gb, "ok"), true, &m);
+	require(m.kind == FYAI_TOOL_METER_DIFF && m.added == 2 &&
+		m.removed == 1, "the lines of an apply_patch patch");
+	fyai_tool_meter_of("shell", fy_mapping(gb, "command", "ls"),
+			   fy_value(gb, "a\n"), true, &m);
+	require(m.kind == FYAI_TOOL_METER_NONE, "a tool without a meter");
+}
+
+int tools_meter(void)
+{
+	return tools_run(test_meter);
 }
 
 int tools_templates(void)
