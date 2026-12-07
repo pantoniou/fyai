@@ -14,6 +14,7 @@
 #ifndef FYAI_AUTH_MOCK_H
 #define FYAI_AUTH_MOCK_H
 
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
@@ -110,15 +111,27 @@ __attribute__((unused)) static void store_setup(char *dir)
 	store_setup_expiring(dir, 1);
 }
 
+/*
+ * The store is flat: remove each file relative to the open directory, so no
+ * path is built, then the directory. A subdirectory fails the unlink.
+ */
 __attribute__((unused)) static void store_remove(const char *dir)
 {
-	char path[300];
+	struct dirent *de;
+	DIR *d;
+	int rc;
 
-	snprintf(path, sizeof(path), "%s/auth.json", dir);
-	unlink(path);
-	snprintf(path, sizeof(path), "%s/auth.lock", dir);
-	unlink(path);
-	rmdir(dir);
+	d = opendir(dir);
+	FYAI_TCHECK(d);
+	while ((de = readdir(d)) != NULL) {
+		if (!strcmp(de->d_name, ".") || !strcmp(de->d_name, ".."))
+			continue;
+		rc = unlinkat(dirfd(d), de->d_name, 0);
+		FYAI_TCHECK(!rc);
+	}
+	closedir(d);
+	rc = rmdir(dir);
+	FYAI_TCHECK(!rc);
 }
 
 /* Empty loop steps do not measure time until the next event. */
