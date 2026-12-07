@@ -109,6 +109,10 @@ char *read_text_file(const char *path);
 #define FYAI_SIZE_LABEL_MAX	24
 /* "29 B", "96 KiB", "4.0 MiB": a size a person reads, in @buf. */
 void fyai_size_label(char *buf, size_t sz, long long bytes);
+/* Return the start of the line after @p, or the terminating NUL. */
+const char *text_next_line(const char *p);
+/* Count lines in @text, including a final line without a trailing newline. */
+long long text_lines(const char *text);
 /* Read at most @max_bytes bytes. Set @fullp to the complete file size. */
 char *read_text_file_limited(const char *path, size_t max_bytes,
 			     size_t *fullp);

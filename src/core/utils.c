@@ -339,6 +339,24 @@ void fyai_size_label(char *buf, size_t sz, long long bytes)
 		snprintf(buf, sz, "%.1f MiB", (double)bytes / (1024.0 * 1024.0));
 }
 
+const char *text_next_line(const char *p)
+{
+	const char *nl = strchr(p, '\n');
+
+	return nl ? nl + 1 : p + strlen(p);
+}
+
+long long text_lines(const char *text)
+{
+	long long n = 0;
+	const char *p;
+
+	for (p = text; *p; p++)
+		if (*p == '\n')
+			n++;
+	return n + (p > text && p[-1] != '\n');
+}
+
 char *read_text_file_window(const char *path, long long offset,
 			    long long offset_bytes, long long limit,
 			    size_t max_bytes,
