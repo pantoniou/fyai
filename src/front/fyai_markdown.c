@@ -2109,17 +2109,23 @@ int fyai_print_fenced(struct fyai_sink *sink, struct fyai_cfg *cfg,
 	char *indented = NULL;
 	size_t ilen = 0;
 	FILE *mf;
+	const char *indent;
 	bool color;
 	size_t start;
 	size_t end;
+	int saved;
 	int rc;
 
 	if (!len)
 		return 0;
 	start = 0;
 	color = markdown_color_enabled(cfg->color);
+	/* Reserve columns for the indent added after rendering. */
+	indent = markdown_tool_output_indent(cfg);
+	saved = fyai_width_reserve_begin(cfg, fyai_indent_cols(indent));
 	rc = markdown_render_fenced(cfg, text, len, lang, template_vars,
 				    max_lines, &out, color, 0);
+	fyai_width_reserve_end(cfg, saved);
 	end = out.len;
 	if (rc) {
 		if (out.len)
@@ -2137,9 +2143,8 @@ int fyai_print_fenced(struct fyai_sink *sink, struct fyai_cfg *cfg,
 	if (end > start) {
 		mf = open_memstream(&indented, &ilen);
 		if (mf) {
-			fyai_fwrite_indented(mf,
-					     markdown_tool_output_indent(cfg),
-					     out.data + start, end - start);
+			fyai_fwrite_indented(mf, indent, out.data + start,
+					     end - start);
 			fclose(mf);
 			(void)fyai_sink_write(sink, FYAI_SINK_TRANSCRIPT,
 					      indented, ilen);
