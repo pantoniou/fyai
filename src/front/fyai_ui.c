@@ -162,6 +162,7 @@ struct fyai_ui {
 	struct fyai_tool_meter tool_meter;	/* shown at the end of the head */
 	char *tool_body;
 	char *status_bottom;
+	char *status_bottom_row;	/* the status rendered to one row */
 	char *status_top;
 	char *status_top_source;	/* Markdown of the header, for the page */
 	int header_cols;		/* frame width the header was made for */
@@ -3027,6 +3028,7 @@ static int ui_page_frame_header(struct fyai_ui *ui, struct ui_page_frame *f)
 			      f->cols - markdown_gutter_cols(ctx->cfg), f->hint_fit,
 			      sizeof(f->hint_fit));
 	st->status = ui->status_bottom;
+	st->status_row = ui->status_bottom_row;
 	st->tail_rows = fytim_tail_rows(ui->ft);
 	/* An inline page draws the live blocks under its tail. */
 	blocks = ui->fullscreen ? NULL : ui->blocks;
@@ -4451,6 +4453,7 @@ void fyai_ui_close(struct fyai_ctx *ctx)
 		close(ui->tty_fd);
 	ui_tool_text_free(ui);
 	free(ui->status_bottom);
+	free(ui->status_bottom_row);
 	free(ui->status_top);
 	free(ui->status_top_source);
 	free(ui->panel);
@@ -5664,7 +5667,7 @@ int fyai_ui_header_room(struct fyai_ctx *ctx)
 
 void fyai_ui_header_refresh(struct fyai_ctx *ctx)
 {
-	char *top = NULL, *bottom = NULL, *top_md;
+	char *top = NULL, *bottom = NULL, *top_md, *bottom_md;
 
 	/* The header and the status are Markdown: without it there are none,
 	 * in a local session and in the client of a remote one. */
@@ -5679,25 +5682,31 @@ void fyai_ui_header_refresh(struct fyai_ctx *ctx)
 		return;
 	}
 	top_md = fyai_prompt_row_markdown(ctx->cfg, top);
-	fyai_ui_update_banner(ctx, top_md ? top_md : top, top, bottom);
+	bottom_md = fyai_prompt_row_markdown(ctx->cfg, bottom);
+	fyai_ui_update_banner(ctx, top_md ? top_md : top, top, bottom,
+			      bottom_md ? bottom_md : bottom);
 	free(top_md);
+	free(bottom_md);
 	free(top);
 	free(bottom);
 }
 
 void fyai_ui_update_banner(struct fyai_ctx *ctx, const char *top,
-			   const char *top_source, const char *bottom)
+			   const char *top_source, const char *bottom,
+			   const char *bottom_row)
 {
 	struct fyai_ui *ui;
-	char *copy, *header, *source;
+	char *copy, *row, *header, *source;
 
 	if (!fyai_ui_active(ctx)) return;
 	ui = ctx->screen->ui;
 	copy = strdup(bottom ? bottom : "");
+	row = strdup(bottom_row ? bottom_row : "");
 	header = strdup(top ? top : "");
 	source = strdup(top_source ? top_source : "");
-	if (!copy || !header || !source) {
+	if (!copy || !row || !header || !source) {
 		free(copy);
+		free(row);
 		free(header);
 		free(source);
 		fyai_error(ctx, "cannot copy the input pane banner");
@@ -5705,6 +5714,8 @@ void fyai_ui_update_banner(struct fyai_ctx *ctx, const char *top,
 	}
 	free(ui->status_bottom);
 	ui->status_bottom = copy;
+	free(ui->status_bottom_row);
+	ui->status_bottom_row = row;
 	free(ui->status_top);
 	ui->status_top = header;
 	free(ui->status_top_source);

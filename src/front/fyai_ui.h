@@ -133,14 +133,14 @@ bool fyai_ui_interrupt(struct fyai_ctx *ctx);
 
 void fyai_ui_signal(struct fyai_ctx *ctx, int signo);
 /*
- * Set the header and the status of the input area. @top is the rendered
- * header row. @top_source is its Markdown, with the
- * values escaped and in the colours of the palette, which the page draws as
- * UI Markdown.
+ * Set the header and the status of the input area. @top and @bottom_row are
+ * the pre-rendered header and status rows; @top_source and @bottom are their
+ * palette-colored, escaped Markdown sources for pages rendered as UI
+ * Markdown.
  */
 void fyai_ui_update_banner(struct fyai_ctx *ctx, const char *top,
 			   const char *top_source,
-			   const char *bottom);
+			   const char *bottom, const char *bottom_row);
 /* Present the header and the status from the session store of the UI model. */
 void fyai_ui_header_refresh(struct fyai_ctx *ctx);
 /* Columns the header may fill: the frame width less the scrolled hint. 0 when

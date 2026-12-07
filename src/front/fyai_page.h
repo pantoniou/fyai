@@ -93,6 +93,8 @@ struct fyai_page_state {
 	const char *activity;
 	const char *hint;
 	const char *status;
+	/* The status rendered to one row of SGR. */
+	const char *status_row;
 	const char *cap;	/* UI Markdown of the pane cap row; fyai wrote it */
 	/* UI Markdown of the pane, an fy-grid of tile slots fyai wrote, or
 	 * NULL for one pane slot the terminal library lays out. */
@@ -258,6 +260,14 @@ static inline struct fyai_ctx *fyai_page_tile_ctx(const struct fyai_page_tile *o
 {
 	return o->ctx;
 }
+
+/*
+ * Format the status row of @st for the status slot: the activity mark
+ * stripped of SGR and padded to gutter_cols, followed by status_row wrapped
+ * in the status SGR pair on a single row. Return 0 on success, or -1.
+ */
+int fyai_page_status_row(const struct fyai_page_state *st,
+			 struct fyai_buf *out);
 
 /* Rows the chrome of @st takes: the header, the prompt block, the status
  * rows and the cap row. */

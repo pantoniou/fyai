@@ -1639,11 +1639,11 @@ fail:
 }
 
 /*
- * prompt_top/prompt_bottom are configured as markdown, but linenoise exposes
- * them as a single status row each. Render through libfymd4c, then fold any
- * markdown block layout (newlines) into spaces so tables/lists do not corrupt
- * the prompt block accounting. The returned string is heap-owned by the caller;
- * NULL means "use the unrendered template expansion".
+ * prompt_top/prompt_bottom are configured as Markdown, and each occupies one
+ * row of the input pane clipped at the edge by the page canvas. Render through
+ * libfymd4c without wrapping, then fold newlines into spaces so block elements
+ * do not corrupt prompt-block accounting. Return a heap-owned string, or NULL
+ * to fall back to the unrendered template expansion.
  */
 char *fyai_prompt_row_markdown(struct fyai_cfg *cfg, const char *text)
 {
@@ -1658,9 +1658,10 @@ char *fyai_prompt_row_markdown(struct fyai_cfg *cfg, const char *text)
 	if (!text || !*text)
 		return strdup("");
 
-	rc = markdown_render(cfg, text, strlen(text), &out,
-			     markdown_color_enabled(cfg->color),
-			     cfg->theme_variant);
+	/* Wrapping would pad each line to terminal width before folding newlines. */
+	rc = markdown_render_row(cfg, text, strlen(text), &out,
+				 markdown_color_enabled(cfg->color),
+				 cfg->theme_variant);
 	if (rc || !out.data)
 		goto err;
 

@@ -2814,6 +2814,77 @@ static int page_header_draw(struct fyai_page *pg,
 	return n < 0 ? -1 : 0;
 }
 
+/* The activity mark without its SGR, padded with spaces to @cols columns. */
+static int page_status_gutter(struct fyai_buf *out, const char *activity,
+			      int cols)
+{
+	struct fyai_buf mark = {0};
+	bool row_start = true;
+	int width = 0, rc;
+
+	if (cols < 1)
+		return 0;
+	rc = page_append_text(&mark, activity, &row_start);
+	if (!rc && mark.data)
+		width = (int)fymd_str_width(mark.data, mark.len);
+	if (width < 0 || width > cols)
+		width = 0;
+	if (!rc && width)
+		rc = fyai_buf_append(out, mark.data);
+	for (; !rc && width < cols; width++)
+		rc = fyai_buf_append(out, " ");
+	free(mark.data);
+	return rc;
+}
+
+int fyai_page_status_row(const struct fyai_page_state *st,
+			 struct fyai_buf *out)
+{
+	const char *text;
+	size_t start;
+	int rc;
+
+	text = st->status_row ? st->status_row : "";
+	while (*text == ' ' || *text == '\t')
+		text++;
+	rc = page_status_gutter(out, st->activity, st->gutter_cols);
+	if (rc || !*text)
+		return rc;
+	rc = fyai_buf_append(out, st->status_on ? st->status_on : "");
+	start = out->len;
+	if (!rc)
+		rc = fyai_buf_append(out, text);
+	for (; !rc && start < out->len; start++)
+		if (out->data[start] == '\n' || out->data[start] == '\r')
+			out->data[start] = ' ';
+	if (!rc)
+		rc = fyai_buf_append(out, st->status_off ? st->status_off : "");
+	return rc;
+}
+
+/*
+ * Draw the status row into region @r, clipped at the right edge like the
+ * header. Rendering it as page markup would wrap onto a second row.
+ */
+static int page_status_draw(struct fyai_page *pg,
+			    const struct fyai_page_state *st,
+			    const struct fymd_region *r)
+{
+	struct fyai_buf row = {0};
+	int n = 0, rc;
+
+	if (r->height < 1 || r->width < 1 || r->col >= pg->cells_cols ||
+	    (int)r->row >= pg->cells_rows)
+		return 0;
+	rc = fyai_page_status_row(st, &row);
+	if (!rc && row.len)
+		n = page_cells_text(pg, pg->cells, pg->cells_rows,
+				    pg->cells_cols, (int)r->row, r->col,
+				    r->width, 1, row.data, row.len);
+	free(row.data);
+	return rc || n < 0 ? -1 : 0;
+}
+
 /*
  * The last rows of the transcript tail that fit its region @r, and under them
  * the rows of the calls that the transcript draws at their place. When they
@@ -2982,6 +3053,11 @@ static int page_canvas(struct fyai_page *pg, struct fytim *ft,
 			rc = page_header_draw(pg, st, &fr[i]);
 			fyai_error_check(ctx, !rc, err_out,
 					 "cannot draw the header into cells");
+		}
+		if (!strcmp(fr[i].id, "status.row")) {
+			rc = page_status_draw(pg, st, &fr[i]);
+			fyai_error_check(ctx, !rc, err_out,
+					 "cannot draw the status into cells");
 		}
 		if (!strcmp(fr[i].id, "transcript")) {
 			if (st->transcript_lines) {

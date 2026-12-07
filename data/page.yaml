@@ -160,12 +160,10 @@ pages:
         # The row of the hint stands when it says nothing.
         - if: status.hint_blank
           blank: true
+        # Draw the status row and activity gutter directly on the canvas so
+        # they clip at the edge like the header instead of wrapping as markup.
         - if: status.row
-          row:
-            - gutter: { mark: status.activity, cols: "{status.gutter}" }
-            - sgr: status.on
-            - markup: status.text
-            - sgr: status.off
+          slot: { id: status.row, rows: 1 }
 
     - if: pane.below
       page: pane

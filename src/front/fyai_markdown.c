@@ -1197,11 +1197,12 @@ static void markdown_set_line_limit(struct fymd_renderer *r, size_t max_lines)
 	fymd_renderer_set_line_limit(r, &opts);
 }
 
+/* Render @text at the configured width, or unbounded when @nowrap is true. */
 static int markdown_render_flags(struct fyai_cfg *fcfg, const char *text,
 				 size_t len,
 				 struct fyai_buf *out, bool color,
 				 const char *theme, enum fymd_cfg_flags extra,
-				 size_t max_lines)
+				 size_t max_lines, bool nowrap)
 {
 	struct fymd_renderer_cfg cfg;
 	struct fymd_renderer *r;
@@ -1216,6 +1217,8 @@ static int markdown_render_flags(struct fyai_cfg *fcfg, const char *text,
 	s = NULL;
 
 	markdown_renderer_cfg(fcfg, &cfg, color, theme, extra);
+	if (nowrap)
+		cfg.width = FYMD_WIDTH_INF;
 	r = markdown_renderer_new(fcfg, &cfg);
 	if (!r)
 		goto raw;
@@ -1253,7 +1256,14 @@ raw:
 int markdown_render(struct fyai_cfg *cfg, const char *text, size_t len,
 		    struct fyai_buf *out, bool color, const char *theme)
 {
-	return markdown_render_flags(cfg, text, len, out, color, theme, 0, 0);
+	return markdown_render_flags(cfg, text, len, out, color, theme, 0, 0, false);
+}
+
+int markdown_render_row(struct fyai_cfg *cfg, const char *text, size_t len,
+			struct fyai_buf *out, bool color, const char *theme)
+{
+	return markdown_render_flags(cfg, text, len, out, color, theme, 0, 0,
+				     true);
 }
 
 struct markdown_margin_ctx {
@@ -1712,7 +1722,7 @@ int markdown_render_reverse(struct fyai_cfg *cfg, const char *text, size_t len,
 			    const char *theme)
 {
 	return markdown_render_flags(cfg, text, len, out, color, theme,
-				     FYMD_RF_REVERSE | FYMD_RF_UI, 0);
+				     FYMD_RF_REVERSE | FYMD_RF_UI, 0, false);
 }
 
 static int markdown_fprint(FILE *fp, const char *text, struct fyai_cfg *cfg,
@@ -1728,7 +1738,7 @@ static int markdown_fprint(FILE *fp, const char *text, struct fyai_cfg *cfg,
 	color = markdown_color_enabled(cfg->color);
 	fflush(fp);
 	rc = markdown_render_flags(cfg, text, strlen(text), &out, color,
-				   cfg->theme_variant, extra, max_lines);
+				   cfg->theme_variant, extra, max_lines, false);
 	end = out.len;
 	if (rc) {
 		/* Fallback: raw input was appended, emit it untouched. */

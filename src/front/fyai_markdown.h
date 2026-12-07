@@ -148,6 +148,12 @@ int markdown_renderer_finish(struct markdown_renderer *renderer,
 void markdown_renderer_destroy(struct markdown_renderer *renderer);
 int markdown_render(struct fyai_cfg *cfg, const char *text, size_t len,
 		    struct fyai_buf *out, bool color, const char *theme);
+/*
+ * Render @text like markdown_render() without wrapping, keeping a paragraph
+ * on one row for the caller to clip to width.
+ */
+int markdown_render_row(struct fyai_cfg *cfg, const char *text, size_t len,
+			struct fyai_buf *out, bool color, const char *theme);
 int markdown_render_margins(struct fyai_cfg *cfg, const char *text, size_t len,
 			    struct fyai_buf *out,
 			    const char *first_margin,

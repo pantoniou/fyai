@@ -84,6 +84,7 @@ static struct fyai_page_state page_state(void)
 	memset(&st, 0, sizeof(st));
 	st.header = "HEADMARK";
 	st.status = "STATUSMARK";
+	st.status_row = "STATUSMARK";
 	st.prompt_rows = 1;
 	return st;
 }
@@ -295,7 +296,7 @@ static int page_source_orders_the_chrome_run(void)
 	p = after(p, "<fy-slot id=\"header\" height=\"1\"/>");
 	p = after(p, "<fy-slot id=\"prompt\" height=\"1\"/>");
 	p = after(p, "<fy-drop order=\"1\">");
-	p = after(p, "STATUSMARK");
+	p = after(p, "<fy-slot id=\"status.row\" height=\"1\"/>");
 	FYAI_TCHECK(p != NULL);
 	free(out.data);
 	return 0;
@@ -312,15 +313,24 @@ static int page_source_escapes_text_run(void)
 	st.activity = "\x1b[33m*\x1b[0m";
 	rc = fyai_page_source(&st, &out);
 	FYAI_TCHECK(!rc);
-	/* The status opens no tag of the page, and the header, which the canvas
-	 * draws, is not in it. */
+	/* The header and the status, which the canvas draws, are not in it:
+	 * they open no tag of the page. */
 	FYAI_TCHECK(!strstr(out.data, "<fy-act id=\"evil\""));
 	FYAI_TCHECK(!strstr(out.data, "<fy-act id=\"worse\""));
 	FYAI_TCHECK(!strstr(out.data, "click"));
-	/* They keep the colours fyai gave them and stay one row. */
+	FYAI_TCHECK(!strstr(out.data, "bold"));
+	FYAI_TCHECK(strstr(out.data, "<fy-slot id=\"status.row\" height=\"1\"/>") != NULL);
+	free(out.data);
+
+	/* The status row keeps the colors fyai gave it and stays one row; the
+	 * activity loses its SGR. */
+	out = (struct fyai_buf){0};
+	st.status_row = st.status;
+	st.gutter_cols = 2;
+	rc = fyai_page_status_row(&st, &out);
+	FYAI_TCHECK(!rc && out.data);
 	FYAI_TCHECK(strstr(out.data, "\x1b[1mbold\x1b[0m") != NULL);
 	FYAI_TCHECK(strstr(out.data, "</fy-act> line break") != NULL);
-	/* The activity is text, which loses its SGR. */
 	FYAI_TCHECK(!strstr(out.data, "\x1b[33m"));
 	free(out.data);
 	return 0;
@@ -346,7 +356,7 @@ static int page_source_omits_empty_slots_run(void)
 	st.pane_below = true;
 	rc = fyai_page_source(&st, &out);
 	FYAI_TCHECK(!rc);
-	p = after(out.data, "STATUSMARK");
+	p = after(out.data, "<fy-slot id=\"status.row\" height=\"1\"/>");
 	FYAI_TCHECK(after(p, "<fy-slot id=\"pane\" height=\"4\"/>") != NULL);
 	free(out.data);
 
@@ -405,18 +415,6 @@ static char *page_render(const struct fyai_page_state *st, int height,
 	free(src.data);
 	*rp = r;
 	return out;
-}
-
-static int row_of(const char *out, const char *needle)
-{
-	const char *hit = strstr(out, needle), *p;
-	int n = 0;
-
-	if (!hit)
-		return -1;
-	for (p = out; p < hit; p++)
-		n += *p == '\n';
-	return n;
 }
 
 static int rows_of(const char *out)
@@ -588,7 +586,8 @@ static int page_rows_are_adjacent_run(void)
 	FYAI_TCHECK(head == 3);
 	FYAI_TCHECK(prompt != NULL && (int)prompt->row == head + 2);
 	/* the hint row stands between the lower rule and the status */
-	FYAI_TCHECK(row_of(out, "STATUSMARK") == head + 5);
+	FYAI_TCHECK(region(r, "status.row") != NULL &&
+		    (int)region(r, "status.row")->row == head + 5);
 	FYAI_TCHECK(prompt->col == 0 && prompt->width == 40);
 	fymd_free(out);
 	fymd_renderer_destroy(r);
@@ -636,14 +635,14 @@ static int page_status_drops_first_run(void)
 	fymd_renderer_destroy(r);
 
 	out = page_render(&st, natural - 1, &r);
-	FYAI_TCHECK(!strstr(out, "STATUSMARK"));
+	FYAI_TCHECK(region(r, "status.row") == NULL);
 	FYAI_TCHECK(region(r, "header") != NULL);
 	FYAI_TCHECK(region(r, "prompt") != NULL);
 	fymd_free(out);
 	fymd_renderer_destroy(r);
 
 	out = page_render(&st, 1, &r);
-	FYAI_TCHECK(!strstr(out, "STATUSMARK"));
+	FYAI_TCHECK(region(r, "status.row") == NULL);
 	FYAI_TCHECK(region(r, "header") == NULL);
 	FYAI_TCHECK(region(r, "prompt") != NULL);
 	fymd_free(out);
@@ -669,8 +668,9 @@ static int page_blank_activity_is_not_code_run(void)
 
 	st.activity = "  ";
 	st.status = "    STATUSMARK";
+	st.status_row = st.status;
 	out = page_render(&st, 0, &r);
-	status = row_of(out, "STATUSMARK");
+	status = region(r, "status.row") ? (int)region(r, "status.row")->row : -1;
 	FYAI_TCHECK(rows_of(out) == natural);
 	FYAI_TCHECK(region(r, "header") != NULL &&
 		    status == (int)region(r, "header")->row + 5);
@@ -906,15 +906,15 @@ static int page_prompt_card_takes_the_rules_run(void)
 	prompt = region(r, "prompt");
 	FYAI_TCHECK(prompt != NULL && region(r, "header") != NULL &&
 		    prompt->row == region(r, "header")->row + 1);
-	FYAI_TCHECK(row_of(rendered, "STATUSMARK") ==
-		    (int)prompt->row + 4 + 1);
+	FYAI_TCHECK(region(r, "status.row") != NULL &&
+		    (int)region(r, "status.row")->row == (int)prompt->row + 4 + 1);
 	fymd_free(rendered);
 	fymd_renderer_destroy(r);
 	return 0;
 }
 
-/* The status takes the gutter with the activity mark in it and carries the
- * SGR pair of the theme. The canvas draws the header. */
+/* The status row takes the gutter with the activity mark in it and carries
+ * the SGR pair of the theme. */
 static int page_chrome_keeps_the_margins_run(void)
 {
 	struct fyai_buf out = {0};
@@ -928,17 +928,17 @@ static int page_chrome_keeps_the_margins_run(void)
 	st.header_off = "\x1b[22m";
 	st.status_on = "\x1b[2m";
 	st.status_off = "\x1b[22m";
-	rc = fyai_page_source(&st, &out);
-	FYAI_TCHECK(!rc);
-	FYAI_TCHECK(strstr(out.data, "*<fy-space n=\"2\"/>\x1b[2mSTATUSMARK\x1b[22m"));
+	rc = fyai_page_status_row(&st, &out);
+	FYAI_TCHECK(!rc && out.data);
+	FYAI_TCHECK(!strcmp(out.data, "*  \x1b[2mSTATUSMARK\x1b[22m"));
 	free(out.data);
 
 	/* no activity: a blank gutter of the same width */
 	out = (struct fyai_buf){0};
 	st.activity = NULL;
-	rc = fyai_page_source(&st, &out);
-	FYAI_TCHECK(!rc);
-	FYAI_TCHECK(strstr(out.data, "<fy-space n=\"3\"/>\x1b[2mSTATUSMARK"));
+	rc = fyai_page_status_row(&st, &out);
+	FYAI_TCHECK(!rc && out.data);
+	FYAI_TCHECK(!strcmp(out.data, "   \x1b[2mSTATUSMARK\x1b[22m"));
 	free(out.data);
 	return 0;
 }
@@ -963,7 +963,7 @@ static int page_fit_gives_the_chrome_its_rows_run(void)
 	FYAI_TCHECK(st.tail_rows == 0);
 	rendered = page_render(&st, 30, &r);
 	FYAI_TCHECK(rows_of(rendered) <= 30);
-	FYAI_TCHECK(strstr(rendered, "HINTMARK") && strstr(rendered, "STATUSMARK") &&
+	FYAI_TCHECK(strstr(rendered, "HINTMARK") && region(r, "status.row") &&
 		    region(r, "header") && strstr(rendered, "CAPMARK"));
 	FYAI_TCHECK(region(r, "prompt") != NULL);
 	fymd_free(rendered);
@@ -1197,7 +1197,8 @@ static int page_review_marks_each_row_run(void)
 	st.review = true;
 	rc = fyai_page_source(&st, &out);
 	FYAI_TCHECK(!rc && out.data);
-	FYAI_TCHECK(strstr(out.data, "<fy-mark id=\"review:status.row\"/>"));
+	/* A slot is named by its region, as the header is. */
+	FYAI_TCHECK(strstr(out.data, "<fy-slot id=\"status.row\" height=\"1\"/>"));
 	FYAI_TCHECK(strstr(out.data,
 			   "<fy-mark id=\"review:ask.options/selected\"/>"));
 	FYAI_TCHECK(strstr(out.data, "<fy-mark id=\"review:pane/blank\"/>"));
