@@ -2151,8 +2151,9 @@ static fy_generic sdk_turn_reply(struct fyai_ctx *ctx,
  * newest of them go, oldest first, each with its id, and @base names that
  * newest turn. When the client holds none of the turns of this chain, or
  * more than SDK_SYNC_MAX turns follow the one it holds, @base is null and
- * the newest @depth turns go, with @more true when older ones exist. An id
- * that is not in this chain matches nothing.
+ * the newest @depth turns are sent, extended back to the start of the
+ * oldest included exchange, with @more true when older turns exist. An id
+ * not in this chain matches nothing.
  */
 static fy_generic sdk_model_sync(struct sdk_server *srv, fy_generic req)
 {
@@ -2182,7 +2183,6 @@ static fy_generic sdk_model_sync(struct sdk_server *srv, fy_generic req)
 		depth = 1;
 	/* The newest turn the client holds. */
 	begin = stack.count > (size_t)depth ? stack.count - (size_t)depth : 0;
-	more = begin > 0;
 	for (i = stack.count; i-- > 0;) {
 		sdk_turn_id(stack.items[i], id);
 		found = false;
@@ -2196,10 +2196,19 @@ static fy_generic sdk_model_sync(struct sdk_server *srv, fy_generic req)
 		if (stack.count - i - 1 <= SDK_SYNC_MAX) {
 			base = fy_value(gb, id);
 			begin = i + 1;
-			more = false;
 		}
 		break;
 	}
+	/*
+	 * Start the sync window on an exchange boundary: the display output
+	 * of an exchange references tool results across all of its turns, so
+	 * the client must receive the exchange starting at its user message.
+	 */
+	if (!fy_is_string(base))
+		while (begin > 0 &&
+		       !fyai_turn_has_user_message(stack.items[begin]))
+			begin--;
+	more = !fy_is_string(base) && begin > 0;
 	for (i = begin; i < stack.count; i++) {
 		fyai_diag_tracef("sync", "worker: turn %zu has %zu messages and %zu "
 				 "display outputs", i,
