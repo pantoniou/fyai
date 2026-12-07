@@ -2291,11 +2291,13 @@ properties:
       prompt_bottom:
         x-fyai-model: review
         type: string
-        default: " {model}{effort} · {provider}{credential} · {api}{summary}{temp}{tokens}{cache}{cost}{isolation}{view}"
+        default: " {model}{effort} · {provider}{credential}{summary}{tokens}{cache}{cost}{isolation}{view}"
         description: >-
           Set the bottom status row of the prompt. It is a {key} template that
           replaces the built-in banner. Empty reproduces
-          "{model}{effort} · {provider}{credential} · {api}{summary}{temp}{tokens}{cache}{cost}{isolation}{view}".
+          "{model}{effort} · {provider}{credential}{summary}{tokens}{cache}{cost}{isolation}{view}".
+          {api} is the API grammar, and {temp} is " · temp N" when the
+          temperature applies; the default row shows neither.
           {branch} is the invocation branch, {cwd} is its working directory,
           and {location} combines both. {layout} is the layout of the page
           in use. {credential} shows " (no credentials)" when the selected

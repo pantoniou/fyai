@@ -2171,6 +2171,10 @@ int fyai_session_header_format(struct fyai_ctx *ctx, fy_generic values,
 		vars[2].val = fy_get(values, "attached_state", (const char *)NULL);
 		for (i = 3; i < 10; i++)
 			vars[i].val = "";
+		/* The default row has no {api}: {summary} carries the state. */
+		text = vars[2].val;
+		if (text)
+			vars[4].val = fy_sprintfa(" · %s", text);
 	}
 	rc = session_header_expand(ctx, vars, attached != NULL, profile,
 				   topp, bottomp);
