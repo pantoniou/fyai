@@ -17,6 +17,7 @@
 
 #include "fyai_view_fs.h"
 
+#include "fyai_test.h"
 #include "fyai_test_registry.h"
 
 FYAI_TEST_ENTRY(view_fs, paths, view_fs_paths)
@@ -94,11 +95,11 @@ static int tree_open(struct tree *tree)
 	snprintf(tree->base, sizeof(tree->base), "/tmp/fyai-view-fs-XXXXXX");
 	if (!mkdtemp(tree->base))
 		return -1;
-	snprintf(path, sizeof(path), "%s/src", tree->base);
+	fyai_test_path(path, sizeof(path), "%s/src", tree->base);
 	if (mkdir(path, 0755))
 		return -1;
 	tree->source = open(path, O_RDONLY | O_DIRECTORY);
-	snprintf(path, sizeof(path), "%s/dst", tree->base);
+	fyai_test_path(path, sizeof(path), "%s/dst", tree->base);
 	if (mkdir(path, 0755))
 		return -1;
 	tree->destination = open(path, O_RDONLY | O_DIRECTORY);

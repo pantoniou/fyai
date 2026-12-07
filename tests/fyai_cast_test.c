@@ -32,7 +32,7 @@ static char *record(void (*fill)(struct fyai_cast *), char *path, size_t psz)
 	long size;
 
 	FYAI_TCHECK(mkdtemp(dir));
-	snprintf(path, psz, "%s/run.cast", dir);
+	fyai_test_path(path, psz, "%s/run.cast", dir);
 	c = fyai_cast_open(NULL, path, 100, 30, "prog \"x\"", fy_invalid);
 	FYAI_TCHECK(c);
 	fill(c);
@@ -50,7 +50,7 @@ static char *record(void (*fill)(struct fyai_cast *), char *path, size_t psz)
 
 static void cleanup(const char *path)
 {
-	char dir[256];
+	char dir[PATH_MAX];
 	char *slash;
 
 	FYAI_TCHECK(strlen(path) < sizeof(dir));
@@ -109,7 +109,7 @@ static void check_lines(const char *text)
 
 int cast_events(void)
 {
-	char path[256];
+	char path[PATH_MAX];
 	char *text = record(fill_events, path, sizeof(path));
 	struct stat st;
 
@@ -140,7 +140,7 @@ static void fill_utf8(struct fyai_cast *c)
 
 int cast_utf8_repair(void)
 {
-	char path[256];
+	char path[PATH_MAX];
 	char *text = record(fill_utf8, path, sizeof(path));
 
 	check_lines(text);
@@ -196,7 +196,7 @@ static size_t count(const char *text, const char *needle)
 
 int cast_idle_frames(void)
 {
-	char path[256];
+	char path[PATH_MAX];
 	char *text = record(fill_idle, path, sizeof(path));
 
 	check_lines(text);

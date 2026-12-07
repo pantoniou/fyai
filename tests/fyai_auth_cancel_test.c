@@ -39,13 +39,13 @@ int auth_cancel_wait_lock(void)
 	struct fyai_auth_refresh_request *request;
 	struct fyai_event_loop *el;
 	struct done d = { 0 };
-	char dir[] = "/tmp/fyai-auth-cancel-XXXXXX", path[300];
+	char dir[] = "/tmp/fyai-auth-cancel-XXXXXX", path[PATH_MAX];
 	int held, other, i;
 
 	store_setup(dir);
 	el = fyai_ctx_loop(&mock_app.ctx);
 	FYAI_TCHECK(el);
-	snprintf(path, sizeof(path), "%s/auth.lock", dir);
+	fyai_test_path(path, sizeof(path), "%s/auth.lock", dir);
 	held = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
 	FYAI_TCHECK(held >= 0 && !flock(held, LOCK_EX | LOCK_NB));
 
@@ -194,7 +194,7 @@ int auth_cancel_destroy(void)
 	struct fyai_event_loop *el;
 	struct mock m;
 	struct done d = { 0 };
-	char dir[] = "/tmp/fyai-auth-cancel-XXXXXX", path[300];
+	char dir[] = "/tmp/fyai-auth-cancel-XXXXXX", path[PATH_MAX];
 	unsigned int base;
 	int held, other, i;
 
@@ -204,7 +204,7 @@ int auth_cancel_destroy(void)
 	base = fyai_event_loop_source_count(el);
 
 	/* While it waits for the lock. */
-	snprintf(path, sizeof(path), "%s/auth.lock", dir);
+	fyai_test_path(path, sizeof(path), "%s/auth.lock", dir);
 	held = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
 	FYAI_TCHECK(held >= 0 && !flock(held, LOCK_EX | LOCK_NB));
 	request = fyai_auth_refresh_submit(mock_app.ctx.cred, true, refresh_done, &d);
@@ -255,7 +255,7 @@ int auth_cancel_models(void)
 	struct fyai_auth_models_request *request;
 	struct fyai_event_loop *el;
 	struct done d = { 0 };
-	char dir[] = "/tmp/fyai-auth-cancel-XXXXXX", path[300];
+	char dir[] = "/tmp/fyai-auth-cancel-XXXXXX", path[PATH_MAX];
 	int held, i;
 
 	cfg.auth_mode = FYAI_AUTH_CHATGPT;
@@ -265,7 +265,7 @@ int auth_cancel_models(void)
 	store_setup(dir);
 	el = fyai_ctx_loop(&mock_app.ctx);
 	FYAI_TCHECK(el);
-	snprintf(path, sizeof(path), "%s/auth.lock", dir);
+	fyai_test_path(path, sizeof(path), "%s/auth.lock", dir);
 	held = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
 	FYAI_TCHECK(held >= 0 && !flock(held, LOCK_EX | LOCK_NB));
 

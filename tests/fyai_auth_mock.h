@@ -146,11 +146,11 @@ __attribute__((unused)) static void store_remove(const char *dir)
 /* True when no process holds the store lock. */
 __attribute__((unused)) static bool lock_free(const char *dir)
 {
-	char path[300];
+	char path[PATH_MAX];
 	int fd;
 	bool free_;
 
-	snprintf(path, sizeof(path), "%s/auth.lock", dir);
+	fyai_test_path(path, sizeof(path), "%s/auth.lock", dir);
 	fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
 	FYAI_TCHECK(fd >= 0);
 	free_ = !flock(fd, LOCK_EX | LOCK_NB);

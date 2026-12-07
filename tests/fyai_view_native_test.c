@@ -108,8 +108,8 @@ static void native_exec(struct native_run *run, char *const argv[])
 	pid_t pid, waited;
 	int status, fd;
 
-	snprintf(out, sizeof(out), "%s/stdout", run->root);
-	snprintf(err, sizeof(err), "%s/stderr", run->root);
+	fyai_test_path(out, sizeof(out), "%s/stdout", run->root);
+	fyai_test_path(err, sizeof(err), "%s/stderr", run->root);
 	pid = fork();
 	FYAI_TCHECK(pid >= 0);
 	if (!pid) {
@@ -249,26 +249,26 @@ int view_native_commands(void)
 	rc = fyai_test_scratch_add(root);
 	FYAI_TCHECK(!rc);
 	run.root = root;
-	snprintf(project, sizeof(project), "%s/project with spaces", root);
-	snprintf(home, sizeof(home), "%s/home", root);
-	snprintf(scratch, sizeof(scratch), "%s/scratch with spaces", root);
+	fyai_test_path(project, sizeof(project), "%s/project with spaces", root);
+	fyai_test_path(home, sizeof(home), "%s/home", root);
+	fyai_test_path(scratch, sizeof(scratch), "%s/scratch with spaces", root);
 	rc = mkdir(project, 0700);
 	FYAI_TCHECK(!rc);
 	rc = mkdir(home, 0700);
 	FYAI_TCHECK(!rc);
 	rc = mkdir(scratch, 0700);
 	FYAI_TCHECK(!rc);
-	snprintf(path, sizeof(path), "%s/include", project);
+	fyai_test_path(path, sizeof(path), "%s/include", project);
 	rc = mkdir(path, 0700);
 	FYAI_TCHECK(!rc);
-	snprintf(path, sizeof(path), "%s/include/project.h", project);
+	fyai_test_path(path, sizeof(path), "%s/include/project.h", project);
 	native_write(path, "#define MESSAGE \"native view passed\"\n");
-	snprintf(path, sizeof(path), "%s/main.c", project);
+	fyai_test_path(path, sizeof(path), "%s/main.c", project);
 	native_write(path, "#include <stdio.h>\n#include <project.h>\n"
 		     "int main(void) { puts(MESSAGE); return 0; }\n");
-	snprintf(file, sizeof(file), "%s/file", project);
+	fyai_test_path(file, sizeof(file), "%s/file", project);
 	native_write(file, "baseline\n");
-	snprintf(path, sizeof(path), "%s/restricted", project);
+	fyai_test_path(path, sizeof(path), "%s/restricted", project);
 	native_write(path, "hidden\n");
 
 	native_env_add(&run, "PATH=/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin");
@@ -307,7 +307,7 @@ int view_native_commands(void)
 	text = native_read(file);
 	FYAI_TCHECK(!strcmp(text, "baseline\n"));
 	free(text);
-	snprintf(path, sizeof(path), "%s/program", project);
+	fyai_test_path(path, sizeof(path), "%s/program", project);
 	rc = stat(path, &st);
 	FYAI_TCHECK(rc && errno == ENOENT);
 
@@ -320,7 +320,7 @@ int view_native_commands(void)
 	/* The host project is denied by its path, by its alias, and by the policy. */
 	native_fails(&run, "view", "enter", "native", "--", "/bin/cat", file, NULL);
 	FYAI_TCHECK(!strncmp(file, "/private/tmp/", 13));
-	snprintf(alias, sizeof(alias), "/tmp/%s", file + 13);
+	fyai_test_path(alias, sizeof(alias), "/tmp/%s", file + 13);
 	native_fails(&run, "view", "enter", "native", "--", "/bin/cat", alias, NULL);
 	native_fails(&run, "view", "enter", "native", "--", "/bin/cat", "restricted",
 		    NULL);
@@ -341,6 +341,9 @@ int view_native_commands(void)
 	slash = strrchr(physical, '/');
 	FYAI_TCHECK(slash);
 	*slash = '\0';
+	/* The path comes from the program: remove only a tree below root. */
+	FYAI_TCHECK(!strncmp(physical, root, strlen(root)) &&
+		    physical[strlen(root)] == '/' && !strstr(physical, "/.."));
 	rc = nftw(physical, native_remove, 16, FTW_DEPTH | FTW_PHYS);
 	FYAI_TCHECK(!rc);
 	native_fails(&run, "view", "enter", "native", "--", "/usr/bin/true", NULL);

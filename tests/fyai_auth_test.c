@@ -362,7 +362,7 @@ int auth_billing_route(void)
 	struct fyai_ctx ctx = { .cfg = &cfg, .cred = &cred };
 	fy_generic record;
 	char dir[] = "/tmp/fyai-auth-test-XXXXXX";
-	char path[256];
+	char path[PATH_MAX];
 	const char *created, *json;
 	int rc;
 
@@ -401,7 +401,7 @@ int auth_billing_route(void)
 	FYAI_TCHECK(rc && !cfg.chatgpt_auth);
 	fyai_auth_cleanup(ctx.cred);
 	fy_generic_builder_destroy(cfg.gb);
-	snprintf(path, sizeof(path), "%s/auth.json", created);
+	fyai_test_path(path, sizeof(path), "%s/auth.json", created);
 	unlink(path);
 	rmdir(created);
 	return 0;

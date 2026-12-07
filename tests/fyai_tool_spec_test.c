@@ -21,6 +21,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "fyai_test.h"
 #include "fyai_test_registry.h"
 #include "fyai_test_diag.h"
 
@@ -361,7 +362,7 @@ static bool template_has(fy_generic tree, const char *needle)
 static void test_templates(void)
 {
 #ifdef __linux__
-	char root[] = "/tmp/fyai-tool-template-XXXXXX", arena[256];
+	char root[] = "/tmp/fyai-tool-template-XXXXXX", arena[PATH_MAX];
 #endif
 	fy_generic tools, agent;
 
@@ -381,9 +382,9 @@ static void test_templates(void)
 #ifdef __linux__
 	/* With an arena in the project, isolation is optional, or on. */
 	require(mkdtemp(root) != NULL, "mkdtemp");
-	snprintf(arena, sizeof(arena), "%s/.fyai", root);
+	fyai_test_path(arena, sizeof(arena), "%s/.fyai", root);
 	require(!mkdir(arena, 0700), "mkdir .fyai");
-	snprintf(arena, sizeof(arena), "%s/.fyai/arena", root);
+	fyai_test_path(arena, sizeof(arena), "%s/.fyai/arena", root);
 	require(!mkdir(arena, 0700), "mkdir arena");
 	test_cfg.arena_dir = arena;
 	test_cfg.config_generation++;
@@ -401,7 +402,7 @@ static void test_templates(void)
 
 	test_cfg.arena_dir = NULL;
 	require(!rmdir(arena), "remove the arena directory");
-	snprintf(arena, sizeof(arena), "%s/.fyai", root);
+	fyai_test_path(arena, sizeof(arena), "%s/.fyai", root);
 	require(!rmdir(arena), "remove .fyai");
 	require(!rmdir(root), "remove the project");
 #endif

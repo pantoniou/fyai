@@ -19,6 +19,8 @@
 #ifndef FYAI_TEST_H
 #define FYAI_TEST_H
 
+#include <limits.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -30,5 +32,21 @@
 			abort();					\
 		}							\
 	} while (0)
+
+/*
+ * Format a path into @buf. A truncated path names another file, and a test
+ * that removes it removes the wrong one, so truncation fails the test.
+ */
+static inline __attribute__((format(printf, 3, 4)))
+void fyai_test_path(char *buf, size_t size, const char *fmt, ...)
+{
+	va_list ap;
+	int n;
+
+	va_start(ap, fmt);
+	n = vsnprintf(buf, size, fmt, ap);
+	va_end(ap);
+	FYAI_TCHECK(n >= 0 && (size_t)n < size);
+}
 
 #endif

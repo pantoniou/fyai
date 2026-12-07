@@ -718,12 +718,12 @@ static void test_wsc_tls(void)
 {
 	struct server s;
 	struct wsc_run run;
-	char dir[] = "/tmp/fyai-wsc-XXXXXX", path[128], fp[FYAI_TLS_FP_SIZE];
+	char dir[] = "/tmp/fyai-wsc-XXXXXX", path[PATH_MAX], fp[FYAI_TLS_FP_SIZE];
 	char wrong[FYAI_TLS_FP_SIZE];
 	SSL_CTX *tls;
 
 	FYAI_TCHECK(mkdtemp(dir));
-	snprintf(path, sizeof(path), "%s/server.pem", dir);
+	fyai_test_path(path, sizeof(path), "%s/server.pem", dir);
 	FYAI_TCHECK(!fyai_tls_generate(&test_ctx, path, NULL));
 	tls = fyai_tls_server_ctx(&test_ctx, path, path, NULL, fp);
 	FYAI_TCHECK(tls);

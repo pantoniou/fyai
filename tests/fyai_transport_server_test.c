@@ -848,12 +848,12 @@ int transport_server_logs_without_credentials(void)
 		.flags = FYGBCF_SCOPE_LEADER | FYGBCF_DEDUP_ENABLED,
 	};
 	const char *dir = fyai_test_scratch_dir("transport-log");
-	char arena[512], path[512], *log, seen[8192];
+	char arena[PATH_MAX], path[PATH_MAX], *log, seen[8192];
 	struct tmock m;
 	struct agent a;
 
-	snprintf(arena, sizeof(arena), "%s/arena", dir);
-	snprintf(path, sizeof(path), "%s/logs/transport.yaml", dir);
+	fyai_test_path(arena, sizeof(arena), "%s/arena", dir);
+	fyai_test_path(path, sizeof(path), "%s/logs/transport.yaml", dir);
 	test_cfg.gb = fy_generic_builder_create(&gbcfg);
 	FYAI_TCHECK(test_cfg.gb);
 	test_cfg.arena_dir = arena;
@@ -1097,12 +1097,12 @@ int transport_server_redacts_resolved_credential(void)
 		.flags = FYGBCF_SCOPE_LEADER | FYGBCF_DEDUP_ENABLED,
 	};
 	const char *dir = fyai_test_scratch_dir("transport-cred-log");
-	char arena[512], path[512], *log, seen[8192];
+	char arena[PATH_MAX], path[PATH_MAX], *log, seen[8192];
 	struct tmock m;
 	struct agent a;
 
-	snprintf(arena, sizeof(arena), "%s/arena", dir);
-	snprintf(path, sizeof(path), "%s/logs/transport.yaml", dir);
+	fyai_test_path(arena, sizeof(arena), "%s/arena", dir);
+	fyai_test_path(path, sizeof(path), "%s/logs/transport.yaml", dir);
 	test_cfg.gb = fy_generic_builder_create(&gbcfg);
 	FYAI_TCHECK(test_cfg.gb);
 	test_cfg.arena_dir = arena;

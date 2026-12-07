@@ -483,7 +483,7 @@ int project_recovery_damage(void)
 	snapshot = fyai_fsview_reference(gb, manifest.root, manifest.object_count, name);
 	fyai_manifest_close(&manifest);
 	FYAI_TCHECK(fy_is_mapping(snapshot));
-	snprintf(source, sizeof(source), "%s/source", path);
+	fyai_test_path(source, sizeof(source), "%s/source", path);
 	view.project = source;
 	view.runtime = path;
 	view.storage = path;

@@ -1696,8 +1696,8 @@ static int page_test_file(const char *text, size_t len, char *path,
 	ssize_t n;
 	int fd;
 
-	snprintf(path, size, "%s/fyai-page-test-XXXXXX",
-		 tmp && *tmp ? tmp : "/tmp");
+	fyai_test_path(path, size, "%s/fyai-page-test-XXXXXX",
+		       tmp && *tmp ? tmp : "/tmp");
 	fd = mkstemp(path);
 	if (fd < 0)
 		return -1;
@@ -1777,7 +1777,7 @@ static int page_check_walks_every_case_run(void)
 static int page_load_takes_the_embedded_document_run(void)
 {
 	struct fy_generic_builder *gb = page_test_builder();
-	char path[256], why[1024];
+	char path[PATH_MAX], why[1024];
 	fy_generic doc;
 
 	FYAI_TCHECK(gb != NULL);
@@ -1857,7 +1857,7 @@ static int page_load_says_why_run(void)
 		  "unknown action 'ghost'" },
 	};
 	struct fy_generic_builder *gb = page_test_builder();
-	char path[256], why[1024];
+	char path[PATH_MAX], why[1024];
 	fy_generic doc;
 	size_t i;
 

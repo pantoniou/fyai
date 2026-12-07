@@ -184,7 +184,7 @@ int xfer_login_unrenewable(void)
 	struct mock m;
 	struct result r = { 0 };
 	struct fyai_xfer *x;
-	char dir[] = "/tmp/fyai-xfer-XXXXXX", path[300];
+	char dir[] = "/tmp/fyai-xfer-XXXXXX", path[PATH_MAX];
 
 	store_setup_expiring(dir, (long long)time(NULL) + 3600);
 	el = fyai_ctx_loop(&mock_app.ctx);
@@ -193,7 +193,7 @@ int xfer_login_unrenewable(void)
 	x = fyai_xfer_submit(&mock_app.ctx, body_write, &r, xfer_done, &r);
 	FYAI_TCHECK(x);
 	STEP_UNTIL(el, m.nheld == 1);
-	snprintf(path, sizeof(path), "%s/auth.json", dir);
+	fyai_test_path(path, sizeof(path), "%s/auth.json", dir);
 	FYAI_TCHECK(!unlink(path));
 	mock_release(&m);
 	STEP_UNTIL(el, r.done);
@@ -393,11 +393,11 @@ int xfer_login_cancel_parked(void)
 	struct mock m;
 	struct result r = { 0 };
 	struct fyai_xfer *x;
-	char dir[] = "/tmp/fyai-xfer-XXXXXX", path[300];
+	char dir[] = "/tmp/fyai-xfer-XXXXXX", path[PATH_MAX];
 	int held;
 
 	store_setup(dir);
-	snprintf(path, sizeof(path), "%s/auth.lock", dir);
+	fyai_test_path(path, sizeof(path), "%s/auth.lock", dir);
 	held = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
 	FYAI_TCHECK(held >= 0 && !flock(held, LOCK_EX | LOCK_NB));
 	el = fyai_ctx_loop(&mock_app.ctx);

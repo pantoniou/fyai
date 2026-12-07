@@ -78,12 +78,12 @@ int cred_static_source(void)
 int cred_login_states(void)
 {
 	struct fyai_event_loop *el;
-	char dir[] = "/tmp/fyai-cred-XXXXXX", path[300];
+	char dir[] = "/tmp/fyai-cred-XXXXXX", path[PATH_MAX];
 
 	/* No record. */
 	dir_new(dir);
 	store_setup(dir);
-	snprintf(path, sizeof(path), "%s/auth.json", dir);
+	fyai_test_path(path, sizeof(path), "%s/auth.json", dir);
 	unlink(path);
 	FYAI_TCHECK(fyai_cred_prepare(mock_app.ctx.cred, LOGIN, NULL, false) == -ENOENT);
 	FYAI_TCHECK(fyai_cred_reject(mock_app.ctx.cred, LOGIN, NULL, 5, false) == -ENOENT);
@@ -276,13 +276,13 @@ int cred_reject_replaced_in_lock_wait(void)
 {
 	struct fyai_event_loop *el;
 	struct waiter a;
-	char dir[] = DIR_TEMPLATE, path[300];
+	char dir[] = DIR_TEMPLATE, path[PATH_MAX];
 	int held;
 
 	store_setup_expiring(dir, (long long)time(NULL) + 3600);
 	el = fyai_ctx_loop(&mock_app.ctx);
 	FYAI_TCHECK(el);
-	snprintf(path, sizeof(path), "%s/auth.lock", dir);
+	fyai_test_path(path, sizeof(path), "%s/auth.lock", dir);
 	held = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
 	FYAI_TCHECK(held >= 0 && !flock(held, LOCK_EX | LOCK_NB));
 	waiter_init(&a);
@@ -398,7 +398,7 @@ int cred_get_mem(void)
 int cred_get_login(void)
 {
 	char *secret = NULL;
-	char dir[] = DIR_TEMPLATE, path[300];
+	char dir[] = DIR_TEMPLATE, path[PATH_MAX];
 
 	store_setup_expiring(dir, (long long)time(NULL) + 3600);
 	FYAI_TCHECK(fyai_cred_get(mock_app.ctx.cred, "oauth:chatgpt", &secret, NULL) == 0);
@@ -413,7 +413,7 @@ int cred_get_login(void)
 	FYAI_TCHECK(secret && !strcmp(secret, "alpha"));
 	free(secret);
 	FYAI_TCHECK(fyai_cred_get(mock_app.ctx.cred, "oauth:chatgpt", &secret, NULL) == -ESTALE);
-	snprintf(path, sizeof(path), "%s/auth.json", dir);
+	fyai_test_path(path, sizeof(path), "%s/auth.json", dir);
 	unlink(path);
 	FYAI_TCHECK(fyai_cred_get(mock_app.ctx.cred, "oauth:chatgpt", &secret, NULL) == -ENOENT);
 	FYAI_TCHECK(fyai_cred_get(NULL, "oauth:chatgpt", &secret, NULL) == -EINVAL);
@@ -523,9 +523,9 @@ int cred_schedule_sibling(void)
 	FYAI_TCHECK(m.nseen == 0);
 	/* No login at all: nothing to keep fresh, and no timer. */
 	{
-		char path[300];
+		char path[PATH_MAX];
 
-		snprintf(path, sizeof(path), "%s/auth.json", dir);
+		fyai_test_path(path, sizeof(path), "%s/auth.json", dir);
 		FYAI_TCHECK(!unlink(path));
 	}
 	fyai_cred_timer_fire(mock_app.ctx.cred);

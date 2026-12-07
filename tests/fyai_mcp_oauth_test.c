@@ -231,12 +231,12 @@ int mcp_oauth_cancel_wait(void)
 	struct fyai_mcp_oauth_spec spec;
 	struct done d = { 0 };
 	struct mock m;
-	char dir[] = "/tmp/fyai-mcp-oauth-XXXXXX", path[300];
+	char dir[] = "/tmp/fyai-mcp-oauth-XXXXXX", path[PATH_MAX];
 	int held, i;
 
 	store_setup(dir);
 	record_write("access-1", "refresh-1", 1);
-	snprintf(path, sizeof(path), "%s/auth.lock", dir);
+	fyai_test_path(path, sizeof(path), "%s/auth.lock", dir);
 	held = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
 	FYAI_TCHECK(held >= 0 && !flock(held, LOCK_EX | LOCK_NB));
 	el = fyai_ctx_loop(&mock_app.ctx);
@@ -357,13 +357,13 @@ int mcp_oauth_destroy_wait(void)
 	struct fyai_mcp_oauth_spec spec;
 	struct done d = { 0 };
 	struct mock m;
-	char dir[] = "/tmp/fyai-mcp-oauth-XXXXXX", path[300];
+	char dir[] = "/tmp/fyai-mcp-oauth-XXXXXX", path[PATH_MAX];
 	unsigned int base;
 	int held, i;
 
 	store_setup(dir);
 	record_write("access-1", "refresh-1", 1);
-	snprintf(path, sizeof(path), "%s/auth.lock", dir);
+	fyai_test_path(path, sizeof(path), "%s/auth.lock", dir);
 	held = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
 	FYAI_TCHECK(held >= 0 && !flock(held, LOCK_EX | LOCK_NB));
 	el = fyai_ctx_loop(&mock_app.ctx);
