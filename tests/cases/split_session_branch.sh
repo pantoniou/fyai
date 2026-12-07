@@ -15,7 +15,9 @@ export MOCK_KEY=test-key
 	--set 'api_key={type: env, value: MOCK_KEY}' >/dev/null 2>&1
 # The branch last used in this directory has a configuration of its own.
 "$FYAI_BIN" branch create split/last >/dev/null 2>&1
-"$FYAI_BIN" -b split/last --set temperature=0.5 >/dev/null 2>&1
+# Configure the branch footer to include {temp}, which the default row omits.
+"$FYAI_BIN" -b split/last --set temperature=0.5 \
+	--set 'display/prompt_bottom=" {model}{temp}"' >/dev/null 2>&1
 
 pty_run "$TEST_DIR/session.out" "$FYAI_BIN" --split <<'PTY'
 rows: 40
