@@ -165,6 +165,12 @@ local servers, and MCP servers.
 - **Checkpointed execution.** Durable mode (enabled by default) checkpoints
   each completed tool round along with active background work. After a crash
   or interrupt, `/continue` picks up where it stopped.
+- **Terminal session resume (Rex / OSC 7577).** Full support for the Program
+  Resume Protocol (OSC 7577) used by [Rex](https://superlogical.com/rex/docs).
+  Interactive sessions report `fyai resume <branch>` and their working
+  directory with authenticated tokens, so panes restore directly into the same
+  session (rejoining live workers or restoring from the store) after a
+  terminal restart or reboot.
 - **Document-driven UI.** The terminal screen is defined by a user-replaceable
   YAML page document (`data/page.yaml`), with streaming Markdown and Mermaid
   diagrams, interactive tiles for shells and sub-agents, structured questions
@@ -492,6 +498,12 @@ background sessions without holding canonical state of its own.
 - **Rich rendering.** Streaming Markdown, syntax highlighting, width-fitted
   tables, and terminal Mermaid diagrams (`fyai render` renders standalone
   files). Dark/light palette themes.
+- **Terminal program resume (OSC 7577 / Rex).** Full reporting support for the
+  Program Resume Protocol (`display/resume_report`: `auto`, `off`, `always`).
+  Reports `fyai resume <branch>` and the branch directory to Rex and other
+  OSC 7577 terminals, clears records on quit or `/background`, retains them on
+  disconnect or crash, and strips `OSC7577_TOKEN` from child environments so
+  tools and MCP servers cannot forge resume records.
 - **Workflow tooling.** Configurable key bindings and chords, prompt
   templates, persistent history, completion popups, shell completions (bash,
   zsh, fish), slash commands for every verb, branch browser (`/branches`),
@@ -550,6 +562,8 @@ background sessions without holding canonical state of its own.
 - [Remote sessions](doc/remote-sessions-sdd.md) and
   [background sessions](doc/fyai-background-sessions-sdd.md)
 - [Fleets of sessions](doc/fyai-fleet-sdd.md)
+- [Terminal program resume (OSC 7577 / Rex)](doc/terminal-program-resume-sdd.md)
+  and [user guide setup](doc/user-guide.md#resuming-after-the-terminal-restarts)
 - [Filesystem views](doc/agent-filesystem-views-sdd.md)
 - [Transport isolation](doc/agent-transport-isolation-sdd.md)
 - [Sub-agent protocol](doc/agent-protocol.md) and
