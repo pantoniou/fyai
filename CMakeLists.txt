@@ -281,7 +281,7 @@ endif()
 # FYAI_STATIC_DEPS is on. libfypalette comes first: libfymd4c and
 # libfymermaid consume it.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/FyDeps.cmake)
-fyai_fy_dep(libfypalette 8f9f8ece3e5ecf0994857f2d4de05d0e47038462)
+fyai_fy_dep(libfypalette a8e5d346cadd856791c5de8e2ff04a9a328dbcd9)
 fyai_fy_dep(libfymd4c ad0c60184635bc062e97e713b2708ca55900ab04)
 
 if(FYAI_STATIC_DEPS AND TARGET libfyaml::fyaml_static)
