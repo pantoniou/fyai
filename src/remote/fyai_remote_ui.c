@@ -1587,8 +1587,7 @@ struct fyai_remote_ui *fyai_remote_ui_open(struct fyai_ctx *ctx,
 	fyai_error_check(ctx, !rc, err_view, "cannot mirror the UI model");
 	fyai_uimodel_mirror_tiles(ctx, &remote_ui_tile_ops, view);
 	fyai_uimodel_mirror_queries(ctx, &remote_ui_query_ops, view);
-	ctx->uistores->log_kept = remote_ui_log_kept;
-	ctx->uistores->log_data = view;
+	fyai_uistores_set_log_kept(ctx, remote_ui_log_kept, view);
 	/* A branch that is only at the worker has no configuration here. */
 	view->base = fy_is_mapping(ctx->cfg->config_doc) ?
 		     ctx->cfg->config_doc : fy_map_empty;
@@ -1929,8 +1928,7 @@ void fyai_remote_ui_close(struct fyai_remote_ui *view)
 		remote_ui_term_free(ctx, t);
 	}
 	remote_ui_commands_free(view);
-	ctx->uistores->log_kept = NULL;
-	ctx->uistores->log_data = NULL;
+	fyai_uistores_set_log_kept(ctx, NULL, NULL);
 	fyai_ui_set_busy(ctx, false);
 	fyai_ui_close(ctx);
 	fyai_cleanup_transient_builder(ctx);

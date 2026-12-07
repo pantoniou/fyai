@@ -9,6 +9,7 @@
 
 #include <stdbool.h>
 
+struct fyai_ctx;
 struct fyai_diag;
 struct fyai_loop;
 struct fyai_uidraw;
@@ -54,5 +55,31 @@ void fyai_uistores_init(struct fyai_uistores *stores, struct fyai_loop *loop,
 			struct fyai_diag *diag);
 /* The renderers and stores of the parent are released elsewhere; forget none here. */
 void fyai_uistores_abandon(struct fyai_uistores *stores);
+/* Configure @copy, a view's store copy, to render stored output only:
+ * it has no model, stores, or renderer of its own. */
+void fyai_uistores_detach(struct fyai_uistores *copy);
+
+/*
+ * Accessors for store members used outside this module. Each accessor
+ * accepts a NULL @ctx and treats it as a detached copy with no hooks
+ * registered.
+ */
+bool fyai_uistores_detached(struct fyai_ctx *ctx);
+bool fyai_uistores_draw_off(struct fyai_ctx *ctx);
+void fyai_uistores_set_draw_off(struct fyai_ctx *ctx, bool off);
+/* Send the recording marker @label through the hook, if there is one. */
+void fyai_uistores_marker(struct fyai_ctx *ctx, const char *label);
+void fyai_uistores_set_marker(struct fyai_ctx *ctx,
+			      void (*fn)(const char *label, void *data),
+			      void *data);
+/* True when a hook captures transcript output for a log entry. */
+bool fyai_uistores_keeps_log(struct fyai_ctx *ctx);
+/* Transfer ownership of @kept to the log-capture hook, or free it. */
+void fyai_uistores_log_kept(struct fyai_ctx *ctx, const char *request,
+			    char *kept);
+void fyai_uistores_set_log_kept(struct fyai_ctx *ctx,
+				void (*fn)(void *data, const char *request,
+					   char *kept),
+				void *data);
 
 #endif

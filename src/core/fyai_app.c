@@ -136,6 +136,73 @@ void fyai_uistores_init(struct fyai_uistores *stores, struct fyai_loop *loop,
 	stores->diag = diag;
 }
 
+void fyai_uistores_detach(struct fyai_uistores *copy)
+{
+	copy->uimodel = NULL;
+	copy->uilog = NULL;
+	copy->uiwork = NULL;
+	copy->uitranscript = NULL;
+	copy->uidraw = NULL;
+	copy->uimodel_detached = true;
+}
+
+bool fyai_uistores_detached(struct fyai_ctx *ctx)
+{
+	return !ctx || ctx->uistores->uimodel_detached;
+}
+
+bool fyai_uistores_draw_off(struct fyai_ctx *ctx)
+{
+	return ctx && ctx->uistores->uidraw_off;
+}
+
+void fyai_uistores_set_draw_off(struct fyai_ctx *ctx, bool off)
+{
+	if (ctx)
+		ctx->uistores->uidraw_off = off;
+}
+
+void fyai_uistores_marker(struct fyai_ctx *ctx, const char *label)
+{
+	if (ctx && ctx->uistores->marker)
+		ctx->uistores->marker(label, ctx->uistores->marker_data);
+}
+
+void fyai_uistores_set_marker(struct fyai_ctx *ctx,
+			      void (*fn)(const char *label, void *data),
+			      void *data)
+{
+	if (!ctx)
+		return;
+	ctx->uistores->marker = fn;
+	ctx->uistores->marker_data = data;
+}
+
+bool fyai_uistores_keeps_log(struct fyai_ctx *ctx)
+{
+	return ctx && ctx->uistores->log_kept;
+}
+
+void fyai_uistores_log_kept(struct fyai_ctx *ctx, const char *request,
+			    char *kept)
+{
+	if (fyai_uistores_keeps_log(ctx))
+		ctx->uistores->log_kept(ctx->uistores->log_data, request, kept);
+	else
+		free(kept);
+}
+
+void fyai_uistores_set_log_kept(struct fyai_ctx *ctx,
+				void (*fn)(void *data, const char *request,
+					   char *kept),
+				void *data)
+{
+	if (!ctx)
+		return;
+	ctx->uistores->log_kept = fn;
+	ctx->uistores->log_data = data;
+}
+
 void fyai_screen_init(struct fyai_screen *screen, struct fyai_loop *loop,
 		      struct fyai_diag *diag)
 {

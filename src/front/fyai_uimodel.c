@@ -108,7 +108,7 @@ int fyai_uimodel_create(struct fyai_ctx *ctx)
 	struct fyai_uimodel *m;
 	int i;
 
-	if (!ctx || ctx->uistores->uimodel || ctx->uistores->uimodel_detached)
+	if (!ctx || ctx->uistores->uimodel || fyai_uistores_detached(ctx))
 		return 0;
 	m = calloc(1, sizeof(*m));
 	fyai_error_check(ctx, m, err, "cannot make the UI model");
@@ -611,18 +611,13 @@ void fyai_uimodel_view_detach(struct fyai_ctx *view,
 	own->screen = *view->screen;
 	view->screen = &own->screen;
 	view->screen->ui = NULL;
-	view->uistores->uimodel = NULL;
-	view->uistores->uilog = NULL;
-	view->uistores->uiwork = NULL;
-	view->uistores->uitranscript = NULL;
-	view->uistores->uidraw = NULL;
+	fyai_uistores_detach(view->uistores);
 	view->askq = &own->askq;
 	fyai_askq_init(&own->askq, fyai_cfg_diag(view->cfg), view->waitq, view->cfg);
 	own->bstate = *view->bstate;
 	view->bstate = &own->bstate;
 	own->turn = *view->turn;
 	view->turn = &own->turn;
-	view->uistores->uimodel_detached = true;
 }
 
 void fyai_uimodel_release(struct fyai_ctx *ctx)

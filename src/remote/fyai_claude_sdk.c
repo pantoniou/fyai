@@ -3742,8 +3742,7 @@ static void sdk_marks(struct sdk_server *srv, fy_generic req)
 	if (!srv->remote_worker ||
 	    !fy_get(fy_get(req, "fyai", fy_invalid), "cast", false))
 		return;
-	ctx->uistores->marker = sdk_marker;
-	ctx->uistores->marker_data = srv;
+	fyai_uistores_set_marker(ctx, sdk_marker, srv);
 	/* A plain asciicast holds the starts of the turns and no more. */
 	if (fy_get(fy_get(req, "fyai", fy_invalid), "cast_trace", false))
 		fyai_diag_trace_tap(sdk_trace_tap, srv);
@@ -5060,7 +5059,7 @@ static int sdk_cmd_setup(struct fyai_cmd_call *call, struct sdk_server *srv)
 	 * layer keeps it over each change of the configuration.
 	 */
 	if (srv->remote_worker) {
-		ctx->uistores->uidraw_off = true;
+		fyai_uistores_set_draw_off(ctx, true);
 		ctx->cfg->markdown_unshown = !ctx->cfg->markdown;
 		rc = fyai_config_invocation_set(ctx, "display/markdown",
 						fy_true);

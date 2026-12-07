@@ -69,7 +69,7 @@ void fyai_uilog_begin(struct fyai_ctx *ctx)
 {
 	struct fyai_uilog *l;
 
-	if (!ctx || ctx->uistores->uimodel_detached)
+	if (fyai_uistores_detached(ctx))
 		return;
 	l = ctx->uistores->uilog;
 	if (!l) {
@@ -97,7 +97,7 @@ void fyai_uilog_status(struct fyai_ctx *ctx, bool status)
 {
 	struct fyai_uilog *l;
 
-	if (!ctx || ctx->uistores->uimodel_detached)
+	if (fyai_uistores_detached(ctx))
 		return;
 	l = ctx->uistores->uilog;
 	if (!l) {
@@ -114,7 +114,7 @@ void fyai_uilog_request(struct fyai_ctx *ctx, const char *request)
 {
 	struct fyai_uilog *l;
 
-	if (!ctx || ctx->uistores->uimodel_detached)
+	if (fyai_uistores_detached(ctx))
 		return;
 	l = ctx->uistores->uilog;
 	if (!l) {

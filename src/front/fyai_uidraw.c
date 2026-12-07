@@ -63,7 +63,7 @@ struct fyai_uidraw {
 
 static struct fyai_uidraw *uidraw(struct fyai_ctx *ctx)
 {
-	if (!ctx || ctx->uistores->uimodel_detached)
+	if (fyai_uistores_detached(ctx))
 		return NULL;
 	if (!ctx->uistores->uidraw) {
 		ctx->uistores->uidraw = calloc(1, sizeof(*ctx->uistores->uidraw));
@@ -364,8 +364,8 @@ static void uidraw_log(struct fyai_ctx *ctx, struct fyai_uidraw *d,
 		if (fyai_uimodel_mirrored(ctx))
 			fyai_ui_pane_status(ctx, false);
 		/* The output that the transcript took goes with its command. */
-		if (fyai_uimodel_mirrored(ctx) && ctx->uistores->log_kept)
-			ctx->uistores->log_kept(ctx->uistores->log_data,
+		if (fyai_uimodel_mirrored(ctx) && fyai_uistores_keeps_log(ctx))
+			fyai_uistores_log_kept(ctx,
 				fy_get(entry, "request", (const char *)NULL),
 				fyai_ui_pane_take(ctx));
 		free(rows);
@@ -374,7 +374,7 @@ static void uidraw_log(struct fyai_ctx *ctx, struct fyai_uidraw *d,
 
 bool fyai_uidraw_bands(struct fyai_ctx *ctx)
 {
-	return ctx && !ctx->uistores->uimodel_detached && fyai_ui_active(ctx) &&
+	return !fyai_uistores_detached(ctx) && fyai_ui_active(ctx) &&
 	       !fyai_uimodel_mirrored(ctx);
 }
 
@@ -744,7 +744,7 @@ void fyai_uidraw_store(struct fyai_ctx *ctx, enum fyai_ui_store store,
 {
 	struct fyai_uidraw *d = uidraw(ctx);
 
-	if (!d || ctx->uistores->uidraw_off)
+	if (!d || fyai_uistores_draw_off(ctx))
 		return;
 	switch (store) {
 	case FYAI_UI_TRANSCRIPT:

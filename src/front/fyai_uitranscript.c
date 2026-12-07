@@ -25,7 +25,7 @@ struct fyai_uitranscript {
 
 static struct fyai_uitranscript *uitranscript(struct fyai_ctx *ctx)
 {
-	if (!ctx || ctx->uistores->uimodel_detached)
+	if (fyai_uistores_detached(ctx))
 		return NULL;
 	if (!ctx->uistores->uitranscript) {
 		ctx->uistores->uitranscript = calloc(1, sizeof(*ctx->uistores->uitranscript));
