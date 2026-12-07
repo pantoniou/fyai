@@ -1,17 +1,107 @@
 # Changelog
 
-## Unreleased
+## 0.5.3 - 2026-12-07
 
 ### Added
 
-- **Terminal program resume (OSC 7577).** In a terminal that offers the
-  Program Resume Protocol, such as Rex, an interactive session reports
-  `fyai resume BRANCH` and the directory of the branch, so that the terminal
-  can bring the session back after a restart. The command rejoins the live
-  session of a server, or starts it from the store. fyai removes the record
-  when the user quits or runs `/background`, and keeps it when the terminal
-  ends. The terminal token is taken out of the environment at start, so no
-  tool, MCP server or other child process can inherit it.
+- **Terminal program resume (OSC 7577) with Rex support.** Interactive
+  sessions running in a terminal that implements the Program Resume Protocol
+  (such as Rex) report `fyai resume BRANCH` and the session directory via
+  authenticated OSC 7577 sequences (`display/resume_report`: `auto`, `off`,
+  or `always`). After a terminal restart or reboot, the pane resumes the live
+  worker session or restores it from the store. Records are cleared on quit
+  or `/background`, retained on terminal disconnect, and `OSC7577_TOKEN` is
+  removed from the environment at startup so child processes cannot inherit
+  it.
+- **Decision models and named deciders.** Added `fyai decide`, `/decide`,
+  the `decide` model tool, and `fyai source decide` for structured decisions
+  using TypeSafe's System One API (including OpenRouter catalogue models) or
+  chat-model fallbacks with `tool_choice`. Supports decider chains, tool
+  steps, scores, image inputs, built-in deciders (`triage`, `yes-no`,
+  `shell-gate`, `triage-fast`), credential transport integration, and typed
+  sub-agent result schemas.
+- **Event sources and durable branch inbox.** Implemented the MCP
+  `fyai/events` extension for stdio, Streamable HTTP, and server-attached
+  external sources (`sources` config registry, `--listen-sources`, and the
+  stdlib-only `python/fyai_source.py` client library), along with `fyai
+  source lines`, model-started `source_start`, bound event actions, trust
+  levels, decider-backed routes, branch-per-conversation routing, and
+  `/event` injection. Routed `fleet`, `agents`, `monitor`, and `subagents`
+  notifications through the shared event core and added a durable per-branch
+  inbox (`fyai inbox list|add`) with per-lane fences, replay cursors,
+  staleness/expiry handling, and YAML event cards.
+- **Automatic compaction and history search.** Added `compact/threshold`
+  (default 60% of the context window, `0` to disable) to compact interactive
+  conversations automatically, with the threshold shown next to context fill
+  in the footer. Added `/recall` and the `history_search` tool to search
+  pre-compaction turns and descendant sub-agent branches.
+- **Tool head meters and streamed tool-call indicator.** `read_file` heads
+  now display the returned line window as a label and eighth-block bar, and
+  `apply_patch` heads show colored `+N -M` line counts, preserved in live
+  bands and stored history. Added a live indicator band showing the call
+  title and accumulated argument size while the model streams tool-call
+  arguments across Chat Completions, Messages, and Responses grammars.
+- **Private sandbox runtime and scratch mounts (Linux).** Confined Linux
+  tools and project views now cover shared runtime and scratch paths with
+  private, configurable-size `tmpfs` mounts.
+- **Credential-free interactive sessions.** Interactive sessions stay open
+  when the selected provider has no credentials configured, flagging missing
+  credentials in the footer and model listings so users can switch providers
+  or sign in without restarting.
+- **Build how-to and README demos.** Added `doc/BUILD-HOWTO.md` and
+  deterministic mock-driven demo recordings (`ninja -C build demos`).
+
+### Changed
+
+- **Incremental tool-group collection.** Tool calls in a parallel group are
+  now collected and recorded in the transcript as soon as each call and all
+  preceding calls have finished, rather than waiting for the slowest call in
+  the group to complete.
+- **Cleaner default prompt footer and single-row input chrome.** Removed the
+  API grammar and temperature from the default `display/prompt_bottom`
+  template (`{api}` and `{temp}` remain available for custom rows), moved
+  attached agent state to `{summary}`, and rendered both the header and
+  status rows without wrapping so they clip cleanly at the right edge in
+  narrow terminals.
+- **Scrolled transcript indicator.** Show `scrolled` in the header when the
+  transcript view is scrolled back from the live tail.
+- **Claude Code reasoning effort.** Added `xhigh` and `max` reasoning effort
+  levels and passed `--effort` through to the Claude Code CLI.
+- **Terminal view color fidelity.** Inherit the host terminal's palette in
+  embedded terminal views and downgrade RGB colors to the nearest 256-color
+  index on non-truecolor terminals.
+- **Fleet and remote session behavior.** Excluded fleet member projects from
+  root turn captures and view diffs, routed `session send --wait` with
+  publish acknowledgments, preserved explicit `--config` layers across
+  re-derivation, kept idle sessions following their branch, and waited for
+  clean worker and source shutdown on `fyai serve stop`.
+- **Editor and config helpers run outside the sandbox.** Launch user editors
+  and config helpers directly without requiring sandbox grants.
+- **Updated `libfyaml`, `libfyvterm`, `libfypalette`, and `libfymd4c` pins.**
+
+### Fixed
+
+- Kept live command cards and output rows visible in split clients until the
+  worker stores them, and extended client sync windows back to the start of
+  the oldest included exchange so long multi-turn exchanges replay without
+  missing tool results.
+- Reserved post-render indent columns in `fyai_print_fenced()` so diff rows
+  in history do not clip or exceed narrow terminal widths.
+- Rendered plain text in the active theme's foreground ink on its ground and
+  re-rendered visible transcript rows immediately on `/theme` and other
+  configuration changes.
+- Rendered tool call titles when no live band was opened, drew recorded tool
+  diffs on mirrored displays, and prevented `--cast` files from appearing in
+  per-turn diffs.
+- Kept resume picker selections visible after refresh, preserved raw session
+  names in preview headings, and cleared full rows in the cast player's event
+  list.
+- Terminated split workers cleanly on `SIGTERM`, closed side-question panels
+  at teardown, discarded pending `SIGPIPE` before unblocking, rejected
+  provider-only model specs without a model name, and treated unreaped child
+  processes as exited when checking pending work.
+- Kept `claude-sdk` from writing frames to disconnected clients and accepted
+  command records before the UI stream starts.
 
 ## 0.5.2 - 2026-11-24
 
