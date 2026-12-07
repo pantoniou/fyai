@@ -2271,10 +2271,10 @@ static void fyai_tool_job_group_notify(struct fyai_tool_job_group *group)
 	fyai_tool_group_complete_fn complete;
 	void *userdata;
 
-	if (group->phase < FYAITGP_SEALED || group->parked != group->count ||
-	    group->notified)
+	/* Notify the owner each time additional calls in a sealed group park. */
+	if (group->phase < FYAITGP_SEALED || group->parked <= group->notified)
 		return;
-	group->notified = true;
+	group->notified = group->parked;
 	complete = group->complete;
 	userdata = group->userdata;
 	if (complete)
@@ -2360,6 +2360,18 @@ int fyai_tool_job_group_seal(struct fyai_tool_job_group *group)
 	group->phase = FYAITGP_SEALED;
 	fyai_tool_job_group_service(group);
 	return 0;
+}
+
+bool fyai_tool_job_group_ready(const struct fyai_tool_job_group *group,
+			       size_t index)
+{
+	const struct fyai_tool_group_entry *entry;
+
+	if (!group || group->phase < FYAITGP_SEALED || index >= group->count)
+		return false;
+	entry = &group->entries[index];
+	return entry->state == FYAITGS_PARKED ||
+	       entry->state == FYAITGS_SUBMIT_FAILED;
 }
 
 bool fyai_tool_job_group_done(const struct fyai_tool_job_group *group)

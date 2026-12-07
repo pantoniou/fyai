@@ -315,13 +315,17 @@ int fyai_tool_job_group_add(struct fyai_tool_job_group *group,
 /*
  * A regular submission seals and starts the FIFO immediately. An open group
  * may accept parallel calls while a model response is still streaming; seal()
- * declares that no more calls will arrive. Job callbacks park completions,
- * fill available FIFO slots, and notify a sealed group exactly once.
- * Collection is non-blocking and valid only after done().
+ * declares that no more calls will arrive. Job callbacks park completions
+ * and fill available FIFO slots. A sealed group notifies its owner whenever
+ * additional calls park so the owner can collect them in order. Collection
+ * is non-blocking and valid for any call reported by ready().
  */
 int fyai_tool_job_group_submit(struct fyai_tool_job_group *group);
 int fyai_tool_job_group_seal(struct fyai_tool_job_group *group);
 void fyai_tool_job_group_service(struct fyai_tool_job_group *group);
+/* True when call @index of a sealed group has ended and can be collected. */
+bool fyai_tool_job_group_ready(const struct fyai_tool_job_group *group,
+			       size_t index);
 bool fyai_tool_job_group_done(const struct fyai_tool_job_group *group);
 size_t fyai_tool_job_group_count(const struct fyai_tool_job_group *group);
 void fyai_tool_job_group_cancel(struct fyai_tool_job_group *group);

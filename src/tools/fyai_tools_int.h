@@ -291,7 +291,7 @@ struct fyai_tool_job_group {
 	size_t max_parallel;
 	enum fyai_tool_group_phase phase;
 	bool exclusive;
-	bool notified;
+	size_t notified;		/* parked call count last reported to owner */
 	fyai_tool_group_complete_fn complete;
 	void *userdata;
 };
