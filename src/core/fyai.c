@@ -1260,6 +1260,17 @@ struct fyai_turn_run {
 	struct fyai_tool_job_group *tool_group;
 	enum fyai_turn_run_state state;
 	size_t exclusive_index;
+	/*
+	 * Incremental tool-group collection state: collect each call once it
+	 * and every preceding call have ended. @collect_call is the next index
+	 * in @tool_calls and @collect_entry its index in @tool_group;
+	 * @collect_effect and @collect_reports accumulate end-of-group state
+	 * for the diff and gate.
+	 */
+	size_t collect_call;
+	size_t collect_entry;
+	int collect_effect;
+	fy_generic collect_reports;
 	int iteration;
 	bool group_parallel;
 	bool cancel_requested;
@@ -1746,6 +1757,8 @@ err:
 	return -1;
 }
 
+static void fyai_turn_run_collect_begin(struct fyai_turn_run *run);
+
 static int
 fyai_turn_run_submit_exclusive(struct fyai_turn_run *run, size_t start)
 {
@@ -1775,6 +1788,7 @@ fyai_turn_run_submit_exclusive(struct fyai_turn_run *run, size_t start)
 	rc = fyai_tool_job_group_add(run->tool_group, tool_call);
 	fyai_error_check(ctx, !rc, err,
 			 "could not add exclusive tool call");
+	fyai_turn_run_collect_begin(run);
 	rc = fyai_turn_run_transition(run, FYAITRS_TOOLS);
 	fyai_error_check(ctx, !rc, err,
 			 "could not advance turn to tool group");
@@ -2198,37 +2212,62 @@ err:
 	return -1;
 }
 
+/* Reset incremental collection state for a new tool group. */
+static void fyai_turn_run_collect_begin(struct fyai_turn_run *run)
+{
+	run->collect_call = 0;
+	run->collect_entry = 0;
+	run->collect_effect = 0;
+	run->collect_reports = fy_seq_empty;
+}
+
+/* True when the next call in the group has ended, or the whole group is done. */
+static bool fyai_turn_run_collect_ready(const struct fyai_turn_run *run)
+{
+	return fyai_tool_job_group_ready(run->tool_group, run->collect_entry) ||
+	       (run->collect_entry >= fyai_tool_job_group_count(run->tool_group) &&
+		fyai_tool_job_group_done(run->tool_group));
+}
+
+/*
+ * Collect completed calls of the group in order: append each call to the
+ * turn and transcript once it and all preceding calls have ended, while
+ * later calls continue to run. Advance the turn once the whole group is
+ * done.
+ */
 static int fyai_turn_run_collect_tools(struct fyai_turn_run *run)
 {
 	struct fyai_ctx *ctx;
 	fy_generic tool_call;
-	fy_generic result, reports;
-	size_t group_index;
+	fy_generic result;
 	size_t i, next;
 	size_t total;
 	bool interrupted;
 	bool ok;
-	int rc, effect;
+	int rc;
 
 	ctx = fyai_turn_run_ctx(run);
 	total = fy_len(run->tool_calls);
-	group_index = 0;
-	effect = 0;
-	reports = fy_seq_empty;
-	for (i = 0; i < total; i++) {
+	for (i = run->collect_call; i < total; i++) {
 		tool_call = fy_get_at(run->tool_calls, i);
 		if (run->group_parallel !=
 		    fyai_tool_call_parallel_eligible(ctx, tool_call))
 			continue;
 		if (!run->group_parallel && i != run->exclusive_index)
 			continue;
+		if (!fyai_tool_job_group_ready(run->tool_group,
+					       run->collect_entry))
+			break;
 		if (ctx->bstate->tool_diff_tracking &&
-		    fyai_tool_call_file_effect(ctx, tool_call) > effect)
-			effect = fyai_tool_call_file_effect(ctx, tool_call);
+		    fyai_tool_call_file_effect(ctx, tool_call) >
+		    run->collect_effect)
+			run->collect_effect =
+				fyai_tool_call_file_effect(ctx, tool_call);
 		result = fy_invalid;
 		ok = false;
 		rc = fyai_tool_job_group_collect(run->tool_group,
-						 group_index++, &result, &ok);
+						 run->collect_entry++, &result,
+						 &ok);
 		/* Test hook for a call that has no result. */
 		if (!rc && getenv("FYAI_TEST_COLLECT_FAIL"))
 			rc = -1;
@@ -2245,17 +2284,22 @@ static int fyai_turn_run_collect_tools(struct fyai_turn_run *run)
 				 "could not append tool job result");
 		fyai_turn_run_observe(run);
 		if (ctx->turn->gate)
-			reports = fy_append(ctx->transient->gb, reports,
+			run->collect_reports = fy_append(ctx->transient->gb,
+				run->collect_reports,
 				fy_mapping(ctx->transient->gb, "call", tool_call,
 					   "result", result, "ok", (_Bool)ok));
 		/* Present the completed exchange before opening the next band. */
 		fyai_ui_drain_output(ctx);
 	}
+	run->collect_call = i;
+	if (run->collect_entry < fyai_tool_job_group_count(run->tool_group) ||
+	    !fyai_tool_job_group_done(run->tool_group))
+		return 0;
 	fyai_turn_run_drop_tool_group(run);
 	run->turn = fy_gb_internalize(ctx->transient->gb, run->turn);
 	fyai_error_check(ctx, fy_is_valid(run->turn), err,
 			 "could not append the tool calls");
-	if (effect)
+	if (run->collect_effect)
 		fyai_turn_run_tool_diff(run);
 	if (ctx->turn->ask_abort) {
 		fyai_turn_run_finish(run, fy_null, true);
@@ -2269,8 +2313,9 @@ static int fyai_turn_run_collect_tools(struct fyai_turn_run *run)
 		return 0;
 	}
 	next = run->group_parallel ? 0 : run->exclusive_index + 1;
-	if (ctx->turn->gate && !fy_empty(reports))
-		return fyai_turn_run_gate_open(run, reports, true, next);
+	if (ctx->turn->gate && !fy_empty(run->collect_reports))
+		return fyai_turn_run_gate_open(run, run->collect_reports, true,
+					       next);
 	return fyai_turn_run_submit_exclusive(run, next);
 
 err:
@@ -2370,6 +2415,7 @@ static int fyai_turn_run_submit_parallel(struct fyai_turn_run *run,
 		}
 	}
 	run->group_parallel = true;
+	fyai_turn_run_collect_begin(run);
 	rc = fyai_turn_run_transition(run, FYAITRS_TOOLS);
 	fyai_error_check(ctx, !rc, err,
 			 "could not advance turn to tool group");
@@ -2527,7 +2573,7 @@ static void fyai_turn_run_service(void *userdata)
 			(void)fyai_turn_run_process_model(run);
 			progress = true;
 		} else if (run->state == FYAITRS_TOOLS &&
-			   fyai_tool_job_group_done(run->tool_group)) {
+			   fyai_turn_run_collect_ready(run)) {
 			(void)fyai_turn_run_collect_tools(run);
 			progress = true;
 		} else if (run->state == FYAITRS_GATE && !run->gate_pending) {

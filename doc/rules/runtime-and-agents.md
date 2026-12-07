@@ -62,6 +62,14 @@ handles. Preserve completed tool steps on turn interruption, wrapped with
   the parent reports timeout expiration, using the standard result shape
   (native outcome `{type: timeout, timeout_ms}`) while preserving all captured
   output.
+- **Collection order:** A turn collects the calls of a group in response
+  order. Once a call and every call before it have ended, the turn collects
+  that call, appends its result, and records it in the transcript while later
+  calls continue to run. Use `fyai_tool_job_group_ready()` for a single call;
+  `fyai_tool_job_group_done()` marks the end of the whole group, where the
+  diff, interrupt check, and gate run. Because a sealed group notifies its
+  owner each time additional calls complete, callbacks must handle a group
+  that is not yet done.
 - **Sandbox and exchange scope:** Change into `workdir` before applying
   confinement (exit code 125 if unreachable). Keep command admission distinct
   from filesystem confinement. Carve denied paths out of every granted tree or
