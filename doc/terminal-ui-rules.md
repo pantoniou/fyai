@@ -202,6 +202,13 @@ the page source; the terminal library draws its slots.
   wraps a long header, such as a long working directory, onto a second row
   that the fit does not count. `tests/cases/ui_page_long_header.sh` runs with
   such a directory.
+- The status row follows the same rule: `fyai` renders it to one row, and the
+  canvas draws it in the `status.row` slot after the activity mark in its
+  gutter (`fyai_page_status_row()`), clipped at the right edge. Render both
+  rows with `markdown_render_row()` without wrapping: a row wrapped to the
+  terminal width and then folded onto one line shows padding followed by the
+  wrapped continuation at the edge. `tests/cases/ui_input_pane_narrow.sh`
+  tests both rows in a narrow terminal.
 - `fyai_page_fit()` gives the chrome its rows before the pane, and the pane
   before the tail. A pane that asks for the whole terminal otherwise pushes
   the prompt off the screen.
