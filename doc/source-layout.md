@@ -123,6 +123,8 @@ This document gives the owner of each source file and of each shared component. 
 - `src/front/fyai_output.c`: transcript document source and fragments.
 - `src/front/fyai_tool_meter.c`: the meter at the end of a tool head row, a
   window of a file or the size of a change, and its stored form.
+- `src/front/fyai_tool_intake.c`: the live indicator shown while the model
+  streams a tool call.
 - `src/front/fyai_session.c`: interactive input and slash commands.
 - `src/tools/fyai_agent.c`: sub-agent execution and agent RPC.
 - `src/tools/fyai_tools.c`: the dispatch of tool calls, the tool implementations
