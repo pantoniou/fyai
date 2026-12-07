@@ -6,6 +6,10 @@ mock provider scenarios.
 - **ASAN:** Run the full functional test suite under ASAN whenever changing
   parsers, storage, tools, event-loop code, or YAML handling.
   `FYAI_TIMEOUT_SCALE` scales failure deadlines only, never test pacing.
+- **Build trees outside `/tmp`:** Put every build tree (`build`, `build-asan`,
+  or a baseline worktree build) inside or beside the project, never under
+  `/tmp`. The sandbox mounts a private tmpfs on `/tmp`, hiding binaries and
+  helpers placed there and causing unrelated sandbox test failures.
 - **Unit tests:** The unit test binary links production sources directly
   (everything except `main.c`) with no stubs. Register tests with
   `FYAI_TEST_ENTRY(suite, name, entry)` in `tests/fyai_*_test.c`.
