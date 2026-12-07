@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "fyai_output.h"
+#include "fyai_tool_meter.h"
 #include "fyai_uidraw.h"
 #include "fyai_uitranscript.h"
 #include "fyai_acp.h"
@@ -289,22 +290,26 @@ err:
 /* Store a tool title fragment and its outcome. */
 int fyai_output_add_tool_head_fragment(struct fyai_ctx *ctx, size_t start,
 				       size_t end, const char *tool, bool ok,
-				       const char *cause, bool shown)
+				       const char *cause,
+				       const struct fyai_tool_meter *meter,
+				       bool shown)
 {
 	struct fyai_display_output *output;
-	fy_generic fragment, mirrored;
+	fy_generic fragment, mirrored, gmeter;
 	int rc;
 
 	if (!ctx || !ctx->out->display_output || end < start)
 		return -1;
 	output = ctx->out->display_output;
+	gmeter = fyai_tool_meter_generic(ctx->transient->gb, meter);
 	fragment = fy_null_filtered_mapping(
 		"kind", "tool_head",
 		"start", (long long)start,
 		"end", (long long)end,
 		"tool", !fy_str_empty(tool) ? fy_value(tool) : fy_null,
 		"ok", ok ? fy_true : fy_false,
-		"cause", !fy_str_empty(cause) ? fy_value(cause) : fy_null);
+		"cause", !fy_str_empty(cause) ? fy_value(cause) : fy_null,
+		"meter", gmeter);
 	/* How the call was presented is not part of the record. */
 	mirrored = shown ? fy_assoc(ctx->transient->gb, fragment, "shown",
 				    fy_true) : fragment;

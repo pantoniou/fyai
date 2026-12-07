@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include <string.h>
 
+#include "fyai_tool_meter.h"
 #include "fyai_tool_registry.h"
 #include "fyai_tools.h"
 
@@ -48,6 +49,20 @@ const struct fyai_tool_def *fyai_tool_find(const char *name)
 		if (!strcmp(def->name, name))
 			return def;
 	return NULL;
+}
+
+void fyai_tool_meter_of(const char *name, fy_generic args, fy_generic result,
+			bool ok, struct fyai_tool_meter *m)
+{
+	const struct fyai_tool_def *def = fyai_tool_find(name);
+	const char *text;
+
+	memset(m, 0, sizeof(*m));
+	if (!ok || !def || !def->meter || !fy_is_mapping(args))
+		return;
+	/* @text can point into @result: use it only in this frame. */
+	text = fy_is_string(result) ? fy_castp(&result, "") : NULL;
+	def->meter(args, text, m);
 }
 
 bool fyai_tool_has(const char *name, unsigned int flag)

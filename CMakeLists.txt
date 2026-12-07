@@ -578,6 +578,7 @@ set(FYAI_SOURCES
     src/front/fyai_uiwork.c
     src/front/fyai_uitranscript.c
     src/front/fyai_uidraw.c
+    src/front/fyai_tool_meter.c
     src/remote/fyai_remote.c
     src/remote/fyai_fleet_ops.c
     src/remote/fyai_fleet_watch.c

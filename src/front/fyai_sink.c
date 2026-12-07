@@ -1201,7 +1201,8 @@ static void sink_term_band_free(struct fyai_sink_band *b)
 }
 
 static void sink_term_band_close(struct fyai_sink *s, bool ok,
-				 const char *cause)
+				 const char *cause,
+				 const struct fyai_tool_meter *meter)
 {
 	struct sink_term *t = sink_term_state(s);
 
@@ -1220,7 +1221,7 @@ static void sink_term_band_close(struct fyai_sink *s, bool ok,
 		}
 		return;
 	}
-	fyai_ui_tool_end(fyai_sink_ctx(s), ok, cause);
+	fyai_ui_tool_end(fyai_sink_ctx(s), ok, cause, meter);
 	if (t->shared_band)
 		sink_term_band_free(t->shared_band);
 	t->shared_band = NULL;
@@ -1763,13 +1764,14 @@ void fyai_sink_band_paint(struct fyai_sink_band *b, const char *title,
 					      margin);
 }
 
-void fyai_sink_band_close(struct fyai_sink *s, bool ok, const char *cause)
+void fyai_sink_band_close(struct fyai_sink *s, bool ok, const char *cause,
+			  const struct fyai_tool_meter *meter)
 {
 	if (s && s == fyai_sink_ctx(s)->out->sink && !s->drawing)
 		fyai_uiwork_band_end(fyai_sink_ctx(s), NULL, FYAI_UIWORK_CLOSED, ok,
-				     cause);
+				     cause, meter);
 	if (s && s->ops->band_close)
-		s->ops->band_close(s, ok, cause);
+		s->ops->band_close(s, ok, cause, meter);
 }
 
 /* Return the granted tile width, or zero for a full-width band. */
@@ -1797,7 +1799,7 @@ void fyai_sink_band_commit(struct fyai_sink_band *b)
 {
 	if (b && fyai_sink_band_ctx(b))
 		fyai_uiwork_band_end(fyai_sink_band_ctx(b), b, FYAI_UIWORK_COMMITTED, true,
-				     NULL);
+				     NULL, NULL);
 	if (b && fyai_sink_band_ctx(b) && fyai_sink_band_ctx(b)->out->sink && fyai_sink_band_ctx(b)->out->sink->ops->band_commit)
 		fyai_sink_band_ctx(b)->out->sink->ops->band_commit(b);
 }
@@ -1806,7 +1808,7 @@ void fyai_sink_band_destroy(struct fyai_sink_band *b)
 {
 	if (b && fyai_sink_band_ctx(b))
 		fyai_uiwork_band_end(fyai_sink_band_ctx(b), b, FYAI_UIWORK_DESTROYED, true,
-				     NULL);
+				     NULL, NULL);
 	if (b && fyai_sink_band_ctx(b) && fyai_sink_band_ctx(b)->out->sink && fyai_sink_band_ctx(b)->out->sink->ops->band_destroy)
 		fyai_sink_band_ctx(b)->out->sink->ops->band_destroy(b);
 }

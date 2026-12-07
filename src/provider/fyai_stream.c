@@ -866,7 +866,7 @@ static void stream_retry_band_close(struct fyai_ctx *ctx, bool *bandp, bool ok,
 	if (!bandp || !*bandp)
 		return;
 	*bandp = false;
-	fyai_sink_band_close(ctx->out->sink, ok, cause);
+	fyai_sink_band_close(ctx->out->sink, ok, cause, NULL);
 }
 
 /* The text of a transfer error: the transport's own, else curl's. */

@@ -30,6 +30,7 @@
 #include "fyai_monitor.h"
 #include "fyai_pending.h"
 #include "fyai_inbox.h"
+#include "fyai_tool_meter.h"
 #include "fyai_tool_registry.h"
 #include "fyai_catalog.h"
 #include "fyai_claude_cli.h"
@@ -316,6 +317,7 @@ static fy_generic fyai_finish_tool_call(struct fyai_ctx *ctx, fy_generic turn,
 	fy_generic out;
 	fy_generic tool_call_type;
 	const char *tool_call_id, *tool_call_output_type;
+	struct fyai_tool_meter meter;
 	const char *name;
 	char *cause;
 	bool shell;
@@ -391,7 +393,9 @@ static fy_generic fyai_finish_tool_call(struct fyai_ctx *ctx, fy_generic turn,
 		/* The patch resolves while it runs; show what it resolved. */
 		fyai_patch_band_refresh(ctx, tool_call);
 		cause = tool_ok ? NULL : fyai_tool_error_cause(tool_result);
-		fyai_sink_band_close(ctx->out->sink, tool_ok, cause);
+		fyai_tool_meter_of(name, fyai_tool_call_args(ctx, tool_call),
+				   tool_result, tool_ok, &meter);
+		fyai_sink_band_close(ctx->out->sink, tool_ok, cause, &meter);
 		free(cause);
 		if (agent)
 			(void)fyai_ui_commit(ctx, "\n", 1);

@@ -10,6 +10,7 @@
 #include "utils.h"
 
 struct fyai_cfg;
+struct fyai_tool_meter;
 struct fyai_event_source;
 struct fyai_sink;
 struct fyai_sink_band;
@@ -189,6 +190,7 @@ int markdown_render_margins_ui(struct fyai_cfg *cfg, const char *text,
 /* markdown_render_tool_head() through markdown_render_margins_ui(). */
 int markdown_render_tool_head_ui(struct fyai_cfg *cfg, const char *title,
 				 size_t len, const char *cause,
+				 const struct fyai_tool_meter *meter,
 				 const char *first_margin,
 				 const char *next_margin,
 				 struct fyai_buf *out,
@@ -229,8 +231,13 @@ void markdown_tool_marker(const struct fyai_cfg *cfg, char *buf, size_t size);
 
 char *markdown_indicator_margin_cfg(struct fyai_cfg *cfg,
 				    enum fymd_indicator_state state);
+/*
+ * The title row of a tool call: @title, then @meter (or NULL) and the
+ * failure @cause (or NULL) at the end of its last row.
+ */
 int markdown_render_tool_head(struct fyai_cfg *cfg, const char *title,
 			      size_t len, const char *cause,
+			      const struct fyai_tool_meter *meter,
 			      const char *first_margin, const char *next_margin,
 			      struct fyai_buf *out);
 /* Render to @fp with @extra renderer flags. */

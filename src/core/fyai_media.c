@@ -607,23 +607,12 @@ static void media_type_label(char *buf, size_t sz, const char *media_type)
 	buf[i] = '\0';
 }
 
-/* "29 B", "96 KiB", "4.0 MiB": a size a person reads, not a byte count. */
-static void media_size_label(char *buf, size_t sz, long long bytes)
-{
-	if (bytes < 1024)
-		snprintf(buf, sz, "%lld B", bytes);
-	else if (bytes < 1024 * 1024)
-		snprintf(buf, sz, "%lld KiB", (bytes + 512) / 1024);
-	else
-		snprintf(buf, sz, "%.1f MiB", (double)bytes / (1024.0 * 1024.0));
-}
-
 void fyai_media_file_size(char *buf, size_t sz, fy_generic part)
 {
 	char size[32];
 	long long lines = fy_get(part, "lines", 0LL);
 
-	media_size_label(size, sizeof(size), fy_get(part, "bytes", 0LL));
+	fyai_size_label(size, sizeof(size), fy_get(part, "bytes", 0LL));
 	snprintf(buf, sz, "%lld line%s, %s", lines, lines == 1 ? "" : "s", size);
 }
 
@@ -657,7 +646,7 @@ fy_generic fyai_media_part_reference(struct fy_generic_builder *gb,
 	height = fy_get(part, "height", 0LL);
 	bytes = fy_get(part, "bytes", 0LL);
 	media_type_label(type, sizeof(type), mt);
-	media_size_label(size, sizeof(size), bytes);
+	fyai_size_label(size, sizeof(size), bytes);
 	return fy_stringf(gb, "![image: %s %lldx%lld, %s](fyai-media:%s)",
 			  type, width, height, size, dg);
 }

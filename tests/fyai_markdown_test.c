@@ -309,9 +309,9 @@ static void test_tool_head_chrome(void)
 	FYAI_TCHECK(strcmp(ok_mark, bad_mark) != 0);
 
 	FYAI_TCHECK(!markdown_render_tool_head(&test_cfg, "**shell**", 9, NULL,
-					       ok_mark, "  ", &ok_out));
+					       NULL, ok_mark, "  ", &ok_out));
 	FYAI_TCHECK(!markdown_render_tool_head(&test_cfg, "**shell**", 9,
-					       "exit 3", bad_mark, "  ",
+					       "exit 3", NULL, bad_mark, "  ",
 					       &bad_out));
 	FYAI_TCHECK(ok_out.len && bad_out.len);
 	FYAI_TCHECK(strstr(ok_out.data, "shell") != NULL);

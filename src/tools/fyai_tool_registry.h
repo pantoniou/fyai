@@ -10,6 +10,7 @@
 
 struct fyai_ctx;
 struct fyai_md_blocks;
+struct fyai_tool_meter;
 
 /*
  * Run a tool and return its result. Set *okp to the outcome. A tool that
@@ -52,6 +53,14 @@ typedef fy_generic (*fyai_tool_describe_fn)(struct fyai_ctx *ctx,
 typedef bool (*fyai_tool_expand_fn)(struct fyai_ctx *ctx, fy_generic args,
 				    const char *call_id, const char **namep,
 				    fy_generic *argsp);
+
+/*
+ * Fill @m with how much of its subject a call covered (fyai_tool_meter.h).
+ * @result is the result text, or NULL before the call ran. Leave @m as it
+ * is to show no meter.
+ */
+typedef void (*fyai_tool_meter_fn)(fy_generic args, const char *result,
+				   struct fyai_tool_meter *m);
 
 /* Ordering classes of fyai_tool_def.effect. */
 enum {
@@ -112,6 +121,8 @@ struct fyai_tool_def {
 	fyai_tool_describe_fn describe;
 	/* When set, a call can run as the call of another tool. */
 	fyai_tool_expand_fn expand;
+	/* When set, the head row of a call shows a meter. */
+	fyai_tool_meter_fn meter;
 	unsigned int flags;
 	int effect;
 };
@@ -147,6 +158,14 @@ const struct fyai_tool_def *fyai_tool_find(const char *name);
 
 /* Entry @index of the whole registry, or NULL past the end. */
 const struct fyai_tool_def *fyai_tool_at(size_t index);
+
+/*
+ * The meter of a call of @name with @args that ended with @result and @ok;
+ * fy_invalid as @result before it ran. @m shows nothing when the tool has no
+ * meter or the call failed.
+ */
+void fyai_tool_meter_of(const char *name, fy_generic args, fy_generic result,
+			bool ok, struct fyai_tool_meter *m);
 
 /* Whether @name has @flag. A name that is not registered has none. */
 bool fyai_tool_has(const char *name, unsigned int flag);

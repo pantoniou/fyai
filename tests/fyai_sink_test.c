@@ -284,7 +284,7 @@ static void test_bands_absent(void)
 		    fyai_sink_band_open(f.ctx.out->sink, true, "t", NULL) == NULL);
 	/* Painting and closing a band that does not exist must be safe. */
 	fyai_sink_band_paint(NULL, "t", NULL, "b", 1, NULL);
-	fyai_sink_band_close(f.ctx.out->sink, true, NULL);
+	fyai_sink_band_close(f.ctx.out->sink, true, NULL, NULL);
 	fyai_sink_band_destroy(NULL);
 	fixture_close(&f);
 }

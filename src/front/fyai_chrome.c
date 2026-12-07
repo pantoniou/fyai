@@ -324,7 +324,7 @@ int fyai_chrome_update(struct fyai_ctx *ctx, struct fytim_surface *sf,
 	rc = -1;
 	if (head)
 		rc = markdown_render_tool_head_ui(ctx->cfg, head, strlen(head),
-				spec->cause,
+				spec->cause, spec->meter,
 				margin ? margin : markdown_gutter_blank(ctx->cfg),
 				markdown_gutter_blank(ctx->cfg), &out,
 				&regions, &nregions);

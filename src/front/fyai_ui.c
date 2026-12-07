@@ -24,6 +24,7 @@
 
 #include "fyai.h"
 #include "fyai_app.h"
+#include "fyai_tool_meter.h"
 #include "fyai_resume_report.h"
 #include "fyai_host.h"
 #include "fyai_cmd.h"
@@ -158,6 +159,7 @@ struct fyai_ui {
 	char *tool_title;
 	char *tool_command;
 	char *tool_error;	/* short failure cause, shown beside the mark */
+	struct fyai_tool_meter tool_meter;	/* shown at the end of the head */
 	char *tool_body;
 	char *status_bottom;
 	char *status_top;
@@ -475,6 +477,7 @@ static void ui_tool_text_free(struct fyai_ui *ui)
 	ui->tool_command = NULL;
 	free(ui->tool_error);
 	ui->tool_error = NULL;
+	memset(&ui->tool_meter, 0, sizeof(ui->tool_meter));
 	free(ui->tool_body);
 	ui->tool_body = NULL;
 	ui->tool_body_len = 0;
@@ -498,7 +501,7 @@ static int ui_tool_render(struct fyai_ui *ui, const char *first_margin,
 	title_len = strlen(title);
 	/* Render the failure mark and cause in the shared title row. */
 	if (markdown_render_tool_head(fyai_ui_ctx(ui)->cfg, title, title_len,
-			ui->tool_error,
+			ui->tool_error, &ui->tool_meter,
 			first_margin, markdown_gutter_blank(fyai_ui_ctx(ui)->cfg), &head))
 		goto out;
 	if (ui->tool_command &&
@@ -6452,7 +6455,8 @@ void fyai_ui_tool_update(struct fyai_ctx *ctx, const char *body, size_t len)
 	}
 }
 
-void fyai_ui_tool_end(struct fyai_ctx *ctx, bool ok, const char *cause)
+void fyai_ui_tool_end(struct fyai_ctx *ctx, bool ok, const char *cause,
+		      const struct fyai_tool_meter *meter)
 {
 	struct fyai_ui *ui;
 	char *margin;
@@ -6461,6 +6465,9 @@ void fyai_ui_tool_end(struct fyai_ctx *ctx, bool ok, const char *cause)
 	ui = ctx->screen->ui;
 	free(ui->tool_error);
 	ui->tool_error = (!ok && cause && *cause) ? strdup(cause) : NULL;
+	memset(&ui->tool_meter, 0, sizeof(ui->tool_meter));
+	if (meter)
+		ui->tool_meter = *meter;
 	margin = ui_indicator(ui, ok ? FYMD_INDICATOR_SUCCESS :
 			      FYMD_INDICATOR_FAILURE, 0, NULL);
 	if (margin) {

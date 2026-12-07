@@ -329,6 +329,16 @@ err:
 	return NULL;
 }
 
+void fyai_size_label(char *buf, size_t sz, long long bytes)
+{
+	if (bytes < 1024)
+		snprintf(buf, sz, "%lld B", bytes);
+	else if (bytes < 1024 * 1024)
+		snprintf(buf, sz, "%lld KiB", (bytes + 512) / 1024);
+	else
+		snprintf(buf, sz, "%.1f MiB", (double)bytes / (1024.0 * 1024.0));
+}
+
 char *read_text_file_window(const char *path, long long offset,
 			    long long offset_bytes, long long limit,
 			    size_t max_bytes,

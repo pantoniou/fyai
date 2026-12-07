@@ -13,6 +13,7 @@ struct fyai_cfg;
 struct fyai_sink;
 struct fyai_sink_band;
 struct fytim_surface;
+struct fyai_tool_meter;
 
 /* Start at the final rows that fit in the pane. */
 #define FYAI_SINK_OFFSET_TAIL ((size_t)-1)
@@ -136,7 +137,8 @@ struct fyai_sink_ops {
 	void (*band_paint)(struct fyai_sink_band *b, const char *title,
 			   const char *command, const char *body, size_t len,
 			   const char *margin);
-	void (*band_close)(struct fyai_sink *s, bool ok, const char *cause);
+	void (*band_close)(struct fyai_sink *s, bool ok, const char *cause,
+			   const struct fyai_tool_meter *meter);
 	void (*band_commit)(struct fyai_sink_band *b);
 	void (*band_destroy)(struct fyai_sink_band *b);
 	struct fyai_sink_band *(*band_shared)(struct fyai_sink *s);
@@ -222,8 +224,12 @@ struct fyai_sink_band *fyai_sink_band_open(struct fyai_sink *s, bool shared,
 void fyai_sink_band_paint(struct fyai_sink_band *b, const char *title,
 			  const char *command, const char *body, size_t len,
 			  const char *margin);
-/* Commit the shared band to the transcript with a success indicator. */
-void fyai_sink_band_close(struct fyai_sink *s, bool ok, const char *cause);
+/*
+ * Commit the shared band to the transcript with a success indicator, the
+ * failure @cause, and the @meter of the call (both can be NULL).
+ */
+void fyai_sink_band_close(struct fyai_sink *s, bool ok, const char *cause,
+			  const struct fyai_tool_meter *meter);
 /* Commit and retire an independently owned band. */
 void fyai_sink_band_commit(struct fyai_sink_band *b);
 void fyai_sink_band_destroy(struct fyai_sink_band *b);

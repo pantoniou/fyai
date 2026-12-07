@@ -19,6 +19,7 @@
 #include <libfymd4c.h>
 
 #include "fyai_markdown.h"
+#include "fyai_tool_meter.h"
 #include "fyai_uiwork.h"
 #include "fyai_sink.h"
 #include "fyai_ui.h"
@@ -1449,6 +1450,7 @@ int markdown_render_margins_ui(struct fyai_cfg *cfg, const char *text,
 
 static int markdown_render_tool_head_(struct fyai_cfg *cfg, const char *title,
 				      size_t len, const char *cause,
+				      const struct fyai_tool_meter *meter,
 				      const char *first_margin,
 				      const char *next_margin,
 				      struct fyai_buf *out,
@@ -1457,27 +1459,210 @@ static int markdown_render_tool_head_(struct fyai_cfg *cfg, const char *title,
 
 int markdown_render_tool_head(struct fyai_cfg *cfg, const char *title,
 			      size_t len, const char *cause,
+			      const struct fyai_tool_meter *meter,
 			      const char *first_margin, const char *next_margin,
 			      struct fyai_buf *out)
 {
-	return markdown_render_tool_head_(cfg, title, len, cause, first_margin,
-					  next_margin, out, NULL, NULL);
+	return markdown_render_tool_head_(cfg, title, len, cause, meter,
+					  first_margin, next_margin, out, NULL,
+					  NULL);
 }
 
 int markdown_render_tool_head_ui(struct fyai_cfg *cfg, const char *title,
 				 size_t len, const char *cause,
+				 const struct fyai_tool_meter *meter,
 				 const char *first_margin,
 				 const char *next_margin,
 				 struct fyai_buf *out,
 				 struct markdown_region **regionsp,
 				 size_t *countp)
 {
-	return markdown_render_tool_head_(cfg, title, len, cause, first_margin,
-					  next_margin, out, regionsp, countp);
+	return markdown_render_tool_head_(cfg, title, len, cause, meter,
+					  first_margin, next_margin, out,
+					  regionsp, countp);
+}
+
+/* The cells of the bar of a window, and the eighths of a cell. */
+#define MARKDOWN_METER_CELLS	10
+#define MARKDOWN_METER_EIGHTHS	(MARKDOWN_METER_CELLS * 8)
+
+/* Write @text between the on and off sequences of @role. */
+static int markdown_meter_part(const struct fyai_cfg *cfg, bool color,
+			       const char *role, const char *fallback,
+			       const char *text, struct fyai_buf *out)
+{
+	int rc;
+
+	rc = fyai_buf_append(out, color ?
+			     markdown_role_on(cfg, role, fallback) : "");
+	if (!rc)
+		rc = fyai_buf_append(out, text);
+	if (!rc)
+		rc = fyai_buf_append(out, color ?
+			markdown_role_off(cfg, role, FYAI_ANSI_RESET) : "");
+	return rc;
+}
+
+/*
+ * Glyph for a cell covered @part eighths from one edge: @side is "end" when
+ * the filled portion starts at the left edge (where the window ends) and
+ * "start" when it covers the right edge (where the window starts). A theme
+ * without a partial glyph falls back to its fill glyph.
+ */
+static const char *markdown_meter_partial(const struct fyai_cfg *cfg,
+					  const char *side, long long part)
+{
+	static const char *const ends[8] = {
+		NULL, "\u258f", "\u258e", "\u258d", "\u258c", "\u258b",
+		"\u258a", "\u2589",
+	};
+	const char *glyph;
+	char name[32];
+
+	snprintf(name, sizeof(name), "tool.meter.%s.%lld", side, part);
+	glyph = markdown_glyph(cfg, name, NULL);
+	if (!glyph)
+		glyph = markdown_glyph(cfg, "tool.meter.fill", NULL);
+	if (glyph)
+		return glyph;
+	/*
+	 * Unicode block elements provide only a half and an eighth growing
+	 * from the right edge.
+	 */
+	if (!strcmp(side, "start"))
+		return part >= 4 ? "\u2590" : "\u2595";
+	return ends[part];
+}
+
+/*
+ * Glyph for cell @c of the bar for window [@s, @e) in eighths of a cell.
+ * A partially covered cell uses a partial-block glyph.
+ */
+static const char *markdown_meter_cell(const struct fyai_cfg *cfg, bool ascii,
+				       long long s, long long e, int c,
+				       bool *fill)
+{
+	long long lo = (long long)c * 8, hi = lo + 8;
+	long long from = s > lo ? s : lo, to = e < hi ? e : hi;
+	long long part = to > from ? to - from : 0;
+
+	*fill = part >= (ascii ? 4 : 1);
+	if (part >= 8 || (ascii && part >= 4))
+		return markdown_glyph(cfg, "tool.meter.fill",
+				      ascii ? "#" : "\u2588");
+	if (!*fill)
+		return markdown_glyph(cfg, "tool.meter.track", ascii ? "." : " ");
+	/* The window starts in this cell when it covers its right side. */
+	return markdown_meter_partial(cfg, from > lo && to == hi ? "start" :
+				      "end", part);
+}
+
+/* Return @role if the theme defines it, otherwise @alt so @alt keeps its color. */
+static const char *markdown_meter_role(const struct fyai_cfg *cfg,
+				       const char *role, const char *alt)
+{
+	const struct fypal_role *r;
+
+	if (!cfg || !cfg->palette)
+		return role;
+	r = fypal_ctx_role(cfg->palette, role);
+	return r && !strcmp(fypal_role_name(r), role) ? role : alt;
+}
+
+/* The bar of the window [@s, @e) of @total. */
+static int markdown_meter_bar(const struct fyai_cfg *cfg, bool color,
+			      long long s, long long e, long long total,
+			      struct fyai_buf *out)
+{
+	bool ascii = markdown_ascii(cfg), fill;
+	const char *glyph;
+	long long a, b;
+	int c, rc;
+
+	a = s * MARKDOWN_METER_EIGHTHS / total;
+	b = (e * MARKDOWN_METER_EIGHTHS + total - 1) / total;
+	/* A window is never too small to see. */
+	if (b <= a)
+		b = a + 1;
+	rc = markdown_meter_part(cfg, color, "tool.meter.edge", FYAI_ANSI_DIM,
+		markdown_glyph(cfg, "tool.meter.left", ascii ? "|" : "\u2595"),
+		out);
+	for (c = 0; !rc && c < MARKDOWN_METER_CELLS; c++) {
+		glyph = markdown_meter_cell(cfg, ascii, a, b, c, &fill);
+		rc = markdown_meter_part(cfg, color,
+			fill ? "tool.meter.fill" : "tool.meter.track",
+			fill ? FYAI_ANSI_CYAN : FYAI_ANSI_DIM, glyph, out);
+	}
+	if (!rc)
+		rc = markdown_meter_part(cfg, color, "tool.meter.edge",
+			FYAI_ANSI_DIM, markdown_glyph(cfg, "tool.meter.right",
+						      ascii ? "|" : "\u258f"),
+			out);
+	return rc;
+}
+
+/* Append @m after a space: a window label and bar, or diff line counts. */
+static int markdown_tool_meter(const struct fyai_cfg *cfg,
+			       const struct fyai_tool_meter *m,
+			       struct fyai_buf *out)
+{
+	const char *dash = markdown_ascii(cfg) ? "-" : "\u2013";
+	const char *minus = markdown_ascii(cfg) ? "-" : "\u2212";
+	bool color = markdown_color_enabled(cfg->color);
+	char text[96], a[24], b[24], n[24];
+	int rc;
+
+	switch (m->kind) {
+	case FYAI_TOOL_METER_DIFF:
+		rc = 0;
+		if (m->added) {
+			snprintf(text, sizeof(text), " +%lld", m->added);
+			rc = markdown_meter_part(cfg, color,
+				markdown_meter_role(cfg, "tool.meter.add",
+						    "diff.lineno.add"),
+				FYAI_ANSI_GREEN, text, out);
+		}
+		if (!rc && m->removed) {
+			snprintf(text, sizeof(text), " %s%lld", minus,
+				 m->removed);
+			rc = markdown_meter_part(cfg, color,
+				markdown_meter_role(cfg, "tool.meter.del",
+						    "diff.lineno.del"),
+				FYAI_ANSI_RED, text, out);
+		}
+		return rc;
+	case FYAI_TOOL_METER_LINES:
+		if (m->first == 1 && m->last == m->total)
+			snprintf(text, sizeof(text), " %lld line%s ", m->total,
+				 m->total == 1 ? "" : "s");
+		else if (m->first == m->last)
+			snprintf(text, sizeof(text), " line %lld of %lld ",
+				 m->first, m->total);
+		else
+			snprintf(text, sizeof(text), " lines %lld%s%lld of %lld ",
+				 m->first, dash, m->last, m->total);
+		rc = markdown_meter_part(cfg, color, "tool.meter.label",
+					 FYAI_ANSI_DIM, text, out);
+		return rc ? rc : markdown_meter_bar(cfg, color, m->first - 1,
+						    m->last, m->total, out);
+	case FYAI_TOOL_METER_BYTES:
+		fyai_size_label(a, sizeof(a), m->first);
+		fyai_size_label(b, sizeof(b), m->last);
+		fyai_size_label(n, sizeof(n), m->total);
+		snprintf(text, sizeof(text), " %s%s%s of %s ", a, dash, b, n);
+		rc = markdown_meter_part(cfg, color, "tool.meter.label",
+					 FYAI_ANSI_DIM, text, out);
+		return rc ? rc : markdown_meter_bar(cfg, color, m->first,
+						    m->last, m->total, out);
+	case FYAI_TOOL_METER_NONE:
+		break;
+	}
+	return 0;
 }
 
 static int markdown_render_tool_head_(struct fyai_cfg *cfg, const char *title,
 				      size_t len, const char *cause,
+				      const struct fyai_tool_meter *meter,
 				      const char *first_margin,
 				      const char *next_margin,
 				      struct fyai_buf *out,
@@ -1485,8 +1670,8 @@ static int markdown_render_tool_head_(struct fyai_cfg *cfg, const char *title,
 				      size_t *countp)
 {
 	const char *on, *off, *glyph;
+	bool color, shown;
 	size_t need;
-	bool color;
 	int rc;
 
 	if (regionsp)
@@ -1498,10 +1683,15 @@ static int markdown_render_tool_head_(struct fyai_cfg *cfg, const char *title,
 					     first_margin, next_margin);
 	if (rc)
 		return -1;
-	if (!cause || !*cause)
+	shown = fyai_tool_meter_shown(meter);
+	if (!shown && (!cause || !*cause))
 		return 0;
 	while (out->len && out->data[out->len - 1] == '\n')
 		out->len--;
+	if (shown && markdown_tool_meter(cfg, meter, out))
+		return -1;
+	if (!cause || !*cause)
+		return fyai_buf_append(out, "\n");
 	color = markdown_color_enabled(cfg->color);
 	on = color ? markdown_role_on(cfg, "tool.fail", FYAI_ANSI_RED) : "";
 	off = color ? markdown_role_off(cfg, "tool.fail", FYAI_ANSI_RESET) : "";

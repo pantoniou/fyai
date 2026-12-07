@@ -16,6 +16,7 @@
 struct fyai_ctx;
 struct fytim_surface;
 struct fytim_cell;
+struct fyai_tool_meter;
 
 /*
  * The one component that decides which chrome a tile carries and builds its
@@ -98,6 +99,7 @@ struct fyai_chrome_spec {
 	const char *right;	/* fyai text at the right edge, or NULL */
 	const char *command;	/* the command under the title, or NULL */
 	const char *cause;	/* why a call failed, or NULL */
+	const struct fyai_tool_meter *meter;	/* the meter of the call, or NULL */
 	enum fyai_ui_mark mark;	/* the state mark */
 	size_t frame;		/* the frame of the animated mark */
 };

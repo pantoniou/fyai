@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "fyai.h"
+#include "fyai_tool_meter.h"
 #include "fyai_uimodel.h"
 #include "fyai_uiwork.h"
 
@@ -33,6 +34,7 @@ struct uiwork_band {
 	enum fyai_uiwork_end end;
 	bool ok;
 	char *cause;
+	struct fyai_tool_meter meter;
 };
 
 /* The name of an end in the model. */
@@ -149,7 +151,9 @@ static void uiwork_publish(struct fyai_ctx *ctx)
 					uiwork_end_name(b->end),
 					"ok", b->ok, "cause",
 					b->cause ? fy_value(gb, b->cause) :
-						   fy_null);
+						   fy_null,
+					"meter", fyai_tool_meter_generic(gb,
+							&b->meter));
 			bands = fy_append(gb, bands, item);
 		}
 		(void)fyai_uimodel_set_member(ctx, FYAI_UI_WORK, "bands", bands);
@@ -275,7 +279,8 @@ err:
 }
 
 void fyai_uiwork_band_end(struct fyai_ctx *ctx, struct fyai_sink_band *band,
-			  enum fyai_uiwork_end end, bool ok, const char *cause)
+			  enum fyai_uiwork_end end, bool ok, const char *cause,
+			  const struct fyai_tool_meter *meter)
 {
 	struct fyai_uiwork *w = ctx ? ctx->uistores->uiwork : NULL;
 	struct uiwork_band **bp, *b;
@@ -289,6 +294,8 @@ void fyai_uiwork_band_end(struct fyai_ctx *ctx, struct fyai_sink_band *band,
 	b->ok = ok;
 	if (cause)
 		(void)uiwork_keep(ctx, &b->cause, cause, strlen(cause));
+	if (meter)
+		b->meter = *meter;
 	uiwork_publish(ctx);
 	*bp = b->next;
 	uiwork_free(ctx, b);

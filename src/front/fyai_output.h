@@ -7,6 +7,8 @@
 
 #include "fyai.h"
 
+struct fyai_tool_meter;
+
 enum fyai_output_tag {
 	FYAI_OUTPUT_SYSTEM,
 	FYAI_OUTPUT_USER,
@@ -43,7 +45,9 @@ int fyai_output_add_fragment(struct fyai_ctx *ctx, const char *kind,
  */
 int fyai_output_add_tool_head_fragment(struct fyai_ctx *ctx, size_t start,
 				       size_t end, const char *tool, bool ok,
-				       const char *cause, bool shown);
+				       const char *cause,
+				       const struct fyai_tool_meter *meter,
+				       bool shown);
 fy_generic fyai_output_finalize(struct fyai_ctx *ctx, fy_generic turn,
 				bool aborted);
 fy_generic fyai_output_record(struct fyai_ctx *ctx, fy_generic turn,

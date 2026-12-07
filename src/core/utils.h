@@ -105,6 +105,10 @@ int append_header(struct curl_slist **headers, const char *header);
 char *make_header(const char *prefix, const char *value);
 char *join_args(int argc, char **argv);
 char *read_text_file(const char *path);
+/* The longest size label: "-9223372036854775808 B" and its NUL. */
+#define FYAI_SIZE_LABEL_MAX	24
+/* "29 B", "96 KiB", "4.0 MiB": a size a person reads, in @buf. */
+void fyai_size_label(char *buf, size_t sz, long long bytes);
 /* Read at most @max_bytes bytes. Set @fullp to the complete file size. */
 char *read_text_file_limited(const char *path, size_t max_bytes,
 			     size_t *fullp);

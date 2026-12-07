@@ -14,6 +14,7 @@ struct fyai_buf;
 struct markdown_update;
 struct fytim_workband;
 struct fytim_surface;
+struct fyai_tool_meter;
 struct fyai_terminal_view;
 
 /* Bytes the user typed for the surface holding the keys. */
@@ -226,7 +227,8 @@ void fyai_ui_tool_begin(struct fyai_ctx *ctx, const char *title);
 void fyai_ui_shell_begin(struct fyai_ctx *ctx, const char *title,
 			 const char *command);
 void fyai_ui_tool_update(struct fyai_ctx *ctx, const char *body, size_t len);
-void fyai_ui_tool_end(struct fyai_ctx *ctx, bool ok, const char *cause);
+void fyai_ui_tool_end(struct fyai_ctx *ctx, bool ok, const char *cause,
+		      const struct fyai_tool_meter *meter);
 void fyai_ui_pane_begin(struct fyai_ctx *ctx);
 void fyai_ui_pane_end(struct fyai_ctx *ctx, const char *title, bool error,
 		      bool show_output);

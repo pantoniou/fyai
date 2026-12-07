@@ -11,6 +11,7 @@
 #include "fyai_flow.h"
 #include "fyai_markdown.h"
 #include "fyai_sink.h"
+#include "fyai_tool_meter.h"
 #include "fyai_ui.h"
 #include "fyai_uidraw.h"
 #include "fyai_uiwork.h"
@@ -104,6 +105,7 @@ static void uidraw_results(struct fyai_ctx *ctx, struct fyai_uidraw *d,
 {
 	fy_generic frags = fy_get(live, "fragments", fy_seq_empty), frag, range;
 	size_t n = fy_len(frags), start, end, rs, re;
+	struct fyai_tool_meter meter;
 	const char *kind;
 	bool covered, diff;
 	int rc;
@@ -134,9 +136,10 @@ static void uidraw_results(struct fyai_ctx *ctx, struct fyai_uidraw *d,
 		if (!strcmp(kind, "tool_head")) {
 			if (!d->call_unshown)
 				continue;
+			fyai_tool_meter_parse(fy_get(frag, "meter"), &meter);
 			rc = fyai_display_recorded_head(ctx, text + start,
 				end - start, fy_get(frag, "ok", true),
-				fy_get(frag, "cause", ""));
+				fy_get(frag, "cause", ""), &meter);
 			uidraw_warn_check(ctx, !rc, "a tool title");
 			continue;
 		}
@@ -512,11 +515,14 @@ static void uidraw_band_end(struct fyai_ctx *ctx, struct uidraw_band *b,
 			    fy_generic item)
 {
 	const char *state = fy_get(item, "state", "destroyed");
+	struct fyai_tool_meter meter;
 
 	fyai_fenced_stream_finish(&b->stream);
+	fyai_tool_meter_parse(fy_get(item, "meter"), &meter);
 	if (!strcmp(state, "closed"))
 		fyai_sink_band_close(ctx->out->sink, fy_get(item, "ok", true),
-				     fy_get(item, "cause", (const char *)NULL));
+				     fy_get(item, "cause", (const char *)NULL),
+				     &meter);
 	else if (!strcmp(state, "committed"))
 		fyai_sink_band_commit(b->band);
 	else if (!b->shared)

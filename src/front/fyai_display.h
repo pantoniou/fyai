@@ -10,6 +10,7 @@ int fyai_display_view(struct fyai_ctx *ctx);
 int fyai_display_recap(struct fyai_ctx *ctx, int max_exchanges, int max_rows);
 
 struct fyai_turn_stack;
+struct fyai_tool_meter;
 /*
  * Render the turns @lo up to @hi of @stack, whole exchanges, through the sink
  * of @ctx, as a recap renders them. @after says that an exchange stands before
@@ -89,7 +90,8 @@ int fyai_record_tool_exchange(struct fyai_ctx *ctx, fy_generic tool_call,
 			      fy_generic tool_result, bool tool_ok, bool shown);
 /* Draw the title row or a body of a recorded call that nothing presented. */
 int fyai_display_recorded_head(struct fyai_ctx *ctx, const char *md,
-			       size_t len, bool ok, const char *cause);
+			       size_t len, bool ok, const char *cause,
+			       const struct fyai_tool_meter *meter);
 int fyai_display_recorded_body(struct fyai_ctx *ctx, const char *md,
 			       size_t len, const char *lang, const char *tool);
 /*

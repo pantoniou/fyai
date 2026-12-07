@@ -7,6 +7,7 @@
 
 struct fyai_ctx;
 struct fyai_sink_band;
+struct fyai_tool_meter;
 
 /*
  * The bands of the work pane, in the member "bands" of the work store of the
@@ -14,7 +15,7 @@ struct fyai_sink_band;
  * band to it at the input, and a renderer draws it again:
  *
  *   {id, shared, title, command, format, text | source, length, language,
- *    lines, indent, state, ok, cause}
+ *    lines, indent, state, ok, cause, meter}
  *
  * @format says how to read the body. "markdown" and "code" are source in the
  * text @source of the model, of @length bytes, which the renderer renders at
@@ -26,7 +27,8 @@ struct fyai_sink_band;
  * code @blocks it holds, [{start, end, lang}], and the @preview rows of each,
  * which fyai_tool_view_render() renders.
  * "rows" is a body the producer painted in its final form, in @text. A band
- * that ended has @state, @ok and @cause for one write.
+ * that ended has @state, @ok, @cause and @meter (fyai_tool_meter.h) for one
+ * write.
  */
 
 /* A band opened. A shared band replaces the shared band before it. */
@@ -65,7 +67,8 @@ enum fyai_uiwork_end {
  * ends its band the same way, and then drops it.
  */
 void fyai_uiwork_band_end(struct fyai_ctx *ctx, struct fyai_sink_band *band,
-			  enum fyai_uiwork_end end, bool ok, const char *cause);
+			  enum fyai_uiwork_end end, bool ok, const char *cause,
+			  const struct fyai_tool_meter *meter);
 
 /* The id of @band in the store, or 0. */
 long long fyai_uiwork_band_id(struct fyai_ctx *ctx,
