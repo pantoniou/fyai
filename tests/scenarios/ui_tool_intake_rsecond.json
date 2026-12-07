@@ -1,0 +1,1181 @@
+{
+  "steps": [
+    {
+      "sse": [
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-0",
+          "content_index": 0,
+          "delta": "Look around first.\n"
+        },
+        {
+          "type": "response.output_item.done",
+          "output_index": 0,
+          "item": {
+            "type": "reasoning",
+            "id": "rs-0",
+            "summary": [],
+            "content": [
+              {
+                "type": "reasoning_text",
+                "text": "Look around first.\n"
+              }
+            ]
+          }
+        },
+        {
+          "type": "response.output_item.added",
+          "output_index": 1,
+          "item": {
+            "type": "function_call",
+            "id": "fc-e",
+            "call_id": "call_e",
+            "name": "exec_command",
+            "arguments": "",
+            "status": "in_progress"
+          }
+        },
+        {
+          "type": "response.function_call_arguments.delta",
+          "output_index": 1,
+          "item_id": "fc-e",
+          "delta": "{\"cmd\": \"echo looked\"}"
+        },
+        {
+          "type": "response.output_item.done",
+          "output_index": 1,
+          "item": {
+            "type": "function_call",
+            "id": "fc-e",
+            "call_id": "call_e",
+            "name": "exec_command",
+            "arguments": "{\"cmd\": \"echo looked\"}",
+            "status": "completed"
+          }
+        },
+        {
+          "type": "response.completed",
+          "response": {
+            "id": "resp-e",
+            "object": "response",
+            "model": "mock-model",
+            "status": "completed",
+            "output": []
+          }
+        }
+      ]
+    },
+    {
+      "sse": [
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "Excellent measurements: "
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "freestanding program = 1"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "31 bytes of text, runs i"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "n 0.32ms per invocation "
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "vs 0.42ms for the dynami"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "c one.\n\nNow let me write"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": " the document. Target: a"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "bout the same size as CO"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "MPILATION.md (1375 lines"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": ", 39 mermaid) \u2014 the user"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": " said \"another document "
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "explaining why system so"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "ftware is in C and will "
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "remain so in the future\""
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": ". They liked the previou"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "s ones. Let me aim ~1350"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "-1450 lines with ~30-35 "
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "mermaid diagrams.\n\nStruc"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "ture ideas \u2014 distinct fr"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "om PLAIN_C.md (general l"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "anguage defense) and COM"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "PILATION.md (toolchain m"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "echanics). This one is s"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "pecifically about *syste"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "m software*: kernels, dr"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "ivers, bootloaders, allo"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "cators, runtimes, firmwa"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "re, hypervisors, databas"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "e engines, containers/ru"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "ntimes.\n\nKey arguments s"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "pecific to system softwa"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "re:\n1. Definition: what "
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "counts as system softwar"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "e\n2. The bootstrapping p"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "roblem \u2014 you can't run a"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": " runtime before there's "
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "a runtime. Chicken-and-e"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "gg. This is the deepest "
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "argument.\n3. The ABI bou"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "ndary \u2014 kernel syscall i"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "nterface is C ABI by def"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "inition\n4. Freestanding:"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": " no OS to rely on\n5. Mem"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "ory control: page tables"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": ", DMA, alignment, no all"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "ocator\n6. Interrupts, si"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "gnals, async-signal-safe"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "ty, setjmp/longjmp \u2014 no "
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "runtime can help you\n7. "
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "Hardware access: MMIO, v"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "olatile, bit layouts, no"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": " bounds checks\n8. Self-h"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "osting / trust chain: yo"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "u must be able to audit "
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "the compiler and everyth"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "ing under it\n9. Time and"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": " space determinism: no G"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "C pause in an ISR\n10. Th"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "e replacement problem: w"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "hat would replacing it a"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "ctually look like \u2014 quan"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "tified\n11. What IS chang"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "ing: Rust in Linux, Zig,"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": " formal verification, CH"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "ERI\n12. The honest forec"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "ast: where C will lose g"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "round and where it can't"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "\n13. The \"new C\" ideas \u2014"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": " checked C, Fil-C, bound"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "s safety\n\nLet me include"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": " the measured numbers: 1"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "31-byte freestanding pro"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "gram, 0.32ms startup, li"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "bc 2.1MB with 3,136 dyna"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "mic symbols, 560 kernel "
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "headers, 43-byte .text.\n"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "\nLet me be careful about"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": " claims: Linux kernel Ru"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "st support \u2014 real, 6.1+ "
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "added Rust. As of 2026, "
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "Rust in Linux is real bu"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "t kernel is still ~99% C"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": " by lines. I should be h"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "onest about uncertainty "
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "where I have it. I'll av"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "oid precise statistics I"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": " can't verify, or clearl"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "y mark estimates.\n\nLet m"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "e write it now. I'll kee"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "p the same design langua"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "ge: title, measured prea"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "mble, TOC, sections with"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": " diagrams, tables, cavea"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "ts.\n\nSection list:\n1. Wh"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "at system software is\n2."
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": " The bootstrap argument "
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "(strongest)\n3. Freestand"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "ing: measured\n4. The sys"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "call boundary is the C A"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "BI\n5. Hardware doesn't h"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "ave types\n6. Interrupt c"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "ontext: no runtime allow"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "ed\n7. Determinism: alloc"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "ation, latency, timing\n8"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": ". Memory layout is the i"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "nterface (page tables, D"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "MA, alignment)\n9. The tr"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "ust chain / self-hosting"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "\n10. The debugging posit"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "ion: last resort\n11. Why"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": " not C++ here (and why C"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "++ lost this space)\n12. "
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "Why not Rust here \u2014 hone"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "stly, with what has chan"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "ged\n13. Why not Go/Zig/e"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "tc\n14. What would replac"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "ement actually cost (qua"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "ntified)\n15. Where C is "
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "already losing ground\n16"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": ". The 2026 status report"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": ": Rust in Linux, CHERI, "
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "Fil-C, verified C\n17. Wh"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "at C must adopt to keep "
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "the job (safe subsets, b"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "ounds checking)\n18. The "
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "forecast: 2035, 2050\n19."
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": " Counterarguments I take"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": " seriously\n20. Caveats\n\n"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "Let me write ~1400 lines"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": ". I'll write it in one w"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "rite_file call, then ver"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "ify structure.\n\nBe caref"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "ul with mermaid: avoid `"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "#` in labels, avoid mind"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "map, keep subgraph balan"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "ced, avoid parentheses i"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "ssues in labels (should "
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "be fine in quotes). Avoi"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "d `;` issues. Avoid unqu"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "oted labels with special"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": " chars.\n\nLet me write.\n\n"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": "Plan the file before the"
+        },
+        {
+          "type": "response.reasoning_text.delta",
+          "output_index": 0,
+          "item_id": "rs-1",
+          "content_index": 0,
+          "delta": " call.\n"
+        },
+        {
+          "type": "response.output_item.done",
+          "output_index": 0,
+          "item": {
+            "type": "reasoning",
+            "id": "rs-1",
+            "summary": [],
+            "content": [
+              {
+                "type": "reasoning_text",
+                "text": "Excellent measurements: freestanding program = 131 bytes of text, runs in 0.32ms per invocation vs 0.42ms for the dynamic one.\n\nNow let me write the document. Target: about the same size as COMPILATION.md (1375 lines, 39 mermaid) \u2014 the user said \"another document explaining why system software is in C and will remain so in the future\". They liked the previous ones. Let me aim ~1350-1450 lines with ~30-35 mermaid diagrams.\n\nStructure ideas \u2014 distinct from PLAIN_C.md (general language defense) and COMPILATION.md (toolchain mechanics). This one is specifically about *system software*: kernels, drivers, bootloaders, allocators, runtimes, firmware, hypervisors, database engines, containers/runtimes.\n\nKey arguments specific to system software:\n1. Definition: what counts as system software\n2. The bootstrapping problem \u2014 you can't run a runtime before there's a runtime. Chicken-and-egg. This is the deepest argument.\n3. The ABI boundary \u2014 kernel syscall interface is C ABI by definition\n4. Freestanding: no OS to rely on\n5. Memory control: page tables, DMA, alignment, no allocator\n6. Interrupts, signals, async-signal-safety, setjmp/longjmp \u2014 no runtime can help you\n7. Hardware access: MMIO, volatile, bit layouts, no bounds checks\n8. Self-hosting / trust chain: you must be able to audit the compiler and everything under it\n9. Time and space determinism: no GC pause in an ISR\n10. The replacement problem: what would replacing it actually look like \u2014 quantified\n11. What IS changing: Rust in Linux, Zig, formal verification, CHERI\n12. The honest forecast: where C will lose ground and where it can't\n13. The \"new C\" ideas \u2014 checked C, Fil-C, bounds safety\n\nLet me include the measured numbers: 131-byte freestanding program, 0.32ms startup, libc 2.1MB with 3,136 dynamic symbols, 560 kernel headers, 43-byte .text.\n\nLet me be careful about claims: Linux kernel Rust support \u2014 real, 6.1+ added Rust. As of 2026, Rust in Linux is real but kernel is still ~99% C by lines. I should be honest about uncertainty where I have it. I'll avoid precise statistics I can't verify, or clearly mark estimates.\n\nLet me write it now. I'll keep the same design language: title, measured preamble, TOC, sections with diagrams, tables, caveats.\n\nSection list:\n1. What system software is\n2. The bootstrap argument (strongest)\n3. Freestanding: measured\n4. The syscall boundary is the C ABI\n5. Hardware doesn't have types\n6. Interrupt context: no runtime allowed\n7. Determinism: allocation, latency, timing\n8. Memory layout is the interface (page tables, DMA, alignment)\n9. The trust chain / self-hosting\n10. The debugging position: last resort\n11. Why not C++ here (and why C++ lost this space)\n12. Why not Rust here \u2014 honestly, with what has changed\n13. Why not Go/Zig/etc\n14. What would replacement actually cost (quantified)\n15. Where C is already losing ground\n16. The 2026 status report: Rust in Linux, CHERI, Fil-C, verified C\n17. What C must adopt to keep the job (safe subsets, bounds checking)\n18. The forecast: 2035, 2050\n19. Counterarguments I take seriously\n20. Caveats\n\nLet me write ~1400 lines. I'll write it in one write_file call, then verify structure.\n\nBe careful with mermaid: avoid `#` in labels, avoid mindmap, keep subgraph balanced, avoid parentheses issues in labels (should be fine in quotes). Avoid `;` issues. Avoid unquoted labels with special chars.\n\nLet me write.\n\nPlan the file before the call.\n"
+              }
+            ]
+          }
+        },
+        {
+          "type": "response.output_item.added",
+          "output_index": 1,
+          "item": {
+            "type": "function_call",
+            "id": "fc-w",
+            "call_id": "call_w",
+            "name": "write_file",
+            "arguments": "",
+            "status": "in_progress"
+          }
+        },
+        {
+          "type": "response.function_call_arguments.delta",
+          "output_index": 1,
+          "item_id": "fc-w",
+          "delta": "{\"path\":\"out.txt\",\"content\":\""
+        },
+        {
+          "type": "response.function_call_arguments.delta",
+          "output_index": 1,
+          "item_id": "fc-w",
+          "delta": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        },
+        {
+          "type": "response.function_call_arguments.delta",
+          "output_index": 1,
+          "item_id": "fc-w",
+          "delta": "\"}"
+        },
+        {
+          "type": "response.output_item.done",
+          "output_index": 1,
+          "item": {
+            "type": "function_call",
+            "id": "fc-w",
+            "call_id": "call_w",
+            "name": "write_file",
+            "arguments": "{\"path\":\"out.txt\",\"content\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}",
+            "status": "completed"
+          }
+        },
+        {
+          "type": "response.completed",
+          "response": {
+            "id": "resp-i1",
+            "object": "response",
+            "model": "mock-model",
+            "status": "completed",
+            "output": []
+          }
+        }
+      ],
+      "wait_after_event": [
+        142,
+        146
+      ],
+      "wait_for": [
+        "reasoned",
+        "release-rsecond"
+      ]
+    },
+    {
+      "sse": [
+        {
+          "type": "response.output_text.delta",
+          "output_index": 0,
+          "content_index": 0,
+          "delta": "Written."
+        },
+        {
+          "type": "response.completed",
+          "response": {
+            "id": "resp-i2",
+            "object": "response",
+            "model": "mock-model",
+            "status": "completed",
+            "output": [
+              {
+                "type": "message",
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "output_text",
+                    "text": "Written."
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
