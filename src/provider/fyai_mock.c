@@ -658,7 +658,7 @@ static int reply_sse(struct mock_conn *c, fy_generic step, int status)
 {
 	struct mock *m = c->m;
 	struct fyai_buf payload = { 0 };
-	size_t *ends = NULL, n = 0, i, pos, split;
+	size_t *ends = NULL, n = 0, i, k, pos, split;
 	fy_generic wait_after, wait_for, splits, v;
 	fyai_event_ms_t delay_ms;
 	bool truncated;
@@ -680,15 +680,23 @@ static int reply_sse(struct mock_conn *c, fy_generic step, int status)
 
 	wait_after = fy_get(step, "wait_after_event", fy_invalid);
 	wait_for = fy_get(step, "wait_for", fy_invalid);
+	/* Pair one or more event indices with their corresponding marker files. */
 	if (is_set(wait_after) && fy_is_string(wait_for)) {
-		snprintf(marker, sizeof(marker), "%s", fy_castp(&wait_for, ""));
-		wa = fy_number(wait_after, 0LL);
-		for (i = 0, pos = 0; i < n && !rc; pos = ends[i++]) {
+		wait_after = fy_sequence(wait_after);
+		wait_for = fy_sequence(wait_for);
+	}
+	if (fy_is_sequence(wait_after) && fy_is_sequence(wait_for) &&
+	    fy_len(wait_after) && fy_len(wait_after) == fy_len(wait_for)) {
+		for (i = 0, pos = 0, k = 0; i < n && !rc; pos = ends[i++]) {
 			rc = op_add(c, MOCK_WRITE, payload.data + pos,
 				    ends[i] - pos, 0);
-			if (!rc && (long long)i == wa)
-				rc = op_add(c, MOCK_MARKER, marker,
-					    strlen(marker), MOCK_STREAM_HOLD_MS);
+			wa = fy_number(fy_get(wait_after, k, fy_invalid), -1LL);
+			if (rc || (long long)i != wa)
+				continue;
+			v = fy_get(wait_for, k++, fy_invalid);
+			snprintf(marker, sizeof(marker), "%s", fy_castp(&v, ""));
+			rc = op_add(c, MOCK_MARKER, marker, strlen(marker),
+				    MOCK_STREAM_HOLD_MS);
 		}
 		goto out;
 	}

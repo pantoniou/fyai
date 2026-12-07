@@ -56,7 +56,7 @@ step is left, the reply is status 500 with `mock: scenario exhausted`.
 | `event_delay` | Seconds to wait after each event of the stream. It replaces `chunk_split`. It paces a stream for a person to watch; a test orders its steps with `wait_for`. |
 | `delay` | Seconds to wait before the reply starts. |
 | `wait_for` | The name of a marker file in RUNDIR. Without `wait_after_event`, the reply starts when the file exists. |
-| `wait_after_event` | With `wait_for`, the stream stops after this event (zero-based) until the file exists. |
+| `wait_after_event` | With `wait_for`, the stream stops after this event (zero-based) until the file exists. Matching-length sequences of events and markers hold the stream at each event in turn until its marker exists. |
 | `close_after` | Send only this number of `sse` events. The reply promises 64 more bytes than it sends. Then the mock closes the connection. |
 | `match` | See below. |
 | `repeat` | With `match`, the step stays: it answers each request that it fits. |
