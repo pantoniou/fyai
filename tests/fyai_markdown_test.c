@@ -25,6 +25,7 @@
 #include "fyai_display.h"
 #include "fyai_markdown.h"
 #include "fyai_test.h"
+#include "fyai_tool_meter.h"
 
 #include "fyai_test_registry.h"
 #include "fyai_test_diag.h"
@@ -37,6 +38,7 @@ FYAI_TEST_ENTRY(markdown, window_off_when_unbounded, markdown_window_off_when_un
 FYAI_TEST_ENTRY(markdown, ground_rows_keep_ground, markdown_ground_rows_keep_ground)
 FYAI_TEST_ENTRY(markdown, final_render_is_whole, markdown_final_render_is_whole)
 FYAI_TEST_ENTRY(markdown, tool_head_chrome, markdown_tool_head_chrome)
+FYAI_TEST_ENTRY(markdown, tool_head_meter, markdown_tool_head_meter)
 FYAI_TEST_ENTRY(markdown, source_rows_utf8, markdown_source_rows_utf8)
 FYAI_TEST_ENTRY(markdown, role_palette, markdown_role_palette)
 FYAI_TEST_ENTRY(markdown, focus_ground, markdown_focus_ground_test)
@@ -335,6 +337,136 @@ int markdown_tool_head_chrome(void)
 	FYAI_TCHECK(!rc);
 	test_cfg.color = "off";
 	test_tool_head_chrome();
+	fyai_diag_drain(test_cfg.diag);
+	fyai_test_diag_cleanup(&test_cfg);
+	return 0;
+}
+
+static bool test_meter_same(const struct fyai_tool_meter *a,
+			    const struct fyai_tool_meter *b)
+{
+	return a->kind == b->kind && a->first == b->first &&
+	       a->last == b->last && a->total == b->total &&
+	       a->added == b->added && a->removed == b->removed;
+}
+
+/* Render the head "**read**" with @m; return the row, or NULL. */
+static char *test_meter_head(const struct fyai_tool_meter *m)
+{
+	struct fyai_buf out = {0};
+
+	if (markdown_render_tool_head(&test_cfg, "**read**", 8, NULL, m, "",
+				      "", &out)) {
+		free(out.data);
+		return NULL;
+	}
+	return out.data;
+}
+
+/*
+ * Verify tool head meters: read windows render as a label and a bar of
+ * eighths, patch diffs render added and removed counts, serialized meters
+ * round-trip cleanly, and invalid meters produce no output.
+ */
+static void test_tool_head_meter(void)
+{
+	struct fyai_tool_meter m, back;
+	struct fy_generic_builder *gb;
+	char *plain, *row;
+
+	plain = test_meter_head(NULL);
+	FYAI_TCHECK(plain && strstr(plain, "read"));
+
+	m = (struct fyai_tool_meter){ .kind = FYAI_TOOL_METER_LINES,
+				      .first = 1, .last = 40, .total = 200 };
+	row = test_meter_head(&m);
+	FYAI_TCHECK(row && strstr(row, " lines 1–40 of 200 "
+				  "▕██        ▏\n"));
+	free(row);
+
+	/* Partially covered cells render with partial-block glyphs. */
+	m.first = 101;
+	m.last = 150;
+	row = test_meter_head(&m);
+	FYAI_TCHECK(row && strstr(row,
+		"▕     ██▌  ▏\n"));
+	free(row);
+	m.first = 96;
+	row = test_meter_head(&m);
+	FYAI_TCHECK(row && strstr(row,
+		"▕    ▕██▌  ▏\n"));
+	free(row);
+
+	m = (struct fyai_tool_meter){ .kind = FYAI_TOOL_METER_LINES,
+				      .first = 1, .last = 10, .total = 10 };
+	row = test_meter_head(&m);
+	FYAI_TCHECK(row && strstr(row, " 10 lines ▕"));
+	free(row);
+	m.first = m.last = 5;
+	row = test_meter_head(&m);
+	FYAI_TCHECK(row && strstr(row, " line 5 of 10 "));
+	free(row);
+
+	m = (struct fyai_tool_meter){ .kind = FYAI_TOOL_METER_DIFF,
+				      .added = 3, .removed = 2 };
+	row = test_meter_head(&m);
+	FYAI_TCHECK(row && strstr(row, "read +3 −2\n"));
+	free(row);
+	m.removed = 0;
+	row = test_meter_head(&m);
+	FYAI_TCHECK(row && strstr(row, "read +3\n"));
+	free(row);
+
+	/* An invalid window range produces no meter. */
+	m = (struct fyai_tool_meter){ .kind = FYAI_TOOL_METER_LINES,
+				      .first = 5, .last = 4, .total = 10 };
+	FYAI_TCHECK(!fyai_tool_meter_shown(&m));
+	row = test_meter_head(&m);
+	FYAI_TCHECK(row && plain && !strcmp(row, plain));
+	free(row);
+
+	test_cfg.diagram_charset = "ascii";
+	m = (struct fyai_tool_meter){ .kind = FYAI_TOOL_METER_LINES,
+				      .first = 1, .last = 40, .total = 200 };
+	row = test_meter_head(&m);
+	FYAI_TCHECK(row && strstr(row, " lines 1-40 of 200 |##........|\n"));
+	free(row);
+	m = (struct fyai_tool_meter){ .kind = FYAI_TOOL_METER_BYTES,
+				      .first = 0, .last = 2048,
+				      .total = 4096 };
+	row = test_meter_head(&m);
+	FYAI_TCHECK(row && strstr(row, " 0 B-2 KiB of 4 KiB |#####.....|"));
+	free(row);
+	test_cfg.diagram_charset = NULL;
+
+	gb = fy_generic_builder_create(NULL);
+	FYAI_TCHECK(gb);
+	if (gb) {
+		fyai_tool_meter_parse(fyai_tool_meter_generic(gb, &m), &back);
+		FYAI_TCHECK(test_meter_same(&m, &back));
+		m = (struct fyai_tool_meter){ .kind = FYAI_TOOL_METER_DIFF,
+					      .added = 7, .removed = 1 };
+		fyai_tool_meter_parse(fyai_tool_meter_generic(gb, &m), &back);
+		FYAI_TCHECK(test_meter_same(&m, &back));
+		m.added = m.removed = 0;
+		FYAI_TCHECK(fy_is_null(fyai_tool_meter_generic(gb, &m)));
+		fyai_tool_meter_parse(fy_mapping(gb, "kind", "lines",
+						 "first", 9LL, "last", 2LL,
+						 "total", 3LL), &back);
+		FYAI_TCHECK(back.kind == FYAI_TOOL_METER_NONE);
+		fy_generic_builder_destroy(gb);
+	}
+	free(plain);
+}
+
+int markdown_tool_head_meter(void)
+{
+	int rc;
+
+	rc = fyai_test_diag_setup(&test_cfg);
+	FYAI_TCHECK(!rc);
+	test_cfg.color = "off";
+	test_tool_head_meter();
 	fyai_diag_drain(test_cfg.diag);
 	fyai_test_diag_cleanup(&test_cfg);
 	return 0;
@@ -757,7 +889,7 @@ int markdown_head_regions_test(void)
 	FYAI_TCHECK(asprintf(&head, "<fy-act id=\"tile:focus\">%s</fy-act>\n",
 			     title ? title : "") > 0);
 	rc = markdown_render_tool_head_ui(&test_cfg, head, strlen(head), NULL,
-					  "  ", "  ", &out, &rg, &n);
+					  NULL, "  ", "  ", &out, &rg, &n);
 	FYAI_TCHECK(!rc && out.data);
 	FYAI_TCHECK(out.data && strstr(out.data, "shell") != NULL);
 	FYAI_TCHECK(out.data && strstr(out.data, "<fy-act id=\"evil\">") != NULL);
