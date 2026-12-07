@@ -308,6 +308,35 @@ char *fyai_format_shell_label(fy_generic args)
 	return label;
 }
 
+char *fyai_tool_call_label(struct fyai_ctx *ctx, const char *name,
+			   fy_generic args)
+{
+	const struct fyai_tool_def *def;
+	struct fyai_buf body = {0};
+	char *title = NULL;
+	size_t len;
+
+	name = fyai_tool_name_canonical(name);
+	args = fyai_tool_args_normalize(ctx->transient->gb, name, args);
+	if (!fy_is_mapping(args) || fy_empty(args)) {
+		if (asprintf(&title, "**%s**", name) < 0)
+			return NULL;
+		return title;
+	}
+	def = fyai_tool_find(name);
+	if (def && def->label)
+		title = def->label(args);
+	else if (fyai_tool_call_view(ctx, name, args, 0, &title, &body))
+		title = NULL;
+	free(body.data);
+	if (!title)
+		return NULL;
+	len = strlen(title);
+	while (len && (title[len - 1] == '\n' || title[len - 1] == '\r'))
+		title[--len] = '\0';
+	return title;
+}
+
 /*
  * Return a short failure cause for the label beside the failure mark.
  *
@@ -2149,7 +2178,8 @@ const struct fyai_tool_def fyai_tools_defs[] = {
 	  .flags = FYAI_TOOL_MARKED,
 	  .effect = FYAI_TOOL_EFFECT_FILES },
 	{ .name = "shell", .run = fyai_run_shell_command,
-	  .head = fyai_tool_head_shell, .in_parent = fyai_shell_background_requested,
+	  .head = fyai_tool_head_shell, .label = fyai_format_shell_label,
+	  .in_parent = fyai_shell_background_requested,
 	  .flags = FYAI_TOOL_MARKED | FYAI_TOOL_INSTANT | FYAI_TOOL_COMMAND_BODY,
 	  .effect = FYAI_TOOL_EFFECT_PROCESS },
 	{ .name = "shell_input", .run = fyai_shell_input_tool,

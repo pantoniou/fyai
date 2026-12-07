@@ -73,6 +73,13 @@ bool fyai_tool_call_parallel_eligible(struct fyai_ctx *ctx,
 				      fy_generic tool_call);
 /* The canonical tool name of @tool_call, in the transient builder. */
 const char *fyai_tool_call_name(struct fyai_ctx *ctx, fy_generic tool_call);
+/*
+ * Format the title row for a call of tool @name with @args, without a trailing
+ * newline. @args may contain only partial arguments; when empty, format only
+ * the tool name. The caller owns the returned string.
+ */
+char *fyai_tool_call_label(struct fyai_ctx *ctx, const char *name,
+			   fy_generic args);
 /* The parsed arguments of @tool_call, or fy_invalid; transient. */
 fy_generic fyai_tool_call_args(struct fyai_ctx *ctx, fy_generic tool_call);
 /* The ID that the result of @tool_call answers, in the transient builder. */

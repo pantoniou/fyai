@@ -55,6 +55,13 @@ typedef bool (*fyai_tool_expand_fn)(struct fyai_ctx *ctx, fy_generic args,
 				    fy_generic *argsp);
 
 /*
+ * Format a single-line title label for a running or streaming call from @args.
+ * Caller owns the returned string. When NULL, fyai_tool_call_label() falls
+ * back to the tool's head formatter.
+ */
+typedef char *(*fyai_tool_label_fn)(fy_generic args);
+
+/*
  * Fill @m with how much of its subject a call covered (fyai_tool_meter.h).
  * @result is the result text, or NULL before the call ran. Leave @m as it
  * is to show no meter.
@@ -121,6 +128,8 @@ struct fyai_tool_def {
 	fyai_tool_describe_fn describe;
 	/* When set, a call can run as the call of another tool. */
 	fyai_tool_expand_fn expand;
+	/* When set, formats the title row for a running or streaming call. */
+	fyai_tool_label_fn label;
 	/* When set, the head row of a call shows a meter. */
 	fyai_tool_meter_fn meter;
 	unsigned int flags;

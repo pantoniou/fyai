@@ -137,6 +137,11 @@
     parameters:
       type: object
       properties:
+        description:
+          type: string
+          description: >-
+            Optional short (3-5 word) description of what the command does, used as its label in the
+            display.
         command:
           type: string
           description: |-
@@ -220,11 +225,6 @@
             without one it is `bg-N`, and the result says which. `wait` with `for` holds your turn
             until it ends, `list` with kind `monitors` shows it, and `cancel` with its name stops it.
             `tty` and `timeout` do not apply to it.
-        description:
-          type: string
-          description: >-
-            Optional short (3-5 word) description of what the command does, used as its label in the
-            display.
       additionalProperties: false
 - type: function
   function:

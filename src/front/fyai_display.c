@@ -2073,8 +2073,12 @@ void fyai_tool_head_write_file(struct fyai_ctx *ctx, FILE *mf,
 	gc = fy_get(args, "content");
 	path = fy_castp(&gpath, "");
 	c = fy_castp(&gc, "");
-	fprintf(mf, "**write** `%s` (%zu byte%s)\n\n",
-		path, strlen(c), strlen(c) == 1 ? "" : "s");
+	/* A streaming write_file call has no content argument yet. */
+	if (fy_is_string(gc))
+		fprintf(mf, "**write** `%s` (%zu byte%s)\n\n",
+			path, strlen(c), strlen(c) == 1 ? "" : "s");
+	else
+		fprintf(mf, "**write** `%s`\n\n", path);
 	if (*c) {
 		lang = markdown_lang_for_path(path);
 		fyai_emit_tool_result_blocks(mf, c, preview_lines, lang,
