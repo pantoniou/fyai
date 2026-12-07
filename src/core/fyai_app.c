@@ -203,6 +203,17 @@ void fyai_uistores_set_log_kept(struct fyai_ctx *ctx,
 	ctx->uistores->log_data = data;
 }
 
+size_t fyai_uistores_commands_in_flight(struct fyai_ctx *ctx)
+{
+	return ctx ? ctx->uistores->commands_in_flight : 0;
+}
+
+void fyai_uistores_set_commands_in_flight(struct fyai_ctx *ctx, size_t n)
+{
+	if (ctx)
+		ctx->uistores->commands_in_flight = n;
+}
+
 void fyai_screen_init(struct fyai_screen *screen, struct fyai_loop *loop,
 		      struct fyai_diag *diag)
 {
@@ -387,6 +398,7 @@ void fyai_uistores_abandon(struct fyai_uistores *stores)
 	stores->marker_data = NULL;
 	stores->log_kept = NULL;
 	stores->log_data = NULL;
+	stores->commands_in_flight = 0;
 }
 
 void fyai_screen_abandon(struct fyai_screen *screen)

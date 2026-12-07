@@ -25,6 +25,7 @@
 #include "fyai_remote.h"
 #include "fyai_session.h"
 #include "fyai_sink.h"
+#include "fyai_skill.h"
 #include "fyai_ui.h"
 #include "fyai_uidraw.h"
 #include "fyai_uilog.h"
@@ -71,10 +72,30 @@ struct remote_ui_term {
  * mirror of the model of the worker: the frames of the worker write it, and
  * the renderer of this process draws from it as it draws a local session.
  */
-/* A command sent to the worker, whose output the transcript may take. */
+/*
+ * A command sent by this client, tracked until the worker stores it.
+ * While any command is pending, the transcript view keeps its live rows so
+ * a head update from an earlier command does not discard them.
+ *
+ *   state     event                                  next
+ *   RUNNING   the transcript kept its output         STORING (fyai_record)
+ *   RUNNING   reply, a command the transcript takes  STORING (fyai_record,
+ *                                                    no output)
+ *   RUNNING   reply, any other command, or a failure gone
+ *   STORING   reply to its fyai_record               gone
+ *   any       the worker restarted                   gone
+ */
+enum remote_ui_command_state {
+	REMOTE_UI_COMMAND_RUNNING,	/* worker is executing the command */
+	REMOTE_UI_COMMAND_STORING,	/* worker is storing the command */
+};
+
 struct remote_ui_command {
 	struct remote_ui_command *next;
+	enum remote_ui_command_state state;
+	bool transcript;		/* the transcript takes it */
 	char id[48];			/* the request id */
+	char record[48];		/* the request id of its fyai_record */
 	char *line;
 };
 
@@ -964,7 +985,71 @@ err:
 	return -1;
 }
 
-/* Keep @line, which is about to go as the next request, for its output. */
+/*
+ * Draw the card of a command routed to the transcript: the worker has no
+ * terminal and draws no card. The stored turn renders the same card and
+ * replaces this live card when the head advances.
+ */
+static void remote_ui_command_echo(struct fyai_remote_ui *view,
+				   const char *line)
+{
+	struct fyai_ctx *ctx = fyai_remote_ui_ctx(view);
+
+	(void)fyai_render_display_output(ctx, "user", line);
+	fyai_ui_drain_output(ctx);
+}
+
+/* True when @line routes to the transcript, matching the worker's rule. */
+static bool remote_ui_command_transcript(struct fyai_remote_ui *view,
+					 const char *line)
+{
+	struct fyai_ctx *ctx = fyai_remote_ui_ctx(view);
+
+	return !fyai_cmd_session_is_status(line + 1) &&
+	       !fyai_skill_user_line(ctx, line) &&
+	       !strcmp(ctx->cfg->command_output, "transcript");
+}
+
+/*
+ * Update the count of pending commands for the transcript view. When the
+ * last pending command finishes, wake the UI so the view applies the head.
+ */
+static void remote_ui_commands_settle(struct fyai_remote_ui *view)
+{
+	struct fyai_ctx *ctx = fyai_remote_ui_ctx(view);
+	struct remote_ui_command *c;
+	size_t n = 0;
+
+	for (c = view->commands; c; c = c->next)
+		n++;
+	fyai_diag_tracef("sync", "client: %zu commands in flight", n);
+	if (fyai_uistores_commands_in_flight(ctx) && !n)
+		fyai_ui_wake(ctx);
+	fyai_uistores_set_commands_in_flight(ctx, n);
+}
+
+static void remote_ui_command_drop(struct remote_ui_command **link)
+{
+	struct remote_ui_command *c = *link;
+
+	*link = c->next;
+	free(c->line);
+	free(c);
+}
+
+/* Find the command matching request @id, or fyai_record @id when @record is true. */
+static struct remote_ui_command **
+remote_ui_command_find(struct fyai_remote_ui *view, const char *id, bool record)
+{
+	struct remote_ui_command **link;
+
+	for (link = &view->commands; *link; link = &(*link)->next)
+		if (!strcmp(record ? (*link)->record : (*link)->id, id))
+			return link;
+	return NULL;
+}
+
+/* Track @line before sending it as the next command request. */
 static void remote_ui_command_add(struct fyai_remote_ui *view, const char *line)
 {
 	struct remote_ui_command *c, **link;
@@ -973,6 +1058,8 @@ static void remote_ui_command_add(struct fyai_remote_ui *view, const char *line)
 	c = calloc(1, sizeof(*c));
 	if (!c)
 		return;
+	c->state = REMOTE_UI_COMMAND_RUNNING;
+	c->transcript = remote_ui_command_transcript(view, line);
 	snprintf(c->id, sizeof(c->id), "ui-fyai_command-%llu",
 		 view->requests + 1);
 	c->line = strdup(line);
@@ -980,30 +1067,52 @@ static void remote_ui_command_add(struct fyai_remote_ui *view, const char *line)
 		free(c);
 		return;
 	}
-	/* A command with no output never comes back: the oldest go. */
+	/* Cap pending entries when a worker stops answering; drop the oldest. */
 	for (link = &view->commands; *link; link = &(*link)->next)
 		if (++n >= REMOTE_UI_COMMANDS_MAX) {
-			struct remote_ui_command *old = *link;
-
-			*link = old->next;
-			free(old->line);
-			free(old);
+			remote_ui_command_drop(link);
 			break;
 		}
 	for (link = &view->commands; *link; link = &(*link)->next)
 		;
 	*link = c;
+	remote_ui_commands_settle(view);
 }
 
+/*
+ * Free the pending command list without updating commands_in_flight;
+ * the caller decides when the transcript view settles.
+ */
 static void remote_ui_commands_free(struct fyai_remote_ui *view)
 {
-	struct remote_ui_command *c;
+	while (view->commands)
+		remote_ui_command_drop(&view->commands);
+}
 
-	while ((c = view->commands)) {
-		view->commands = c->next;
-		free(c->line);
-		free(c);
+/*
+ * RUNNING -> STORING: send the command and optional @output to the worker to
+ * store. A failed send leaves the state unchanged.
+ */
+static void remote_ui_command_store(struct fyai_remote_ui *view,
+				    struct remote_ui_command *c,
+				    const char *output)
+{
+	struct fy_generic_builder *gb = fyai_ctx_transient_gb(fyai_remote_ui_ctx(view));
+	fy_generic fields;
+	int rc;
+
+	fields = fy_mapping(gb, "command", c->id, "line", c->line);
+	if (output)
+		fields = fy_assoc(gb, fields, "output", output);
+	snprintf(c->record, sizeof(c->record), "ui-fyai_record-%llu",
+		 view->requests + 1);
+	rc = remote_ui_request(view, "fyai_record", fields);
+	if (rc) {
+		c->record[0] = '\0';
+		view->failed = true;
+		return;
 	}
+	c->state = REMOTE_UI_COMMAND_STORING;
 }
 
 /*
@@ -1013,24 +1122,46 @@ static void remote_ui_commands_free(struct fyai_remote_ui *view)
 static void remote_ui_log_kept(void *data, const char *request, char *kept)
 {
 	struct fyai_remote_ui *view = data;
-	struct remote_ui_command *c, **link;
+	struct remote_ui_command **link;
 
-	if (!request)
+	if (!request || !kept)
 		goto out;
-	for (link = &view->commands; (c = *link); link = &c->next)
-		if (!strcmp(c->id, request))
-			break;
-	if (!c)
-		goto out;
-	*link = c->next;
-	if (kept && remote_ui_request(view, "fyai_record",
-			fy_mapping("command", c->id, "line", c->line,
-				   "output", kept)))
-		view->failed = true;
-	free(c->line);
-	free(c);
+	link = remote_ui_command_find(view, request, false);
+	if (link && (*link)->state == REMOTE_UI_COMMAND_RUNNING)
+		remote_ui_command_store(view, *link, kept);
 out:
 	free(kept);
+}
+
+/* Advance the command matching request or fyai_record @id on reply. */
+static void remote_ui_command_reply(struct fyai_remote_ui *view,
+				    const char *id, fy_generic response)
+{
+	bool failed = fy_equal(fy_get(response, "subtype", ""), "error");
+	bool record = !strncmp(id, "ui-fyai_record-", 15);
+	struct remote_ui_command **link, *c;
+
+	link = remote_ui_command_find(view, id, record);
+	if (!link)
+		return;
+	c = *link;
+	fyai_diag_tracef("sync", "client: reply %s to %s while %s", id, c->line,
+			 c->state == REMOTE_UI_COMMAND_RUNNING ? "running" :
+			 "storing");
+	switch (c->state) {
+	case REMOTE_UI_COMMAND_RUNNING:
+		/* Match local sessions by storing commands that produced no output. */
+		if (!record && !failed && c->transcript)
+			remote_ui_command_store(view, c, NULL);
+		else
+			remote_ui_command_drop(link);
+		break;
+	case REMOTE_UI_COMMAND_STORING:
+		if (record)
+			remote_ui_command_drop(link);
+		break;
+	}
+	remote_ui_commands_settle(view);
 }
 
 /* A store of the worker changed: apply it, then draw what follows from it. */
@@ -1421,6 +1552,9 @@ static int remote_ui_response(struct fyai_remote_ui *view, fy_generic frame)
 	bool init = !strncmp(id, "ui-initialize-", 14);
 	int rc;
 
+	if (!strncmp(id, "ui-fyai_command-", 16) ||
+	    !strncmp(id, "ui-fyai_record-", 15))
+		remote_ui_command_reply(view, id, response);
 	if (!strncmp(id, "ui-fyai_query-", 14))
 		return remote_ui_query_answer(view, strtoull(id + 14, NULL, 10),
 					      response);
@@ -1517,6 +1651,8 @@ static int remote_ui_frame(struct fyai_remote_ui *view, fy_generic frame)
 		view->busy = false;
 		view->queued = 0;
 		view->taken = 0;
+		remote_ui_commands_free(view);
+		remote_ui_commands_settle(view);
 		fyai_uidraw_restart(ctx);
 		(void)fyai_report(ctx, "the session restarted\n");
 		rc = remote_ui_request(view, "initialize",
@@ -1888,8 +2024,11 @@ int fyai_remote_ui_step(struct fyai_remote_ui *view)
 		}
 		/* The output of a command that the transcript takes is stored
 		 * with the command, which the worker names by its line. */
-		if (line[0] == '/')
+		if (line[0] == '/') {
+			if (remote_ui_command_transcript(view, line))
+				remote_ui_command_echo(view, line);
 			remote_ui_command_add(view, line);
+		}
 		rc = line[0] == '/' ?
 			remote_ui_request(view, "fyai_command",
 					  fy_mapping("line", line)) :
@@ -1927,10 +2066,13 @@ void fyai_remote_ui_close(struct fyai_remote_ui *view)
 		view->terms = t->next;
 		remote_ui_term_free(ctx, t);
 	}
+	/* Keep live rows of unstored commands in the final frame so the
+	 * screen stays as the user last saw it. */
 	remote_ui_commands_free(view);
 	fyai_uistores_set_log_kept(ctx, NULL, NULL);
 	fyai_ui_set_busy(ctx, false);
 	fyai_ui_close(ctx);
+	fyai_uistores_set_commands_in_flight(ctx, 0);
 	fyai_cleanup_transient_builder(ctx);
 	if (view->history_gb) {
 		ctx->turn->last_message = fy_invalid;

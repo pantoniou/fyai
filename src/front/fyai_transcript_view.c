@@ -1239,13 +1239,15 @@ int fyai_transcript_view_refresh(struct fyai_ctx *ctx,
 	memset(&stack, 0, sizeof(stack));
 	head_changed = !v->rendered || v->head.v != ctx->turn->last_message.v;
 	/*
-	 * A head stored while a document is live does not hold the rows of
-	 * that document: a client learns of the turns of its worker after it
-	 * presented them. The view keeps its exchanges and the live rows, and
-	 * takes the head when the document ends.
+	 * A head stored while a document is live, or while a client command
+	 * waits for its stored turn, does not contain the rows of that
+	 * document or command: a client receives worker turns after presenting
+	 * them. Keep existing exchanges and live rows until the live document
+	 * ends and all pending commands are stored.
 	 */
 	in_flight = head_changed && fy_is_valid(v->head) &&
-		    fyai_uitranscript_live(ctx);
+		    (fyai_uitranscript_live(ctx) ||
+		     fyai_uistores_commands_in_flight(ctx));
 	rc = view_live_reflow(ctx, v, width);
 	fyai_error_check(ctx, !rc, out,
 			 "cannot make the live rows at the width of the view");

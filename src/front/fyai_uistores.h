@@ -8,6 +8,7 @@
 #define FYAI_UISTORES_H
 
 #include <stdbool.h>
+#include <stddef.h>
 
 struct fyai_ctx;
 struct fyai_diag;
@@ -46,6 +47,9 @@ struct fyai_uistores {
 	/* A mirror sends transcript output captured for a log entry. */
 	void (*log_kept)(void *data, const char *request, char *kept);
 	void *log_data;
+	/* Count of mirrored commands whose stored turns have not arrived;
+	 * the transcript view keeps live rows while this count is non-zero. */
+	size_t commands_in_flight;
 	struct fyai_uitranscript *uitranscript;	/* the live document (src/front/fyai_uitranscript.h) */
 	struct fyai_uilog *uilog;	/* the span of a command (src/front/fyai_uilog.h) */
 	struct fyai_uidraw *uidraw;	/* the renderer of the model (src/front/fyai_uidraw.h) */
@@ -81,5 +85,7 @@ void fyai_uistores_set_log_kept(struct fyai_ctx *ctx,
 				void (*fn)(void *data, const char *request,
 					   char *kept),
 				void *data);
+size_t fyai_uistores_commands_in_flight(struct fyai_ctx *ctx);
+void fyai_uistores_set_commands_in_flight(struct fyai_ctx *ctx, size_t n);
 
 #endif
