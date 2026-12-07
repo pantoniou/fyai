@@ -547,13 +547,16 @@ static int messages_input_delta(struct fyai_stream_parse *p, long long index,
 				const char *text)
 {
 	struct fy_generic_builder *gb = p->gb;
-	fy_generic tool_call, function, chunks;
+	fy_generic tool_call, function, chunks, name;
 
 	if (messages_hosted_find(p, index, NULL) >= 0)
 		return messages_hosted_append(p, index, text);
 	if (index < 0 || fyai_stream_tool_slot(p, (size_t)index))
 		return -1;
 	tool_call = fy_get(p->tool_calls, (size_t)index);
+	name = fy_get(tool_call, "name");
+	fyai_stream_tool_partial(p, (size_t)index, fy_castp(&name, ""),
+				 text, strlen(text));
 	function = fy_get(tool_call, "function");
 	chunks = fy_append(gb, fy_get(function, "argument_chunks", fy_seq_empty),
 			   text);

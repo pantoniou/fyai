@@ -357,6 +357,14 @@ int fyai_stream_tool_slot(struct fyai_stream_parse *p, size_t index);
 int fyai_stream_tool_emit(struct fyai_stream_parse *p, size_t index,
 			  fy_generic call);
 
+/*
+ * Report @len bytes of streamed argument @text for tool slot @index. @name is
+ * the tool name, or "" until known; an initial event may supply @name with
+ * zero bytes. Drives only the live tool-intake indicator.
+ */
+void fyai_stream_tool_partial(struct fyai_stream_parse *p, size_t index,
+			      const char *name, const char *text, size_t len);
+
 /* Present a tool that ran at the provider. */
 int fyai_stream_hosted(struct fyai_stream_parse *p, const char *name,
 		       fy_generic args, bool ok, const char *cause);

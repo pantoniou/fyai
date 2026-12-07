@@ -416,7 +416,7 @@ static int responses_stream_event(struct fyai_stream_parse *p,
 	struct responses_stream *rs = responses_stream(p);
 	struct fy_generic_builder *gb = p->gb;
 	struct fyai_cfg *cfg = fyai_stream_parse_ctx(p)->cfg;
-	fy_generic item;
+	fy_generic item, name, item_type;
 	fy_generic type;
 	const char *delta;
 	long long index;
@@ -436,6 +436,26 @@ static int responses_stream_event(struct fyai_stream_parse *p,
 		if (cfg->token_extents)
 			responses_collect_extents(p, event, delta);
 		return fyai_stream_content(p, delta);
+	}
+
+	/* Drive the live indicator when a call starts and as arguments stream. */
+	if (fy_equal(type, "response.output_item.added")) {
+		item = fy_get(event, "item");
+		index = fy_get(event, "output_index", -1LL);
+		name = fy_get(item, "name");
+		item_type = fy_get(item, "type");
+		if (index >= 0 && fy_equal(item_type, "function_call"))
+			fyai_stream_tool_partial(p, (size_t)index,
+						 fy_castp(&name, ""), NULL, 0);
+		return 0;
+	}
+	if (fy_equal(type, "response.function_call_arguments.delta")) {
+		delta = fy_get(event, "delta", "");
+		index = fy_get(event, "output_index", -1LL);
+		if (index >= 0 && *delta)
+			fyai_stream_tool_partial(p, (size_t)index, "",
+						 delta, strlen(delta));
+		return 0;
 	}
 
 	if (fy_equal(type, "response.output_item.done")) {

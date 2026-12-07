@@ -34,6 +34,7 @@
 #include "fyai_agents.h"
 #include "fyai_stream.h"
 #include "fyai_terminal.h"
+#include "fyai_tool_intake.h"
 #include "fyai_ui.h"
 
 struct stream_spinner {
@@ -83,6 +84,8 @@ struct stream_response {
 	/* What the grammar parses the reply into. */
 	struct fyai_stream_parse parse;
 	fy_generic emitted_tools;
+	/* Live indicator for streamed tool calls, created on first partial bytes. */
+	struct fyai_tool_intake *intake;
 	bool printed_content;
 	bool printed_reasoning;
 	bool cancel_requested;
@@ -174,6 +177,9 @@ static void stream_state_transition(struct stream_response *stream,
 			   stream_state_name(stream->state),
 			   stream_state_name(state));
 	stream->state = state;
+	/* Close any active tool-intake indicator on terminal state or retry. */
+	if (stream_state_terminal(state) || state == FYAISS_RETRYING)
+		fyai_tool_intake_stop(stream->intake);
 }
 
 static int append_mem(struct fyai_buf *buf, const char *data, size_t len)
@@ -202,6 +208,8 @@ static void stream_spinner_clear(struct fyai_ctx *ctx,
 static void stream_response_cleanup(struct stream_response *stream)
 {
 	stream_spinner_clear(stream_response_ctx(stream), &stream->spinner);
+	fyai_tool_intake_destroy(stream->intake);
+	stream->intake = NULL;
 	free(stream->retry_cause);
 	free(stream->raw.data);
 	free(stream->line.data);
@@ -529,6 +537,7 @@ int fyai_stream_tool_emit(struct fyai_stream_parse *p, size_t index,
 	fy_generic slot;
 	const char *key;
 
+	fyai_tool_intake_end(stream->intake, index);
 	if (!stream->callbacks.tool)
 		return 0;
 	key = fy_get(tool_call, "call_id", "");
@@ -557,6 +566,20 @@ int fyai_stream_tool_emit(struct fyai_stream_parse *p, size_t index,
 	stream->callbacks.tool(stream, tool_call, index,
 			       stream->callbacks.userdata);
 	return 0;
+}
+
+void fyai_stream_tool_partial(struct fyai_stream_parse *p, size_t index,
+			      const char *name, const char *text, size_t len)
+{
+	struct stream_response *stream = parse_stream(p);
+
+	if (!len && (!name || !*name))
+		return;
+	/* Reasoning has ended once the model begins streaming a tool call. */
+	stream_finish_reasoning(stream);
+	if (!stream->intake)
+		stream->intake = fyai_tool_intake_create(stream_response_ctx(stream));
+	fyai_tool_intake_grow(stream->intake, index, name, text, len);
 }
 
 /*

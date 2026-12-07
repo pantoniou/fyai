@@ -284,7 +284,7 @@ static int chat_tool_delta(struct fyai_stream_parse *p,
 	struct fy_generic_builder *gb = p->gb;
 	fy_generic tool_call;
 	fy_generic function, delta_function;
-	fy_generic chunks;
+	fy_generic chunks, name_chunks, name;
 	const char *text;
 	long long index;
 
@@ -323,6 +323,11 @@ static int chat_tool_delta(struct fyai_stream_parse *p,
 		chunks = fy_append(gb, chunks, text);
 		function = fy_assoc(gb, function, "argument_chunks", chunks);
 		tool_call = fy_assoc(gb, tool_call, "function", function);
+		/* The tool name arrives complete in the first delta of a call. */
+		name_chunks = fy_get(function, "name_chunks", fy_seq_empty);
+		name = fy_get_at(name_chunks, 0);
+		fyai_stream_tool_partial(p, (size_t)index, fy_castp(&name, ""),
+					 text, strlen(text));
 	}
 
 	p->tool_calls = fy_replace(gb, p->tool_calls, (size_t)index,
