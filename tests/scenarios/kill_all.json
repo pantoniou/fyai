@@ -1,0 +1,158 @@
+{
+ "steps": [
+  {
+   "response": {
+    "id": "c1",
+    "object": "chat.completion",
+    "model": "mock-model",
+    "choices": [
+     {
+      "index": 0,
+      "finish_reason": "tool_calls",
+      "message": {
+       "role": "assistant",
+       "content": null,
+       "tool_calls": [
+        {
+         "id": "a",
+         "type": "function",
+         "function": {
+          "name": "monitor",
+          "arguments": "{\"name\": \"one\", \"command\": \"exec 3>one.lock; flock 3; echo ready >one.ready; exec sleep 60\"}"
+         }
+        },
+        {
+         "id": "b",
+         "type": "function",
+         "function": {
+          "name": "monitor",
+          "arguments": "{\"name\": \"mon\", \"command\": \"exec 3>mon.lock; flock 3; echo ready >mon.ready; exec sleep 60\"}"
+         }
+        },
+        {
+         "id": "c",
+         "type": "function",
+         "function": {
+          "name": "exec_command",
+          "arguments": "{\"command\": \"exec 3>bg.lock; flock 3; echo ready >bg.ready; exec sleep 60\", \"background\": true, \"name\": \"bg\"}"
+         }
+        },
+        {
+         "id": "d",
+         "type": "function",
+         "function": {
+          "name": "exec_command",
+          "arguments": "{\"command\": \"exec 3>ses.lock; flock 3; echo ready >ses.ready; exec sleep 60\", \"tty\": true, \"name\": \"ses\"}"
+         }
+        }
+       ]
+      }
+     }
+    ],
+    "usage": {
+     "prompt_tokens": 10,
+     "completion_tokens": 10,
+     "total_tokens": 20
+    }
+   }
+  },
+  {
+   "response": {
+    "id": "c2",
+    "object": "chat.completion",
+    "model": "mock-model",
+    "choices": [
+     {
+      "index": 0,
+      "finish_reason": "stop",
+      "message": {
+       "role": "assistant",
+       "content": "armed."
+      }
+     }
+    ],
+    "usage": {
+     "prompt_tokens": 10,
+     "completion_tokens": 10,
+     "total_tokens": 20
+    }
+   }
+  },
+  {
+   "response": {
+    "id": "c3",
+    "object": "chat.completion",
+    "model": "mock-model",
+    "choices": [
+     {
+      "index": 0,
+      "finish_reason": "stop",
+      "message": {
+       "role": "assistant",
+       "content": "noted."
+      }
+     }
+    ],
+    "usage": {
+     "prompt_tokens": 10,
+     "completion_tokens": 10,
+     "total_tokens": 20
+    }
+   }
+  },
+  {
+   "response": {
+    "id": "c4",
+    "object": "chat.completion",
+    "model": "mock-model",
+    "choices": [
+     {
+      "index": 0,
+      "finish_reason": "tool_calls",
+      "message": {
+       "role": "assistant",
+       "content": null,
+       "tool_calls": [
+        {
+         "id": "e",
+         "type": "function",
+         "function": {
+          "name": "exec_command",
+          "arguments": "{\"command\": \"for n in one mon bg ses; do flock -w 20 $n.lock true && echo $n-FREE || echo $n-HELD; done\"}"
+         }
+        }
+       ]
+      }
+     }
+    ],
+    "usage": {
+     "prompt_tokens": 10,
+     "completion_tokens": 10,
+     "total_tokens": 20
+    }
+   }
+  },
+  {
+   "response": {
+    "id": "c5",
+    "object": "chat.completion",
+    "model": "mock-model",
+    "choices": [
+     {
+      "index": 0,
+      "finish_reason": "stop",
+      "message": {
+       "role": "assistant",
+       "content": "checked."
+      }
+     }
+    ],
+    "usage": {
+     "prompt_tokens": 10,
+     "completion_tokens": 10,
+     "total_tokens": 20
+    }
+   }
+  }
+ ]
+}
