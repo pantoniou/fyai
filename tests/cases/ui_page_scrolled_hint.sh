@@ -24,7 +24,7 @@ steps:
   - wait: Hello
     timeout: session
   - type: second question
-  - wait-screen: second question
+  - wait-screen: Hello again
   - write: "\e[5~"
   - wait-screen: scrolled
   - click: "scrolled"
