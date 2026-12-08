@@ -32,10 +32,7 @@ run_at()
 cols: 100
 steps:
   - type: run it
-  - wait: "[50%] Building object 5"
-    timeout: 5
-  - wait-frame: "[50%] Building object 5"
-    from: start
+  - wait-screen: "[50%] Building object 5"
     timeout: session
   - touch: "${TMPDIR}/band-release"
   - wait: Done.
@@ -43,7 +40,8 @@ steps:
 PTY
 
     mock_stop 2
-    cp "$TEST_DIR/$position.out" "$CAPTURES/$position.out"
+    # The screen when the band showed its fifth line.
+    cast_screen --at "step 3" --text > "$CAPTURES/$position.txt"
 }
 
 # The same, set from the prompt of a live session instead of the command
@@ -85,25 +83,22 @@ steps:
 PTY
 
     mock_stop 2
-    cp "$TEST_DIR/set.out" "$CAPTURES/set.out"
+    cast_screen --at "step 7" --text > "$CAPTURES/set.txt"
 }
 
 run_at above-prompt
 run_at below-prompt
 run_set
 
-"$PYTHON" - "$CAPTURES/above-prompt.out" "$CAPTURES/below-prompt.out" \
-    "$CAPTURES/set.out" "$TESTS_DIR" <<'PY' || fail "work_position did not move the pane"
+"$PYTHON" - "$CAPTURES/above-prompt.txt" "$CAPTURES/below-prompt.txt" \
+    "$CAPTURES/set.txt" <<'PY' || fail "work_position did not move the pane"
 import re
 import sys
-
-sys.path.insert(0, sys.argv[4])
-from screen import rows_at
 
 def where(path):
     # The fixture stays live until its first output frame is complete.
     marker = "[50%] Building object 5"
-    rows = rows_at(path, marker.encode())
+    rows = open(path, encoding="utf-8").read().splitlines()
     band = [i for i, r in enumerate(rows) if marker in r]
     # while the build runs the marker is "\u2026", the busy one, padded to
     # the columns of the configured one; it starts the row after the edge

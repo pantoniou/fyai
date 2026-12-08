@@ -37,8 +37,12 @@ for _ in 1 2 3; do
 timeout: 40
 steps:
   - type: say it
-  - wait-count: Reflow streaming done.
-    more: 1
+  - wait-file: "${TEST_DIR}/served"
+    equals: "1"
+    timeout: session
+  - wait-screen: "Reflow streaming done."
+    timeout: session
+  - wait-screen: "▌❯"
     timeout: session
 PTY
 	mock_stop 1

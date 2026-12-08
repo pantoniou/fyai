@@ -1,8 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
 # With display/tool_display=inline, a terminal session of the model draws its
-# screen in the transcript of the page ($FYAI_INLINE_SCREEN, fullscreen by
-# default), under the head of its call, and not in a tile of the work pane. A
+# screen in the transcript of the page, under the head of its call, and not in
+# a tile of the work pane. A
 # session that ends leaves its last screen there; a session that runs keeps a live block, whose mark blinks
 # while its program writes nothing.
 set -eu
@@ -16,7 +16,7 @@ FYAI_TRACE="$TEST_DIR/trace.log" \
 pty_run "$TEST_DIR/pty.out" \
     "$FYAI_BIN" -b main -k test-key --theme dark \
     --set display/markdown=true --set display/stream=false \
-    --set "display/screen=${FYAI_INLINE_SCREEN:-fullscreen}" --set display/tool_display=inline \
+    --set display/screen=fullscreen --set display/tool_display=inline \
     --set tools=true --set api=chat-completions \
     --set shell/input_poll_ms=0 \
     --set "api_url=$MOCK_URL/v1/chat/completions" -m mock-model -i <<'PTY'

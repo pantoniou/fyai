@@ -3,8 +3,7 @@
 # With display/tool_display=inline, Ctrl-T gives the keys to a terminal block
 # of the transcript: the prompt loses its edge and each row of the block takes
 # it, what is typed reaches its program, and Ctrl-] gives the keys back to
-# the prompt. The page is
-# $FYAI_INLINE_SCREEN, fullscreen by default.
+# the prompt.
 set -eu
 . "$(dirname "$0")/../harness.sh"
 
@@ -15,7 +14,7 @@ FYAI_TRACE="$TEST_DIR/trace.log" \
 pty_run "$TEST_DIR/pty.out" \
     "$FYAI_BIN" -b main -k test-key --theme dark \
     --set display/markdown=true --set display/stream=false \
-    --set "display/screen=${FYAI_INLINE_SCREEN:-fullscreen}" \
+    --set display/screen=fullscreen \
     --set display/tool_display=inline \
     --set tools=true --set api=chat-completions \
     --set shell/input_poll_ms=0 \

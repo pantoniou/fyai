@@ -1,8 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
 # With display/tool_display=inline, a shell call without a terminal draws its
-# live output in the transcript of the page ($FYAI_INLINE_SCREEN, fullscreen
-# by default), under the card that asked for it, and not in a tile of the work
+# live output in the transcript of the page, under the card that asked for it,
+# and not in a tile of the work
 # pane. The block shows the last rows of the preview, and the stored call
 # takes its place when it ends.
 set -eu
@@ -18,7 +18,7 @@ pty_run "$TEST_DIR/pty.out" \
     --set display/markdown=true --set display/stream=false \
     --set display/tool_update_interval_ms=0 \
     --set display/tool_preview_lines=5 \
-    --set "display/screen=${FYAI_INLINE_SCREEN:-fullscreen}" --set display/tool_display=inline \
+    --set display/screen=fullscreen --set display/tool_display=inline \
     --set builtin_shell=true --set api=responses \
     --set "api_url=$MOCK_URL/v1/responses" -m mock-model -i <<'PTY'
 cols: 100

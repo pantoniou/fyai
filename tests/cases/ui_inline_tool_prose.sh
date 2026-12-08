@@ -2,8 +2,7 @@
 # SPDX-License-Identifier: MIT
 # Prose that streams before a tool call stays on the screen, once, while the
 # call runs: the rows the renderer froze join the live rows when the prose
-# ends, and no frame draws a paragraph twice. The page is
-# $FYAI_INLINE_SCREEN, fullscreen by default, with the inline tool display.
+# ends, and no frame draws a paragraph twice.
 set -eu
 . "$(dirname "$0")/../harness.sh"
 
@@ -14,7 +13,7 @@ export TMPDIR
 pty_run "$TEST_DIR/pty.out" \
     "$FYAI_BIN" -k test-key --theme dark \
     --set display/markdown=true --set display/stream=true \
-    --set "display/screen=${FYAI_INLINE_SCREEN:-fullscreen}" \
+    --set display/screen=fullscreen \
     --set display/tool_display=inline \
     --set tools=true --set api=responses \
     --set "api_url=$MOCK_URL/v1/responses" -m mock-model -i <<'PTY'

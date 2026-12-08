@@ -63,15 +63,15 @@ pty_run "$TEST_DIR/pty.out" \
     --set display/markdown=true -m mock-model -i <<'PTY'
 steps:
   - type: "/catalog update --provider tileprov"
-  - wait: catalog-1
-    timeout: session
-  - wait-screen: SCRAPER-PROGRESS
   - wait-screen: "catalog: updated"
+    timeout: session
   - write: "\x1d"
   - type: "/catalog get models/tile-model"
   - wait-screen: "context_window: 7"
 PTY
 
+# The program ends at once, so its tile stands for a moment only and the
+# screen may never show it; the arguments and the key it got prove that it ran.
 test ! -e scraper.leak || fail "the scraper was given a key it did not name"
 [ -z "${FYAI_TEST_TRANSPORT:-}" ] || [ -e scraper.agent ] ||
 	fail "the scraper did not find the agent process"

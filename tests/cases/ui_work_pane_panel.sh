@@ -14,8 +14,7 @@ set -eu
 run_with()
 {
     renderer=$1
-    screen=inline
-    [ "$renderer" = page ] && screen=fullscreen
+    screen=fullscreen
     fyai_test_setup
     pty_run "$TEST_DIR/pty.out" \
         "$FYAI_BIN" -k test-key --theme dark \

@@ -2,8 +2,7 @@
 # SPDX-License-Identifier: MIT
 # With display/tool_display=inline, a terminal block is as wide as the
 # transcript - the render width less the indent of tool output - and follows
-# the window when it changes width: its program sees the new size. The page
-# is $FYAI_INLINE_SCREEN, fullscreen by default.
+# the window when it changes width: its program sees the new size.
 set -eu
 . "$(dirname "$0")/../harness.sh"
 
@@ -13,7 +12,7 @@ mock_start inline_tool_resize.json
 pty_run "$TEST_DIR/pty.out" \
     "$FYAI_BIN" -b main -k test-key --theme dark \
     --set display/markdown=true --set display/stream=false \
-    --set "display/screen=${FYAI_INLINE_SCREEN:-fullscreen}" \
+    --set display/screen=fullscreen \
     --set display/tool_display=inline \
     --set tools=true --set api=chat-completions \
     --set shell/input_poll_ms=0 \

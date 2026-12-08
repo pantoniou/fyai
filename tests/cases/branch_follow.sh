@@ -20,8 +20,7 @@ mkfifo "$SYNC/stored"
 # The session stores its first turn, then waits at the prompt while another
 # invocation adds a turn to its branch. A command runs only after the turn
 # before it is stored, so its output says the turn is stored.
-# The transcript view of a full-screen page shows the turns it took; an inline
-# screen keeps the rows it wrote.
+# The transcript view of the page shows the turns it took.
 # The reader ends when the session has stored its turn. A session that ends
 # first ends the reader too, so one wait tells which came first.
 (read -r _ <"$SYNC/stored") &

@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
 # With display/tool_display=inline, a delegated sub-agent draws its screen in
-# the transcript of the page ($FYAI_INLINE_SCREEN, fullscreen by default),
+# the transcript of the page,
 # under the head of its call, and not in a tile of the work pane.
 set -eu
 . "$(dirname "$0")/../harness.sh"
@@ -13,7 +13,7 @@ FYAI_TRACE="$TEST_DIR/trace.log" \
 pty_run "$TEST_DIR/pty.out" \
     "$FYAI_BIN" -k test-key --theme dark \
     --set display/markdown=true --set display/stream=false \
-    --set "display/screen=${FYAI_INLINE_SCREEN:-fullscreen}" --set display/tool_display=inline \
+    --set display/screen=fullscreen --set display/tool_display=inline \
     --set tools=true --set api=responses --set builtin_shell=true \
     --set "api_url=$MOCK_URL/v1/responses" -m mock-model -i <<'PTY'
 timeout: 30
