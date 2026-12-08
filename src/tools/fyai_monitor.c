@@ -449,6 +449,21 @@ bool fyai_monitor_cancel(struct fyai_ctx *ctx, const char *name)
 	return true;
 }
 
+bool fyai_monitor_kill(struct fyai_ctx *ctx, const char *name)
+{
+	struct fyai_monitor_run *run = monitor_find(ctx, name);
+
+	if (!run)
+		return false;
+	if (run->quiet)
+		fyai_monitor_source_ended(ctx, run->name, FYAI_MONITOR_SHELL,
+					  0, 0, "stopped by the user");
+	else
+		fyai_monitor_source_ended(ctx, run->name, FYAI_MONITOR_KILLED,
+					  0, 0, NULL);
+	return fyai_monitor_cancel(ctx, run->name);
+}
+
 fy_generic fyai_monitors_rows(struct fyai_ctx *ctx,
 			      struct fy_generic_builder *gb)
 {

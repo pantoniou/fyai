@@ -1688,7 +1688,7 @@ int fyai_tools_kill(struct fyai_ctx *ctx, const char *name,
 	struct fyai_tool_job *agent;
 
 	if (!ctx || fy_str_empty(name)) {
-		fyai_error(ctx, "kill: a session name is required");
+		fyai_error(ctx, "kill: a name or --all is required");
 		return -1;
 	}
 	if (fyai_agents_ambiguous(ctx, name)) {
@@ -1716,6 +1716,10 @@ int fyai_tools_kill(struct fyai_ctx *ctx, const char *name,
 		return -1;
 	}
 	if (!sess && !agent) {
+		if (fyai_monitor_kill(ctx, name)) {
+			*actionp = "stopping monitor";
+			return 0;
+		}
 		if (!fyai_agents_kill(ctx, name)) {
 			*actionp = "stopping agent";
 			return 0;
@@ -1724,8 +1728,8 @@ int fyai_tools_kill(struct fyai_ctx *ctx, const char *name,
 			*actionp = "stopping daemon";
 			return 0;
 		}
-		fyai_error(ctx, "kill: no active shell session, sub-agent or daemon is "
-			   "called '%s'", name);
+		fyai_error(ctx, "kill: no active shell session, sub-agent, monitor or "
+			   "daemon is called '%s'", name);
 		return -1;
 	}
 	if (sess && sess->exited) {
@@ -1744,6 +1748,92 @@ int fyai_tools_kill(struct fyai_ctx *ctx, const char *name,
 		}
 	}
 	return 0;
+}
+
+static fy_generic kill_note(struct fy_generic_builder *gb, fy_generic stopped,
+			    const char *action, const char *name)
+{
+	return fy_append(gb, stopped, fy_mapping(gb, "action", action,
+						 "name", name));
+}
+
+fy_generic fyai_tools_kill_all(struct fyai_ctx *ctx,
+			       struct fy_generic_builder *gb)
+{
+	struct fyai_shell_session *sess, *next_sess;
+	struct fyai_tool_job *job, *next_job;
+	fy_generic stopped, rows, row, name;
+	const char *why;
+	char pid[32];
+
+	stopped = fy_gb_sequence(gb);
+
+	/* The daemons first: what stops below is not one of them yet. */
+	rows = fyai_scope_rows(ctx->scope, gb);
+	fy_foreach(row, rows) {
+		snprintf(pid, sizeof(pid), "%lld", fy_get(row, "pid", 0LL));
+		if (fyai_scope_stop(ctx->scope, pid))
+			stopped = kill_note(gb, stopped, "stopping daemon", pid);
+	}
+
+	rows = fyai_monitors_rows(ctx, gb);
+	fy_foreach(row, rows) {
+		name = fy_get(row, "name");
+		if (fyai_monitor_kill(ctx, fy_castp(&name, "")))
+			stopped = kill_note(gb, stopped, "stopping monitor",
+					    fy_castp(&name, ""));
+	}
+
+	rows = fyai_mcp_sources_rows(ctx->mcp, gb);
+	fy_foreach(row, rows) {
+		name = fy_get(row, "name");
+		if (fy_equal(fy_get(row, "by"), "model") &&
+		    fyai_mcp_source_stop(ctx->mcp, fy_castp(&name, ""), &why))
+			stopped = kill_note(gb, stopped, "stopping source",
+					    fy_castp(&name, ""));
+	}
+
+	/* The agents that a sub-agent started. */
+	rows = fyai_agents_rows(ctx, gb);
+	fy_foreach(row, rows) {
+		name = fy_get(row, "branch");
+		if (!fy_get(row, "active", false) ||
+		    fy_get(row, "parent", 0LL) == ctx->astate->execution)
+			continue;
+		if (!fyai_agents_kill(ctx, fy_castp(&name, "")))
+			stopped = kill_note(gb, stopped, "stopping agent",
+					    fy_castp(&name, ""));
+	}
+
+	for (job = ctx->jobs->tools; job; job = next_job) {
+		next_job = job->next;
+		if (!job->agent)
+			continue;
+		if (job->btw_panel) {
+			stopped = kill_note(gb, stopped, "closed btw panel",
+					    fyai_agent_job_name(job));
+			fyai_tool_job_discard(job);
+		} else if (job->phase != FYAI_JOB_DONE && !job->terminating) {
+			stopped = kill_note(gb, stopped, "stopping agent",
+					    fyai_agent_job_name(job));
+			fyai_tool_job_cancel(job);
+		}
+	}
+
+	for (sess = ctx->jobs->sessions; sess; sess = next_sess) {
+		next_sess = sess->next;
+		if (sess->exited && sess->keep_tile && sess->surface) {
+			stopped = kill_note(gb, stopped, "closed shell",
+					    sess->name);
+			fyai_shell_session_dismiss(sess);
+		} else if (!sess->exited &&
+			   sess->stop == FYAI_SESSION_STOP_NONE) {
+			stopped = kill_note(gb, stopped, "stopping shell",
+					    sess->name);
+			fyai_shell_session_close(sess, false);
+		}
+	}
+	return stopped;
 }
 
 /*

@@ -27,6 +27,7 @@ enum fyai_monitor_end {
 	FYAI_MONITOR_LIMIT,	/* time limit expired */
 	FYAI_MONITOR_STOPPED,	/* event rate limit exceeded */
 	FYAI_MONITOR_SHELL,	/* background shell command exited */
+	FYAI_MONITOR_KILLED,	/* the user stopped it */
 };
 
 /*

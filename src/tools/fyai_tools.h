@@ -193,12 +193,17 @@ void fyai_tools_focus_prompt(struct fyai_ctx *ctx);
 fy_generic fyai_tools_sessions_data(struct fyai_ctx *ctx,
 				    struct fy_generic_builder *gb);
 /*
- * Stop the live shell session or sub-agent @name, or close its side-question
- * panel. *@actionp says which: "stopping shell", "stopping agent", or
- * "closed btw panel".
+ * Stop the live shell session, sub-agent, monitor or daemon @name, or close
+ * its side-question panel. *@actionp says what was done.
  */
 int fyai_tools_kill(struct fyai_ctx *ctx, const char *name,
 		    const char **actionp);
+/*
+ * Stop all that fyai_tools_kill() can name and the event sources that the
+ * model started. Returns a sequence of {action, name} in @gb.
+ */
+fy_generic fyai_tools_kill_all(struct fyai_ctx *ctx,
+			       struct fy_generic_builder *gb);
 /* Return the pane and keyboard focus to the prompt. */
 void fyai_tools_unzoom(struct fyai_ctx *ctx);
 /* Give the keys to the prompt: the action of Ctrl-] on a surface. */

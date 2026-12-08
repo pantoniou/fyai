@@ -192,6 +192,8 @@ static char *monitor_ev_text(struct fyai_evcore *core,
 		rc = asprintf(&out, "[monitor '%s' stopped: more than %lld "
 			      "events; start it again with a narrower filter]",
 			      name, events);
+	else if (!strcmp(state, "killed"))
+		rc = asprintf(&out, "[monitor '%s' stopped by the user]", name);
 	else if (!strcmp(state, "shell") && fy_is_string(gstatus) &&
 		 monitor_name_plain(fy_castp(&gstatus, "")))
 		rc = asprintf(&out, "[shell '%s' ended: %s]", name,
@@ -250,7 +252,7 @@ static fy_generic monitor_ev_kinds(struct fy_generic_builder *gb)
 				  "durable", false));
 
 	states = fy_sequence(gb, "ended", "failed", "limit", "stopped",
-			     "shell");
+			     "shell", "killed");
 	props = fy_mapping(gb, "monitor", string);
 	props = fy_assoc(gb, props, "state", fy_mapping(gb, "enum", states));
 	props = fy_assoc(gb, props, "seconds", integer);
@@ -348,6 +350,7 @@ void fyai_monitor_source_ended(struct fyai_ctx *ctx, const char *name,
 		[FYAI_MONITOR_LIMIT] = "limit",
 		[FYAI_MONITOR_STOPPED] = "stopped",
 		[FYAI_MONITOR_SHELL] = "shell",
+		[FYAI_MONITOR_KILLED] = "killed",
 	};
 	struct fy_generic_builder *gb = fyai_ctx_transient_gb(ctx);
 	fy_generic data;

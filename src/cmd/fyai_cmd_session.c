@@ -572,15 +572,45 @@ err:
 	return -1;
 }
 
+/* The lines of what `kill --all` stopped, one for each, or a note for none. */
+static fy_generic kill_report(struct fy_generic_builder *gb, fy_generic stopped)
+{
+	fy_generic row, report = fy_value(gb, "");
+	const char *sep = "";
+
+	fy_foreach(row, stopped) {
+		report = fy_stringf(gb, "%s%s%s %s", fy_castp(&report, ""),
+				    sep, fy_get(row, "action", ""),
+				    fy_get(row, "name", ""));
+		sep = "\n";
+	}
+	return fy_len(stopped) ? report : fy_value(gb, "nothing to stop");
+}
+
 int fyai_cmd_kill(struct fyai_cmd_call *call, fy_generic *result)
 {
+	struct fyai_ctx *ctx = fyai_cmd_call_ctx(call);
 	const char *name = fyai_cmd_arg_str(call, "name");
+	bool all = fyai_cmd_arg_bool(call, "all");
 	const char *action = NULL;
+	fy_generic stopped;
+	int rc;
 
-	if (fyai_tools_kill(fyai_cmd_call_ctx(call), name, &action))
-		return -1;
+	fyai_error_check(ctx, !all || fy_str_empty(name), err,
+			 "kill: give a name or --all, not both");
+	if (all) {
+		stopped = fyai_tools_kill_all(ctx, call->gb);
+		*result = fy_mapping(call->gb, "stopped", stopped,
+				     "report", kill_report(call->gb, stopped));
+		return 0;
+	}
+	rc = fyai_tools_kill(ctx, name, &action);
+	if (rc)
+		goto err;
 	*result = fy_mapping(call->gb, "name", name, "action", action);
 	return 0;
+err:
+	return -1;
 }
 
 /* One table shows the sections of the status: `Auth / status`, ... */

@@ -4313,27 +4313,36 @@ commands:
           x-fyai-meta: N
 
   - command: kill
-    title: stop a shell session, a sub-agent or a daemon
+    title: stop a shell, a sub-agent, a monitor or a daemon
     description: |
-      Stop the live shell session or sub-agent NAME. A name that neither has is
-      a daemon: its label (the `FYAI_DAEMON` variable of the process), or the
-      pid that `list daemons` shows. It gets SIGTERM, and SIGKILL after `sandbox_grace_ms`.
+      Stop the live shell session, sub-agent, monitor or background command
+      NAME. A name that none of them has is a daemon: its label (the
+      `FYAI_DAEMON` variable of the process), or the pid that `list daemons`
+      shows. It gets SIGTERM, and SIGKILL after `sandbox_grace_ms`.
+
+      `--all` stops all of them, closes the `/btw` panels and finished shell
+      tiles, and stops the event sources that the model started. It does not
+      cancel the waits and questions of the model.
     surfaces: [session]
     handler: kill
     while_busy: run
     render:
-      message: "{action} {name}"
+      message:
+        - "{action} {name}"
+        - "{report}"
     arguments:
       type: object
-      required: [name]
       additionalProperties: false
       properties:
         name:
           type: string
           minLength: 1
-          description: the session, sub-agent or daemon (its label or pid)
+          description: what to stop; a daemon is its label or pid
           x-fyai-positional: 0
           x-fyai-meta: NAME
+        all:
+          type: boolean
+          description: stop everything instead of one name
 
   - command: image
     title: attach an image to the next message

@@ -30,6 +30,12 @@ bool fyai_monitor_running(struct fyai_ctx *ctx, const char *name);
 /* Stop the monitor @name without an end event; false when none is running. */
 bool fyai_monitor_cancel(struct fyai_ctx *ctx, const char *name);
 
+/*
+ * Stop the monitor or background command @name for the user and tell the
+ * model that it ended; false when none is running.
+ */
+bool fyai_monitor_kill(struct fyai_ctx *ctx, const char *name);
+
 /* The running monitors as rows of name and events so far. */
 fy_generic fyai_monitors_rows(struct fyai_ctx *ctx,
 			      struct fy_generic_builder *gb);
