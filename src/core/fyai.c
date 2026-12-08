@@ -3749,7 +3749,15 @@ int fyai_prompt_interactive(struct fyai_ctx *ctx)
 			line = NULL;
 			if (rc > 0)
 				break;
-			continue;
+			if (!ctx->turn->continue_requested)
+				continue;
+			/* /continue: a turn from the head, with no new message. */
+			ctx->turn->continue_requested = false;
+			rc = fyai_setup_transient_builder(ctx);
+			fyai_error_check(ctx, !rc, err_out,
+					 "cannot set up the turn of /continue");
+			v = ctx->turn->last_message;
+			goto run;
 		}
 		/* The turn starts from what the branch holds now. */
 		if (fyai_session_follow(ctx)) {
@@ -3785,6 +3793,7 @@ int fyai_prompt_interactive(struct fyai_ctx *ctx)
 			continue;
 		}
 
+run:
 		fyai_session_turn_set(ctx, true);
 		v = fyai_run_turn(ctx, v);
 		fyai_session_turn_set(ctx, false);
