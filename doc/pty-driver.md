@@ -209,7 +209,8 @@ time that is left of the session.
 
 | Step | The wait ends when |
 |---|---|
-| `wait: TEXT` | The capture holds TEXT. |
+| `wait: TEXT` | The capture holds TEXT, or TEXT is on the window as the capture drew it. A redraw writes the cells that changed, so a line that is on the window is not always in the bytes whole. |
+| `wait-raw: TEXT` | The capture holds TEXT. The window is not read. |
 | `wait-frame: TEXT` | TEXT is in the capture after the mark and a frame end follows it. `from: start` looks from the first byte. |
 | `wait-screen: TEXT` | TEXT is on the window, in a row that scrolled off after the mark, or in a row that an erase removed after the mark. |
 | `wait-row: TEXT` | A row of the same places is TEXT alone, with the blanks at both ends removed. |
