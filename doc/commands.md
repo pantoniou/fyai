@@ -7711,25 +7711,31 @@ newest group; the groups of the session are kept, the newest sixteen.
 
 ## /kill
 
-stop a shell session, a sub-agent or a daemon
+stop a shell, a sub-agent, a monitor or a daemon
 
-**Usage:** `/kill NAME`
+**Usage:** `/kill [--all] [NAME]`
 
-Stop the live shell session or sub-agent NAME. A name that neither has is
-a daemon: its label (the `FYAI_DAEMON` variable of the process), or the
-pid that `list daemons` shows. It gets SIGTERM, and SIGKILL after `sandbox_grace_ms`.
+Stop the live shell session, sub-agent, monitor or background command
+NAME. A name that none of them has is a daemon: its label (the
+`FYAI_DAEMON` variable of the process), or the pid that `list daemons`
+shows. It gets SIGTERM, and SIGKILL after `sandbox_grace_ms`.
+
+`--all` stops all of them, closes the `/btw` panels and finished shell
+tiles, and stops the event sources that the model started. It does not
+cancel the waits and questions of the model.
 
 
 ### Arguments
 
 | Argument | Description |
 | --- | --- |
-| `NAME` | the session, sub-agent or daemon (its label or pid) |
+| `NAME` | what to stop; a daemon is its label or pid |
 
 ### Options
 
 | Option | Description |
 | --- | --- |
+| `--all` | stop everything instead of one name |
 | `-h`, `--help` | show this help |
 
 ## /image

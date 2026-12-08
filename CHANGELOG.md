@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added
+
+- `/kill --all` stops the shell sessions, sub-agents, monitors, background
+  commands, daemons and model-started event sources at once. `/kill NAME` now
+  stops a monitor or background command too, and the model is told.
+
 ### Changed
 
 - **The inline screen is gone.** `display/screen` takes `primary` or

@@ -1007,8 +1007,8 @@ stops it. `tty` and `timeout` do not apply to it.
 
 A `name` (letters, digits, `-` or `_`) labels the daemon: `list daemons` shows it as the
 `label`. The model stops it with `cancel` and the name, or with the pid that `list`
-shows. The user stops it with `/kill NAME-OR-PID`, which tries a shell session and a
-sub-agent of that name first. A daemon gets SIGTERM, and SIGKILL after
+shows. The user stops it with `/kill NAME-OR-PID`, which tries a shell session, a
+sub-agent and a monitor of that name first. A daemon gets SIGTERM, and SIGKILL after
 `sandbox_grace_ms` if it stays. All processes with the label stop together, so a server
 and what it started end as one.
 
@@ -1215,7 +1215,14 @@ sub-agent (with every process it started), a monitor, a question that waits for
 the user, or an open terminal session. Give `kind` (`wait`, `agent`, `monitor`,
 `question` or `shell`) when one name refers to more than one
 object. A session is killed at once; use `shell_close` when the program must
-save its work. The user can stop a sub-agent with `/kill`.
+save its work.
+
+The user can stop a shell session, a sub-agent, a monitor, a background command
+or a daemon with `/kill NAME`. `/kill --all` stops all of them, closes the
+`/btw` panels and finished shell tiles, and stops the event sources that the
+model started. It leaves the waits and questions of the model open. The model is
+told of each monitor and background command that the user stopped, which starts
+a turn when the session is idle.
 
 ### Delegated agents and persistent branches
 
