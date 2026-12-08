@@ -9,6 +9,9 @@ set -eu
 
 fyai_test_setup
 mock_start chat_mermaid_block.json
+# The ink of the theme goes with its ground from 256 colours; the terminal of
+# the case says what it has, as ui_focus_wash does.
+COLORTERM=truecolor \
 pty_run "$TEST_DIR/pty.out" \
     "$FYAI_BIN" -k test-key --theme ember:light \
     --set display/theme_ground=theme --set display/screen=fullscreen \
