@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- The short result under the input goes when a line is submitted, even when
+  no frame showed the line in the input first.
 - The command of a monitor or a shell call stops when fyai is killed, instead
   of running on with nothing to take its output or enforce its time limit.
 
