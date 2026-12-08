@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- The command of a monitor or a shell call stops when fyai is killed, instead
+  of running on with nothing to take its output or enforce its time limit.
+
 ## 0.5.3 - 2026-12-07
 
 ### Added

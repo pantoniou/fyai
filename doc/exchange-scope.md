@@ -113,6 +113,14 @@ the walk below its root. It still has a defined end. The tracker also runs when 
 namespace scope is in use. It then finds nothing, because the namespace holds
 every process.
 
+### A killed invocation
+
+A tool child is in a session of its own, which no signal of its invocation
+reaches. When the control channel of a call closes, the tool child cancels the
+call, as a `SIGTERM` cancels it: a shell command or a monitor does not go on
+after its invocation was killed. A process that the command detached is not
+covered by this.
+
 ### Platforms
 
 Both mechanisms are Linux only. Other platforms keep the group signal of today.
