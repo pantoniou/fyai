@@ -611,6 +611,21 @@ static void *fyai_tool_child_dispatch_entry(void *arg)
 }
 #endif
 
+/*
+ * The control channel closed: the parent is gone or has given the call up. A
+ * tool child is in a session of its own, which no signal of the parent
+ * reaches, so the call is cancelled here, as a SIGTERM cancels it. Without
+ * this a killed parent leaves the command of a call running, with nothing to
+ * enforce its time limit or to take its output.
+ */
+static void fyai_tool_child_channel_closed(void *data)
+{
+	struct fyai_ctx *ctx = data;
+
+	ctx->loop->interrupt_pending = true;
+	ctx->loop->terminate_pending = true;
+}
+
 void fyai_tool_child_serve_loop(struct fyai_ctx *ctx)
 {
 	struct fyai_tool_child tc;
@@ -631,6 +646,7 @@ void fyai_tool_child_serve_loop(struct fyai_ctx *ctx)
 				  FYAI_TOOL_CHILD_REQ_FD, 0, "tool", NULL);
 	if (!conn || jsonrpc_conn_serve(conn, fyai_tool_child_serve, &tc))
 		_exit(1);
+	jsonrpc_conn_on_close(conn, fyai_tool_child_channel_closed, ctx);
 	ctx->jobs->rpc = conn;
 
 	while (tc.phase != FYAI_TC_TAKEN) {
