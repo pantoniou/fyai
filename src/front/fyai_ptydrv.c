@@ -86,6 +86,7 @@ enum step_kind {
 	STEP_MARK,
 	STEP_SLEEP,
 	STEP_WAIT,
+	STEP_WAIT_RAW,
 	STEP_WAIT_FRAME,
 	STEP_WAIT_SCREEN,
 	STEP_WAIT_ROW,
@@ -129,6 +130,7 @@ static const struct step_def step_defs[] = {
 	{ "mark",		STEP_MARK,		0, 0 },
 	{ "sleep",		STEP_SLEEP,		0, 0 },
 	{ "wait",		STEP_WAIT,		MOD_TIMEOUT, 0 },
+	{ "wait-raw",		STEP_WAIT_RAW,		MOD_TIMEOUT, 0 },
 	{ "wait-frame",		STEP_WAIT_FRAME,	MOD_TIMEOUT | MOD_FROM, 0 },
 	{ "wait-screen",	STEP_WAIT_SCREEN,	MOD_TIMEOUT, 0 },
 	{ "wait-row",		STEP_WAIT_ROW,		MOD_TIMEOUT, 0 },
@@ -594,6 +596,15 @@ static bool p_screen(struct driver *d, struct step_wait *w)
 			       d->erased_start, false);
 }
 
+/*
+ * The text is in the bytes that came, or on the window they drew: a redraw
+ * writes the cells that changed, so a line is not always written whole.
+ */
+static bool p_wait(struct driver *d, struct step_wait *w)
+{
+	return p_contains(d, w) || p_screen(d, w);
+}
+
 static bool p_row(struct driver *d, struct step_wait *w)
 {
 	view_sync(d);
@@ -1023,6 +1034,9 @@ static int run_step(struct driver *d, const struct step *st)
 	until = step_deadline(d, st);
 	switch (st->def->kind) {
 	case STEP_WAIT:
+		pred = p_wait;
+		break;
+	case STEP_WAIT_RAW:
 		pred = p_contains;
 		break;
 	case STEP_WAIT_FRAME:
