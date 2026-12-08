@@ -181,7 +181,8 @@ fyai_test_signal() {
 # named after the case and the script: in $FYAI_CAST_DIR when that is set, else
 # in the sandbox, where a passing case removes it and a failing case keeps it
 # with the rest of the sandbox. It keeps the trace variables to the program: a
-# trace of the driver would count it as a start of the program.
+# trace of the driver would count it as a start of the program. $PTY_CAST names
+# the recording of the last run, for cast_grep and cast_screen.
 pty_run() {
 	local out="$1" script cast_dir
 	local -a keep=()
@@ -191,7 +192,8 @@ pty_run() {
 	cat >"$script" || return 1
 	cast_dir="${FYAI_CAST_DIR:-$TEST_DIR/recordings}"
 	mkdir -p "$cast_dir" || return 1
-	keep+=(--cast "$cast_dir/$(basename "$0" .sh)-${script##*/pty-script.}.cast")
+	PTY_CAST="$cast_dir/$(basename "$0" .sh)-${script##*/pty-script.}.cast"
+	keep+=(--cast "$PTY_CAST")
 	[ -z "${FYAI_TRACE+x}" ] || keep+=(--env "FYAI_TRACE=$FYAI_TRACE")
 	[ -z "${FYAI_TRACE_LEVEL+x}" ] ||
 		keep+=(--env "FYAI_TRACE_LEVEL=$FYAI_TRACE_LEVEL")
@@ -211,6 +213,39 @@ open(path, "w").write(text)
 PY
 	env -u FYAI_TRACE -u FYAI_TRACE_LEVEL "$FYAI_BIN" __pty-driver \
 		${keep[@]+"${keep[@]}"} "$script" "$out" "$@"
+}
+
+# cast_grep TEXT [--from MARKER] [--to MARKER] [--whole]
+# Fail unless the screen of the last pty_run showed TEXT at some time, between
+# the markers when they are given. A marker is "step N" of the script: the
+# driver records it before the step acts. Text that was drawn over counts, so
+# the check does not race the renderer; the script only paces the run.
+cast_grep() {
+	local text="$1"
+
+	shift
+	[ -n "${PTY_CAST:-}" ] || fail "cast_grep: no recording; run pty_run first"
+	"$FYAI_BIN" cast grep "$PTY_CAST" "$text" "$@" >/dev/null ||
+		fail "the screen did not show '$text'${1:+ ($*)}; recording: $PTY_CAST"
+}
+
+# cast_grep_not TEXT [--from MARKER] [--to MARKER] [--whole]
+# Fail when the screen of the last pty_run showed TEXT at any time.
+cast_grep_not() {
+	local text="$1"
+
+	shift
+	[ -n "${PTY_CAST:-}" ] || fail "cast_grep_not: no recording; run pty_run first"
+	! "$FYAI_BIN" cast grep "$PTY_CAST" "$text" "$@" >/dev/null 2>&1 ||
+		fail "the screen showed '$text'${1:+ ($*)}; recording: $PTY_CAST"
+}
+
+# cast_screen [--at MARKER | --time SECONDS] [--text] [--mask PATTERN]...
+# Write the screen of the last pty_run, at the marker, at the time or at the
+# end, to the standard output: a checkpoint, or with --text the rows alone.
+cast_screen() {
+	[ -n "${PTY_CAST:-}" ] || fail "cast_screen: no recording; run pty_run first"
+	"$FYAI_BIN" cast screen "$PTY_CAST" "$@"
 }
 
 # The sandbox without a project: scratch dir, redirected HOME/XDG_*, scrubbed
