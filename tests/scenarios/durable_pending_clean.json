@@ -90,6 +90,24 @@
           "total_tokens": 14
         }
       }
+    },
+    {
+      "match": {
+        "http": "POST",
+        "path": "/v1/chat/completions",
+        "body_contains": "[monitor 'mon'] up"
+      },
+      "repeat": true,
+      "response": {
+        "id": "c-up",
+        "object": "chat.completion",
+        "model": "mock-model",
+        "choices": [
+          { "index": 0, "finish_reason": "stop",
+            "message": { "role": "assistant", "content": "Saw the line." } }
+        ],
+        "usage": { "prompt_tokens": 10, "completion_tokens": 3, "total_tokens": 13 }
+      }
     }
   ]
 }
