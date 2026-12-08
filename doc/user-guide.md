@@ -2216,11 +2216,11 @@ rules, and keeps the prompt. Refer to `doc/markdown-ui-plan.md`.
 
 An interactive session takes the alternate screen
 (`display/screen: fullscreen`), with the work pane at half the terminal (`display/work_zoom_rows: half`) and the
-mouse controls of a tile (`display/work_controls: full`). For the inline
-session, which keeps the transcript in the scrollback of the terminal, run:
+mouse controls of a tile (`display/work_controls: full`). To keep the
+transcript in the scrollback of the terminal, use the whole normal screen:
 
 ```sh
-fyai config set display/screen inline
+fyai config set display/screen primary
 ```
 
 When several sub-agents and shells run at once, in the work pane or in the transcript, each one keeps its

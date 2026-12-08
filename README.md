@@ -152,8 +152,8 @@ acp` exposes the Agent Client Protocol for editors, and every CLI verb accepts
 
 ## Interactive coding harness
 
-Run `fyai` with no prompt to open the fullscreen terminal UI (or use inline
-mode to preserve terminal scrollback). It works with OpenAI (API keys or
+Run `fyai` with no prompt to open the fullscreen terminal UI (or set `display/screen
+primary` to preserve terminal scrollback). It works with OpenAI (API keys or
 direct ChatGPT subscription OAuth via `fyai auth`), Anthropic (API keys or an
 existing Claude subscription through the installed `claude` binary with
 `-m claude-code/<model>`), Google, DeepSeek, Fireworks, Meta, OpenRouter,
@@ -488,8 +488,8 @@ background sessions without holding canonical state of its own.
 
 ### Terminal UI
 
-- **Display modes.** Alternate-screen fullscreen, primary screen, or inline
-  scrollback mode, driven by a replaceable YAML page layout
+- **Display modes.** Alternate-screen fullscreen or the primary screen
+  (rows go to the scrollback), driven by a replaceable YAML page layout
   (`data/page.yaml`, `/page review`).
 - **Work pane and live controls.** Tiled live terminals for shells,
   sub-agents, and `!` commands with mouse support, scrollback, zoom, and focus

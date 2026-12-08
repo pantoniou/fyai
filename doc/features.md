@@ -145,7 +145,7 @@ main features in recordings. The [user guide](user-guide.md) and the
 
 ## Interactive terminal UI
 
-- **Screens**: Alternate-screen fullscreen (default), `primary` (whole normal screen, rows go to scrollback), or `inline`. Use: `display/screen`.
+- **Screens**: Alternate-screen fullscreen (default), `primary` (whole normal screen, rows go to scrollback). Use: `display/screen`.
 - **Page document**: The whole screen is a YAML page document (`data/page.yaml`) with layouts (`side`, `band`) chosen by terminal size; user-replaceable. Use: `display/page`, `display/page_layout`, `/layout`.
 - **Page review**: Paint and name every area of the live page, or render a sample page. Use: `/page review`, `fyai page review --sample`, `/page show`.
 - **Progressive Markdown**: Streaming rendering (line/stream/oneshot), syntax highlighting, width-fitted tables. Use: `display/markdown_mode`.

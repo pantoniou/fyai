@@ -171,8 +171,12 @@ the page source; the terminal library draws its slots.
   renders its exchanges again. A primary page does not apply the tail to the
   library, which would commit its frozen rows out of order. At the end the
   page becomes one row and the rest of the transcript goes to the
-  scrollback, so the last screen stays. `inline` keeps the transcript in the
-  scrollback under a small live region.
+  scrollback, so the last screen stays. A primary page sends rows only when
+  they overflow: at the larger of the transcript rows plus the rows of the
+  pane band, or the tallest the region has been since the terminal took its
+  size, so a pane that takes rows for a while does not send the rows it
+  hides, and a row that the scrollback holds is never on the page too. There
+  is no inline screen: every screen is a page.
 - The page is rendered again for each frame, from the state of the session.
   libfytimui decision 0007 measured it: the Markdown is at most 0.16 ms of a
   frame. Do not cache a rendered page.
@@ -181,8 +185,7 @@ the page source; the terminal library draws its slots.
   screen in the state and in the source, not in a draw call.
 - A slot holds what the library draws: `pane`, `prompt` and `completion`.
   The height of a slot comes from the library through `fytim_tail_rows()`,
-  `fytim_workpane_rows()` and `fytim_prompt_rows()`: an inline page is as tall
-  as its rows.
+  `fytim_workpane_rows()` and `fytim_prompt_rows()`.
 - The tail is drawn on the canvas, not by the library. The page reads its rows
   back with `fytim_tail_content()` and draws the last rows that fit its region,
   so the ground of a fullscreen page is under the tail too. A tail that the
@@ -929,11 +932,8 @@ display without one uses the pane.
   scrolls it, so the stream keeps no history for it, and the band opens at
   once: `display/work_open_delay_ms` hides a jump that a block does not make.
 - `fyai_transcript_view_show_block()` scrolls a block into the view.
-- An inline page has no transcript view: the terminal keeps the committed
-  rows. The UI keeps its blocks in a view of their own (`ui_blocks()`), and
-  the page draws them under the tail rows, which count them. When they do
-  not fit, the last rows stay. A row committed while a block runs goes into
-  the scrollback above it.
+- A primary page keeps its blocks in the transcript view as a fullscreen page
+  does; only the rows that leave the top go to the scrollback.
 - A terminal block, a session or a sub-agent, has
   `display/inline_terminal_rows` rows and the width of the transcript less
   the indent of tool output, and follows that width. Its mark blinks on the
@@ -1064,8 +1064,8 @@ do not put a colour for a role in C.
   background is default with the palette's `ground` colour. Keep explicit
   backgrounds and cell attributes. Resolve the escape through the palette's
   capabilities, so ANSI defaults and disabled colour remain defaults. Give
-  the completion status style the same ground. Inline pages and terminal
-  ground do not apply this fill.
+  the completion status style the same ground. Terminal ground does not
+  apply this fill.
 - The reverse-card probe sets the variant of each background on the palette
   and restores it. The renderer copies the escapes when it takes the palette.
 - Take the colour of an element that fyai draws itself, such as a notice

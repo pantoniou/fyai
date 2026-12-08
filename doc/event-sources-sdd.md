@@ -847,8 +847,7 @@ worker of a split session, looks every 500 ms whether its branch moved,
 and again before a turn starts. With no turns of its own unstored it
 takes the new head and merges the store three ways; a configuration that
 changed applies. A worker sends the turns to its client as it sends its
-own, and the full-screen transcript view shows them; the inline screen
-does not, as it keeps the rows it wrote. A re-read of the branch table no
+own, and the transcript view shows them. A re-read of the branch table no
 longer moves the entry that the next publish builds on: a publish onto a
 branch that moved meets `branch/on_conflict` instead of overwriting it.
 The same tick shows the warnings that came while the session was idle.

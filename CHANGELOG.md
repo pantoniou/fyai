@@ -2,10 +2,20 @@
 
 ## Unreleased
 
+### Changed
+
+- **The inline screen is gone.** `display/screen` takes `primary` or
+  `fullscreen` (the default); every screen is a page. The primary screen
+  sends rows to the scrollback only when they overflow the region.
+- **Shell session blocks stand once.** The last screen of an ended shell
+  session is no longer written to the terminal a second time.
+
 ### Fixed
 
 - The short result under the input goes when a line is submitted, even when
   no frame showed the line in the input first.
+- A remote client keeps the status and diagnostics it drew before any turn
+  across history syncs, and a reply that a restart split is no longer lost.
 - The command of a monitor or a shell call stops when fyai is killed, instead
   of running on with nothing to take its output or enforce its time limit.
 

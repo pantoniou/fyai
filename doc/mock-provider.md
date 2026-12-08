@@ -88,7 +88,7 @@ person uses it to examine the terminal UI:
 
 ```sh
 tests/mock-play.sh                         # tests/play/menu.yaml
-tests/mock-play.sh -s my.yaml -- --set display/screen=inline
+tests/mock-play.sh -s my.yaml -- --set display/screen=primary
 ```
 
 The default scenario answers a word typed at the prompt: `help` lists the
