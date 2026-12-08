@@ -27,9 +27,10 @@ resizes (`r` events), and a marker (`m` event) at the start of each step, such
 as `step 7: wait-screen Auth / provider`. The markers show where a failed
 wait began.
 
-The file is for a person. It has times, thus two runs do not give the same
-file, and a case does not compare it. It holds all that the terminal showed.
-Only its owner can read it.
+The file has times, thus two runs do not give the same file, and a case does
+not compare it. A case asks it questions instead (see "Checking a
+recording"). It holds all that the terminal showed. Only its owner can read
+it.
 
 `pty_run` records each run. The file is named after the case and a random
 suffix of the script, thus a case that runs the driver more than once has one
@@ -44,6 +45,49 @@ sandbox, and the files stay:
 FYAI_CAST_DIR=/tmp/casts ctest --test-dir build -R case_ui_page_ask
 asciinema play /tmp/casts/ui_page_ask-AbC123.cast
 ```
+
+### Checking a recording
+
+`fyai cast screen` and `fyai cast grep` play a recording into the screen model
+of the driver, without the timing. `pty_run` sets `$PTY_CAST` to the recording
+of the last run, and three functions of `tests/harness.sh` ask it:
+
+| Function | Fails unless |
+|---|---|
+| `cast_grep TEXT [--from MARKER] [--to MARKER] [--whole]` | the screen showed TEXT at some time, between the markers when they are given |
+| `cast_grep_not TEXT [...]` | the screen never showed TEXT |
+| `cast_screen [--at MARKER \| --time SECONDS] [--text] [--mask PATTERN]...` | writes the screen at the point, as a checkpoint or as the rows alone |
+
+A marker is named by its label or by the label up to its colon: `step 7` is the
+marker of step 7, which the driver records before the step acts. The screen at
+`--at "step 7"` is thus the screen when step 6 was done.
+
+Text that was drawn over counts, as for `wait-screen`: grep looks after each
+output, on the window, in the rows that left the top and in the rows that an
+erase of the display removed. A frame is seen whole: the recording keeps a
+synchronized update in one event, and the replay does not look while a larger
+one is open.
+
+The script paces the run, and the checks come after it. A wait of the script
+only says when the program is ready for the next key; what the program showed
+is checked with `cast_grep`, which does not race the renderer:
+
+```sh
+pty_run "$TEST_DIR/pty.out" "$FYAI_BIN" -i <<'PTY'
+steps:
+  - type: /page
+  - wait-screen: Regions
+    timeout: session
+PTY
+cast_grep "The document is the file of"
+cast_grep_not "is not used"
+```
+
+A case that checks the agentic loop and not the renderer does not need a
+terminal: it pipes the lines to `fyai -i` and reads the plain output and the
+requests of the mock (see `tests/cases/continue_session.sh`).
+
+## Running the driver
 
 The shell function `pty_run OUTPUT PROGRAM [ARG...]` of `tests/harness.sh` runs
 the driver. It reads the script from standard input:
@@ -196,4 +240,8 @@ screen still shows the frame before it.
 - Do not wait for a line of the capture when a frame paints only the cells that
   changed. Use `wait-screen`.
 - Hold a mock reply with `wait_for:` and release it with `touch:`.
+- Check what the screen showed with `cast_grep` after the run, not with a grep
+  of the capture: a frame that repaints cells moves the bytes of a text apart.
+- Check the loop on the plain output, with no terminal; drive a terminal for
+  what only the renderer does.
 - Write an `FYAI_PTY_` variable in no case. `tests/case-lint.sh` fails on it.

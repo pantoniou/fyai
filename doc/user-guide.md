@@ -1983,6 +1983,17 @@ is a pipe, the command writes the bytes with their timing instead, with `--speed
 and `--idle-limit`; ^C stops it and puts the terminal back. `fyai cast markers FILE` lists
 the markers with their time, and `fyai cast info FILE` shows the header.
 
+`fyai cast screen FILE` writes the screen as it was at a marker (`--at`), at a
+time (`--time`) or at the end, and `fyai cast grep FILE TEXT` says whether the
+screen ever showed TEXT, and when, between two markers (`--from`, `--to`).
+Both play the recording without its timing, so a script can ask what a session
+showed after it ended:
+
+```sh
+fyai cast grep /tmp/glitch.cast "Continued" --output json
+fyai cast screen /tmp/glitch.cast --time 12.5 --text
+```
+
 `--cast-compat` writes plain asciicast: the header has only the members of the
 format, and the markers that come from the trace are left out. Another player,
 such as `asciinema`, then needs nothing of fyai.
