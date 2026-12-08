@@ -856,7 +856,12 @@ static int agent_run_setup(struct fyai_ctx *ctx, struct agent_run *r)
 	fyai_error_check(ctx, !rc, err,
 			 "could not apply sub-agent endpoint capabilities");
 	if (fy_get(r->args, "_fyai_btw", false))
-		cfg->screen = "inline";
+		/*
+		 * A side question has no UI of its own; it renders for the
+		 * terminal's ground, not the fullscreen theme ground. The
+		 * child opens no UI, so primary only says that.
+		 */
+		cfg->screen = "primary";
 
 	if (!ctx->jobs->rpc && ctx->link->curl) {
 		curl_easy_cleanup(ctx->link->curl);

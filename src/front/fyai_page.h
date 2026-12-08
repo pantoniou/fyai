@@ -99,14 +99,6 @@ struct fyai_page_state {
 	/* UI Markdown of the pane, an fy-grid of tile slots fyai wrote, or
 	 * NULL for one pane slot the terminal library lays out. */
 	const char *pane_source;
-	int tail_rows;	/* drawn by the view in fullscreen */
-	/* The rows of the calls drawn at their place in the transcript, which
-	 * an inline page draws under the tail: @tail_rows counts them. The
-	 * rows are borrowed for the frame. */
-	const char *const *block_lines;
-	int block_nlines;
-	/* A fullscreen page draws committed rows and the live tail in one region. */
-	bool fullscreen;
 	int transcript_rows;
 	/* The view stands back from the end of the transcript: the header says
 	 * so, and a click anywhere on the header row returns to the end. */
@@ -181,8 +173,8 @@ struct fyai_page_state {
 	/* Paint and name the areas of the page, for a review. */
 	bool review;
 	/* The layout of the page document in use, or NULL for "band". In a
-	 * side layout @pane_source is one fy-grid of the transcript or the
-	 * tail beside the tiles, and the pane takes no rows of its own. */
+	 * side layout @pane_source is one fy-grid of the transcript beside
+	 * the tiles, and the pane takes no rows of its own. */
 	const char *layout;
 	bool pane_side;
 	bool completion;
@@ -282,7 +274,7 @@ int fyai_page_pending_budget(const struct fyai_page_state *st, int height);
 
 /*
  * Fit @st to @height rows, as the band stack does: the chrome keeps its rows,
- * the pane takes what is left and the tail what the pane leaves. A height of
+ * the pane takes what is left and the transcript what the pane leaves. A height of
  * zero or less changes nothing.
  */
 void fyai_page_fit(struct fyai_page_state *st, int height);
@@ -422,11 +414,11 @@ struct fyai_page_layout {
 
 /*
  * The layout of the document of @pg for a terminal of @cols by @rows. A side
- * layout needs the fullscreen page, and a document without layouts has one,
- * "band". Returns 0, or -1 for a layout entry that is not valid.
+ * layout stands beside the transcript, and a document without layouts has
+ * one, "band". Returns 0, or -1 for a layout entry that is not valid.
  */
 int fyai_page_layout(const struct fyai_page *pg, int cols, int rows,
-		     bool fullscreen, struct fyai_page_layout *lay);
+		     struct fyai_page_layout *lay);
 /*
  * Call @fn with the name of each layout of the document of @pg, or of the
  * embedded document when @pg is NULL. The name is borrowed for the call.

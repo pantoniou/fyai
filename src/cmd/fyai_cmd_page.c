@@ -42,8 +42,7 @@ int fyai_cmd_page_review(struct fyai_cmd_call *call, fy_generic *result)
 }
 
 /* The state of the sample @name, before the fit. */
-static void page_sample_state(const char *name, int height,
-			      struct fyai_page_state *st)
+static void page_sample_state(const char *name, struct fyai_page_state *st)
 {
 	static const struct fyai_page_ask_option options[] = {
 		{ "Yes", "Apply it as written", false },
@@ -70,11 +69,9 @@ static void page_sample_state(const char *name, int height,
 	st->prompt_rows = 1;
 	st->prompt_card = true;
 	st->input_mode = "prompt";
-	st->fullscreen = strcmp(name, "inline") != 0;
-	/* The pane and the tail ask for rows; the fit gives them theirs. */
+	/* The pane asks for rows; the fit gives it its own. */
 	st->pane_rows = 6;
 	st->cap = "3 tiles <fy-fill/> Ctrl-T";
-	st->tail_rows = height;
 	if (!strcmp(name, "question")) {
 		st->input_mode = "ask";
 		st->ask = &ask;
@@ -140,14 +137,14 @@ int fyai_cmd_page_review_sample(struct fyai_cmd_call *call,
 
 	cols = (int)fy_get(call->args, "width", 80LL);
 	rows = (int)fy_get(call->args, "height", 24LL);
-	page_sample_state(fyai_cmd_arg_str(call, "sample"), rows, &st);
+	page_sample_state(fyai_cmd_arg_str(call, "sample"), &st);
 	fyai_ui_page_actions(&actions, &nactions);
 	st.actions = actions;
 	st.nactions = nactions;
 	pg = fyai_page_create_from(ctx, fyai_cmd_arg_str(call, "page"), true,
 				   actions, nactions);
 	fyai_error_check(ctx, pg, err_out, "cannot make the page");
-	rc = fyai_page_layout(pg, cols, rows, st.fullscreen, &lay);
+	rc = fyai_page_layout(pg, cols, rows, &lay);
 	fyai_error_check(ctx, !rc, err_out,
 			 "the page document has a layout that is not valid");
 	st.layout = lay.name;

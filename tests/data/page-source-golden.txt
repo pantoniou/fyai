@@ -127,6 +127,8 @@ CAP <fy-fill/>
 === case 2
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-drop order="0">
 
 <fy-space/>
@@ -172,6 +174,8 @@ CAP <fy-fill/>
 
 === case 3
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -222,7 +226,7 @@ CAP <fy-fill/>
 === case 4
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -284,6 +288,8 @@ CAP <fy-fill/>
 
 === case 6
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -405,6 +411,8 @@ CAP <fy-fill/>
 === case 8
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-drop order="2">
 
 <fy-space/>
@@ -436,6 +444,8 @@ CAP <fy-fill/>
 === case 9
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-drop order="2">
 
 <fy-space/>
@@ -460,135 +470,17 @@ CAP <fy-fill/>
 === case 10
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>[1mScope <h>[22m  Proceed <now>?<fy-role name="chrome">  (3 of 3)</fy-role>
-
-<fy-grid rows="fit" cols="32,*" gap="1">
-<fy-cell row="0" col="0">
-
-<fy-space n="4"/>Decision
-
-<fy-space n="4"/><fy-role name="chrome">Proposal · written by the model</fy-role>
-
-<fy-slot id="panel:permission-proposal" height="1"/>
-
-<fy-space n="4"/><fy-role name="chrome">PgUp/PgDn scroll the diff · ← back · or type an answer</fy-role>
-
-<fy-space n="4"/><fy-role name="chrome">asked by main/agent:x</fy-role>
-
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
-
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
-
-<fy-space n="4"/><fy-act id="page.focus:prompt" role="select.label">Other: type a reply below</fy-act>
-
-</fy-cell>
-<fy-cell row="0" col="1">
-
-<fy-space n="4"/><fy-role name="chrome">Diff · made by fyai</fy-role>
-
-<fy-slot id="panel:permission-diff" height="9"/>
-
-</fy-cell>
-</fy-grid>
-
-<fy-space n="2"/>Your reply (optional)
-
-<fy-slot id="prompt" height="4"/>
-
-<fy-slot id="note" height="1"/>
-
-<fy-drop order="1">
-
-<fy-slot id="completion" height="1"/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 11
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-drop order="0">
-
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-space/>
-
-<fy-drop order="0">
-
-CAP <fy-fill/>
-
-</fy-drop>
-
-<fy-slot id="pane" height="3"/>
-
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>[1mReview[22m  Send these answers?
-
-<fy-space n="4"/><fy-role name="chrome">asked by main/agent:x</fy-role>
-
-<fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
-
-<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
-
-<fy-space n="4"/>Scope <b>: Small, Medium
-
-<fy-space n="4"/>Style: own <answer>
-
-<fy-space n="4"/><fy-role name="chrome">Enter sends the answers · ← revises · Esc cancels</fy-role>
-
-<fy-slot id="prompt" height="3"/>
-
-<fy-slot id="note" height="2"/>
-
-<fy-drop order="1">
-
-<fy-slot id="completion" height="1"/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 12
@@ -677,6 +569,8 @@ CAP <fy-fill/>
 === case 13
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-drop order="0">
 
 <fy-space/>
@@ -721,6 +615,10 @@ CAP <fy-fill/>
 
 </fy-drop>
 
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
+
 <fy-drop order="1">
 
 HINT <b>x</b>
@@ -733,7 +631,7 @@ HINT <b>x</b>
 === case 14
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -768,7 +666,7 @@ HINT <b>x</b>
 === case 15
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -814,6 +712,8 @@ HINT <b>x</b>
 
 === case 16
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -1026,6 +926,8 @@ CAP <fy-fill/>
 === case 20
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-drop order="0">
 
 <fy-space/>
@@ -1084,40 +986,15 @@ CAP <fy-fill/>
 === case 21
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-slot id="prompt" height="3"/>
-
-<fy-slot id="note" height="1"/>
-
-<fy-drop order="1">
-
-[2mHINT <b>x</b>[22m
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 22
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="2">
 
@@ -1251,6 +1128,8 @@ CAP <fy-fill/>
 === case 25
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-space/>
 
 <fy-drop order="0">
@@ -1296,7 +1175,7 @@ CAP <fy-fill/>
 === case 26
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -1353,6 +1232,10 @@ CAP <fy-fill/>
 
 <fy-slot id="note" height="2"/>
 
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
+
 <fy-drop order="1">
 
 [2mHINT <b>x</b>[22m
@@ -1365,57 +1248,9 @@ CAP <fy-fill/>
 === case 27
 <fy-tight>
 
-<fy-drop order="0">
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
-
-<fy-space/>
-
-<fy-grid rows="3" cols="*">
-</fy-grid>
-
-<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>[1mScope <h>[22m  Proceed <now>?  (1 more)
-
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act><fy-fill/></fy-role>
-
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
-
-<fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · or type an answer</fy-role>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="prompt" height="1"/>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="note" height="1"/>
-
-<fy-drop order="1">
-
-<fy-space/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 28
@@ -1445,124 +1280,23 @@ CAP <fy-fill/>
 === case 31
 <fy-tight>
 
-<fy-drop order="0">
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-space n="2"/>[1mScope <h>[22m  Proceed <now>?<fy-role name="chrome">  (1 of 3)</fy-role>  (1 more)
-
-<fy-space n="4"/><fy-role name="chrome">asked by main/agent:x</fy-role>
-
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
-
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
-
-<fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
-
-<fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. Other</fy-act>
-
-<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
-
-<fy-space n="4"/><fy-role name="chrome">Preview · No <b></fy-role>
-
-<fy-slot id="preview" height="2"/>
-
-<fy-space n="4"/><fy-role name="chrome">← back · or type an answer</fy-role>
-
-<fy-slot id="note" height="2"/>
-
-<fy-space/>
-
-<fy-drop order="0">
-
-CAP <fy-fill/>
-
-</fy-drop>
-
-<fy-slot id="pane" height="3"/>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 32
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-drop order="0">
-
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
-
-<fy-space/>
-
-<fy-drop order="0">
-
-CAP <fy-fill/>
-
-</fy-drop>
-
-<fy-slot id="pane" height="3"/>
-
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-space n="2"/>[1mScope <h>[22m  Proceed <now>?
-
-<fy-space n="4"/><fy-role name="chrome">asked by main/agent:x</fy-role>
-
-<fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
-
-<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
-
-<fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
-
-<fy-space n="4"/><fy-role name="chrome">Preview · No <b></fy-role>
-
-<fy-slot id="preview" height="2"/>
-
-<fy-space n="4"/><fy-role name="chrome">or type an answer</fy-role>
-
-<fy-slot id="note" height="1"/>
-
-<fy-drop order="1">
-
-[2mHINT <b>x</b>[22m
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 33
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -1599,6 +1333,10 @@ CAP <fy-fill/>
 
 <fy-slot id="note" height="1"/>
 
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
+
 <fy-drop order="1">
 
 [2mHINT <b>x</b>[22m
@@ -1611,42 +1349,9 @@ CAP <fy-fill/>
 === case 34
 <fy-tight>
 
-<fy-drop order="0">
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-slot id="note" height="2"/>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 35
@@ -1705,7 +1410,7 @@ CAP <fy-fill/>
 === case 36
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -1749,6 +1454,8 @@ CAP <fy-fill/>
 === case 37
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-drop order="0">
 
 <fy-space/>
@@ -1783,6 +1490,8 @@ CAP <fy-fill/>
 
 === case 38
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -2026,53 +1735,9 @@ CAP <fy-fill/>
 === case 42
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-drop order="0">
-
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-space/>
-
-<fy-drop order="0">
-
-CAP <fy-fill/>
-
-</fy-drop>
-
-<fy-slot id="pane" height="3"/>
-
-<fy-space n="2"/>Scope <h>  Proceed <now>?  (1 more)
-
-<fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
-
-<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
-
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act><fy-fill/></fy-role>
-
-<fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. Other</fy-act>
-
-<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
-
-<fy-space n="4"/><fy-role name="chrome">Preview · No <b></fy-role>
-
-<fy-slot id="preview" height="2"/>
-
-<fy-space n="4"/><fy-role name="chrome">or type an answer</fy-role>
-
-<fy-slot id="note" height="1"/>
-
-<fy-drop order="1">
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 43
@@ -2144,6 +1809,8 @@ CAP <fy-fill/>
 === case 44
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-drop order="0">
 
 <fy-space/>
@@ -2192,6 +1859,8 @@ CAP <fy-fill/>
 
 === case 45
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -2303,7 +1972,7 @@ CAP <fy-fill/>
 === case 47
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -2325,6 +1994,10 @@ CAP <fy-fill/>
 
 <fy-slot id="note" height="1"/>
 
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
+
 <fy-drop order="1">
 
 HINT <b>x</b>
@@ -2337,43 +2010,15 @@ HINT <b>x</b>
 === case 48
 <fy-tight>
 
-<fy-space/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-space n="2"/>[1mScope <h>[22m  Proceed <now>?
-
-<fy-space n="4"/><fy-role name="chrome">asked by main/agent:x</fy-role>
-
-<fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
-
-<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
-
-<fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
-
-<fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · or type an answer</fy-role>
-
-<fy-drop order="1">
-
-<fy-slot id="completion" height="1"/>
-
-</fy-drop>
-
-<fy-space/>
-
-<fy-drop order="0">
-
-CAP <fy-fill/>
-
-</fy-drop>
-
-<fy-slot id="pane" height="3"/>
+<fy-slot id="popup" height="10"/>
 
 
 === case 49
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -2426,6 +2071,8 @@ HINT <b>x</b>
 === case 50
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-space/>
 
 <fy-role name="chrome">●</fy-role> **pending** (2)\
@@ -2461,6 +2108,10 @@ HINT <b>x</b>
 </fy-drop>
 
 <fy-slot id="note" height="2"/>
+
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
 
 <fy-drop order="1">
 
@@ -2744,39 +2395,9 @@ CAP <fy-fill/>
 === case 56
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>[1mScope <h>[22m  Proceed <now>?  (1 more)
-
-<fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
-
-<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
-
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
-
-<fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · or type an answer</fy-role>
-
-<fy-slot id="note" height="1"/>
-
-<fy-drop order="1">
-
-<fy-slot id="completion" height="1"/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 57
@@ -2896,6 +2517,8 @@ CAP <fy-fill/>
 === case 59
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-drop order="0">
 
 <fy-space/>
@@ -3013,6 +2636,8 @@ CAP <fy-fill/>
 
 === case 61
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -3171,6 +2796,8 @@ HINT <b>x</b>
 === case 64
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-drop order="0">
 
 <fy-space/>
@@ -3214,7 +2841,7 @@ HINT <b>x</b>
 === case 65
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -3359,43 +2986,15 @@ CAP <fy-fill/>
 === case 67
 <fy-tight>
 
-<fy-space/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="prompt" height="1"/>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-drop order="1">
-
-<fy-space/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 68
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -3435,55 +3034,9 @@ CAP <fy-fill/>
 === case 69
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>Review  Send these answers?
-
-<fy-space n="4"/><fy-role name="chrome">asked by main/agent:x</fy-role>
-
-<fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
-
-<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
-
-<fy-space n="4"/>Scope <b>: Small, Medium
-
-<fy-space n="4"/>Style: own <answer>
-
-<fy-space n="4"/><fy-role name="chrome">Enter sends the answers · ← revises · Esc cancels</fy-role>
-
-<fy-slot id="note" height="1"/>
-
-<fy-drop order="1">
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
-
-<fy-space/>
-
-<fy-drop order="0">
-
-CAP <fy-fill/>
-
-</fy-drop>
-
-<fy-grid rows="3" cols="*">
-</fy-grid>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 70
@@ -3710,7 +3263,7 @@ CAP <fy-fill/>
 === case 74
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -3939,7 +3492,7 @@ CAP <fy-fill/>
 === case 80
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -4008,6 +3561,8 @@ CAP <fy-fill/>
 
 === case 81
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -4195,7 +3750,7 @@ CAP <fy-fill/>
 === case 85
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -4229,6 +3784,8 @@ CAP <fy-fill/>
 
 === case 86
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="2">
 
@@ -4343,37 +3900,9 @@ CAP <fy-fill/>
 === case 88
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="prompt" height="1"/>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-drop order="1">
-
-<fy-slot id="completion" height="1"/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 89
@@ -4443,7 +3972,7 @@ CAP <fy-fill/>
 === case 90
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -4501,41 +4030,9 @@ CAP <fy-fill/>
 === case 91
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>Review  Send these answers?
-
-<fy-space n="4"/><fy-role name="chrome">asked by main/agent:x</fy-role>
-
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
-
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
-
-<fy-space n="4"/>Scope <b>: Small, Medium
-
-<fy-space n="4"/><fy-role name="chrome">Enter sends the answers · ← revises · Esc cancels</fy-role>
-
-<fy-slot id="prompt" height="4"/>
-
-<fy-drop order="1">
-
-<fy-space/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
-
-<fy-space/>
-
-<fy-slot id="pane" height="3"/>
+<fy-slot id="popup" height="10"/>
 
 
 === case 92
@@ -4687,7 +4184,7 @@ CAP <fy-fill/>
 === case 94
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -4738,7 +4235,7 @@ CAP <fy-fill/>
 === case 95
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -4914,6 +4411,8 @@ CAP <fy-fill/>
 === case 99
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-drop order="0">
 
 <fy-space/>
@@ -4994,7 +4493,7 @@ CAP <fy-fill/>
 === case 100
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -5043,7 +4542,7 @@ CAP <fy-fill/>
 === case 101
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -5123,7 +4622,7 @@ CAP <fy-fill/>
 === case 103
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -5154,6 +4653,10 @@ CAP <fy-fill/>
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · ← back · or type an answer</fy-role>
 
 <fy-slot id="note" height="1"/>
+
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
 
 <fy-drop order="1">
 
@@ -5264,6 +4767,8 @@ HINT <b>x</b>
 === case 107
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-drop order="0">
 
 <fy-space/>
@@ -5305,7 +4810,7 @@ HINT <b>x</b>
 === case 108
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -5347,6 +4852,10 @@ HINT <b>x</b>
 <fy-space n="2"/>Your reply (optional)
 
 <fy-slot id="note" height="1"/>
+
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
 
 
 === case 109
@@ -5629,7 +5138,7 @@ CAP <fy-fill/>
 === case 113
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -5658,6 +5167,10 @@ CAP <fy-fill/>
 
 </fy-drop>
 
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
+
 <fy-drop order="1">
 
 <fy-slot id="status.row" height="1"/>
@@ -5667,6 +5180,8 @@ CAP <fy-fill/>
 
 === case 114
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -5789,6 +5304,8 @@ CAP <fy-fill/>
 === case 117
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-drop order="0">
 
 <fy-space/>
@@ -5825,6 +5342,10 @@ CAP <fy-fill/>
 
 <fy-slot id="note" height="2"/>
 
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
+
 <fy-drop order="1">
 
 <fy-space/>
@@ -5847,52 +5368,15 @@ CAP <fy-fill/>
 === case 118
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>Scope <h>  Proceed <now>?<fy-role name="chrome">  (2 of 3)</fy-role>
-
-<fy-space n="4"/><fy-role name="chrome">asked by main/agent:x</fy-role>
-
-<fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
-
-<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
-
-<fy-space n="4"/><fy-role name="chrome">← back · or type an answer</fy-role>
-
-<fy-slot id="prompt" height="3"/>
-
-<fy-slot id="note" height="1"/>
-
-<fy-drop order="1">
-
-HINT <b>x</b>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 119
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="2">
 
@@ -5966,48 +5450,9 @@ HINT <b>x</b>
 === case 121
 <fy-tight>
 
-<fy-drop order="0">
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
-
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="prompt" height="2"/>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="note" height="1"/>
-
-<fy-drop order="1">
-
-<fy-slot id="completion" height="1"/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 122
@@ -6060,6 +5505,8 @@ HINT <b>x</b>
 
 === case 123
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -6281,6 +5728,8 @@ CAP <fy-fill/>
 === case 127
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-drop order="0">
 
 <fy-space/>
@@ -6313,6 +5762,10 @@ CAP <fy-fill/>
 <fy-slot id="prompt" height="4"/>
 
 <fy-slot id="note" height="1"/>
+
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
 
 <fy-drop order="1">
 
@@ -6397,118 +5850,23 @@ CAP <fy-fill/>
 === case 130
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-drop order="0">
-
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-slot id="prompt" height="3"/>
-
-<fy-drop order="1">
-
-<fy-space/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
-
-<fy-space/>
-
-<fy-grid rows="3" cols="*">
-</fy-grid>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 131
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>[1mScope <h>[22m  Proceed <now>?  (1 more)
-
-<fy-space n="4"/><fy-role name="chrome">asked by main/agent:x</fy-role>
-
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
-
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
-
-<fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
-
-<fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. Other</fy-act>
-
-<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
-
-<fy-space n="4"/><fy-role name="chrome">or type an answer</fy-role>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="prompt" height="2"/>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="note" height="2"/>
-
-<fy-drop order="1">
-
-[2mHINT <b>x</b>[22m
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 132
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -6551,6 +5909,10 @@ CAP <fy-fill/>
 <fy-slot id="prompt" height="3"/>
 
 <fy-slot id="note" height="1"/>
+
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
 
 <fy-drop order="1">
 
@@ -6605,7 +5967,7 @@ CAP <fy-fill/>
 === case 134
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -6655,6 +6017,10 @@ CAP <fy-fill/>
 
 <fy-slot id="note" height="2"/>
 
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
+
 <fy-drop order="1">
 
 <fy-slot id="completion" height="1"/>
@@ -6687,6 +6053,8 @@ CAP <fy-fill/>
 
 === case 135
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -6743,7 +6111,7 @@ CAP <fy-fill/>
 === case 136
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -6798,6 +6166,10 @@ CAP <fy-fill/>
 </fy-drop>
 
 <fy-slot id="note" height="2"/>
+
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
 
 <fy-drop order="1">
 
@@ -6859,6 +6231,8 @@ CAP <fy-fill/>
 === case 138
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-drop order="0">
 
 <fy-space/>
@@ -6897,6 +6271,10 @@ CAP <fy-fill/>
 <fy-role name="chrome"><fy-fill char="─"/></fy-role>
 
 </fy-drop>
+
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
 
 <fy-drop order="1">
 
@@ -6910,68 +6288,15 @@ CAP <fy-fill/>
 === case 139
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-drop order="0">
-
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
-
-<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>[1mScope <h>[22m  Proceed <now>?  (2 more)
-
-<fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
-
-<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
-
-<fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · or type an answer</fy-role>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="prompt" height="2"/>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="note" height="2"/>
-
-<fy-drop order="1">
-
-<fy-slot id="completion" height="1"/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 140
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -7113,6 +6438,8 @@ CAP <fy-fill/>
 === case 143
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-space/>
 
 <fy-slot id="pane" height="3"/>
@@ -7247,98 +6574,15 @@ CAP <fy-fill/>
 === case 147
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-drop order="0">
-
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>Scope <h>  Proceed <now>?  (1 more)
-
-<fy-grid rows="fit" cols="32,*" gap="1">
-<fy-cell row="0" col="0">
-
-<fy-space n="4"/>Decision
-
-<fy-space n="4"/><fy-role name="chrome">Proposal · written by the model</fy-role>
-
-<fy-slot id="panel:permission-proposal" height="1"/>
-
-<fy-space n="4"/><fy-role name="chrome">PgUp/PgDn scroll the diff · or type an answer</fy-role>
-
-<fy-space n="4"/><fy-role name="chrome">asked by main/agent:x</fy-role>
-
-<fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
-
-<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
-
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act><fy-fill/></fy-role>
-
-<fy-space n="4"/><fy-act id="page.focus:prompt" role="select.label">Other: type a reply below</fy-act>
-
-</fy-cell>
-<fy-cell row="0" col="1">
-
-<fy-space n="4"/><fy-role name="chrome">Diff · made by fyai</fy-role>
-
-<fy-slot id="panel:permission-diff" height="10"/>
-
-</fy-cell>
-</fy-grid>
-
-<fy-space n="2"/>Your reply (optional)
-
-<fy-drop order="1">
-
-<fy-slot id="completion" height="1"/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
-
-<fy-space/>
-
-<fy-grid rows="3" cols="*">
-</fy-grid>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 148
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -7416,6 +6660,8 @@ CAP <fy-fill/>
 
 === case 149
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -7502,37 +6748,9 @@ CAP <fy-fill/>
 === case 150
 <fy-tight>
 
-<fy-space/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>[1mScope <h>[22m  Proceed <now>?<fy-role name="chrome">  (1 of 2)</fy-role>  (1 more)
-
-<fy-space n="4"/><fy-role name="chrome">asked by main/agent:x</fy-role>
-
-<fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
-
-<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
-
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
-
-<fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · ← back · or type an answer</fy-role>
-
-<fy-slot id="note" height="1"/>
-
-<fy-drop order="1">
-
-<fy-slot id="completion" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 151
@@ -7566,73 +6784,17 @@ CAP <fy-fill/>
 === case 152
 <fy-tight>
 
-<fy-drop order="0">
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
-
-<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="prompt" height="1"/>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-drop order="1">
-
-<fy-slot id="completion" height="1"/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 153
 <fy-tight>
 
-<fy-drop order="0">
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
-
-<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-slot id="note" height="1"/>
+<fy-slot id="popup" height="10"/>
 
 
 === case 154
@@ -7645,6 +6807,8 @@ CAP <fy-fill/>
 
 === case 155
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -7733,6 +6897,8 @@ CAP <fy-fill/>
 === case 157
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-drop order="2">
 
 <fy-space/>
@@ -7754,6 +6920,10 @@ CAP <fy-fill/>
 <fy-role name="chrome"><fy-fill char="─"/></fy-role>
 
 </fy-drop>
+
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
 
 <fy-drop order="1">
 
@@ -7852,7 +7022,7 @@ CAP <fy-fill/>
 === case 160
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -7902,6 +7072,10 @@ CAP <fy-fill/>
 
 <fy-slot id="prompt" height="3"/>
 
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
+
 <fy-drop order="1">
 
 <fy-slot id="completion" height="1"/>
@@ -7922,7 +7096,7 @@ CAP <fy-fill/>
 === case 162
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -8092,7 +7266,7 @@ CAP <fy-fill/>
 === case 165
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -8298,37 +7472,9 @@ CAP <fy-fill/>
 === case 169
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-drop order="0">
-
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>Scope <h>  Proceed <now>?  (2 more)
-
-<fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · or type an answer</fy-role>
-
-<fy-slot id="note" height="2"/>
-
-<fy-drop order="1">
-
-<fy-slot id="completion" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 170
@@ -8389,7 +7535,7 @@ CAP <fy-fill/>
 === case 171
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -8615,71 +7761,15 @@ HINT <b>x</b>
 === case 175
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-drop order="0">
-
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
-
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>Scope <h>  Proceed <now>?
-
-<fy-grid rows="fit" cols="32,*" gap="1">
-<fy-cell row="0" col="0">
-
-<fy-space n="4"/>Decision
-
-<fy-space n="4"/><fy-role name="chrome">Proposal · written by the model</fy-role>
-
-<fy-slot id="panel:permission-proposal" height="1"/>
-
-<fy-space n="4"/><fy-role name="chrome">PgUp/PgDn scroll the diff · or type an answer</fy-role>
-
-<fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
-
-<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
-
-<fy-space n="4"/><fy-act id="page.focus:prompt" role="select.label">Other: type a reply below</fy-act>
-
-</fy-cell>
-<fy-cell row="0" col="1">
-
-<fy-space n="4"/><fy-role name="chrome">Diff · made by fyai</fy-role>
-
-<fy-slot id="panel:permission-diff" height="8"/>
-
-</fy-cell>
-</fy-grid>
-
-<fy-space n="2"/>Your reply (optional)
-
-<fy-slot id="note" height="2"/>
-
-<fy-drop order="1">
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 176
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -8719,6 +7809,10 @@ HINT <b>x</b>
 
 <fy-slot id="note" height="2"/>
 
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
+
 <fy-drop order="1">
 
 <fy-slot id="completion" height="1"/>
@@ -8730,6 +7824,8 @@ HINT <b>x</b>
 
 === case 177
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -8788,6 +7884,10 @@ CAP <fy-fill/>
 
 <fy-slot id="note" height="2"/>
 
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
+
 <fy-drop order="1">
 
 <fy-slot id="completion" height="1"/>
@@ -8800,7 +7900,7 @@ CAP <fy-fill/>
 === case 178
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -8847,7 +7947,7 @@ CAP <fy-fill/>
 === case 179
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="2">
 
@@ -8944,7 +8044,7 @@ CAP <fy-fill/>
 === case 181
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -8973,6 +8073,8 @@ CAP <fy-fill/>
 
 === case 182
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -9098,6 +8200,8 @@ CAP <fy-fill/>
 === case 184
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-space/>
 
 <fy-grid rows="3" cols="*">
@@ -9122,6 +8226,10 @@ CAP <fy-fill/>
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · or type an answer</fy-role>
 
 <fy-slot id="prompt" height="3"/>
+
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
 
 <fy-drop order="1">
 
@@ -9216,6 +8324,8 @@ CAP <fy-fill/>
 === case 188
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-drop order="0">
 
 <fy-space/>
@@ -9271,6 +8381,8 @@ CAP <fy-fill/>
 
 === case 190
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -9404,6 +8516,8 @@ CAP <fy-fill/>
 === case 192
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-drop order="0">
 
 <fy-space/>
@@ -9495,111 +8609,9 @@ CAP <fy-fill/>
 === case 193
 <fy-tight>
 
-<fy-drop order="0">
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>Scope <h>  Proceed <now>?<fy-role name="chrome">  (1 of 2)</fy-role>  (2 more)
-
-<fy-grid rows="fit" cols="32,*" gap="1">
-<fy-cell row="0" col="0">
-
-<fy-space n="4"/>Decision
-
-<fy-space n="4"/><fy-role name="chrome">Proposal · written by the model</fy-role>
-
-<fy-slot id="panel:permission-proposal" height="1"/>
-
-<fy-space n="4"/><fy-role name="chrome">PgUp/PgDn scroll the diff · ← back · or type an answer</fy-role>
-
-<fy-space n="4"/><fy-role name="chrome">asked by main/agent:x</fy-role>
-
-<fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
-
-<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
-
-<fy-space n="4"/><fy-act id="page.focus:prompt" role="select.label">Other: type a reply below</fy-act>
-
-</fy-cell>
-<fy-cell row="0" col="1">
-
-<fy-space n="4"/><fy-role name="chrome">Diff · made by fyai</fy-role>
-
-<fy-slot id="panel:permission-diff" height="9"/>
-
-</fy-cell>
-</fy-grid>
-
-<fy-space n="2"/>Your reply (optional)
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="prompt" height="2"/>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="note" height="1"/>
-
-<fy-drop order="1">
-
-<fy-space/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
-
-<fy-space/>
-
-<fy-drop order="0">
-
-CAP <fy-fill/>
-
-</fy-drop>
-
-<fy-slot id="pane" height="3"/>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 194
@@ -9628,6 +8640,8 @@ CAP <fy-fill/>
 
 === case 197
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="2">
 
@@ -9671,6 +8685,8 @@ CAP <fy-fill/>
 === case 198
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-space/>
 
 <fy-role name="chrome">●</fy-role> **pending** (2)\
@@ -9692,6 +8708,10 @@ CAP <fy-fill/>
 <fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">← back · or type an answer</fy-role>
+
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
 
 
 === case 199
@@ -9746,7 +8766,7 @@ CAP <fy-fill/>
 === case 200
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -9787,6 +8807,10 @@ CAP <fy-fill/>
 <fy-slot id="prompt" height="3"/>
 
 <fy-slot id="note" height="1"/>
+
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
 
 <fy-drop order="1">
 
@@ -9983,35 +9007,15 @@ HINT <b>x</b>
 === case 205
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-slot id="prompt" height="3"/>
-
-<fy-drop order="1">
-
-<fy-space/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 206
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -10137,7 +9141,7 @@ CAP <fy-fill/>
 === case 208
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -10347,49 +9351,9 @@ HINT <b>x</b>
 === case 215
 <fy-tight>
 
-<fy-space/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-drop order="0">
-
-CAP <fy-fill/>
-
-</fy-drop>
-
-<fy-slot id="pane" height="3"/>
-
-<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>Review  Send these answers?
-
-<fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
-
-<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
-
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
-
-<fy-space n="4"/>Scope <b>: Small, Medium
-
-<fy-space n="4"/>Style: own <answer>
-
-<fy-space n="4"/><fy-role name="chrome">Enter sends the answers · ← revises · Esc cancels</fy-role>
-
-<fy-slot id="prompt" height="4"/>
-
-<fy-slot id="note" height="2"/>
-
-<fy-drop order="1">
-
-HINT <b>x</b>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 216
@@ -10654,7 +9618,7 @@ HINT <b>x</b>
 === case 222
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -10696,7 +9660,7 @@ HINT <b>x</b>
 === case 223
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -10725,6 +9689,10 @@ HINT <b>x</b>
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · or type an answer</fy-role>
 
 <fy-slot id="prompt" height="4"/>
+
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
 
 <fy-drop order="1">
 
@@ -10755,6 +9723,8 @@ HINT <b>x</b>
 
 === case 225
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -10790,7 +9760,7 @@ HINT <b>x</b>
 === case 226
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -10820,6 +9790,10 @@ HINT <b>x</b>
 
 <fy-slot id="note" height="2"/>
 
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
+
 <fy-drop order="1">
 
 <fy-space/>
@@ -10843,99 +9817,23 @@ CAP <fy-fill/>
 === case 227
 <fy-tight>
 
-<fy-drop order="0">
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
-
-<fy-space/>
-
-<fy-grid rows="3" cols="*">
-</fy-grid>
-
-<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>Review  Send these answers?
-
-<fy-space n="4"/>Scope <b>: Small, Medium
-
-<fy-space n="4"/>Style: own <answer>
-
-<fy-space n="4"/><fy-role name="chrome">Enter sends the answers · ← revises · Esc cancels</fy-role>
-
-<fy-drop order="1">
-
-<fy-slot id="completion" height="1"/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 228
 <fy-tight>
 
-<fy-drop order="0">
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>[1mScope <h>[22m  Proceed <now>?<fy-role name="chrome">  (2 of 3)</fy-role>
-
-<fy-space n="4"/><fy-role name="chrome">asked by main/agent:x</fy-role>
-
-<fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
-
-<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
-
-<fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
-
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act><fy-fill/></fy-role>
-
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">something else</fy-role><fy-fill/></fy-role>
-
-<fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · ← back · or type an answer</fy-role>
+<fy-slot id="popup" height="10"/>
 
 
 === case 229
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="2">
 
@@ -11108,95 +10006,15 @@ HINT <b>x</b>
 === case 233
 <fy-tight>
 
-<fy-drop order="0">
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
-
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>[1mScope <h>[22m  Proceed <now>?<fy-role name="chrome">  (2 of 2)</fy-role>  (2 more)
-
-<fy-grid rows="fit" cols="32,*" gap="1">
-<fy-cell row="0" col="0">
-
-<fy-space n="4"/>Decision
-
-<fy-space n="4"/><fy-role name="chrome">Proposal · written by the model</fy-role>
-
-<fy-slot id="panel:permission-proposal" height="1"/>
-
-<fy-space n="4"/><fy-role name="chrome">PgUp/PgDn scroll the diff · ← back · or type an answer</fy-role>
-
-<fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
-
-<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
-
-<fy-space n="4"/><fy-act id="page.focus:prompt" role="select.label">Other: type a reply below</fy-act>
-
-</fy-cell>
-<fy-cell row="0" col="1">
-
-<fy-space n="4"/><fy-role name="chrome">Diff · made by fyai</fy-role>
-
-<fy-slot id="panel:permission-diff" height="8"/>
-
-</fy-cell>
-</fy-grid>
-
-<fy-space n="2"/>Your reply (optional)
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="prompt" height="2"/>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="note" height="1"/>
-
-<fy-drop order="1">
-
-[2mHINT <b>x</b>[22m
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 234
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -11462,7 +10280,7 @@ CAP <fy-fill/>
 === case 239
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -11570,55 +10388,9 @@ CAP <fy-fill/>
 === case 241
 <fy-tight>
 
-<fy-drop order="0">
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>[1mReview[22m  Send these answers?
-
-<fy-space n="4"/><fy-role name="chrome">asked by main/agent:x</fy-role>
-
-<fy-space n="4"/>Scope <b>: Small, Medium
-
-<fy-space n="4"/><fy-role name="chrome">Enter sends the answers · ← revises · Esc cancels</fy-role>
-
-<fy-slot id="prompt" height="3"/>
-
-<fy-drop order="1">
-
-<fy-slot id="completion" height="1"/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 242
@@ -11739,7 +10511,7 @@ CAP <fy-fill/>
 === case 245
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -11764,9 +10536,15 @@ CAP <fy-fill/>
 
 </fy-drop>
 
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
+
 
 === case 246
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -11814,6 +10592,8 @@ CAP <fy-fill/>
 
 === case 247
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -11863,7 +10643,7 @@ CAP <fy-fill/>
 === case 248
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -11918,7 +10698,7 @@ CAP <fy-fill/>
 === case 249
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -11968,6 +10748,10 @@ CAP <fy-fill/>
 <fy-space n="2"/>Your reply (optional)
 
 <fy-slot id="prompt" height="3"/>
+
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
 
 <fy-drop order="1">
 
@@ -12069,32 +10853,9 @@ CAP <fy-fill/>
 === case 251
 <fy-tight>
 
-<fy-space/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-slot id="note" height="2"/>
-
-<fy-drop order="1">
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 252
@@ -12235,6 +10996,8 @@ CAP <fy-fill/>
 === case 255
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-space/>
 
 <fy-slot id="pane" height="3"/>
@@ -12278,6 +11041,8 @@ CAP <fy-fill/>
 
 === case 256
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -12324,6 +11089,8 @@ CAP <fy-fill/>
 
 === case 257
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -12392,36 +11159,9 @@ CAP <fy-fill/>
 === case 258
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-drop order="1">
-
-<fy-slot id="completion" height="1"/>
-
-</fy-drop>
-
-<fy-space/>
-
-<fy-drop order="0">
-
-CAP <fy-fill/>
-
-</fy-drop>
-
-<fy-grid rows="3" cols="*">
-</fy-grid>
+<fy-slot id="popup" height="10"/>
 
 
 === case 259
@@ -12588,6 +11328,8 @@ CAP <fy-fill/>
 
 === case 266
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -12795,7 +11537,7 @@ HINT <b>x</b>
 === case 270
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -12838,6 +11580,8 @@ HINT <b>x</b>
 
 === case 271
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -12900,58 +11644,9 @@ CAP <fy-fill/>
 === case 272
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-drop order="0">
-
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
-
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="prompt" height="2"/>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-drop order="1">
-
-<fy-slot id="completion" height="1"/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 273
@@ -13067,6 +11762,8 @@ CAP <fy-fill/>
 === case 275
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-space/>
 
 <fy-role name="chrome">●</fy-role> **pending** (2)\
@@ -13160,7 +11857,7 @@ CAP <fy-fill/>
 === case 277
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -13187,6 +11884,10 @@ CAP <fy-fill/>
 <fy-role name="chrome"><fy-fill char="─"/></fy-role>
 
 </fy-drop>
+
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
 
 <fy-drop order="1">
 
@@ -13259,6 +11960,8 @@ CAP <fy-fill/>
 === case 279
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-drop order="2">
 
 <fy-space/>
@@ -13313,7 +12016,7 @@ CAP <fy-fill/>
 === case 281
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="2">
 
@@ -13353,6 +12056,10 @@ CAP <fy-fill/>
 
 </fy-drop>
 
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
+
 <fy-drop order="1">
 
 <fy-space/>
@@ -13381,6 +12088,8 @@ CAP <fy-fill/>
 
 === case 282
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="2">
 
@@ -13413,6 +12122,10 @@ CAP <fy-fill/>
 <fy-role name="chrome"><fy-fill char="─"/></fy-role>
 
 </fy-drop>
+
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
 
 <fy-drop order="1">
 
@@ -13481,7 +12194,7 @@ CAP <fy-fill/>
 === case 284
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="2">
 
@@ -13532,6 +12245,10 @@ CAP <fy-fill/>
 
 <fy-slot id="note" height="2"/>
 
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
+
 <fy-drop order="1">
 
 <fy-slot id="completion" height="1"/>
@@ -13543,6 +12260,8 @@ CAP <fy-fill/>
 
 === case 285
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -13595,7 +12314,7 @@ CAP <fy-fill/>
 === case 287
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -13625,6 +12344,10 @@ CAP <fy-fill/>
 
 <fy-slot id="note" height="2"/>
 
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
+
 <fy-drop order="1">
 
 <fy-slot id="completion" height="1"/>
@@ -13648,6 +12371,8 @@ CAP <fy-fill/>
 
 === case 288
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -13693,88 +12418,17 @@ CAP <fy-fill/>
 === case 289
 <fy-tight>
 
-<fy-drop order="0">
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
-
-<fy-space/>
-
-<fy-drop order="0">
-
-CAP <fy-fill/>
-
-</fy-drop>
-
-<fy-slot id="pane" height="3"/>
-
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-slot id="note" height="1"/>
-
-<fy-drop order="1">
-
-HINT <b>x</b>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 290
 <fy-tight>
 
-<fy-drop order="2">
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>[1mScope <h>[22m  Proceed <now>?<fy-role name="chrome">  (2 of 3)</fy-role>
-
-<fy-space n="4"/><fy-role name="chrome">asked by main/agent:x</fy-role>
-
-<fy-space n="4"/><fy-role name="chrome">Preview · No <b></fy-role>
-
-<fy-slot id="preview" height="2"/>
-
-<fy-space n="4"/><fy-role name="chrome">← back · or type an answer</fy-role>
-
-<fy-slot id="prompt" height="3"/>
-
-<fy-slot id="note" height="2"/>
-
-<fy-drop order="1">
-
-<fy-slot id="completion" height="1"/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
-
-<fy-space/>
-
-<fy-drop order="0">
-
-CAP <fy-fill/>
-
-</fy-drop>
-
-<fy-grid rows="3" cols="*">
-</fy-grid>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 291
@@ -13812,7 +12466,7 @@ CAP <fy-fill/>
 === case 295
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -13888,6 +12542,8 @@ CAP <fy-fill/>
 
 === case 296
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -13979,47 +12635,9 @@ CAP <fy-fill/>
 === case 298
 <fy-tight>
 
-<fy-drop order="0">
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
-
-<fy-space/>
-
-<fy-drop order="0">
-
-CAP <fy-fill/>
-
-</fy-drop>
-
-<fy-grid rows="3" cols="*">
-</fy-grid>
-
-<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>[1mScope <h>[22m  Proceed <now>?  (1 more)
-
-<fy-space n="4"/><fy-role name="chrome">or type an answer</fy-role>
-
-<fy-slot id="prompt" height="4"/>
-
-<fy-slot id="note" height="2"/>
-
-<fy-drop order="1">
-
-<fy-space/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 299
@@ -14123,53 +12741,15 @@ CAP <fy-fill/>
 === case 301
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>Scope <h>  Proceed <now>?  (2 more)
-
-<fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · or type an answer</fy-role>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="prompt" height="1"/>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="note" height="1"/>
-
-<fy-drop order="1">
-
-HINT <b>x</b>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 302
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -14223,7 +12803,7 @@ HINT <b>x</b>
 === case 303
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="2">
 
@@ -14265,6 +12845,10 @@ HINT <b>x</b>
 
 <fy-slot id="note" height="2"/>
 
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
+
 <fy-drop order="1">
 
 [2mHINT <b>x</b>[22m
@@ -14285,7 +12869,7 @@ HINT <b>x</b>
 === case 305
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -14389,7 +12973,7 @@ CAP <fy-fill/>
 === case 307
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -14619,7 +13203,7 @@ CAP <fy-fill/>
 === case 313
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="2">
 
@@ -14674,6 +13258,8 @@ CAP <fy-fill/>
 
 === case 314
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -14745,6 +13331,10 @@ CAP <fy-fill/>
 </fy-drop>
 
 <fy-slot id="note" height="1"/>
+
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
 
 <fy-drop order="1">
 
@@ -14830,6 +13420,8 @@ CAP <fy-fill/>
 === case 316
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-drop order="0">
 
 <fy-space/>
@@ -14889,6 +13481,8 @@ CAP <fy-fill/>
 === case 317
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-space/>
 
 <fy-role name="chrome">●</fy-role> **pending** (2)\
@@ -14902,7 +13496,7 @@ CAP <fy-fill/>
 === case 318
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -14983,7 +13577,7 @@ CAP <fy-fill/>
 === case 320
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -15101,41 +13695,9 @@ CAP <fy-fill/>
 === case 324
 <fy-tight>
 
-<fy-drop order="0">
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>Scope <h>  Proceed <now>?<fy-role name="chrome">  (1 of 3)</fy-role>  (1 more)
-
-<fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · ← back · or type an answer</fy-role>
-
-<fy-slot id="note" height="1"/>
-
-<fy-drop order="1">
-
-HINT <b>x</b>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 325
@@ -15187,7 +13749,7 @@ HINT <b>x</b>
 === case 326
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="2">
 
@@ -15310,7 +13872,7 @@ HINT <b>x</b>
 === case 329
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -15383,74 +13945,15 @@ HINT <b>x</b>
 === case 330
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-drop order="0">
-
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
-
-<fy-space/>
-
-<fy-drop order="0">
-
-CAP <fy-fill/>
-
-</fy-drop>
-
-<fy-slot id="pane" height="3"/>
-
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>Scope <h>  Proceed <now>?<fy-role name="chrome">  (1 of 3)</fy-role>  (1 more)
-
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
-
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
-
-<fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
-
-<fy-space n="4"/><fy-role name="chrome">← back · or type an answer</fy-role>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="prompt" height="2"/>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-drop order="1">
-
-<fy-space/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 331
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -15491,6 +13994,10 @@ CAP <fy-fill/>
 <fy-role name="chrome"><fy-fill char="─"/></fy-role>
 
 </fy-drop>
+
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
 
 <fy-drop order="1">
 
@@ -15708,6 +14215,8 @@ CAP <fy-fill/>
 === case 336
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-drop order="2">
 
 <fy-space/>
@@ -15732,6 +14241,10 @@ CAP <fy-fill/>
 
 <fy-slot id="note" height="2"/>
 
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
+
 <fy-drop order="1">
 
 <fy-slot id="completion" height="1"/>
@@ -15743,6 +14256,8 @@ CAP <fy-fill/>
 
 === case 337
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -15796,6 +14311,8 @@ CAP <fy-fill/>
 
 === case 339
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -15851,6 +14368,8 @@ CAP <fy-fill/>
 
 === case 340
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -15955,7 +14474,7 @@ HINT <b>x</b>
 === case 342
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -16021,7 +14540,7 @@ HINT <b>x</b>
 === case 343
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-space n="2"/>[1mReview[22m  Send these answers?
 
@@ -16117,7 +14636,7 @@ HINT <b>x</b>
 === case 345
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -16167,6 +14686,10 @@ CAP <fy-fill/>
 <fy-role name="chrome"><fy-fill char="─"/></fy-role>
 
 </fy-drop>
+
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
 
 <fy-drop order="1">
 
@@ -16229,6 +14752,8 @@ CAP <fy-fill/>
 
 === case 347
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -16341,47 +14866,15 @@ CAP <fy-fill/>
 === case 349
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>[1mScope <h>[22m  Proceed <now>?<fy-role name="chrome">  (3 of 3)</fy-role>  (2 more)
-
-<fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
-
-<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
-
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
-
-<fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · ← back · or type an answer</fy-role>
-
-<fy-slot id="prompt" height="4"/>
-
-<fy-slot id="note" height="1"/>
-
-<fy-drop order="1">
-
-<fy-space/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 350
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -16486,7 +14979,7 @@ HINT <b>x</b>
 === case 352
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -16525,6 +15018,8 @@ HINT <b>x</b>
 === case 354
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-drop order="2">
 
 <fy-space/>
@@ -16561,54 +15056,15 @@ HINT <b>x</b>
 === case 355
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-<fy-drop order="0">
-
-CAP <fy-fill/>
-
-</fy-drop>
-
-<fy-grid rows="3" cols="*">
-</fy-grid>
-
-<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>[1mReview[22m  Send these answers?
-
-<fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
-
-<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
-
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
-
-<fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act>
-
-<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
-
-<fy-space n="4"/>Scope <b>: Small, Medium
-
-<fy-space n="4"/><fy-role name="chrome">Enter sends the answers · ← revises · Esc cancels</fy-role>
-
-<fy-slot id="note" height="2"/>
-
-<fy-drop order="1">
-
-<fy-slot id="completion" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 356
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -16674,76 +15130,17 @@ HINT <b>x</b>
 === case 357
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-drop order="0">
-
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-slot id="note" height="2"/>
-
-<fy-drop order="1">
-
-<fy-slot id="completion" height="1"/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 358
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-space n="2"/>[1mScope <h>[22m  Proceed <now>?
-
-<fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
-
-<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
-
-<fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · or type an answer</fy-role>
-
-<fy-drop order="1">
-
-[2mHINT <b>x</b>[22m
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
-
-<fy-space/>
-
-<fy-drop order="0">
-
-CAP <fy-fill/>
-
-</fy-drop>
-
-<fy-grid rows="3" cols="*">
-</fy-grid>
+<fy-slot id="popup" height="10"/>
 
 
 === case 359
@@ -16790,7 +15187,7 @@ CAP <fy-fill/>
 === case 360
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -16815,6 +15212,10 @@ CAP <fy-fill/>
 
 <fy-slot id="note" height="2"/>
 
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
+
 <fy-drop order="1">
 
 [2mHINT <b>x</b>[22m
@@ -16826,6 +15227,8 @@ CAP <fy-fill/>
 
 === case 361
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -16903,35 +15306,9 @@ CAP <fy-fill/>
 === case 364
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-drop order="0">
-
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
-
-<fy-space/>
-
-<fy-grid rows="3" cols="*">
-</fy-grid>
-
-<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-slot id="note" height="1"/>
-
-<fy-drop order="1">
-
-<fy-slot id="completion" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 365
@@ -17126,6 +15503,8 @@ CAP <fy-fill/>
 === case 368
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-space/>
 
 <fy-role name="chrome">●</fy-role> **pending** (2)\
@@ -17200,6 +15579,8 @@ CAP <fy-fill/>
 
 === case 370
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -17280,7 +15661,7 @@ CAP <fy-fill/>
 === case 371
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -17328,6 +15709,8 @@ CAP <fy-fill/>
 === case 372
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-drop order="0">
 
 <fy-space/>
@@ -17361,6 +15744,10 @@ CAP <fy-fill/>
 </fy-drop>
 
 <fy-slot id="note" height="1"/>
+
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
 
 <fy-drop order="1">
 
@@ -17444,6 +15831,8 @@ CAP <fy-fill/>
 === case 374
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-drop order="0">
 
 <fy-space/>
@@ -17519,62 +15908,9 @@ CAP <fy-fill/>
 === case 375
 <fy-tight>
 
-<fy-space/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-drop order="0">
-
-CAP <fy-fill/>
-
-</fy-drop>
-
-<fy-grid rows="3" cols="*">
-</fy-grid>
-
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>Scope <h>  Proceed <now>?<fy-role name="chrome">  (2 of 2)</fy-role>
-
-<fy-space n="4"/><fy-role name="chrome">asked by main/agent:x</fy-role>
-
-<fy-space n="4"/><fy-role name="chrome">Preview · No <b></fy-role>
-
-<fy-slot id="preview" height="2"/>
-
-<fy-space n="4"/><fy-role name="chrome">← back · or type an answer</fy-role>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="prompt" height="2"/>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="note" height="1"/>
-
-<fy-drop order="1">
-
-<fy-slot id="completion" height="1"/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 376
@@ -17797,6 +16133,8 @@ CAP <fy-fill/>
 === case 379
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-drop order="0">
 
 <fy-space/>
@@ -17836,6 +16174,10 @@ CAP <fy-fill/>
 <fy-slot id="prompt" height="3"/>
 
 <fy-slot id="note" height="1"/>
+
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
 
 <fy-drop order="1">
 
@@ -17904,7 +16246,7 @@ CAP <fy-fill/>
 === case 381
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -17928,67 +16270,9 @@ HINT <b>x</b>
 === case 382
 <fy-tight>
 
-<fy-space/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-drop order="0">
-
-CAP <fy-fill/>
-
-</fy-drop>
-
-<fy-grid rows="3" cols="*">
-</fy-grid>
-
-<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>Scope <h>  Proceed <now>?  (1 more)
-
-<fy-grid rows="fit" cols="32,*" gap="1">
-<fy-cell row="0" col="0">
-
-<fy-space n="4"/>Decision
-
-<fy-space n="4"/><fy-role name="chrome">Proposal · written by the model</fy-role>
-
-<fy-slot id="panel:permission-proposal" height="1"/>
-
-<fy-space n="4"/><fy-role name="chrome">PgUp/PgDn scroll the diff · or type an answer</fy-role>
-
-<fy-space n="4"/><fy-role name="chrome">asked by main/agent:x</fy-role>
-
-<fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
-
-<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
-
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act><fy-fill/></fy-role>
-
-<fy-space n="4"/><fy-act id="page.focus:prompt" role="select.label">Other: type a reply below</fy-act>
-
-</fy-cell>
-<fy-cell row="0" col="1">
-
-<fy-space n="4"/><fy-role name="chrome">Diff · made by fyai</fy-role>
-
-<fy-slot id="panel:permission-diff" height="10"/>
-
-</fy-cell>
-</fy-grid>
-
-<fy-space n="2"/>Your reply (optional)
-
-<fy-slot id="note" height="2"/>
-
-<fy-drop order="1">
-
-HINT <b>x</b>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 383
@@ -18106,7 +16390,7 @@ CAP <fy-fill/>
 === case 386
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="2">
 
@@ -18163,55 +16447,15 @@ CAP <fy-fill/>
 === case 387
 <fy-tight>
 
-<fy-drop order="0">
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="prompt" height="1"/>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-drop order="1">
-
-<fy-slot id="completion" height="1"/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 388
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -18336,6 +16580,8 @@ CAP <fy-fill/>
 === case 391
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-drop order="0">
 
 <fy-space/>
@@ -18437,6 +16683,8 @@ CAP <fy-fill/>
 === case 394
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-drop order="0">
 
 <fy-space/>
@@ -18491,52 +16739,15 @@ CAP <fy-fill/>
 === case 395
 <fy-tight>
 
-<fy-drop order="0">
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
-
-<fy-space/>
-
-<fy-drop order="0">
-
-CAP <fy-fill/>
-
-</fy-drop>
-
-<fy-slot id="pane" height="3"/>
-
-<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>[1mReview[22m  Send these answers?
-
-<fy-space n="4"/><fy-role name="chrome">asked by main/agent:x</fy-role>
-
-<fy-space n="4"/>Scope <b>: Small, Medium
-
-<fy-space n="4"/><fy-role name="chrome">Enter sends the answers · ← revises · Esc cancels</fy-role>
-
-<fy-drop order="1">
-
-<fy-slot id="completion" height="1"/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 396
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -18584,6 +16795,10 @@ CAP <fy-fill/>
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · ← back · or type an answer</fy-role>
 
 <fy-slot id="note" height="1"/>
+
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
 
 <fy-drop order="1">
 
@@ -18647,6 +16862,8 @@ CAP <fy-fill/>
 === case 399
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-drop order="0">
 
 <fy-space/>
@@ -18680,6 +16897,10 @@ CAP <fy-fill/>
 <fy-space n="4"/>Scope <b>: Small, Medium
 
 <fy-space n="4"/><fy-role name="chrome">Enter sends the answers · ← revises · Esc cancels</fy-role>
+
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
 
 <fy-drop order="1">
 
@@ -18801,6 +17022,8 @@ CAP <fy-fill/>
 === case 402
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-drop order="2">
 
 <fy-space/>
@@ -18837,73 +17060,15 @@ CAP <fy-fill/>
 === case 403
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-drop order="0">
-
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>[1mReview[22m  Send these answers?
-
-<fy-space n="4"/><fy-role name="chrome">asked by main/agent:x</fy-role>
-
-<fy-space n="4"/>Scope <b>: Small, Medium
-
-<fy-space n="4"/><fy-role name="chrome">Enter sends the answers · ← revises · Esc cancels</fy-role>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="prompt" height="2"/>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="note" height="2"/>
-
-<fy-drop order="1">
-
-<fy-slot id="completion" height="1"/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 404
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -19048,81 +17213,9 @@ CAP <fy-fill/>
 === case 406
 <fy-tight>
 
-<fy-drop order="0">
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-space/>
-
-<fy-grid rows="3" cols="*">
-</fy-grid>
-
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>[1mScope <h>[22m  Proceed <now>?
-
-<fy-grid rows="fit" cols="32,*" gap="1">
-<fy-cell row="0" col="0">
-
-<fy-space n="4"/>Decision
-
-<fy-space n="4"/><fy-role name="chrome">Proposal · written by the model</fy-role>
-
-<fy-slot id="panel:permission-proposal" height="1"/>
-
-<fy-space n="4"/><fy-role name="chrome">PgUp/PgDn scroll the diff · or type an answer</fy-role>
-
-<fy-space n="4"/><fy-role name="chrome">asked by main/agent:x</fy-role>
-
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
-
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
-
-<fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
-
-<fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. Other</fy-act>
-
-<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
-
-<fy-space n="4"/><fy-act id="page.focus:prompt" role="select.label">Other: type a reply below</fy-act>
-
-</fy-cell>
-<fy-cell row="0" col="1">
-
-<fy-space n="4"/><fy-role name="chrome">Diff · made by fyai</fy-role>
-
-<fy-slot id="panel:permission-diff" height="12"/>
-
-</fy-cell>
-</fy-grid>
-
-<fy-space n="2"/>Your reply (optional)
-
-<fy-slot id="prompt" height="4"/>
-
-<fy-drop order="1">
-
-<fy-slot id="completion" height="1"/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 407
@@ -19195,7 +17288,7 @@ CAP <fy-fill/>
 === case 408
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="2">
 
@@ -19238,6 +17331,8 @@ CAP <fy-fill/>
 
 === case 409
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -19305,47 +17400,15 @@ CAP <fy-fill/>
 === case 410
 <fy-tight>
 
-<fy-drop order="0">
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
-
-<fy-space/>
-
-<fy-grid rows="3" cols="*">
-</fy-grid>
-
-<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>[1mScope <h>[22m  Proceed <now>?
-
-<fy-space n="4"/><fy-role name="chrome">asked by main/agent:x</fy-role>
-
-<fy-space n="4"/><fy-role name="chrome">Preview · No <b></fy-role>
-
-<fy-slot id="preview" height="2"/>
-
-<fy-space n="4"/><fy-role name="chrome">or type an answer</fy-role>
-
-<fy-drop order="1">
-
-<fy-slot id="completion" height="1"/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 411
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -19457,25 +17520,9 @@ CAP <fy-fill/>
 === case 415
 <fy-tight>
 
-<fy-drop order="2">
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-slot id="prompt" height="4"/>
-
-<fy-slot id="note" height="1"/>
-
-<fy-drop order="1">
-
-<fy-slot id="completion" height="1"/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 416
@@ -19539,6 +17586,8 @@ CAP <fy-fill/>
 === case 417
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-drop order="0">
 
 <fy-space/>
@@ -19599,6 +17648,8 @@ CAP <fy-fill/>
 
 === case 418
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -19717,41 +17768,9 @@ CAP <fy-fill/>
 === case 420
 <fy-tight>
 
-<fy-drop order="2">
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="prompt" height="2"/>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="note" height="2"/>
-
-<fy-drop order="1">
-
-<fy-slot id="completion" height="1"/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
-
-<fy-space/>
-
-<fy-slot id="pane" height="3"/>
+<fy-slot id="popup" height="10"/>
 
 
 === case 421
@@ -19798,7 +17817,7 @@ CAP <fy-fill/>
 === case 423
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -19819,6 +17838,8 @@ CAP <fy-fill/>
 
 === case 424
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -19858,6 +17879,8 @@ HINT <b>x</b>
 
 === case 425
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -19913,7 +17936,7 @@ CAP <fy-fill/>
 === case 426
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -20111,6 +18134,8 @@ CAP <fy-fill/>
 === case 429
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-drop order="0">
 
 <fy-space/>
@@ -20150,6 +18175,10 @@ CAP <fy-fill/>
 <fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">something else</fy-role><fy-fill/></fy-role>
 
 <fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · or type an answer</fy-role>
+
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
 
 <fy-drop order="1">
 
@@ -20272,7 +18301,7 @@ HINT <b>x</b>
 === case 432
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -20299,6 +18328,10 @@ HINT <b>x</b>
 <fy-slot id="prompt" height="3"/>
 
 <fy-slot id="note" height="2"/>
+
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
 
 <fy-drop order="1">
 
@@ -20330,7 +18363,7 @@ HINT <b>x</b>
 === case 434
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="2">
 
@@ -20474,6 +18507,8 @@ HINT <b>x</b>
 === case 438
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-space/>
 
 <fy-drop order="0">
@@ -20523,7 +18558,7 @@ CAP <fy-fill/>
 === case 439
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -20590,7 +18625,7 @@ CAP <fy-fill/>
 === case 440
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -20640,6 +18675,10 @@ CAP <fy-fill/>
 
 <fy-slot id="note" height="2"/>
 
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
+
 <fy-drop order="1">
 
 <fy-slot id="completion" height="1"/>
@@ -20661,6 +18700,8 @@ CAP <fy-fill/>
 
 === case 441
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -20764,7 +18805,7 @@ CAP <fy-fill/>
 === case 447
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="2">
 
@@ -20817,122 +18858,17 @@ CAP <fy-fill/>
 === case 448
 <fy-tight>
 
-<fy-drop order="0">
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
-
-<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>Review  Send these answers?
-
-<fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
-
-<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
-
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act><fy-fill/></fy-role>
-
-<fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. Other</fy-act>
-
-<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
-
-<fy-space n="4"/>Scope <b>: Small, Medium
-
-<fy-space n="4"/>Style: own <answer>
-
-<fy-space n="4"/><fy-role name="chrome">Enter sends the answers · ← revises · Esc cancels</fy-role>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="prompt" height="2"/>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="note" height="2"/>
-
-<fy-drop order="1">
-
-<fy-space/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 449
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="prompt" height="2"/>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="note" height="1"/>
-
-<fy-drop order="1">
-
-<fy-space/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
-
-<fy-space/>
-
-<fy-grid rows="3" cols="*">
-</fy-grid>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 450
@@ -20954,112 +18890,23 @@ CAP <fy-fill/>
 === case 452
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-drop order="0">
-
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>[1mReview[22m  Send these answers?
-
-<fy-space n="4"/><fy-role name="chrome">asked by main/agent:x</fy-role>
-
-<fy-space n="4"/>Scope <b>: Small, Medium
-
-<fy-space n="4"/>Style: own <answer>
-
-<fy-space n="4"/><fy-role name="chrome">Enter sends the answers · ← revises · Esc cancels</fy-role>
-
-<fy-slot id="note" height="1"/>
-
-<fy-drop order="1">
-
-[2mHINT <b>x</b>[22m
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 453
 <fy-tight>
 
-<fy-drop order="0">
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-space/>
-
-<fy-grid rows="3" cols="*">
-</fy-grid>
-
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>Review  Send these answers?
-
-<fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
-
-<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
-
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act><fy-fill/></fy-role>
-
-<fy-space n="4"/>Scope <b>: Small, Medium
-
-<fy-space n="4"/><fy-role name="chrome">Enter sends the answers · ← revises · Esc cancels</fy-role>
-
-<fy-slot id="prompt" height="4"/>
-
-<fy-drop order="1">
-
-<fy-slot id="completion" height="1"/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 454
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -21239,7 +19086,7 @@ CAP <fy-fill/>
 === case 457
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -21293,7 +19140,7 @@ HINT <b>x</b>
 === case 458
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="2">
 
@@ -21343,35 +19190,9 @@ HINT <b>x</b>
 === case 459
 <fy-tight>
 
-<fy-space/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-space n="2"/>[1mReview[22m  Send these answers?
-
-<fy-space n="4"/><fy-role name="chrome">asked by main/agent:x</fy-role>
-
-<fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
-
-<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
-
-<fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
-
-<fy-space n="4"/>Scope <b>: Small, Medium
-
-<fy-space n="4"/>Style: own <answer>
-
-<fy-space n="4"/><fy-role name="chrome">Enter sends the answers · ← revises · Esc cancels</fy-role>
-
-<fy-slot id="note" height="2"/>
-
-<fy-drop order="1">
-
-<fy-slot id="completion" height="1"/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 460
@@ -21425,49 +19246,9 @@ HINT <b>x</b>
 === case 462
 <fy-tight>
 
-<fy-drop order="0">
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
-
-<fy-space/>
-
-<fy-grid rows="3" cols="*">
-</fy-grid>
-
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-slot id="note" height="1"/>
-
-<fy-drop order="1">
-
-HINT <b>x</b>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 463
@@ -21513,7 +19294,7 @@ HINT <b>x</b>
 === case 464
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -21699,6 +19480,8 @@ CAP <fy-fill/>
 === case 467
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-drop order="0">
 
 <fy-space/>
@@ -21740,65 +19523,9 @@ CAP <fy-fill/>
 === case 468
 <fy-tight>
 
-<fy-drop order="0">
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>[1mReview[22m  Send these answers?
-
-<fy-space n="4"/><fy-role name="chrome">asked by main/agent:x</fy-role>
-
-<fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
-
-<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
-
-<fy-space n="4"/>Scope <b>: Small, Medium
-
-<fy-space n="4"/>Style: own <answer>
-
-<fy-space n="4"/><fy-role name="chrome">Enter sends the answers · ← revises · Esc cancels</fy-role>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="prompt" height="2"/>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="note" height="1"/>
-
-<fy-drop order="1">
-
-[2mHINT <b>x</b>[22m
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 469
@@ -21861,7 +19588,7 @@ CAP <fy-fill/>
 === case 471
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="2">
 
@@ -21911,6 +19638,8 @@ CAP <fy-fill/>
 
 === case 473
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -21968,67 +19697,9 @@ CAP <fy-fill/>
 === case 474
 <fy-tight>
 
-<fy-drop order="0">
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>Review  Send these answers?
-
-<fy-space n="4"/>Scope <b>: Small, Medium
-
-<fy-space n="4"/><fy-role name="chrome">Enter sends the answers · ← revises · Esc cancels</fy-role>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="prompt" height="2"/>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="note" height="1"/>
-
-<fy-drop order="1">
-
-HINT <b>x</b>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 475
@@ -22098,7 +19769,7 @@ HINT <b>x</b>
 === case 476
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -22150,6 +19821,8 @@ HINT <b>x</b>
 === case 477
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-space/>
 
 <fy-grid rows="3" cols="*">
@@ -22194,6 +19867,8 @@ HINT <b>x</b>
 
 === case 478
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -22316,6 +19991,8 @@ HINT <b>x</b>
 === case 481
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-drop order="0">
 
 <fy-space/>
@@ -22351,6 +20028,10 @@ HINT <b>x</b>
 
 <fy-slot id="note" height="1"/>
 
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
+
 <fy-drop order="1">
 
 <fy-space/>
@@ -22363,7 +20044,7 @@ HINT <b>x</b>
 === case 482
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -22404,6 +20085,10 @@ HINT <b>x</b>
 <fy-space n="4"/><fy-role name="chrome">Enter sends the answers · ← revises · Esc cancels</fy-role>
 
 <fy-slot id="note" height="1"/>
+
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
 
 
 === case 483
@@ -22460,6 +20145,8 @@ CAP <fy-fill/>
 === case 484
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-drop order="0">
 
 <fy-space/>
@@ -22502,84 +20189,15 @@ CAP <fy-fill/>
 === case 485
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-drop order="0">
-
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>[1mScope <h>[22m  Proceed <now>?  (2 more)
-
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
-
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
-
-<fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
-
-<fy-space n="4"/><fy-act id="ask.choose:3" role="select.label">3. Other</fy-act>
-
-<fy-space n="7"/><fy-role name="text.dim">something else</fy-role>
-
-<fy-space n="4"/><fy-role name="chrome">or type an answer</fy-role>
-
-<fy-slot id="prompt" height="4"/>
-
-<fy-slot id="note" height="2"/>
-
-<fy-drop order="1">
-
-<fy-space/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
-
-<fy-space/>
-
-<fy-drop order="0">
-
-CAP <fy-fill/>
-
-</fy-drop>
-
-<fy-slot id="pane" height="3"/>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 486
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -22653,6 +20271,8 @@ CAP <fy-fill/>
 === case 487
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-drop order="2">
 
 <fy-space/>
@@ -22691,41 +20311,15 @@ HINT <b>x</b>
 === case 488
 <fy-tight>
 
-<fy-drop order="0">
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>[1mScope <h>[22m  Proceed <now>?  (2 more)
-
-<fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · or type an answer</fy-role>
-
-<fy-slot id="prompt" height="4"/>
-
-<fy-drop order="1">
-
-<fy-space/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 489
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -22740,6 +20334,10 @@ HINT <b>x</b>
 
 <fy-slot id="note" height="1"/>
 
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
+
 <fy-drop order="1">
 
 <fy-slot id="completion" height="1"/>
@@ -22752,54 +20350,15 @@ HINT <b>x</b>
 === case 490
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-drop order="0">
-
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
-
-<fy-space/>
-
-<fy-slot id="pane" height="3"/>
-
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>Scope <h>  Proceed <now>?<fy-role name="chrome">  (3 of 3)</fy-role>
-
-<fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
-
-<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
-
-<fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
-
-<fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · ← back · or type an answer</fy-role>
-
-<fy-slot id="prompt" height="4"/>
-
-<fy-drop order="1">
-
-<fy-slot id="completion" height="1"/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 491
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -22864,7 +20423,7 @@ HINT <b>x</b>
 === case 493
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -23006,71 +20565,15 @@ HINT <b>x</b>
 === case 495
 <fy-tight>
 
-<fy-drop order="0">
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>Scope <h>  Proceed <now>?<fy-role name="chrome">  (3 of 3)</fy-role>  (1 more)
-
-<fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
-
-<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
-
-<fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act>
-
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:3" role="select.label">3. [ ] Other</fy-act><fy-fill/></fy-role>
-
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">something else</fy-role><fy-fill/></fy-role>
-
-<fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · ← back · or type an answer</fy-role>
-
-<fy-space/>
-
-<fy-drop order="0">
-
-CAP <fy-fill/>
-
-</fy-drop>
-
-<fy-grid rows="3" cols="*">
-</fy-grid>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 496
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="2">
 
@@ -23165,84 +20668,23 @@ HINT <b>x</b>
 === case 498
 <fy-tight>
 
-<fy-drop order="0">
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
-
-<fy-space/>
-
-<fy-drop order="0">
-
-CAP <fy-fill/>
-
-</fy-drop>
-
-<fy-grid rows="3" cols="*">
-</fy-grid>
-
-<fy-slot id="note" height="1"/>
+<fy-slot id="popup" height="10"/>
 
 
 === case 499
 <fy-tight>
 
-<fy-drop order="0">
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
-
-<fy-space/>
-
-<fy-drop order="0">
-
-CAP <fy-fill/>
-
-</fy-drop>
-
-<fy-slot id="pane" height="3"/>
-
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>Review  Send these answers?
-
-<fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
-
-<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
-
-<fy-space n="4"/>Scope <b>: Small, Medium
-
-<fy-space n="4"/>Style: own <answer>
-
-<fy-space n="4"/><fy-role name="chrome">Enter sends the answers · ← revises · Esc cancels</fy-role>
-
-<fy-slot id="note" height="1"/>
-
-<fy-drop order="1">
-
-HINT <b>x</b>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 500
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -23269,6 +20711,8 @@ HINT <b>x</b>
 
 === case 501
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -23521,6 +20965,8 @@ CAP <fy-fill/>
 === case 507
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-drop order="0">
 
 <fy-space/>
@@ -23550,48 +20996,9 @@ CAP <fy-fill/>
 === case 508
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-drop order="0">
-
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
-
-<fy-space/>
-
-<fy-drop order="0">
-
-CAP <fy-fill/>
-
-</fy-drop>
-
-<fy-slot id="pane" height="3"/>
-
-<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>Scope <h>  Proceed <now>?<fy-role name="chrome">  (2 of 3)</fy-role>
-
-<fy-space n="4"/><fy-role name="chrome">Preview · No <b></fy-role>
-
-<fy-slot id="preview" height="2"/>
-
-<fy-space n="4"/><fy-role name="chrome">← back · or type an answer</fy-role>
-
-<fy-slot id="note" height="1"/>
-
-<fy-drop order="1">
-
-<fy-slot id="completion" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 509
@@ -23665,6 +21072,8 @@ CAP <fy-fill/>
 === case 510
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-drop order="0">
 
 <fy-space/>
@@ -23701,6 +21110,10 @@ CAP <fy-fill/>
 <fy-slot id="prompt" height="4"/>
 
 <fy-slot id="note" height="2"/>
+
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
 
 <fy-drop order="1">
 
@@ -23754,7 +21167,7 @@ CAP <fy-fill/>
 === case 512
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -23899,7 +21312,7 @@ CAP <fy-fill/>
 === case 515
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -23946,6 +21359,8 @@ CAP <fy-fill/>
 
 === case 516
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -24011,6 +21426,8 @@ CAP <fy-fill/>
 === case 517
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-drop order="0">
 
 <fy-space/>
@@ -24047,6 +21464,8 @@ CAP <fy-fill/>
 
 === case 518
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -24120,7 +21539,7 @@ CAP <fy-fill/>
 === case 519
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -24173,7 +21592,7 @@ CAP <fy-fill/>
 === case 521
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -24230,62 +21649,9 @@ CAP <fy-fill/>
 === case 522
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>Scope <h>  Proceed <now>?  (1 more)
-
-<fy-space n="4"/><fy-role name="chrome">asked by main/agent:x</fy-role>
-
-<fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act>
-
-<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
-
-<fy-space n="4"/><fy-act id="ask.choose:2" role="select.label">2. No</fy-act>
-
-<fy-space n="4"/><fy-role name="chrome">or type an answer</fy-role>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="prompt" height="1"/>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="note" height="2"/>
-
-<fy-drop order="1">
-
-<fy-slot id="completion" height="1"/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 523
@@ -24299,7 +21665,7 @@ CAP <fy-fill/>
 === case 524
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="2">
 
@@ -24311,6 +21677,10 @@ CAP <fy-fill/>
 
 <fy-slot id="note" height="2"/>
 
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
+
 <fy-drop order="1">
 
 <fy-slot id="completion" height="1"/>
@@ -24321,71 +21691,9 @@ CAP <fy-fill/>
 === case 525
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-drop order="0">
-
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
-
-<fy-space/>
-
-<fy-drop order="0">
-
-CAP <fy-fill/>
-
-</fy-drop>
-
-<fy-grid rows="3" cols="*">
-</fy-grid>
-
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="prompt" height="1"/>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="note" height="2"/>
-
-<fy-drop order="1">
-
-<fy-slot id="completion" height="1"/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 526
@@ -24522,70 +21830,15 @@ CAP <fy-fill/>
 === case 528
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-drop order="0">
-
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>[1mReview[22m  Send these answers?
-
-<fy-space n="4"/><fy-role name="chrome">asked by main/agent:x</fy-role>
-
-<fy-space n="4"/>Scope <b>: Small, Medium
-
-<fy-space n="4"/><fy-role name="chrome">Enter sends the answers · ← revises · Esc cancels</fy-role>
-
-<fy-slot id="prompt" height="4"/>
-
-<fy-slot id="note" height="2"/>
-
-<fy-drop order="1">
-
-<fy-space/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 529
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -24708,50 +21961,15 @@ CAP <fy-fill/>
 === case 531
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-drop order="0">
-
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
-
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>Review  Send these answers?
-
-<fy-space n="4"/><fy-role name="chrome">asked by main/agent:x</fy-role>
-
-<fy-space n="4"/>Scope <b>: Small, Medium
-
-<fy-space n="4"/>Style: own <answer>
-
-<fy-space n="4"/><fy-role name="chrome">Enter sends the answers · ← revises · Esc cancels</fy-role>
+<fy-slot id="popup" height="10"/>
 
 
 === case 532
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -24781,7 +21999,7 @@ CAP <fy-fill/>
 === case 533
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -24867,6 +22085,8 @@ CAP <fy-fill/>
 === case 534
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-drop order="2">
 
 <fy-space/>
@@ -24903,7 +22123,7 @@ CAP <fy-fill/>
 === case 535
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -24995,100 +22215,17 @@ CAP <fy-fill/>
 === case 537
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>[1mScope <h>[22m  Proceed <now>?<fy-role name="chrome">  (1 of 3)</fy-role>  (1 more)
-
-<fy-space n="4"/><fy-role name="chrome">Preview · No <b></fy-role>
-
-<fy-slot id="preview" height="2"/>
-
-<fy-space n="4"/><fy-role name="chrome">← back · or type an answer</fy-role>
-
-<fy-slot id="prompt" height="3"/>
-
-<fy-slot id="note" height="2"/>
-
-<fy-drop order="1">
-
-<fy-slot id="completion" height="1"/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 538
 <fy-tight>
 
-<fy-drop order="0">
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>[1mScope <h>[22m  Proceed <now>?<fy-role name="chrome">  (1 of 2)</fy-role>  (2 more)
-
-<fy-space n="4"/><fy-role name="chrome">asked by main/agent:x</fy-role>
-
-<fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · ← back · or type an answer</fy-role>
-
-<fy-slot id="prompt" height="4"/>
-
-<fy-slot id="note" height="1"/>
-
-<fy-drop order="1">
-
-<fy-slot id="completion" height="1"/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 539
@@ -25206,6 +22343,8 @@ CAP <fy-fill/>
 === case 541
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-drop order="0">
 
 <fy-space/>
@@ -25267,6 +22406,8 @@ CAP <fy-fill/>
 === case 542
 <fy-tight>
 
+<fy-slot id="transcript" height="20"/>
+
 <fy-space/>
 
 <fy-role name="chrome">●</fy-role> **pending** (2)\
@@ -25309,6 +22450,8 @@ CAP <fy-fill/>
 
 === case 543
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -25505,6 +22648,8 @@ CAP <fy-fill/>
 
 === case 547
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -25734,7 +22879,7 @@ CAP <fy-fill/>
 === case 552
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -25780,6 +22925,10 @@ CAP <fy-fill/>
 </fy-drop>
 
 <fy-slot id="note" height="2"/>
+
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
 
 <fy-drop order="1">
 
@@ -25970,79 +23119,15 @@ CAP <fy-fill/>
 === case 556
 <fy-tight>
 
-<fy-drop order="0">
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="prompt" height="1"/>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-drop order="1">
-
-<fy-slot id="completion" height="1"/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
-
-<fy-space/>
-
-<fy-drop order="0">
-
-CAP <fy-fill/>
-
-</fy-drop>
-
-<fy-grid rows="3" cols="*">
-</fy-grid>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 557
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="2">
 
@@ -26064,7 +23149,7 @@ CAP <fy-fill/>
 === case 558
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -26118,7 +23203,7 @@ CAP <fy-fill/>
 === case 559
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -26211,7 +23296,7 @@ CAP <fy-fill/>
 === case 561
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -26236,6 +23321,10 @@ CAP <fy-fill/>
 </fy-drop>
 
 <fy-slot id="prompt" height="4"/>
+
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
 
 <fy-drop order="1">
 
@@ -26335,7 +23424,7 @@ CAP <fy-fill/>
 === case 563
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -26381,6 +23470,10 @@ CAP <fy-fill/>
 
 <fy-slot id="note" height="2"/>
 
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
+
 <fy-drop order="1">
 
 <fy-slot id="completion" height="1"/>
@@ -26392,6 +23485,8 @@ CAP <fy-fill/>
 
 === case 564
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -26589,31 +23684,9 @@ CAP <fy-fill/>
 === case 568
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-slot id="prompt" height="4"/>
-
-<fy-slot id="note" height="1"/>
-
-<fy-drop order="1">
-
-<fy-slot id="completion" height="1"/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 569
@@ -26693,6 +23766,8 @@ CAP <fy-fill/>
 
 === case 570
 <fy-tight>
+
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -26895,141 +23970,23 @@ CAP <fy-fill/>
 === case 575
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-drop order="0">
-
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>[1mReview[22m  Send these answers?
-
-<fy-space n="4"/><fy-role name="chrome">asked by main/agent:x</fy-role>
-
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:1" role="select.label">1. Yes <b></fy-act><fy-fill/></fy-role>
-
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space n="4"/><fy-role name="text.dim">means <i>yes</i></fy-role><fy-fill/></fy-role>
-
-<fy-space n="4"/>Scope <b>: Small, Medium
-
-<fy-space n="4"/>Style: own <answer>
-
-<fy-space n="4"/><fy-role name="chrome">Enter sends the answers · ← revises · Esc cancels</fy-role>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="prompt" height="2"/>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="note" height="2"/>
-
-<fy-drop order="1">
-
-<fy-slot id="completion" height="1"/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
-
-<fy-space/>
-
-<fy-drop order="0">
-
-CAP <fy-fill/>
-
-</fy-drop>
-
-<fy-grid rows="3" cols="*">
-</fy-grid>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 576
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="prompt" height="1"/>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-drop order="1">
-
-<fy-space/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
-
-<fy-space/>
-
-<fy-drop order="0">
-
-CAP <fy-fill/>
-
-</fy-drop>
-
-<fy-grid rows="3" cols="*">
-</fy-grid>
+<fy-slot id="popup" height="10"/>
 
 
 === case 577
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -27058,6 +24015,10 @@ CAP <fy-fill/>
 </fy-drop>
 
 <fy-slot id="note" height="2"/>
+
+<fy-role name="chrome">── </fy-role><fy-act id="popup.expand">log · all · 2</fy-act><fy-role name="chrome"> <fy-fill char="─"/> </fy-role><fy-act id="popup.expand">□</fy-act><fy-role name="chrome"> </fy-role><fy-act id="popup.hide">×</fy-act>
+
+<fy-slot id="log" height="2"/>
 
 <fy-drop order="1">
 
@@ -27083,7 +24044,7 @@ CAP <fy-fill/>
 === case 578
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -27425,7 +24386,7 @@ CAP <fy-fill/>
 === case 587
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-space/>
 
@@ -27520,52 +24481,9 @@ CAP <fy-fill/>
 === case 591
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-<fy-drop order="0">
-
-CAP <fy-fill/>
-
-</fy-drop>
-
-<fy-grid rows="3" cols="*">
-</fy-grid>
-
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="prompt" height="1"/>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-drop order="1">
-
-HINT <b>x</b>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 592
@@ -27674,64 +24592,15 @@ HINT <b>x</b>
 === case 594
 <fy-tight>
 
-<fy-drop order="0">
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>Review  Send these answers?
-
-<fy-space n="4"/>Scope <b>: Small, Medium
-
-<fy-space n="4"/>Style: own <answer>
-
-<fy-space n="4"/><fy-role name="chrome">Enter sends the answers · ← revises · Esc cancels</fy-role>
-
-<fy-slot id="prompt" height="4"/>
-
-<fy-drop order="1">
-
-<fy-space/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 595
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-slot id="transcript" height="20"/>
 
 <fy-drop order="0">
 
@@ -27888,117 +24757,17 @@ HINT <b>x</b>
 === case 598
 <fy-tight>
 
-<fy-slot id="tail" height="2"/>
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-drop order="0">
-
-<fy-space/>
-
-<fy-role name="chrome">Todos</fy-role>
-
-- [>] First <b>task</b>
-- [ ] Second task
-</fy-drop>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
-
-<fy-space/>
-
-<fy-drop order="0">
-
-CAP <fy-fill/>
-
-</fy-drop>
-
-<fy-slot id="pane" height="3"/>
-
-<fy-space/>
-
-<fy-role name="chrome">●</fy-role> **pending** (2)\
-<fy-space n="2"/>› one\
-<fy-space n="2"/>› two<fy-drop order="2">
-
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-slot id="prompt" height="3"/>
-
-<fy-drop order="1">
-
-<fy-space/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === case 599
 <fy-tight>
 
-<fy-drop order="2">
+<fy-role name="chrome">── /stats <x> </fy-role><fy-act id="popup.close">▁</fy-act><fy-role name="chrome"> Esc collapses · l level · x clears</fy-role><fy-role name="chrome"> <fy-fill char="─"/></fy-role>
 
-<fy-space/>
-
-<fy-slot id="header" height="1"/>
-
-</fy-drop>
-
-<fy-space n="2"/>Scope <h>  Proceed <now>?
-
-<fy-space n="4"/><fy-act id="ask.choose:1" role="select.label">1. [ ] Yes <b></fy-act>
-
-<fy-space n="7"/><fy-role name="text.dim">means <i>yes</i></fy-role>
-
-<fy-space n="2"/><fy-role name="select.bar">▌</fy-role><fy-role name="select.row"><fy-space/><fy-act id="ask.choose:2" role="select.label">2. [x] No</fy-act><fy-fill/></fy-role>
-
-<fy-space n="4"/><fy-role name="chrome">Space toggles · Enter confirms · or type an answer</fy-role>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-slot id="prompt" height="1"/>
-
-<fy-drop order="3">
-
-<fy-role name="chrome"><fy-fill char="─"/></fy-role>
-
-</fy-drop>
-
-<fy-drop order="1">
-
-<fy-slot id="completion" height="1"/>
-
-<fy-slot id="status.row" height="1"/>
-
-</fy-drop>
-
-<fy-space/>
-
-<fy-drop order="0">
-
-CAP <fy-fill/>
-
-</fy-drop>
-
-<fy-slot id="pane" height="3"/>
-
-<fy-drop order="0">
-
-<fy-space/>
-
-- a:fleet/x · idle — Work done.
-</fy-drop>
+<fy-slot id="popup" height="10"/>
 
 
 === end

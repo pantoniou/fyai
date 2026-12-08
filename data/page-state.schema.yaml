@@ -3,7 +3,7 @@
 # binding names any value. fyai decides every flag.
 type: object
 additionalProperties: false
-required: [input, ask, screen, tail, transcript, popup, note, pending, log, glyphs, todo, fleet, live, work, layout, pane, header, prompt, status]
+required: [input, ask, screen, transcript, popup, note, pending, log, glyphs, todo, fleet, live, work, layout, pane, header, prompt, status]
 properties:
   layout:
     type: object
@@ -80,16 +80,10 @@ properties:
   screen:
     type: object
     additionalProperties: false
-    required: [mode, rows, cols]
+    required: [rows, cols]
     properties:
       rows: { description: The terminal height., type: integer }
       cols: { description: The terminal width., type: integer }
-      mode:
-        description: >-
-          Where the page stands: inline under the scrollback, or on the whole
-          alternate screen.
-        type: string
-        enum: [inline, fullscreen]
   transcript:
     type: object
     additionalProperties: false
@@ -174,13 +168,6 @@ properties:
     properties:
       source: { description: UI Markdown of the agents and the shells that have no room., type: string }
       rows: { description: Rows of the work lines., type: integer }
-  tail:
-    type: object
-    additionalProperties: false
-    required: [shown, rows]
-    properties:
-      shown: { description: The tail is a slot of its own, not a cell of the side column., type: boolean }
-      rows: { description: Rows of the transcript tail., type: integer }
   pane:
     type: object
     additionalProperties: false

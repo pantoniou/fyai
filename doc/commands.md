@@ -3269,7 +3269,7 @@ load as display/page does.
 
 | Argument | Description |
 | --- | --- |
-| `SAMPLE` | the state of the page (prompt, inline, question, popup); default prompt |
+| `SAMPLE` | the state of the page (prompt, question, popup); default prompt |
 
 ### Options
 

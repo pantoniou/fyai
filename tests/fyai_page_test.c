@@ -183,13 +183,11 @@ static void page_golden_state(unsigned i, struct fyai_page_state *st)
 		st->status_on = "\x1b[2m";
 		st->status_off = "\x1b[22m";
 	}
-	st->tail_rows = page_golden_pick(i, 10, 2) ? 2 : 0;
 	st->pane_rows = page_golden_pick(i, 11, 2) ? 3 : 0;
 	st->pane_below = page_golden_pick(i, 12, 2);
 	st->cap = caps[page_golden_pick(i, 13, 2)];
 	st->pane_source = sources[page_golden_pick(i, 14, 2)];
-	st->fullscreen = page_golden_pick(i, 15, 2);
-	st->transcript_rows = st->fullscreen ? 20 : 0;
+	st->transcript_rows = 20;
 	st->note_lines = lines;
 	st->note_nlines = (int)page_golden_pick(i, 16, 3);
 	st->todo_source = todos[page_golden_pick(i, 29, 2)];
@@ -233,12 +231,12 @@ static void page_golden_state(unsigned i, struct fyai_page_state *st)
 		st->ask = &ask;
 	}
 	/* The popup covers the whole page: one case in four. */
-	if (st->fullscreen && !page_golden_pick(i, 22, 4)) {
+	if (!page_golden_pick(i, 22, 4)) {
 		st->popup_title = "/stats <x>";
 		st->popup_rows = 10;
 		st->popup_lines = lines;
 		st->popup_nlines = 2;
-	} else if (st->fullscreen && !page_golden_pick(i, 24, 4)) {
+	} else if (!page_golden_pick(i, 24, 4)) {
 		/* The compact log stands above the status: one case in four. */
 		st->log_title = "log \xc2\xb7 all \xc2\xb7 2";
 		st->log_rows = 2;
@@ -285,12 +283,12 @@ static int page_source_orders_the_chrome_run(void)
 	const char *p;
 	int rc;
 
-	st.tail_rows = 2;
+	st.transcript_rows = 2;
 	st.pane_rows = 3;
 	rc = fyai_page_source(&st, &out);
 	FYAI_TCHECK(!rc);
 	p = after(out.data, "<fy-tight>");
-	p = after(p, "<fy-slot id=\"tail\" height=\"2\"/>");
+	p = after(p, "<fy-slot id=\"transcript\" height=\"2\"/>");
 	p = after(p, "<fy-slot id=\"pane\" height=\"3\"/>");
 	p = after(p, "<fy-drop order=\"2\">");
 	p = after(p, "<fy-slot id=\"header\" height=\"1\"/>");
@@ -574,9 +572,9 @@ static int page_rows_are_adjacent_run(void)
 	char *out;
 	int head;
 
-	st.tail_rows = 2;
+	st.transcript_rows = 2;
 	out = page_render(&st, 0, &r);
-	tail = region(r, "tail");
+	tail = region(r, "transcript");
 	prompt = region(r, "prompt");
 	header = region(r, "header");
 	FYAI_TCHECK(header != NULL && header->height == 1);
@@ -955,12 +953,12 @@ static int page_fit_gives_the_chrome_its_rows_run(void)
 	st.hint = "HINTMARK";
 	st.cap = "CAPMARK";
 	st.pane_rows = 32;
-	st.tail_rows = 4;
+	st.transcript_rows = 4;
 	chrome = fyai_page_chrome_rows(&st);
 	FYAI_TCHECK(chrome == 2 + 3 + 2 + 1 + 1);
 	fyai_page_fit(&st, 30);
 	FYAI_TCHECK(st.pane_rows == 30 - chrome);
-	FYAI_TCHECK(st.tail_rows == 0);
+	FYAI_TCHECK(st.transcript_rows == 0);
 	rendered = page_render(&st, 30, &r);
 	FYAI_TCHECK(rows_of(rendered) <= 30);
 	FYAI_TCHECK(strstr(rendered, "HINTMARK") && region(r, "status.row") &&
@@ -972,10 +970,10 @@ static int page_fit_gives_the_chrome_its_rows_run(void)
 	/* a small pane leaves the tail the rest */
 	st = page_state();
 	st.pane_rows = 3;
-	st.tail_rows = 40;
+	st.transcript_rows = 40;
 	fyai_page_fit(&st, 20);
 	FYAI_TCHECK(st.pane_rows == 3);
-	FYAI_TCHECK(st.tail_rows == 20 - fyai_page_chrome_rows(&st) - 3);
+	FYAI_TCHECK(st.transcript_rows == 20 - fyai_page_chrome_rows(&st) - 3);
 	return 0;
 }
 
@@ -1797,38 +1795,27 @@ static int page_load_takes_the_embedded_document_run(void)
 	return 0;
 }
 
-/* A fullscreen page shows the transcript view over the tail, in the rows the
- * chrome, the pane and the tail leave it, and its state matches the schema. */
+/*
+ * The page shows the transcript view in the rows the chrome and the pane
+ * leave it, and its state matches the schema.
+ */
 static int page_fullscreen_takes_the_transcript_run(void)
 {
-	struct fyai_page_state full = page_state(), inl = page_state();
+	struct fyai_page_state full = page_state();
 	struct fyai_buf src = {0};
 	struct fy_generic_builder *gb = page_test_builder();
 	fy_generic schema, report;
 	char *problems;
 
 	FYAI_TCHECK(gb != NULL);
-	full.fullscreen = true;
-	full.tail_rows = 2;
 	full.pane_rows = 3;
 	fyai_page_fit(&full, 20);
-	FYAI_TCHECK(full.tail_rows == 2);
 	FYAI_TCHECK(full.pane_rows == 3);
 	FYAI_TCHECK(full.transcript_rows ==
 		    20 - fyai_page_chrome_rows(&full) - 3);
 	FYAI_TCHECK(!fyai_page_source(&full, &src));
-	/* The live tail is drawn inside the transcript region. */
 	FYAI_TCHECK(src.data && strstr(src.data, "<fy-slot id=\"transcript\""));
 	FYAI_TCHECK(!strstr(src.data, "<fy-slot id=\"tail\""));
-	free(src.data);
-	memset(&src, 0, sizeof(src));
-
-	inl.tail_rows = 2;
-	fyai_page_fit(&inl, 20);
-	FYAI_TCHECK(inl.tail_rows == 2 && inl.transcript_rows == 0);
-	FYAI_TCHECK(!fyai_page_source(&inl, &src));
-	FYAI_TCHECK(src.data && strstr(src.data, "<fy-slot id=\"tail\""));
-	FYAI_TCHECK(!strstr(src.data, "id=\"transcript\""));
 	free(src.data);
 
 	schema = page_yaml_n(gb, (const char *)FYAI_EMBEDDED_PAGE_STATE_SCHEMA,

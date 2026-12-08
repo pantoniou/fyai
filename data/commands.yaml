@@ -3888,7 +3888,7 @@ commands:
           properties:
             sample:
               type: string
-              enum: [prompt, inline, question, popup]
+              enum: [prompt, question, popup]
               default: prompt
               description: the state of the page
               x-fyai-positional: 0

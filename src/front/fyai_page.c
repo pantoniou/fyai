@@ -2,7 +2,7 @@
 /*
  * fyai_page.c - the live screen as one UI Markdown page.
  *
- * The page states what the band stack draws in C: the transcript tail, the
+ * The page states what the band stack draws in C: the transcript view, the
  * work pane, the header, the prompt between two rules and the status. The
  * components that draw a slot are the terminal library's; this file writes
  * the source, renders it and hands the rows and the regions over.
@@ -91,9 +91,6 @@ struct fyai_page {
 		bool act;
 		int row, col, width, height;
 	} last_regions[FYTIM_PAGE_REGIONS_MAX];
-	/* The tail of the last frame, which the canvas draws and the library
-	 * is not given; a height of 0 for none. */
-	int last_tail_row, last_tail_col, last_tail_height;
 };
 
 /* The context that this object stands on. */
@@ -387,19 +384,18 @@ void fyai_page_fit(struct fyai_page_state *st, int height)
 	if (!st || height <= 0)
 		return;
 	/* A maximized tile takes every row but the hint under it. */
-	if (st->fullscreen && st->pane_full && !st->popup_title) {
+	if (st->pane_full && !st->popup_title) {
 		st->pane_rows = height > 1 ? height - 1 : height;
 		st->todo_rows = 0;
 		st->todo_shown = false;
 		st->fleet_rows = 0;
 		st->fleet_shown = false;
 		st->work.shown = false;
-		st->tail_rows = 0;
 		st->transcript_rows = 0;
 		return;
 	}
 	/* A popup covers the page: its heading, then its rows. */
-	if (st->fullscreen && st->popup_title) {
+	if (st->popup_title) {
 		st->popup_rows = height > 1 ? height - 1 : 0;
 		st->pane_rows = 0;
 		st->todo_rows = 0;
@@ -407,7 +403,6 @@ void fyai_page_fit(struct fyai_page_state *st, int height)
 		st->fleet_rows = 0;
 		st->fleet_shown = false;
 		st->work.shown = false;
-		st->tail_rows = 0;
 		st->transcript_rows = 0;
 		return;
 	}
@@ -442,19 +437,15 @@ void fyai_page_fit(struct fyai_page_state *st, int height)
 	page_fit_panel(st, height, st->work.rows, !st->fleet_shown,
 		       &st->work.shown);
 	left = height - fyai_page_chrome_rows(st);
-	/* The work outranks the tail, which shows its last rows. */
+	/* The work outranks the transcript, which shows its last rows. */
 	if (st->pane_rows > left) {
 		st->pane_rows = left > 0 ? left : 0;
-		st->tail_rows = 0;
 		st->transcript_rows = 0;
 		return;
 	}
 	left -= st->pane_rows;
-	if (st->tail_rows > left)
-		st->tail_rows = left > 0 ? left : 0;
-	/* The live tail shares the fullscreen transcript region. */
-	if (st->fullscreen)
-		st->transcript_rows = left;
+	/* The live rows share the transcript region. */
+	st->transcript_rows = left;
 }
 
 /* @n blanks that Markdown keeps at the start of a row: a margin. */
@@ -933,13 +924,9 @@ fy_generic fyai_page_state_generic(struct fy_generic_builder *gb,
 			"focused", fy_mapping(gb,
 				st->input_focus ? st->input_focus : "", true)),
 		"ask", ask,
-		"screen", fy_mapping(gb, "mode",
-			st->fullscreen ? "fullscreen" : "inline",
+		"screen", fy_mapping(gb,
 			"cols", st->screen_cols > 0 ? st->screen_cols : 80,
 			"rows", st->screen_rows > 0 ? st->screen_rows : 24),
-		"tail", fy_mapping(gb,
-			"shown", (bool)!side,
-			"rows", st->tail_rows),
 		"transcript", fy_mapping(gb,
 			"shown", (bool)!side,
 			"rows", st->transcript_rows),
@@ -983,8 +970,8 @@ fy_generic fyai_page_state_generic(struct fy_generic_builder *gb,
 			"above", (bool)(pane && !st->pane_below),
 			"below", (bool)(pane && st->pane_below),
 			"side", side,
-			"full", (_Bool)(st->fullscreen && st->pane_full && grid),
-			"normal", (_Bool)!(st->fullscreen && st->pane_full && grid),
+			"full", (_Bool)(st->pane_full && grid),
+			"normal", (_Bool)!(st->pane_full && grid),
 			"cap", (bool)!fy_str_empty(st->cap),
 			"cap_source", page_str(st->cap),
 			"grid", grid,
@@ -2091,13 +2078,13 @@ err_out:
 
 /* Take the layout @l when its name is @want and it can stand here. */
 static bool page_layout_take(const struct fyai_cfg *cfg, fy_generic l,
-			     const char *want, int cols, bool fullscreen,
+			     const char *want, int cols,
 			     struct fyai_page_layout *lay)
 {
 	fy_generic pane = fy_get(l, "pane", fy_invalid);
 	bool side = !strcmp(fy_get(pane, "place", "band"), "side");
 
-	if (strcmp(fy_get(l, "name", ""), want) || (side && !fullscreen))
+	if (strcmp(fy_get(l, "name", ""), want))
 		return false;
 	snprintf(lay->name, sizeof(lay->name), "%s", want);
 	lay->side = side;
@@ -2129,7 +2116,7 @@ size_t fyai_page_layout_names(const struct fyai_page *pg,
 }
 
 int fyai_page_layout(const struct fyai_page *pg, int cols, int rows,
-		     bool fullscreen, struct fyai_page_layout *lay)
+		     struct fyai_page_layout *lay)
 {
 	const struct fyai_cfg *cfg = pg && fyai_page_ctx(pg) ? fyai_page_ctx(pg)->cfg : NULL;
 	const char *mode = cfg && cfg->work_panels ? cfg->work_panels : "auto";
@@ -2146,16 +2133,15 @@ int fyai_page_layout(const struct fyai_page *pg, int cols, int rows,
 	want = cfg && !fy_str_empty(cfg->page_layout) &&
 	       strcmp(cfg->page_layout, "auto") ? cfg->page_layout : NULL;
 	fy_foreach(l, layouts) {
-		if (want && page_layout_take(cfg, l, want, cols, fullscreen, lay))
+		if (want && page_layout_take(cfg, l, want, cols, lay))
 			return 0;
 	}
 	fy_foreach(l, layouts) {
 		pane = fy_get(l, "pane", fy_invalid);
 		place = fy_get(pane, "place", "band");
 		side = !strcmp(place, "side");
-		/* work_panels decides whether a side layout asks for its size,
-		 * and a column beside the transcript needs the transcript view. */
-		if (side && (!strcmp(mode, "off") || !fullscreen))
+		/* work_panels decides whether a side layout asks for its size. */
+		if (side && !strcmp(mode, "off"))
 			continue;
 		if ((!side || strcmp(mode, "on")) &&
 		    (cols < fy_get(l, "min_cols", 0LL) ||
@@ -2193,15 +2179,6 @@ bool fyai_page_region(const struct fyai_page *pg, const char *id, int *rowp,
 {
 	size_t i;
 
-	if (pg && id && !strcmp(id, "tail")) {
-		if (pg->last_tail_height < 1)
-			return false;
-		*rowp = pg->last_tail_row;
-		*colp = pg->last_tail_col;
-		if (heightp)
-			*heightp = pg->last_tail_height;
-		return true;
-	}
 	for (i = 0; pg && id && i < pg->last_nregions; i++) {
 		if (pg->last_regions[i].act || strcmp(pg->last_regions[i].id, id))
 			continue;
@@ -2885,56 +2862,6 @@ static int page_status_draw(struct fyai_page *pg,
 	return rc || n < 0 ? -1 : 0;
 }
 
-/*
- * The last rows of the transcript tail that fit its region @r, and under them
- * the rows of the calls that the transcript draws at their place. When they
- * do not all fit, the last rows stay.
- */
-static int page_tail_draw(struct fyai_page *pg, struct fytim *ft,
-			  const struct fyai_page_state *st,
-			  const struct fymd_region *r)
-{
-	const char *content, *p = NULL;
-	int lines = 0, rows, skip, tail, n, i, y;
-
-	if (r->height < 1)
-		return 0;
-	content = fytim_tail_content(ft, &lines);
-	if (!content || !*content || lines < 1)
-		lines = 0;
-	rows = lines + st->block_nlines;
-	if (rows > (int)r->height)
-		rows = (int)r->height;
-	skip = lines + st->block_nlines - rows;
-	tail = lines - skip > 0 ? lines - skip : 0;
-	y = (int)r->row;
-	if (tail > 0) {
-		for (p = content, i = skip; i > 0 && p; i--) {
-			p = strchr(p, '\n');
-			if (p)
-				p++;
-		}
-		if (p) {
-			n = page_cells_text(pg, pg->cells, pg->cells_rows,
-					    pg->cells_cols, y, r->col, r->width,
-					    tail, p, strlen(p));
-			if (n < 0)
-				return -1;
-		}
-		y += tail;
-	}
-	for (i = skip > lines ? skip - lines : 0; i < st->block_nlines &&
-	     y < (int)(r->row + r->height); i++, y++) {
-		n = page_cells_text(pg, pg->cells, pg->cells_rows,
-				    pg->cells_cols, y, r->col, r->width, 1,
-				    st->block_lines[i],
-				    strlen(st->block_lines[i]));
-		if (n < 0)
-			return -1;
-	}
-	return 0;
-}
-
 static int page_panel_draw(struct fyai_page *pg, struct page_panel *p,
 			   const struct fyai_page_state *st,
 			   const struct fymd_region *r, bool truecolor)
@@ -3044,11 +2971,6 @@ static int page_canvas(struct fyai_page *pg, struct fytim *ft,
 	for (i = 0; i < count; i++) {
 		if (fr[i].kind != FYMD_REGION_SLOT)
 			continue;
-		if (!strcmp(fr[i].id, "tail")) {
-			rc = page_tail_draw(pg, ft, st, &fr[i]);
-			fyai_error_check(ctx, !rc, err_out,
-					 "cannot draw the tail into cells");
-		}
 		if (!strcmp(fr[i].id, "header")) {
 			rc = page_header_draw(pg, st, &fr[i]);
 			fyai_error_check(ctx, !rc, err_out,
@@ -3131,8 +3053,7 @@ static int page_canvas(struct fyai_page *pg, struct fytim *ft,
 					 t->slot);
 		}
 	}
-	n = st->fullscreen ?
-	    markdown_fullscreen_ground_sgr(ctx->cfg, sgr, sizeof(sgr) - 1) : 0;
+	n = markdown_fullscreen_ground_sgr(ctx->cfg, sgr, sizeof(sgr) - 1);
 	if (n > 0) {
 		sgr[n++] = ' ';
 		rc = fytim_cells_draw_text(&ground, 1, 1, 0, 0, 1, 1, sgr, n);
@@ -3212,7 +3133,7 @@ int fyai_page_fit_document(struct fyai_page *pg, struct fyai_page_state *st,
 
 	if (height <= 0)
 		return 0;
-	base.pane_rows = base.tail_rows = base.transcript_rows = 0;
+	base.pane_rows = base.transcript_rows = 0;
 	base.pane_source = NULL;
 	base.pane_side = false;
 	base.keys = NULL;
@@ -3240,10 +3161,7 @@ int fyai_page_fit_document(struct fyai_page *pg, struct fyai_page_state *st,
 	if (st->pane_rows > left)
 		st->pane_rows = left;
 	left -= st->pane_rows;
-	if (st->tail_rows > left)
-		st->tail_rows = left;
-	if (st->fullscreen)
-		st->transcript_rows = left;
+	st->transcript_rows = left;
 	return 0;
 }
 
@@ -3319,18 +3237,10 @@ int fyai_page_publish(struct fyai_page *pg, struct fytim *ft,
 		fyai_error_check(ctx, !rc, err_out,
 				 "cannot build the rows of the page");
 	}
-	pg->last_tail_height = 0;
 	for (i = 0; i < count && n < FYTIM_PAGE_REGIONS_MAX; i++) {
 		/* A mark names an area of a review; it has no cells. */
 		if (fr[i].kind == FYMD_REGION_MARK)
 			continue;
-		/* The tail is drawn on the canvas, on its ground. */
-		if (fr[i].kind != FYMD_REGION_ACT && !strcmp(fr[i].id, "tail")) {
-			pg->last_tail_row = (int)fr[i].row;
-			pg->last_tail_col = fr[i].col;
-			pg->last_tail_height = (int)fr[i].height;
-			continue;
-		}
 		if (fr[i].kind != FYMD_REGION_ACT &&
 		    (!strncmp(fr[i].id, "tile:", 5) ||
 		     !strncmp(fr[i].id, "screen:", 7) ||
@@ -3447,9 +3357,9 @@ int fyai_page_publish(struct fyai_page *pg, struct fytim *ft,
 			 "the terminal library rejected the page: %s",
 			 fytim_result_string(res));
 	fyai_diag_tracef("page", "cols=%d height=%d rows=%d regions=%zu "
-			 "tiles=%zu source=%zu tail=%d pane=%d prompt=%d",
+			 "tiles=%zu source=%zu transcript=%d pane=%d prompt=%d",
 			 cols, rows, fytim_page_rows(ft), n, tiles,
-			 pg->source.len, st->tail_rows, st->pane_rows,
+			 pg->source.len, st->transcript_rows, st->pane_rows,
 			 st->prompt_rows);
 	return 0;
 

@@ -429,7 +429,7 @@ struct fyai_cfg {
 	const char *work_controls;	/* none | zoom | full */
 	const char *page_path;		/* display/page: a page document file */
 	const char *resume_report;	/* display/resume_report: auto | off | always */
-	const char *screen;		/* display/screen: inline | fullscreen */
+	const char *screen;		/* display/screen: primary | fullscreen */
 	bool agent_pty;			/* this sub-agent has a terminal */
 	bool shell_tty;			/* run a shell call on a terminal by default */
 	const char *shell_shell;	/* the shell a call runs under; empty = /bin/sh */

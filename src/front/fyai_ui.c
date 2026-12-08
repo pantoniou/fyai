@@ -145,12 +145,10 @@ struct fyai_ui {
 	bool marker_busy;
 	fyai_event_ms_t busy_since_ms;
 	long long busy_shown_s;
-	bool activity_paused;
 	bool external;
 	struct fytim_workband *tool_band;	/* set in the band mode only */
 	enum ui_tool_mode tool_mode;
 	struct fytim_workband *pending_band;
-	struct fytim_workband *message_band;
 	/* The surface holding the keys, and where its bytes go. */
 	fyai_ui_keys_fn keys_fn;
 	void *keys_data;
@@ -191,10 +189,9 @@ struct fyai_ui {
 	struct fyai_buf pane_span_out;
 	enum fyai_error_type pane_level;
 	enum ui_pane_span pane_span;
-	bool pane_show_output, pane_command;
+	bool pane_command;
 	char *pane_kept;		/* output drawn into the transcript */
 	bool pane_status;		/* the command output is a status */
-	struct fyai_buf open_row;	/* a row not ended yet */
 	bool capture;
 	bool recalled;
 	bool frame_pending;
@@ -204,21 +201,23 @@ struct fyai_ui {
 	int render_cols;		/* width used to wrap screen rows */
 	bool reflow_pending;		/* live rows require reflow */
 	bool repaint_pending;		/* transcript requires repaint */
-	/* A fullscreen page: the transcript is a view on the alternate screen,
-	 * and presented rows go to it instead of the scrollback. */
-	bool fullscreen;
 	/*
-	 * The page of @fullscreen on the normal screen: the band is as tall as
-	 * the terminal. A final row of @view that leaves the top of the page
-	 * goes to the terminal scrollback; the sent mark of @view counts them.
-	 * @scrolled_init is set once the mark is placed.
+	 * The page on the normal screen (display/screen primary): the band is
+	 * as tall as the terminal. A final row of @view that leaves the top of
+	 * the page goes to the terminal scrollback; the sent mark of @view
+	 * counts them. @scrolled_init is set once the mark is placed.
 	 */
 	bool primary;
 	bool scrolled_init;
+	/*
+	 * The tallest transcript region of a primary page since the terminal
+	 * took its size, and that size: rows leave for the scrollback only
+	 * when the transcript outgrows the region at this height.
+	 */
+	int scroll_rows;
+	int scroll_term_rows;
+	/* The transcript is a view; presented rows go to it. */
 	struct fyai_transcript_view *view;
-	/* The live blocks of an inline page, which draws them under the tail;
-	 * a fullscreen page keeps them in @view. */
-	struct fyai_transcript_view *blocks;
 	/*
 	 * The blocks whose calls ended while a turn runs. They keep their rows
 	 * until the rows that take their place are presented, in the same
@@ -787,9 +786,8 @@ static int ui_activity_refresh(struct fyai_ui *ui)
 	char *activity;
 	int rc = -1;
 
-	if (ui->activity_paused ||
-	    (!ui->busy && ui->tool_mode == UI_TOOL_IDLE && !ui->fleet_blink &&
-	     !ui->work_blink))
+	if (!ui->busy && ui->tool_mode == UI_TOOL_IDLE && !ui->fleet_blink &&
+	    !ui->work_blink)
 		return 0;
 	if (clock_gettime(CLOCK_MONOTONIC, &ts))
 		return -1;
@@ -1335,53 +1333,8 @@ static void ui_popup_append(struct fyai_ui *ui, enum fyai_error_type level,
 	fyai_ui_panel_update(fyai_ui_ctx(ui));
 }
 
-/*
- * Commit the rows of @buf that end. The scrollback takes whole rows: a commit
- * makes a row of what it ends with, so the start of a row waits in
- * ui->open_row for the rest of it.
- */
-static int ui_commit_rows(struct fyai_ui *ui, const char *buf, size_t len)
-{
-	struct fyai_buf *o = &ui->open_row;
-	size_t whole;
-	int rc = 0;
-
-	/* The rows end at the last newline. memrchr() is not portable. */
-	for (whole = len; whole && buf[whole - 1] != '\n'; whole--)
-		;
-	if (!whole)
-		return fyai_buf_append_data(o, buf, len);
-	if (o->len) {
-		if (fyai_buf_append_data(o, buf, whole))
-			return -1;
-		rc = fytim_commit(ui->ft, o->data, o->len) == FYTIM_OK ? 0 : -1;
-		o->len = 0;
-	} else {
-		rc = fytim_commit(ui->ft, buf, whole) == FYTIM_OK ? 0 : -1;
-	}
-	if (!rc && whole < len)
-		rc = fyai_buf_append_data(o, buf + whole, len - whole);
-	return rc;
-}
-
-/* Commit the row that did not end: nothing more is written to it. */
-static int ui_commit_open_row(struct fyai_ui *ui)
-{
-	int rc;
-
-	if (ui->fullscreen || !ui->open_row.len)
-		return 0;
-	rc = fytim_commit(ui->ft, ui->open_row.data, ui->open_row.len) ==
-	     FYTIM_OK ? 0 : -1;
-	ui->open_row.len = 0;
-	return rc;
-}
-
-/* Present rendered rows: to the scrollback, or to the transcript view of a
- * fullscreen page, which has none. */
+/* Present rendered rows to the transcript view. */
 static void ui_rearm(struct fyai_ui *ui);
-
-static struct fyai_transcript_view *ui_blocks(struct fyai_ui *ui, bool make);
 
 /* Drop the blocks that wait for their rows. */
 static void ui_blocks_leave(struct fyai_ui *ui)
@@ -1389,7 +1342,7 @@ static void ui_blocks_leave(struct fyai_ui *ui)
 	size_t i;
 
 	for (i = 0; i < ui->nleaving; i++)
-		fyai_transcript_view_block_drop(ui_blocks(ui, false),
+		fyai_transcript_view_block_drop(ui->view,
 						ui->leaving[i]);
 	if (ui->nleaving)
 		ui->frame_pending = true;
@@ -1412,8 +1365,6 @@ static int ui_present(struct fyai_ui *ui, const char *buf, size_t len)
 {
 	/* The rows that take the place of the blocks that ended. */
 	ui_blocks_leave(ui);
-	if (!ui->fullscreen)
-		return ui_commit_rows(ui, buf, len);
 	if (fyai_transcript_view_append_live(ui->view, buf, len))
 		return -1;
 	/* The armed timer may be the slow activity one: take the frame
@@ -1423,29 +1374,25 @@ static int ui_present(struct fyai_ui *ui, const char *buf, size_t len)
 	return 0;
 }
 
-/* Commit a band: its rows join the scrollback, or the transcript view. */
+/* Commit a band: its rows join the transcript view. */
 static void ui_band_commit(struct fyai_ui *ui, struct fytim_workband *band)
 {
 	const char *parts[3];
 	int lines = 0;
 	size_t i, len;
 
-	if (ui->fullscreen) {
-		parts[0] = fytim_workband_top(band);
-		parts[1] = fytim_workband_content(band, &lines);
-		parts[2] = fytim_workband_bottom(band);
-		for (i = 0; i < 3; i++) {
-			len = parts[i] ? strlen(parts[i]) : 0;
-			if (!len)
-				continue;
-			(void)ui_present(ui, parts[i], len);
-			if (parts[i][len - 1] != '\n')
-				(void)ui_present(ui, "\n", 1);
-		}
-		fytim_workband_destroy(band);
-		return;
+	parts[0] = fytim_workband_top(band);
+	parts[1] = fytim_workband_content(band, &lines);
+	parts[2] = fytim_workband_bottom(band);
+	for (i = 0; i < 3; i++) {
+		len = parts[i] ? strlen(parts[i]) : 0;
+		if (!len)
+			continue;
+		(void)ui_present(ui, parts[i], len);
+		if (parts[i][len - 1] != '\n')
+			(void)ui_present(ui, "\n", 1);
 	}
-	(void)fytim_workband_commit(band);
+	fytim_workband_destroy(band);
 }
 
 static int ui_flow_fence(struct fyai_ctx *ctx, enum fyai_flow_unit unit)
@@ -1524,8 +1471,6 @@ void fyai_ui_drain_output(struct fyai_ctx *ctx)
 	fflush(stdout); fflush(stderr);
 	spool_drain(ui, &ui->out);
 	spool_drain(ui, &ui->err);
-	if (ui_commit_open_row(ui))
-		fyai_warning(ctx, "could not commit transcript output");
 }
 
 /* The rows from @mark were made from @md: a change of width makes them
@@ -1535,7 +1480,7 @@ static void ui_source_live(struct fyai_ui *ui, size_t mark, const char *md,
 {
 	struct fyai_ctx *ctx = fyai_ui_ctx(ui);
 
-	if (!ui->fullscreen || !md)
+	if (!md)
 		return;
 	if (fyai_transcript_view_source_live(ui->view, mark, md,
 			markdown_effective_width(ctx->cfg), trim))
@@ -1628,13 +1573,6 @@ static void ui_recall_pending(struct fyai_ui *ui)
 	free(line);
 	ui_pending_refresh(ui);
 	ui->ready = ui->head != NULL;
-}
-
-static void ui_message_clear(struct fyai_ui *ui)
-{
-	if (!ui || !ui->message_band)
-		return;
-	ui_band_close(ui, &ui->message_band);
 }
 
 static void ui_edit_complete_service(void *userdata)
@@ -1769,8 +1707,7 @@ static void ui_rearm(struct fyai_ui *ui)
 	/* A UI that is closing has no timer to arm. */
 	if (!ui->timer_src)
 		return;
-	if (!ui->activity_paused &&
-	    (ui->busy || ui->tool_mode != UI_TOOL_IDLE || ui->fleet_blink) &&
+	if ((ui->busy || ui->tool_mode != UI_TOOL_IDLE || ui->fleet_blink) &&
 	    ui->activity_interval_ms &&
 	    (ms < 1 || ui->activity_interval_ms < (unsigned int)ms))
 		ms = (int)ui->activity_interval_ms;
@@ -2419,7 +2356,7 @@ static void ui_popup_expand_act(struct fyai_ctx *ctx, const char *arg)
 /* Return the view of a fullscreen page to the end of the transcript. */
 static void ui_view_to_end(struct fyai_ui *ui)
 {
-	if (!ui->fullscreen || !ui->view ||
+	if (!ui->view ||
 	    fyai_transcript_view_at_end(ui->view))
 		return;
 	fyai_transcript_view_scroll(ui->view, INT_MIN / 2, ui->view_rows);
@@ -2446,7 +2383,7 @@ static void ui_popup_toggle(struct fyai_ui *ui)
 		ui_popup_set(ui, UI_POPUP_HIDDEN);
 		return;
 	}
-	if (!ui->popup || !ui->fullscreen)
+	if (!ui->popup)
 		return;
 	ui_note_clear(ui);
 	ui_popup_set(ui, ui->popup_state == UI_POPUP_COMPACT ?
@@ -2968,7 +2905,6 @@ static int ui_page_frame_header(struct fyai_ui *ui, struct ui_page_frame *f)
 	struct fyai_page_state *st = &f->st;
 	struct fyai_page_layout *layout = &f->layout;
 	struct fyai_ctx *ctx = fyai_ui_ctx(ui);
-	struct fyai_transcript_view *blocks;
 	fy_generic turn;
 	int rc;
 	bool busy;
@@ -2980,7 +2916,7 @@ static int ui_page_frame_header(struct fyai_ui *ui, struct ui_page_frame *f)
 	st->screen_rows = f->rows;
 	/* The layout of the document is chosen before the fit: it says
 	 * whether the pane takes f->rows of the page or a column beside it. */
-	rc = fyai_page_layout(ui->page, f->cols, f->rows, ui->fullscreen, layout);
+	rc = fyai_page_layout(ui->page, f->cols, f->rows, layout);
 	fyai_error_check(ctx, !rc, err_page,
 			 "the page document has a layout that is not valid");
 	/* The header names the layout. It is made again before this frame
@@ -2994,7 +2930,7 @@ static int ui_page_frame_header(struct fyai_ui *ui, struct ui_page_frame *f)
 	 * parent names it already. */
 	if (!fyai_agent_delegated(ctx)) {
 		st->header = ui->status_top_source;
-		ui->scrolled = ui->fullscreen && ui->view &&
+		ui->scrolled = ui->view &&
 			       !fyai_transcript_view_at_end(ui->view);
 		st->header_row = ui->status_top;
 		if (ui->scrolled && !fy_str_empty(st->header)) {
@@ -3029,15 +2965,6 @@ static int ui_page_frame_header(struct fyai_ui *ui, struct ui_page_frame *f)
 			      sizeof(f->hint_fit));
 	st->status = ui->status_bottom;
 	st->status_row = ui->status_bottom_row;
-	st->tail_rows = fytim_tail_rows(ui->ft);
-	/* An inline page draws the live blocks under its tail. */
-	blocks = ui->fullscreen ? NULL : ui->blocks;
-	if (blocks && fyai_transcript_view_rows(blocks) > 0) {
-		st->block_lines = fyai_transcript_view_window(blocks,
-			(int)fyai_transcript_view_rows(blocks),
-			&st->block_nlines);
-		st->tail_rows += st->block_nlines;
-	}
 	return 0;
 err_page:
 	return -1;
@@ -3256,7 +3183,7 @@ static int ui_work_panels(struct fyai_ui *ui, struct fyai_page_state *st,
 	free(ui->work_source);
 	ui->work_source = NULL;
 	ui->work_blink = false;
-	if (fyai_agent_delegated(ctx) || (st->fullscreen && st->popup_title))
+	if (fyai_agent_delegated(ctx) || st->popup_title)
 		return 0;
 	frame = (size_t)(ui->activity_phase < 0 ? 0 : ui->activity_phase);
 	for (i = 0; i < ARRAY_SIZE(states); i++) {
@@ -3305,7 +3232,7 @@ static int ui_page_frame_fit(struct fyai_ui *ui, struct ui_page_frame *f)
 		 * will stand. */
 		ui_view_to_end(ui);
 	}
-	ui->scrolled = ui->fullscreen && ui->view &&
+	ui->scrolled = ui->view &&
 		       !fyai_transcript_view_at_end(ui->view);
 	st->transcript_scrolled = ui->scrolled;
 	st->ntiles = fyai_workpane_page_tiles(ctx->screen->workpane, tiles,
@@ -3344,15 +3271,15 @@ static int ui_page_frame_fit(struct fyai_ui *ui, struct ui_page_frame *f)
 	st->todo_rows = ui->todo_rows;
 	st->todo_shown = ui->todo_shown &&
 			!fyai_agent_delegated(ctx) &&
-			!(st->fullscreen && st->popup_title);
+			!st->popup_title;
 	st->fleet_source = ui->fleet_source;
 	st->fleet_rows = ui->fleet_rows;
 	st->fleet_shown = ui->fleet_source && !fyai_agent_delegated(ctx) &&
-			  !(st->fullscreen && st->popup_title);
+			  !st->popup_title;
 	st->glyph_expand = markdown_glyph(ctx->cfg, "tile.maximize", NULL);
 	st->glyph_collapse = markdown_glyph(ctx->cfg, "tile.minimize", NULL);
 	st->glyph_close = markdown_glyph(ctx->cfg, "tile.close", NULL);
-	st->pane_full = ui->fullscreen && ui_tile_full(ui);
+	st->pane_full = ui_tile_full(ui);
 	st->popup_title = ui_popup_open(ui) ? ui->popup_title : NULL;
 	if (ui_popup_compact(ui)) {
 		st->log_title = ui->popup_title;
@@ -3362,7 +3289,6 @@ static int ui_page_frame_fit(struct fyai_ui *ui, struct ui_page_frame *f)
 		if (st->log_rows < 1)
 			st->log_rows = 1;
 	}
-	st->fullscreen = ui->fullscreen;
 	rc = ui_work_panels(ui, st, cols, rows);
 	fyai_error_check(ctx, !rc, err_page,
 			 "cannot make the work lines of the live panel");
@@ -3396,6 +3322,30 @@ err_page:
  * region of zero rows sends them all. The first frame places the mark: what
  * stood on the screen before is the terminal's already.
  */
+/*
+ * The height at which the rows of a primary page leave for the scrollback:
+ * the region as it stands without a pane in its band, or the tallest it has
+ * been since the terminal took its size. A pane, a log or a panel that takes
+ * rows of the region for a while hides the rows at its top and does not
+ * send them: when it goes, the region shows them again, and a row that the
+ * scrollback holds is never on the page too.
+ */
+static int ui_scroll_rows(struct fyai_ui *ui, const struct fyai_page_state *st,
+			  bool side)
+{
+	int rows = st->transcript_rows;
+
+	if (!side && !st->pane_side && st->pane_rows > 0)
+		rows += st->pane_rows;
+	if (ui->scroll_term_rows != ui->render_rows) {
+		ui->scroll_term_rows = ui->render_rows;
+		ui->scroll_rows = 0;
+	}
+	if (rows > ui->scroll_rows)
+		ui->scroll_rows = rows;
+	return ui->scroll_rows;
+}
+
 static int ui_scroll_out(struct fyai_ui *ui, int height)
 {
 	struct fyai_buf out = { 0 };
@@ -3437,44 +3387,43 @@ static int ui_page_frame_content(struct fyai_ui *ui, struct ui_page_frame *f)
 	const char *tail;
 	int rc;
 
-	if (ui->fullscreen) {
-		tail = ui->stream_rows.data;
+	tail = ui->stream_rows.data;
 
-		if (ui->stream_changed) {
-			rc = fyai_transcript_view_set_tail(ui->view, tail,
-						   ui->stream_rows.len);
-			fyai_error_check(ctx, !rc, err_page,
-					 "cannot keep the live transcript rows");
-			fyai_transcript_view_set_tail_final(ui->view,
-				fyai_count_newlines(tail, ui->stream_frozen));
-			ui->stream_changed = false;
-		}
-		/* The view is made at the width presented rows are made at. */
-		rc = fyai_transcript_view_refresh(ctx, ui->view,
-			ctx->cfg->render_width > 0 ? ctx->cfg->render_width : cols,
-			st->transcript_rows);
+	if (ui->stream_changed) {
+		rc = fyai_transcript_view_set_tail(ui->view, tail,
+					   ui->stream_rows.len);
 		fyai_error_check(ctx, !rc, err_page,
-				 "cannot refresh the fullscreen transcript");
-		ui->view_rows = st->transcript_rows;
-		st->transcript_lines = fyai_transcript_view_window(ui->view,
-			st->transcript_rows, &st->transcript_nlines);
-		/* A popup or a maximized tile leaves the transcript no rows:
-		 * nothing leaves the top then. */
-		if (ui->primary && st->transcript_rows > 0) {
-			rc = ui_scroll_out(ui, st->transcript_rows);
-			fyai_error_check(ctx, !rc, err_page,
-					 "cannot send rows to the scrollback");
-		}
+				 "cannot keep the live transcript rows");
+		fyai_transcript_view_set_tail_final(ui->view,
+			fyai_count_newlines(tail, ui->stream_frozen));
+		ui->stream_changed = false;
+	}
+	/* The view is made at the width presented rows are made at. */
+	rc = fyai_transcript_view_refresh(ctx, ui->view,
+		ctx->cfg->render_width > 0 ? ctx->cfg->render_width : cols,
+		st->transcript_rows);
+	fyai_error_check(ctx, !rc, err_page,
+			 "cannot refresh the fullscreen transcript");
+	ui->view_rows = st->transcript_rows;
+	st->transcript_lines = fyai_transcript_view_window(ui->view,
+		st->transcript_rows, &st->transcript_nlines);
+	/*
+	 * A popup or a maximized tile leaves the transcript no rows:
+	 * nothing leaves the top then.
+	 */
+	if (ui->primary && st->transcript_rows > 0) {
+		rc = ui_scroll_out(ui, ui_scroll_rows(ui, st, f->side));
+		fyai_error_check(ctx, !rc, err_page,
+				 "cannot send rows to the scrollback");
 	}
 	/* Then written at the rows the chrome leaves it. */
 	ui->pane_grid.len = 0;
-	if (f->side && (ui->fullscreen ? st->transcript_rows : st->tail_rows) > 0) {
+	if (f->side && st->transcript_rows > 0) {
 		/* One grid: the transcript beside the column of tiles. */
 		rc = fyai_workpane_page_grid(ctx->screen->workpane,
-					     ui->fullscreen ? st->transcript_rows :
-					     st->tail_rows, ctx->cfg->tile_sep,
+					     st->transcript_rows, ctx->cfg->tile_sep,
 					     f->sep_cols, layout,
-					     ui->fullscreen ? "transcript" : "tail",
+					     "transcript",
 					     &ui->pane_grid, NULL);
 		fyai_error_check(ctx, !rc, err_page,
 				 "cannot build the f->side column of the page");
@@ -3651,8 +3600,6 @@ static void ui_tile_maximize(struct fyai_ui *ui, struct fytim_surface *sf)
 		fyai_warning(fyai_ui_ctx(ui), "cannot maximize the tile");
 		return;
 	}
-	if (!ui->fullscreen)
-		return;
 	ui->tile_full = sf;
 	if (!fyai_tools_focus_tile(fyai_ui_ctx(ui), sf))
 		fyai_warning(fyai_ui_ctx(ui),
@@ -3716,7 +3663,7 @@ static void ui_select(struct fyai_ui *ui, const struct fytim_event *ev)
 	enum fytim_result res;
 	char *text;
 
-	if (!ui->fullscreen || !ev->text)
+	if (!ev->text)
 		return;
 	if (ev->text_len == 10 && !memcmp(ev->text, "transcript", 10)) {
 		text = fyai_transcript_view_copy(ui->view, ui->view_rows,
@@ -3793,7 +3740,6 @@ static enum fyai_event_action ui_service_frame(struct fyai_ui *ui)
 /* A line the user typed: a command, a reply to a picker, or a queued turn. */
 static void ui_event_line(struct fyai_ui *ui, const struct fytim_event *ev)
 {
-	ui_message_clear(ui);
 	/*
 	 * A submitted line is typed input too. No frame has to show it first,
 	 * so the next frame cannot tell by the input that the user typed.
@@ -3834,12 +3780,9 @@ static void ui_event_scrollback(struct fyai_ui *ui,
 {
 	struct fytim_surface *sf;
 
-	/* Fullscreen status updates do not change terminal scrollback. */
-	if (!ui->fullscreen)
-		ui->activity_paused = true;
 	/* An open popup covers the page: every scroll is its.
 	 * Else a key, or the wheel over the transcript, scrolls
-	 * the view of a fullscreen page. */
+	 * the view. */
 	if (ui_popup_open(ui)) {
 		fyai_transcript_view_scroll(ui->popup, ev->delta,
 					    ui->popup_rows);
@@ -3865,10 +3808,9 @@ static void ui_event_scrollback(struct fyai_ui *ui,
 		 * wheel over a tile it draws. */
 		fyai_tools_surface_request(fyai_ui_ctx(ui), sf,
 					   ev->delta);
-	} else if (ui->fullscreen &&
-		   (!ev->text || (ev->text_len == 10 &&
+	} else if (!ev->text || (ev->text_len == 10 &&
 				 !memcmp(ev->text, "transcript",
-					 10)))) {
+					 10))) {
 		fyai_transcript_view_scroll(ui->view, ev->delta,
 					    ui->view_rows);
 		ui->frame_pending = true;
@@ -3902,7 +3844,6 @@ static void ui_event(struct fyai_ui *ui, struct fytim_event *ev)
 		fyai_ui_ctx(ui)->loop->interrupt_pending = true;
 		break;
 	case FYTIM_EVENT_EDIT:
-		ui_message_clear(ui);
 		if (!ui->editor_request)
 			(void)ui_edit_begin(ui);
 		break;
@@ -3998,29 +3939,18 @@ static void ui_service_settle(struct fyai_ui *ui)
 	/* Delegated agents repaint only their live result. */
 	if (ui->repaint_pending && fyai_agent_delegated(fyai_ui_ctx(ui)))
 		ui->repaint_pending = false;
-	/* A fullscreen page has no screen of committed rows to clear: its view
-	 * is made again at the new width on the next frame. */
-	if (ui->repaint_pending && ui->fullscreen) {
+	/*
+	 * The page has no screen of committed rows to clear: its view is made
+	 * again at the new width on the next frame.
+	 */
+	if (ui->repaint_pending) {
 		ui->repaint_pending = false;
-		ui->frame_pending = true;
-	}
-	/* Clear live surfaces before transcript reflow. */
-	if (ui->repaint_pending &&
-	    fyai_tool_surfaces_active(fyai_ui_ctx(ui))) {
-		ui->repaint_pending = false;
-		fyai_ui_clear_screen(fyai_ui_ctx(ui));
 		ui->frame_pending = true;
 	}
 	if (ui->reflow_pending) {
 		ui->reflow_pending = false;
 		fyai_sink_reflow(fyai_ui_ctx(ui)->out->sink);
 		fyai_sink_bands_reflow(fyai_ui_ctx(ui)->out->sink);
-		ui->frame_pending = true;
-	}
-	if (ui->repaint_pending && !ui->busy) {
-		ui->repaint_pending = false;
-		fyai_ui_clear_screen(fyai_ui_ctx(ui));
-		(void)fyai_display_repaint(fyai_ui_ctx(ui), 0);
 		ui->frame_pending = true;
 	}
 }
@@ -4256,16 +4186,12 @@ int fyai_ui_open(struct fyai_ctx *ctx)
 	 * scrollback. Both select the text of the transcript view and copy it
 	 * through the terminal, as a grabbed mouse takes the selection of the
 	 * terminal. */
-	if (ctx->cfg->screen &&
-	    fy_any_equal(ctx->cfg->screen, "fullscreen", "primary")) {
-		ui->primary = !strcmp(ctx->cfg->screen, "primary");
-		if (!ui->primary)
-			cfg.screen = FYTIM_SCREEN_ALT;
-		cfg.clipboard = true;
-		ui->fullscreen = true;
-		ui->view = fyai_transcript_view_create();
-		if (!ui->view) goto fail;
-	}
+	ui->primary = ctx->cfg->screen && !strcmp(ctx->cfg->screen, "primary");
+	if (!ui->primary)
+		cfg.screen = FYTIM_SCREEN_ALT;
+	cfg.clipboard = true;
+	ui->view = fyai_transcript_view_create();
+	if (!ui->view) goto fail;
 	/* Probe before the UI reads the terminal: the UI would take the
 	 * replies as keys. */
 	term = fyai_terminal_probe(ctx->cfg);
@@ -4422,11 +4348,9 @@ void fyai_ui_close(struct fyai_ctx *ctx)
 	ui->page = NULL;
 	fyai_transcript_view_destroy(ui->view);
 	ui->view = NULL;
-	fyai_transcript_view_destroy(ui->blocks);
 	free(ui->leaving);
 	ui->leaving = NULL;
 	ui->nleaving = 0;
-	ui->blocks = NULL;
 	ui_popup_close(ui);
 	ui_note_clear(ui);
 	free(ui->todo_source);
@@ -4440,7 +4364,6 @@ void fyai_ui_close(struct fyai_ctx *ctx)
 	free(ui->stream_rows.data);
 	free(ui->pane_out.data);
 	free(ui->pane_span_out.data);
-	free(ui->open_row.data);
 	free(ui->pane_kept);
 	ui_preview_clear(ui);
 	/* Nobody can answer a question now. */
@@ -4496,7 +4419,6 @@ void fyai_ui_pane_begin(struct fyai_ctx *ctx)
 	free(ui->pane_kept);
 	ui->pane_kept = NULL;
 	fyai_ui_drain_output(ctx);
-	ui_band_close(ui, &ui->message_band);
 	ui->pane_out.len = 0;
 	fyai_diag_set_bare(true);
 	(void)fyai_diag_take_drained_max();
@@ -4571,7 +4493,7 @@ static void ui_notice_to_transcript(struct fyai_ui *ui,
 	int rc;
 
 	/* The published turn replaces earlier live rows on the next frame. */
-	if (ui->fullscreen && fyai_transcript_view_refresh(fyai_ui_ctx(ui), ui->view,
+	if (fyai_transcript_view_refresh(fyai_ui_ctx(ui), ui->view,
 			fyai_ui_ctx(ui)->cfg->render_width > 0 ?
 			fyai_ui_ctx(ui)->cfg->render_width : ui->render_cols,
 			ui->view_rows))
@@ -4595,8 +4517,8 @@ static void ui_notice_to_transcript(struct fyai_ui *ui,
  * command, which display/command_output places.
  */
 static void ui_pane_place(struct fyai_ui *ui, const char *title, bool error,
-			  enum fyai_error_type level, bool show_output,
-			  bool command, struct fyai_buf *out)
+			  enum fyai_error_type level, bool command,
+			  struct fyai_buf *out)
 {
 	struct fyai_ctx *ctx = fyai_ui_ctx(ui);
 	char *heading;
@@ -4622,27 +4544,8 @@ static void ui_pane_place(struct fyai_ui *ui, const char *title, bool error,
 		free(heading);
 		return;
 	}
-	/* A fullscreen page has no scrollback for a view: it shows it in the
-	 * notice band. */
-	if (!show_output && !error && !ui->fullscreen) {
-		(void)ui_flow_fence(fyai_ui_ctx(ui), FYAI_FLOW_NOTICE);
-		(void)fytim_commit(ui->ft, out->data, out->len);
-		fyai_flow_observe(fyai_sink_flow(fyai_ui_ctx(ui) ? fyai_ui_ctx(ui)->out->sink : NULL),
-				  out->data, out->len);
-		free(heading);
-		return;
-	}
-	/* A fullscreen page shows it above the status, or in its popup. */
-	if (ui->fullscreen) {
-		ui_popup_append(ui, level, heading, out->data, out->len);
-		free(heading);
-		return;
-	}
-	ui->message_band = ui_band_open(ui, FYAI_WORKPANE_TILE_NOTICE, 12);
-	if (ui->message_band) {
-		(void)fytim_workband_set_top(ui->message_band, heading);
-		(void)fytim_workband_set(ui->message_band, out->data, out->len);
-	}
+	/* The page shows it above the status, or in its popup. */
+	ui_popup_append(ui, level, heading, out->data, out->len);
 	free(heading);
 }
 
@@ -4691,7 +4594,6 @@ static void ui_pane_end(struct fyai_ctx *ctx, const char *title, bool error,
 	free(ui->pane_span_out.data);
 	ui->pane_span_out = out;
 	ui->pane_level = level;
-	ui->pane_show_output = show_output;
 	ui->pane_command = command;
 	ui->pane_span = UI_SPAN_ENDING;
 	fyai_uilog_end(ctx, title, error, show_output, command);
@@ -4700,8 +4602,7 @@ static void ui_pane_end(struct fyai_ctx *ctx, const char *title, bool error,
 	/* No entry of the store: a command of a mirror runs here and writes no
 	 * store, so its capture is its output. */
 	if (!shown && fyai_uimodel_mirrored(ctx))
-		ui_pane_place(ui, title, error, level, show_output, command,
-			      &ui->pane_span_out);
+		ui_pane_place(ui, title, error, level, command, &ui->pane_span_out);
 	free(ui->pane_span_out.data);
 	memset(&ui->pane_span_out, 0, sizeof(ui->pane_span_out));
 }
@@ -4744,14 +4645,15 @@ void fyai_ui_log_show(struct fyai_ctx *ctx, const char *title, bool error,
 {
 	struct fyai_ui *ui = ctx ? ctx->screen->ui : NULL;
 	struct fyai_buf out = {0};
-	bool show_output = entry_show_output, command = entry_command;
+	bool command = entry_command;
 
+	/* The page places every result in its log, whatever @entry_show_output. */
+	(void)entry_show_output;
 	if (!ui)
 		return;
 	/* The entry of the span that ends: placed as the span says. */
 	if (ui->pane_span == UI_SPAN_ENDING) {
 		ui->pane_span = UI_SPAN_PLACED;
-		show_output = ui->pane_show_output;
 		command = ui->pane_command;
 	}
 	if (!len)
@@ -4761,7 +4663,7 @@ void fyai_ui_log_show(struct fyai_ctx *ctx, const char *title, bool error,
 			   title ? title : "the command");
 		return;
 	}
-	ui_pane_place(ui, title, error, level, show_output, command, &out);
+	ui_pane_place(ui, title, error, level, command, &out);
 	free(out.data);
 }
 
@@ -4814,11 +4716,6 @@ void fyai_ui_diag_drain(struct fyai_ctx *ctx, const char *title)
 }
 
 bool fyai_ui_active(const struct fyai_ctx *ctx) { return ctx && ctx->screen->ui; }
-
-bool fyai_ui_fullscreen(const struct fyai_ctx *ctx)
-{
-	return ctx && ctx->screen->ui && ctx->screen->ui->fullscreen;
-}
 
 int fyai_ui_external_begin(struct fyai_ctx *ctx)
 {
@@ -4951,8 +4848,7 @@ int fyai_ui_update_prompt_style(struct fyai_ctx *ctx)
 		goto out;
 	ui_prompt_ground(ctx);
 	ground[0] = '\0';
-	if (ui->fullscreen)
-		markdown_fullscreen_ground_sgr(ctx->cfg, ground, sizeof(ground));
+	markdown_fullscreen_ground_sgr(ctx->cfg, ground, sizeof(ground));
 	/* A popup stands on the ground of the page it covers. */
 	res = fytim_set_chrome_style(ui->ft, FYTIM_CHROME_POPUP,
 				     *ground ? ground : NULL);
@@ -5337,13 +5233,6 @@ void fyai_ui_resized(struct fyai_ctx *ctx)
 	ui_rearm(ui);
 }
 
-void fyai_ui_clear_screen(struct fyai_ctx *ctx)
-{
-	if (!fyai_ui_active(ctx) || ctx->screen->ui->capture)
-		return;
-	(void)fytim_clear_screen(ctx->screen->ui->ft);
-}
-
 int fyai_ui_commit(struct fyai_ctx *ctx, const char *buf, size_t len)
 {
 	struct fyai_flow *flow;
@@ -5419,7 +5308,7 @@ void fyai_ui_tail_reflow_reset(struct fyai_ctx *ctx)
 {
 	struct fyai_ui *ui = ctx ? ctx->screen->ui : NULL;
 
-	if (!ui || !ui->fullscreen)
+	if (!ui)
 		return;
 	ui->stream_rows.len = 0;
 	if (ui->stream_rows.data)
@@ -5451,12 +5340,10 @@ int fyai_ui_tail_apply(struct fyai_ctx *ctx, const struct markdown_update *u)
 		fyai_error_check(ctx, rc == FYTIM_OK, err_out,
 				 "could not apply the transcript tail");
 	}
-	if (ui->fullscreen) {
-		rc = ui_stream_apply(ui, u);
-		fyai_error_check(ctx, !rc, err_out,
-				 "could not keep the streaming transcript");
-		ui->frame_pending = true;
-	}
+	rc = ui_stream_apply(ui, u);
+	fyai_error_check(ctx, !rc, err_out,
+			 "could not keep the streaming transcript");
+	ui->frame_pending = true;
 	return 0;
 
 err_out:
@@ -5471,14 +5358,13 @@ void fyai_ui_tail_finish(struct fyai_ctx *ctx, const char *buf, size_t len,
 
 	if (!fyai_ui_active(ctx)) return;
 	ui = ctx->screen->ui;
-	mark = ui->fullscreen ? fyai_transcript_view_live_mark(ui->view) :
-				SIZE_MAX;
+	mark = fyai_transcript_view_live_mark(ui->view);
 	/*
 	 * The rows the renderer froze are not in the healed render. The
-	 * terminal library commits them to the scrollback; a fullscreen page
-	 * keeps them in the stream rows, and they join the live rows here.
+	 * page keeps them in the stream rows, and they join the live rows
+	 * here.
 	 */
-	if (ui->fullscreen && ui->stream_frozen) {
+	if (ui->stream_frozen) {
 		(void)ui_flow_fence(ctx, FYAI_FLOW_PROSE);
 		(void)ui_present(ui, ui->stream_rows.data, ui->stream_frozen);
 		fyai_flow_observe(fyai_sink_flow(ctx->out->sink),
@@ -5545,7 +5431,6 @@ void fyai_ui_set_busy(struct fyai_ctx *ctx, bool busy)
 	if (!busy)
 		ui_blocks_leave(ui);
 	if (busy) {
-		ui->activity_paused = false;
 		ui->activity_phase = -1;
 		ui->busy_since_ms = fyai_event_now_ms();
 		(void)ui_activity_refresh(ui);
@@ -5750,21 +5635,10 @@ bool fyai_ui_tools_inline(const struct fyai_ctx *ctx)
 {
 	const struct fyai_ui *ui = ctx ? ctx->screen->ui : NULL;
 
-	/* A fullscreen page draws a block in its transcript view, an inline
-	 * page under its tail. The band stack draws no block. */
-	return ui && (ui->fullscreen ? ui->view != NULL : ui->page != NULL) &&
+	/* The page draws a block in its transcript view. */
+	return ui && ui->view != NULL &&
 	       ctx->cfg && ctx->cfg->tool_display &&
 	       !strcmp(ctx->cfg->tool_display, "inline");
-}
-
-/* Where the live blocks are kept, made on the first use with @make. */
-static struct fyai_transcript_view *ui_blocks(struct fyai_ui *ui, bool make)
-{
-	if (ui->fullscreen)
-		return ui->view;
-	if (!ui->blocks && make)
-		ui->blocks = fyai_transcript_view_create();
-	return ui->blocks;
 }
 
 /* The start of the last @rows rows of @body, which @len bytes hold. */
@@ -5966,7 +5840,7 @@ static int ui_inline_set(struct fyai_ui *ui, uintptr_t key, const char *head,
 		max_rows = ui_live_level(ui, key, head, hlen, body, blen,
 					 max_rows);
 		if (max_rows < 0) {
-			fyai_transcript_view_block_drop(ui_blocks(ui, false),
+			fyai_transcript_view_block_drop(ui->view,
 							key);
 			ui->frame_pending = true;
 			return 0;
@@ -5977,7 +5851,7 @@ static int ui_inline_set(struct fyai_ui *ui, uintptr_t key, const char *head,
 	if (commit) {
 		if (ui->inline_focus == key)
 			(void)fyai_ui_inline_keys(fyai_ui_ctx(ui), 0, NULL, NULL);
-		fyai_transcript_view_block_drop(ui_blocks(ui, false), key);
+		fyai_transcript_view_block_drop(ui->view, key);
 		if (!fenced && ui_flow_fence(fyai_ui_ctx(ui), FYAI_FLOW_TOOL_HEAD))
 			goto out;
 	} else if (flow && !fenced) {
@@ -6011,7 +5885,7 @@ static int ui_inline_set(struct fyai_ui *ui, uintptr_t key, const char *head,
 		goto out;
 	}
 	ui_block_stays(ui, key);
-	rc = fyai_transcript_view_block_set(ui_blocks(ui, true), key, out.data,
+	rc = fyai_transcript_view_block_set(ui->view, key, out.data,
 					    out.len);
 	if (rc)
 		goto out;
@@ -6285,7 +6159,7 @@ int fyai_ui_inline_keys(struct fyai_ctx *ctx, uintptr_t key,
 		return 0;
 	}
 	if (!fyai_ui_tools_inline(ctx) || !canvas ||
-	    !fyai_transcript_view_has_block(ui_blocks(ui, false), key))
+	    !fyai_transcript_view_has_block(ui->view, key))
 		return -1;
 	/* A tile that held the keys gives them up. */
 	fyai_workpane_clear_focus(ctx->screen->workpane);
@@ -6293,8 +6167,7 @@ int fyai_ui_inline_keys(struct fyai_ctx *ctx, uintptr_t key,
 	ui->inline_keys_fn = cb;
 	ui->inline_keys_data = user;
 	ui_inline_keys_hold(ui);
-	if (ui->fullscreen)
-		fyai_transcript_view_show_block(ui->view, key, ui->view_rows);
+	fyai_transcript_view_show_block(ui->view, key, ui->view_rows);
 	fyai_ui_set_hint(ctx, "Ctrl-] returns to the prompt \xc2\xb7 "
 			 "Ctrl-Tab/Ctrl-T moves focus");
 	ui->frame_pending = true;
@@ -6304,7 +6177,7 @@ int fyai_ui_inline_keys(struct fyai_ctx *ctx, uintptr_t key,
 int fyai_ui_inline_index(struct fyai_ctx *ctx, uintptr_t key)
 {
 	return ctx && ctx->screen->ui ?
-	       fyai_transcript_view_block_index(ui_blocks(ctx->screen->ui, false),
+	       fyai_transcript_view_block_index(ctx->screen->ui->view,
 						key) : -1;
 }
 
@@ -6312,27 +6185,15 @@ bool fyai_ui_inline_pos(struct fyai_ctx *ctx, uintptr_t key, int *rowp,
 			int *colp)
 {
 	struct fyai_ui *ui = ctx ? ctx->screen->ui : NULL;
-	struct fyai_transcript_view *v;
 	int row, col, height, top;
 
 	if (!ui || !ui->page)
 		return false;
-	v = ui_blocks(ui, false);
-	if (ui->fullscreen) {
-		if (!fyai_page_region(ui->page, "transcript", &row, &col,
-				      &height) ||
-		    !fyai_transcript_view_block_top(v, key, height, &top))
-			return false;
-		*rowp = row + top;
-		*colp = col;
-		return true;
-	}
-	/* An inline page draws the blocks at the bottom of its tail. */
-	if (!fyai_page_region(ui->page, "tail", &row, &col, &height) ||
-	    !fyai_transcript_view_block_top(v, key,
-			(int)fyai_transcript_view_rows(v), &top))
+	if (!fyai_page_region(ui->page, "transcript", &row, &col,
+			      &height) ||
+	    !fyai_transcript_view_block_top(ui->view, key, height, &top))
 		return false;
-	*rowp = row + height - ((int)fyai_transcript_view_rows(v) - top);
+	*rowp = row + top;
 	*colp = col;
 	return true;
 }
@@ -6399,7 +6260,7 @@ void fyai_ui_inline_drop(struct fyai_ctx *ctx, uintptr_t key)
 	 * The rows of a call that ended are presented after its block goes:
 	 * the block keeps its place until they come, or the turn ends.
 	 */
-	if (ui->busy && fyai_transcript_view_has_block(ui_blocks(ui, false), key)) {
+	if (ui->busy && fyai_transcript_view_has_block(ui->view, key)) {
 		ui_block_stays(ui, key);
 		leaving = realloc(ui->leaving,
 				  (ui->nleaving + 1) * sizeof(*leaving));
@@ -6411,7 +6272,7 @@ void fyai_ui_inline_drop(struct fyai_ctx *ctx, uintptr_t key)
 		}
 	}
 	fyai_diag_tracef("ui", "block ends");
-	fyai_transcript_view_block_drop(ui_blocks(ui, false), key);
+	fyai_transcript_view_block_drop(ui->view, key);
 	ui->frame_pending = true;
 }
 
@@ -6429,7 +6290,7 @@ void fyai_ui_tool_begin(struct fyai_ctx *ctx, const char *title)
 	ui = ctx->screen->ui;
 	ui_band_close(ui, &ui->tool_band);
 	if (ui->tool_mode == UI_TOOL_INLINE)
-		fyai_transcript_view_block_drop(ui_blocks(ui, false),
+		fyai_transcript_view_block_drop(ui->view,
 						(uintptr_t)&ui->tool_band);
 	ui->tool_mode = UI_TOOL_IDLE;
 	ui_tool_text_free(ui);
@@ -6747,6 +6608,21 @@ void fyai_ui_surface_commit(struct fyai_ctx *ctx, struct fytim_surface *sf)
 	(void)fytim_surface_commit(sf);
 	if (ui)
 		fyai_workpane_release(ctx->screen->workpane);
+}
+
+/*
+ * Retire the tile of a program that ended. A page holds the block of the call
+ * in its transcript, and the last screen of the program is not written to the
+ * terminal again, where it would stand twice; without a page it is.
+ */
+void fyai_ui_surface_retire(struct fyai_ctx *ctx, struct fytim_surface *sf)
+{
+	struct fyai_ui *ui = ctx ? ctx->screen->ui : NULL;
+
+	if (ui && ui->page)
+		fyai_ui_surface_close(ctx, sf);
+	else
+		fyai_ui_surface_commit(ctx, sf);
 }
 
 int fyai_ui_surface_resize(struct fytim_surface *sf, int rows, int cols)

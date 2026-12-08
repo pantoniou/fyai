@@ -629,7 +629,7 @@ int markdown_fullscreen_ground_test(void)
 	FYAI_TCHECK(!markdown_fullscreen_ground_sgr(&cfg, sgr, sizeof(sgr)));
 	FYAI_TCHECK(!*sgr);
 	cfg.theme_ground = "theme";
-	cfg.screen = "inline";
+	cfg.screen = "primary";
 	FYAI_TCHECK(!markdown_fullscreen_ground_sgr(&cfg, sgr, sizeof(sgr)));
 	cfg.screen = "fullscreen";
 	cfg.color = "off";

@@ -49,45 +49,28 @@ page:
 
 pages:
   session:
-    # The page stands inline under the scrollback, or takes the whole screen.
-    - switch: screen.mode
+    # A popup of a result covers the whole screen until it closes.
+    - switch: popup.mode
       cases:
-        inline:
+        closed:
           body:
-            - page: inline
-        fullscreen:
+            - if: pane.normal
+              page: fullscreen
+            - if: pane.full
+              page: tile_full
+        open:
+          keys:
+            Escape: popup.close
+            Enter: popup.close
+            q: popup.close
+            l: popup.level
+            x: popup.clear
+            Up: "popup.scroll:up"
+            Down: "popup.scroll:down"
           body:
-            # A popup of a result covers the whole screen until it closes.
-            - switch: popup.mode
-              cases:
-                closed:
-                  body:
-                    - if: pane.normal
-                      page: fullscreen
-                    - if: pane.full
-                      page: tile_full
-                open:
-                  keys:
-                    Escape: popup.close
-                    Enter: popup.close
-                    q: popup.close
-                    l: popup.level
-                    x: popup.clear
-                    Up: "popup.scroll:up"
-                    Down: "popup.scroll:down"
-                  body:
-                    - page: popup
+            - page: popup
 
-  # Inline: the tail of the transcript, then the chrome.
-  inline:
-    - tight: true
-    - if: tail.shown
-      slot: { id: tail, rows: "{tail.rows}" }
-    - if: pane.side
-      markup: pane.grid_source
-    - page: chrome
-
-  # Fullscreen: committed rows and the live tail share one viewport.
+  # Committed rows and the live rows share one viewport.
   fullscreen:
     - tight: true
     # In a side layout the transcript stands in a grid beside the tiles.
@@ -108,7 +91,7 @@ pages:
             items:
               - text: "{glyphs.expand} or Ctrl-] returns to the page"
 
-  # The pane, the header, the input area and the status, in either screen.
+  # The pane, the header, the input area and the status.
   chrome:
     - if: todo.shown
       drop: 0

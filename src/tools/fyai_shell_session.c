@@ -1076,7 +1076,7 @@ static void fyai_shell_session_display_finish(struct fyai_shell_session *sess)
 		return;
 	}
 	fyai_surface_retire_zoom(fyai_shell_session_ctx(sess), sess->surface);
-	fyai_ui_surface_commit(fyai_shell_session_ctx(sess), sess->surface);
+	fyai_ui_surface_retire(fyai_shell_session_ctx(sess), sess->surface);
 	sess->surface = NULL;
 	fyai_ui_wake(fyai_shell_session_ctx(sess));
 }

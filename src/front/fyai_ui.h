@@ -42,8 +42,6 @@ bool fyai_ui_active(const struct fyai_ctx *ctx);
 
 /* Whether the terminal takes 24-bit colour. True without a display. */
 bool fyai_ui_truecolor(const struct fyai_ctx *ctx);
-/* Whether the UI stands on the alternate screen with a fullscreen page. */
-bool fyai_ui_fullscreen(const struct fyai_ctx *ctx);
 char *fyai_ui_readline(struct fyai_ctx *ctx);
 char *fyai_ui_take_line(struct fyai_ctx *ctx);
 /* The head of the input queue. The line stays queued. */
@@ -65,8 +63,6 @@ void fyai_ui_history_save(struct fyai_ctx *ctx, const char *path,
 int fyai_ui_tty_fd(const struct fyai_ctx *ctx);
 /* Schedule a frame after a terminal resize. */
 void fyai_ui_resized(struct fyai_ctx *ctx);
-/* Clear the display screen without clearing terminal scrollback. */
-void fyai_ui_clear_screen(struct fyai_ctx *ctx);
 int fyai_ui_commit(struct fyai_ctx *ctx, const char *buf, size_t len);
 /*
  * Present @buf as the continuation of the current unit, or keep it for the
@@ -152,8 +148,7 @@ int fyai_ui_external_end(struct fyai_ctx *ctx);
 /* Create an independent text tile in the work pane. */
 /*
  * Whether the live output of a shell or agent call goes into the transcript at
- * the position of the call: display/tool_display is inline on a fullscreen
- * page.
+ * the position of the call: display/tool_display is inline.
  */
 bool fyai_ui_tools_inline(const struct fyai_ctx *ctx);
 /*
@@ -341,6 +336,7 @@ int fyai_ui_append_shell_command(struct fyai_cfg *cfg,
 
 /* Keep the last screen: it goes into the transcript and @sf is retired. */
 void fyai_ui_surface_commit(struct fyai_ctx *ctx, struct fytim_surface *sf);
+void fyai_ui_surface_retire(struct fyai_ctx *ctx, struct fytim_surface *sf);
 /* Zoom one tile to the pane; NULL restores the grid. */
 int fyai_ui_surface_zoom(struct fyai_ctx *ctx, struct fytim_surface *sf);
 
