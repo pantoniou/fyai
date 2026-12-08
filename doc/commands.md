@@ -2240,21 +2240,26 @@ a different absolute path, with Seatbelt confinement. Session entry,
 
 play or inspect a recording of a session
 
-**Usage:** `fyai cast {info|markers|play} ...`
+**Usage:** `fyai cast {grep|info|markers|play|screen} ...`
 
 A recording is the file that `--cast FILE` writes: what the terminal
 showed, and markers of what the program did. `play` shows it again in
 this terminal, `markers` lists the markers with their time, and `info`
 shows the header, which says what the program knew when it started.
+`screen` and `grep` play it into a screen model, for a test or a
+script: `screen` writes the screen at a marker, and `grep` finds text
+that the screen showed.
 
 
 ### Commands
 
 | Command | Description |
 | --- | --- |
+| `grep` | find text that a recording showed |
 | `info` | show the header of a recording |
 | `markers` | list the markers of a recording |
 | `play` | play a recording in this terminal |
+| `screen` | show the screen of a recording at a marker or at the end |
 
 **See also:** `fyai help list`
 
@@ -2332,6 +2337,75 @@ Show the size, the time and the command of the recording, and what the program k
 
 | Option | Description |
 | --- | --- |
+| `--output FORMAT` | write the result as markdown, json, or yaml; see `help output` |
+| `-h`, `--help` | show this help |
+
+## fyai cast screen
+
+show the screen of a recording at a marker or at the end
+
+**Usage:** `fyai cast screen [--at MARKER] [--time SECONDS] [--mask PATTERN] [--text] FILE`
+
+Play the recording into the screen model of the PTY driver, without
+the timing, and write the screen as it was when the marker `--at` was
+recorded, or at the end. A marker is named by its whole label, or by
+the label up to a colon: `step 7` is the marker of step 7 of a PTY
+script, which is recorded before the step acts. `--time` stops at a
+time instead, such as one that `cast grep` showed. A program that
+leaves the alternate screen at its end leaves it blank, so the end
+is rarely the screen to look at. The screen is written
+as a checkpoint (see doc/pty-driver.md): the rows that left the top,
+the rows, their styles and the cursor. A `--mask` pattern hides the
+text that differs by design. With `--text`, write only the text of
+each row.
+
+
+### Arguments
+
+| Argument | Description |
+| --- | --- |
+| `FILE` | the recording |
+
+### Options
+
+| Option | Description |
+| --- | --- |
+| `--at MARKER` | the marker at which to stop |
+| `--time SECONDS` | the time in seconds at which to stop, as `cast markers` and `cast grep` show it |
+| `--mask PATTERN` | an extended regular expression whose matches are written as '?' |
+| `--text` | write only the text of the rows |
+| `--output FORMAT` | write the result as markdown, json, or yaml; see `help output` |
+| `-h`, `--help` | show this help |
+
+## fyai cast grep
+
+find text that a recording showed
+
+**Usage:** `fyai cast grep [--from MARKER] [--to MARKER] [--whole] FILE TEXT`
+
+Play the recording into the screen model of the PTY driver, without
+the timing, and look for TEXT after each output: on the screen, in a
+row that left the top, or in a row that an erase removed. Text that
+was shown and drawn over still counts. `--from` and `--to` bound the
+search with markers, named as for `cast screen`; what left the screen
+before `--from` does not count. Show the time and the last marker at
+which TEXT was found, or fail.
+
+
+### Arguments
+
+| Argument | Description |
+| --- | --- |
+| `FILE` | the recording |
+| `TEXT` | the text to find |
+
+### Options
+
+| Option | Description |
+| --- | --- |
+| `--from MARKER` | the marker at which to start |
+| `--to MARKER` | the marker at which to stop |
+| `--whole` | a row must hold TEXT alone, with the blanks at its ends removed |
 | `--output FORMAT` | write the result as markdown, json, or yaml; see `help output` |
 | `-h`, `--help` | show this help |
 

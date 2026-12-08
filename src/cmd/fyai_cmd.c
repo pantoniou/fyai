@@ -85,6 +85,8 @@ static const struct {
 	{ "sandbox_apparmor",	fyai_cmd_sandbox_apparmor },
 	{ "cast_play",		fyai_cmd_cast_play },
 	{ "cast_markers",	fyai_cmd_cast_markers },
+	{ "cast_screen",	fyai_cmd_cast_screen },
+	{ "cast_grep",		fyai_cmd_cast_grep },
 	{ "cast_info",		fyai_cmd_cast_info },
 	{ "history",		fyai_cmd_history },
 	{ "reset",		fyai_cmd_reset },

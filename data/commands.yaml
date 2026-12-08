@@ -2562,6 +2562,9 @@ commands:
       showed, and markers of what the program did. `play` shows it again in
       this terminal, `markers` lists the markers with their time, and `info`
       shows the header, which says what the program knew when it started.
+      `screen` and `grep` play it into a screen model, for a test or a
+      script: `screen` writes the screen at a marker, and `grep` finds text
+      that the screen showed.
     surfaces: [cli]
     see_also: [list]
     commands:
@@ -2650,6 +2653,96 @@ commands:
         render:
           table:
             title: Recording
+            key_header: Field
+            value_header: Value
+      - command: screen
+        title: show the screen of a recording at a marker or at the end
+        description: |
+          Play the recording into the screen model of the PTY driver, without
+          the timing, and write the screen as it was when the marker `--at` was
+          recorded, or at the end. A marker is named by its whole label, or by
+          the label up to a colon: `step 7` is the marker of step 7 of a PTY
+          script, which is recorded before the step acts. `--time` stops at a
+          time instead, such as one that `cast grep` showed. A program that
+          leaves the alternate screen at its end leaves it blank, so the end
+          is rarely the screen to look at. The screen is written
+          as a checkpoint (see doc/pty-driver.md): the rows that left the top,
+          the rows, their styles and the cursor. A `--mask` pattern hides the
+          text that differs by design. With `--text`, write only the text of
+          each row.
+        handler: cast_screen
+        flags: [no-storage]
+        arguments:
+          type: object
+          additionalProperties: false
+          required: [file]
+          properties:
+            file:
+              type: string
+              description: the recording
+              x-fyai-positional: 0
+              x-fyai-meta: FILE
+              x-fyai-complete: file
+            at:
+              type: string
+              description: the marker at which to stop
+              x-fyai-meta: MARKER
+            time:
+              type: number
+              minimum: 0
+              description: the time in seconds at which to stop, as `cast markers` and `cast grep` show it
+              x-fyai-meta: SECONDS
+            mask:
+              type: array
+              items: {type: string}
+              description: an extended regular expression whose matches are written as '?'
+              x-fyai-repeat: true
+              x-fyai-meta: PATTERN
+            text:
+              type: boolean
+              description: write only the text of the rows
+      - command: grep
+        title: find text that a recording showed
+        description: |
+          Play the recording into the screen model of the PTY driver, without
+          the timing, and look for TEXT after each output: on the screen, in a
+          row that left the top, or in a row that an erase removed. Text that
+          was shown and drawn over still counts. `--from` and `--to` bound the
+          search with markers, named as for `cast screen`; what left the screen
+          before `--from` does not count. Show the time and the last marker at
+          which TEXT was found, or fail.
+        handler: cast_grep
+        flags: [no-storage]
+        arguments:
+          type: object
+          additionalProperties: false
+          required: [file, text]
+          properties:
+            file:
+              type: string
+              description: the recording
+              x-fyai-positional: 0
+              x-fyai-meta: FILE
+              x-fyai-complete: file
+            text:
+              type: string
+              description: the text to find
+              x-fyai-positional: 1
+              x-fyai-meta: TEXT
+            from:
+              type: string
+              description: the marker at which to start
+              x-fyai-meta: MARKER
+            to:
+              type: string
+              description: the marker at which to stop
+              x-fyai-meta: MARKER
+            whole:
+              type: boolean
+              description: a row must hold TEXT alone, with the blanks at its ends removed
+        render:
+          table:
+            title: Found
             key_header: Field
             value_header: Value
 

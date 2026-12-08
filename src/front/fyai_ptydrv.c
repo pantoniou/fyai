@@ -1861,7 +1861,10 @@ int fyai_ptydrv_run(struct fyai_ctx *ctx, struct fy_generic_builder *gb,
 				d.snapshot_taken = true;
 	}
 	if (cast) {
-		d.cast = fyai_cast_open(ctx, cast, d.cols, d.rows, argv[0], fy_invalid);
+		/* What a replay needs to draw the screen as the driver saw it. */
+		d.cast = fyai_cast_open(ctx, cast, d.cols, d.rows, argv[0],
+					d.emoji_narrow ? fy_mapping(gb, "emoji_vs", "narrow")
+						       : fy_invalid);
 		if (!d.cast)
 			goto out;
 	}
