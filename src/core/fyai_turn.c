@@ -404,12 +404,18 @@ fy_generic fyai_turn_wire(struct fy_generic_builder *gb, fy_generic turn)
 		fy_sequence(gb, fy_mapping(gb, "role", "user",
 					   "content", user)) :
 		fy_seq_empty;
-	/* The calls go with their outputs: a replay counts the calls that
-	 * store no result fragment. */
+	/*
+	 * The calls go with their outputs: a replay counts the calls that
+	 * store no result fragment. The replies of the model go too: an
+	 * exchange whose display records do not cover it, such as one that
+	 * a restart split, is rebuilt from its messages, and its answer is
+	 * one of them.
+	 */
 	fy_foreach(message, fy_get(turn, "messages", fy_seq_empty)) {
 		type = fy_get(message, "type", fy_invalid);
 		if (fyai_item_type_is_call(type) ||
-		    fyai_item_type_is_call_output(type))
+		    fyai_item_type_is_call_output(type) ||
+		    fy_equal(fy_get(message, "role", fy_invalid), "assistant"))
 			messages = fy_append(gb, messages, message);
 	}
 	return fy_mapping(gb, "messages", messages, "display_outputs", outputs);
