@@ -3794,6 +3794,12 @@ static enum fyai_event_action ui_service_frame(struct fyai_ui *ui)
 static void ui_event_line(struct fyai_ui *ui, const struct fytim_event *ev)
 {
 	ui_message_clear(ui);
+	/*
+	 * A submitted line is typed input too. No frame has to show it first,
+	 * so the next frame cannot tell by the input that the user typed.
+	 */
+	if (ui->note_nlines && !ui_line_blank(ev->text))
+		ui_note_clear(ui);
 	/* A form of this process takes the line first: a command of the view
 	 * that asks for input, and the browser. */
 	if (fyai_cmd_session_input(fyai_ui_ctx(ui), ev->text))
