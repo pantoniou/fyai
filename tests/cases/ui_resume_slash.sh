@@ -25,6 +25,9 @@ steps:
   - wait: "/resume newer"
     timeout: session
   - type: say hello
+  - wait-file: "${TEST_DIR}/served"
+    equals: "1"
+    timeout: session
   - wait-screen: Hello from the mock provider.
 PTY
 mock_stop 1
@@ -39,7 +42,8 @@ assert_state_absent "Hello from the mock provider." -b main dump state
 # The needle matches bytes before the frame that holds them ends, so each key
 # waits for the picker on the screen: a wait-gone on a picker not yet drawn
 # passes at once, and the keys after it reach the old picker.
-# The new mock provider listens on another port.
+# The resumed session shows its stored reply, so the wait is on the mock having
+# served the new turn. The new mock provider listens on another port.
 mock_start chat_basic.json
 run_fyai -b newer --set "api_url=$MOCK_URL/v1/chat/completions"
 assert_status 0
@@ -57,6 +61,9 @@ steps:
   - write: "\r"
   - wait-gone: toggle foreign sessions
   - type: say hello
+  - wait-file: "${TEST_DIR}/served"
+    equals: "1"
+    timeout: session
   - wait-screen: Hello from the mock provider.
 PTY
 mock_stop 1
