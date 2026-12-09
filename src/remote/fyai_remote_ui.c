@@ -97,6 +97,10 @@ struct remote_ui_command {
 	char id[48];			/* the request id */
 	char record[48];		/* the request id of its fyai_record */
 	char *line;
+	char *branch;			/* the branch it ran on */
+	char *output;			/* what the transcript took of it */
+	bool moved;			/* the head left its line meanwhile */
+	bool superseded;		/* a turn started since it was sent */
 };
 
 #define REMOTE_UI_COMMANDS_MAX	32
@@ -1023,9 +1027,15 @@ static void remote_ui_commands_settle(struct fyai_remote_ui *view)
 	for (c = view->commands; c; c = c->next)
 		n++;
 	fyai_diag_tracef("sync", "client: %zu commands in flight", n);
-	if (fyai_uistores_commands_in_flight(ctx) && !n)
-		fyai_ui_wake(ctx);
 	fyai_uistores_set_commands_in_flight(ctx, n);
+	if (n)
+		return;
+	/*
+	 * The view takes the head now: what it drops and no stored turn
+	 * holds is shown again.
+	 */
+	fyai_ui_held_replay(ctx, false);
+	fyai_ui_wake(ctx);
 }
 
 static void remote_ui_command_drop(struct remote_ui_command **link)
@@ -1034,6 +1044,8 @@ static void remote_ui_command_drop(struct remote_ui_command **link)
 
 	*link = c->next;
 	free(c->line);
+	free(c->branch);
+	free(c->output);
 	free(c);
 }
 
@@ -1063,7 +1075,10 @@ static void remote_ui_command_add(struct fyai_remote_ui *view, const char *line)
 	snprintf(c->id, sizeof(c->id), "ui-fyai_command-%llu",
 		 view->requests + 1);
 	c->line = strdup(line);
-	if (!c->line) {
+	c->branch = strdup(fyai_ctx_branch(fyai_remote_ui_ctx(view)));
+	if (!c->line || !c->branch) {
+		free(c->line);
+		free(c->branch);
 		free(c);
 		return;
 	}
@@ -1127,8 +1142,11 @@ static void remote_ui_log_kept(void *data, const char *request, char *kept)
 	if (!request || !kept)
 		goto out;
 	link = remote_ui_command_find(view, request, false);
-	if (link && (*link)->state == REMOTE_UI_COMMAND_RUNNING)
+	if (link && (*link)->state == REMOTE_UI_COMMAND_RUNNING) {
+		free((*link)->output);
+		(*link)->output = strdup(kept);
 		remote_ui_command_store(view, *link, kept);
+	}
 out:
 	free(kept);
 }
@@ -1157,8 +1175,20 @@ static void remote_ui_command_reply(struct fyai_remote_ui *view,
 			remote_ui_command_drop(link);
 		break;
 	case REMOTE_UI_COMMAND_STORING:
-		if (record)
-			remote_ui_command_drop(link);
+		if (!record)
+			break;
+		/*
+		 * The worker stores the record on the line the command ran
+		 * on. A command that moved the head to another line or the
+		 * session to another branch, such as /rewind or /checkout,
+		 * is not in the turns the view shows next: its output is
+		 * shown again after them.
+		 */
+		if (c->output && !c->superseded && (c->moved ||
+		    strcmp(c->branch, fyai_ctx_branch(fyai_remote_ui_ctx(view)))))
+			fyai_ui_held_add(fyai_remote_ui_ctx(view), c->output,
+					 strlen(c->output));
+		remote_ui_command_drop(link);
 		break;
 	}
 	remote_ui_commands_settle(view);
@@ -1286,6 +1316,7 @@ static int remote_ui_history(struct fyai_remote_ui *view, fy_generic response)
 	const char *base_id = fy_is_string(base) ? fy_castp(&base, "") : NULL;
 	bool fresh = !gb, first, dropped = false;
 	size_t k, held = view->nturns;
+	struct remote_ui_command *c;
 
 	if (view->epoch && strcmp(view->epoch, epoch)) {
 		view->nturns = 0;
@@ -1372,7 +1403,7 @@ static int remote_ui_history(struct fyai_remote_ui *view, fy_generic response)
 	/* A session opens on the screen its conversation left. After that,
 	 * the stored turns replace the live rows as a published turn replaces
 	 * them in a local session: the transcript view reads them on its next
-	 * frame, and an inline screen keeps the rows it committed. */
+	 * frame. */
 	if (!view->opened && remote_ui_display_open(view)) {
 		if (gb != view->history_gb) {
 			/* The arena no longer names the builder that goes. */
@@ -1391,14 +1422,24 @@ static int remote_ui_history(struct fyai_remote_ui *view, fy_generic response)
 		view->history_gb = gb;
 	}
 	if (dropped) {
-		/* The head moved to another line, as a command of a local
-		 * session moves it: the screen is made again. */
+		/* The records of the commands in flight go to the line left. */
+		for (c = view->commands; c; c = c->next)
+			c->moved = true;
+		/*
+		 * The head moved to another line, as a command of a local
+		 * session moves it: the screen is made again.
+		 */
 		fyai_ui_repaint(ctx);
 	}
 	if (first) {
 		fyai_interactive_recap(ctx);
 		fyai_ui_drain_output(ctx);
 	}
+	/*
+	 * The stored turns replace the live rows: what the client said
+	 * since, such as that the session restarted, is shown again.
+	 */
+	fyai_ui_held_replay(ctx, true);
 	return 0;
 err:
 	return -1;
@@ -1895,6 +1936,7 @@ int fyai_remote_ui_step(struct fyai_remote_ui *view)
 	bool delivered;
 	char *line;
 	const char *head;
+	struct remote_ui_command *pc;
 	int rc, rows, cols;
 
 	if (view->failed)
@@ -2028,6 +2070,15 @@ int fyai_remote_ui_step(struct fyai_remote_ui *view)
 			if (remote_ui_command_transcript(view, line))
 				remote_ui_command_echo(view, line);
 			remote_ui_command_add(view, line);
+		}
+		/*
+		 * A message to the model starts a turn, which the held output
+		 * stood before; the busy state may come and go unseen.
+		 */
+		if (line[0] != '/') {
+			fyai_ui_held_drop(ctx);
+			for (pc = view->commands; pc; pc = pc->next)
+				pc->superseded = true;
 		}
 		rc = line[0] == '/' ?
 			remote_ui_request(view, "fyai_command",

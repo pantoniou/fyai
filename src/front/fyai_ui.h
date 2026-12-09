@@ -56,6 +56,24 @@ bool fyai_ui_has_line(struct fyai_ctx *ctx);
 void fyai_ui_quit_request(struct fyai_ctx *ctx);
 bool fyai_ui_quit_requested(const struct fyai_ctx *ctx);
 void fyai_ui_drain_output(struct fyai_ctx *ctx);
+/*
+ * Present again the status and the diagnostics that the error spool showed
+ * while no turn ran, after stored turns replaced the live rows that held
+ * them: a client that receives the turns of its worker calls it after each
+ * sync, with @wiped set when the sync replaced the live rows. What is
+ * held stays held, so a second sync shows it again; it is not presented twice
+ * on the rows it already stands on. A turn that starts forgets it: it stood
+ * before the turn.
+ */
+void fyai_ui_held_replay(struct fyai_ctx *ctx, bool wiped);
+/*
+ * Add @text to what fyai_ui_held_replay() presents: output that no stored
+ * turn will hold, such as that of a command whose record went to the branch
+ * the session left.
+ */
+void fyai_ui_held_add(struct fyai_ctx *ctx, const char *text, size_t len);
+/* Forget what fyai_ui_held_replay() holds: a turn is about to start. */
+void fyai_ui_held_drop(struct fyai_ctx *ctx);
 void fyai_ui_history_load(struct fyai_ctx *ctx, const char *path);
 void fyai_ui_history_save(struct fyai_ctx *ctx, const char *path,
 			  const char *line);

@@ -5777,7 +5777,15 @@ static int sdk_cmd_serve(struct sdk_server *srv)
 		}
 		/* An async command holds the inputs behind it. */
 		if (ctx->screen->cmd_call) {
-			if (fyai_cmd_session_step(ctx)) {
+			/*
+			 * The entry of the log names the command, as the entry
+			 * of a command that ends at once does: the client
+			 * stores the output that it drew with the command.
+			 */
+			fyai_uilog_request(ctx, srv->command_id);
+			rc = fyai_cmd_session_step(ctx);
+			fyai_uilog_request(ctx, NULL);
+			if (rc) {
 				sdk_respond(srv, fy_value(fyai_ctx_transient_gb(
 					ctx), srv->command_id), fy_invalid, NULL);
 				free(srv->command_id);

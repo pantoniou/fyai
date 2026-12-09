@@ -136,6 +136,13 @@ struct fyai_ui {
 	struct fyai_event_source *input_src, *timer_src;
 	struct ui_line *head, **tail;
 	struct ui_spool out, err;
+	/*
+	 * What the error spool presented while no turn ran: the status and
+	 * the diagnostics of a client, which stored turns that arrive later
+	 * replace with the other live rows (fyai_ui_held_replay()).
+	 */
+	struct fyai_buf held;
+	bool held_shown;		/* the live rows show it now */
 	int tty_fd;
 	const char *saved_color;
 	volatile bool ready;
@@ -1439,6 +1446,9 @@ static void spool_drain(struct fyai_ui *ui, struct ui_spool *s)
 	if (out.len) {
 		/* Spooled bytes continue the current unit and take no separation. */
 		(void)ui_present(ui, out.data, out.len);
+		if (s == &ui->err && !ui->busy &&
+		    fyai_buf_append_data(&ui->held, out.data, out.len))
+			fyai_warning(fyai_ui_ctx(ui), "could not keep a status line");
 		fyai_flow_observe(fyai_sink_flow(fyai_ui_ctx(ui) ? fyai_ui_ctx(ui)->out->sink : NULL),
 				  out.data, out.len);
 	}
@@ -1471,6 +1481,61 @@ void fyai_ui_drain_output(struct fyai_ctx *ctx)
 	fflush(stdout); fflush(stderr);
 	spool_drain(ui, &ui->out);
 	spool_drain(ui, &ui->err);
+}
+
+void fyai_ui_held_add(struct fyai_ctx *ctx, const char *text, size_t len)
+{
+	struct fyai_ui *ui = ctx ? ctx->screen->ui : NULL;
+
+	if (!ui || !len)
+		return;
+	ui->held_shown = false;
+	if (fyai_buf_append_data(&ui->held, text, len) ||
+	    (text[len - 1] != '\n' && fyai_buf_append_data(&ui->held, "\n", 1)))
+		fyai_warning(ctx, "could not keep the output of a command");
+}
+
+void fyai_ui_held_drop(struct fyai_ctx *ctx)
+{
+	struct fyai_ui *ui = ctx ? ctx->screen->ui : NULL;
+
+	if (!ui)
+		return;
+	ui->held.len = 0;
+	ui->held_shown = false;
+}
+
+void fyai_ui_held_replay(struct fyai_ctx *ctx, bool wiped)
+{
+	struct fyai_ui *ui = ctx ? ctx->screen->ui : NULL;
+
+	/*
+	 * With nothing held, the next frame takes the head as it does for
+	 * any turn.
+	 */
+	if (!ui || !ui->held.len)
+		return;
+	/*
+	 * Stored turns that replaced the live rows again wiped it: it is shown
+	 * again, and kept for the next one.
+	 */
+	if (wiped)
+		ui->held_shown = false;
+	if (ui->held_shown)
+		return;
+	fyai_ui_drain_output(ctx);
+	/* The stored turns replace the live rows now, not on the next frame. */
+	if (fyai_transcript_view_refresh(ctx, ui->view,
+			ctx->cfg->render_width > 0 ? ctx->cfg->render_width :
+			ui->render_cols, ui->view_rows))
+		fyai_warning(ctx, "could not refresh the transcript for the status");
+	/* Rows that stayed, as while a command waits for its turn, are shown. */
+	if (fyai_transcript_view_live_mark(ui->view) != 0)
+		return;
+	ui->held_shown = true;
+	(void)ui_flow_fence(ctx, FYAI_FLOW_NOTICE);
+	if (ui_present(ui, ui->held.data, ui->held.len))
+		fyai_warning(ctx, "could not draw the status again");
 }
 
 /* The rows from @mark were made from @md: a change of width makes them
@@ -4365,6 +4430,7 @@ void fyai_ui_close(struct fyai_ctx *ctx)
 	free(ui->pane_out.data);
 	free(ui->pane_span_out.data);
 	free(ui->pane_kept);
+	free(ui->held.data);
 	ui_preview_clear(ui);
 	/* Nobody can answer a question now. */
 	while (ui->questions) {
@@ -5431,6 +5497,9 @@ void fyai_ui_set_busy(struct fyai_ctx *ctx, bool busy)
 	if (!busy)
 		ui_blocks_leave(ui);
 	if (busy) {
+		/* A turn starts: what it replaces is its own to show again. */
+		ui->held.len = 0;
+		ui->held_shown = false;
 		ui->activity_phase = -1;
 		ui->busy_since_ms = fyai_event_now_ms();
 		(void)ui_activity_refresh(ui);
