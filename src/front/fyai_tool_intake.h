@@ -16,9 +16,8 @@ enum fyai_tool_intake_state {
 /*
  * Live indicator shown while the model streams a tool call: a band displaying
  * the call title and accumulated argument size. The title incorporates the
- * initial complete scalar argument values (such as a shell description). Like
- * a shell band, it opens after display/work_open_delay_ms in the work pane or
- * immediately inline, so short calls do not flash. Owned by a stream response.
+ * initial complete scalar argument values (such as a shell description). The row appears after display/work_open_delay_ms if
+ * the call is still streaming. A stream response owns the indicator.
  */
 struct fyai_tool_intake *fyai_tool_intake_create(struct fyai_ctx *ctx);
 
