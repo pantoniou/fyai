@@ -275,6 +275,24 @@ int view_fs_refusals(void)
 		CHECK(rc && errno == ENOTSUP);
 	}
 
+	/* A FIFO found below a directory root is left out; it does not fail the walk. */
+	CHECK(!mkdirat(tree.source, "dir", 0755));
+	CHECK(!mkfifoat(tree.source, "dir/pipe", 0600));
+	put(tree.source, "dir/kept", "data", 0644);
+	{
+		const char *const dir[] = { "dir" };
+
+		memset(&stream, 0, sizeof(stream));
+		rc = fyai_view_fs_pack(tree.source, dir, NULL, 1, stream_emit, &stream, error, sizeof(error));
+		CHECK(!rc);
+		rc = fyai_view_fs_unpack(tree.destination, stream_fill, &stream, error, sizeof(error));
+		CHECK(!rc);
+		CHECK(!fstatat(tree.destination, "dir/kept", &st, 0));
+		CHECK(fstatat(tree.destination, "dir/pipe", &st, 0) && errno == ENOENT);
+		free(stream.data);
+		stream.data = NULL;
+	}
+
 	/* A symlink in the path is not followed, and so the root cannot be left. */
 	snprintf(outside, sizeof(outside), "%s", tree.base);
 	CHECK(!symlinkat(outside, tree.source, "link"));
