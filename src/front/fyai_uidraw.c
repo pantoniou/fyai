@@ -525,6 +525,8 @@ static void uidraw_band_end(struct fyai_ctx *ctx, struct uidraw_band *b,
 				     &meter);
 	else if (!strcmp(state, "committed"))
 		fyai_sink_band_commit(b->band);
+	else if (!b->shared && !strcmp(state, "discarded"))
+		fyai_sink_band_discard(b->band);
 	else if (!b->shared)
 		fyai_sink_band_destroy(b->band);
 }

@@ -991,6 +991,7 @@ struct fyai_sink_band {
 	char *margin;
 	struct fyai_buf body;
 	enum sink_band_paint paint;
+	bool discard;	/* destroyed with no rows to follow it */
 
 	/* Renders the rows again at a new width. NULL presents the kept
 	 * paint again. */
@@ -1277,8 +1278,12 @@ static void sink_term_band_destroy(struct fyai_sink_band *b)
 		return;
 	if (b->wb)
 		fyai_ui_work_tile_destroy(fyai_sink_band_ctx(b), b->wb, false);
-	if (b->kind == SINK_BAND_INLINE)
-		fyai_ui_inline_drop(fyai_sink_band_ctx(b), (uintptr_t)b);
+	if (b->kind == SINK_BAND_INLINE) {
+		if (b->discard)
+			fyai_ui_inline_discard(fyai_sink_band_ctx(b), (uintptr_t)b);
+		else
+			fyai_ui_inline_drop(fyai_sink_band_ctx(b), (uintptr_t)b);
+	}
 	sink_term_band_free(b);
 }
 
@@ -1807,10 +1812,19 @@ void fyai_sink_band_commit(struct fyai_sink_band *b)
 void fyai_sink_band_destroy(struct fyai_sink_band *b)
 {
 	if (b && fyai_sink_band_ctx(b))
-		fyai_uiwork_band_end(fyai_sink_band_ctx(b), b, FYAI_UIWORK_DESTROYED, true,
+		fyai_uiwork_band_end(fyai_sink_band_ctx(b), b,
+				     b->discard ? FYAI_UIWORK_DISCARDED :
+						  FYAI_UIWORK_DESTROYED, true,
 				     NULL, NULL);
 	if (b && fyai_sink_band_ctx(b) && fyai_sink_band_ctx(b)->out->sink && fyai_sink_band_ctx(b)->out->sink->ops->band_destroy)
 		fyai_sink_band_ctx(b)->out->sink->ops->band_destroy(b);
+}
+
+void fyai_sink_band_discard(struct fyai_sink_band *b)
+{
+	if (b)
+		b->discard = true;
+	fyai_sink_band_destroy(b);
 }
 
 void fyai_sink_bands_reflow(struct fyai_sink *s)

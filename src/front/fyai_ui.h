@@ -221,6 +221,8 @@ const char *fyai_ui_inline_margin(struct fyai_ctx *ctx, const char *margin,
 				  char *buf, size_t size);
 /* Drop the transcript block of @key without a commit. */
 void fyai_ui_inline_drop(struct fyai_ctx *ctx, uintptr_t key);
+/* Drop the block of @key at once: it ended with no rows to wait for. */
+void fyai_ui_inline_discard(struct fyai_ctx *ctx, uintptr_t key);
 struct fytim_workband *fyai_ui_work_tile_create(struct fyai_ctx *ctx);
 void fyai_ui_work_tile_destroy(struct fyai_ctx *ctx,
 			       struct fytim_workband *band, bool commit);

@@ -6315,6 +6315,21 @@ const char *fyai_ui_inline_margin(struct fyai_ctx *ctx, const char *margin,
 	return n > 0 && (size_t)n < size ? buf : margin;
 }
 
+void fyai_ui_inline_discard(struct fyai_ctx *ctx, uintptr_t key)
+{
+	struct fyai_ui *ui = ctx ? ctx->screen->ui : NULL;
+
+	if (!ui)
+		return;
+	if (ui->inline_focus == key)
+		(void)fyai_ui_inline_keys(ctx, 0, NULL, NULL);
+	ui_live_forget(ui, key);
+	ui_block_stays(ui, key);
+	fyai_diag_tracef("ui", "block ends");
+	fyai_transcript_view_block_drop(ui->view, key);
+	ui->frame_pending = true;
+}
+
 void fyai_ui_inline_drop(struct fyai_ctx *ctx, uintptr_t key)
 {
 	struct fyai_ui *ui = ctx ? ctx->screen->ui : NULL;

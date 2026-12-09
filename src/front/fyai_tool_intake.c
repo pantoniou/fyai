@@ -210,7 +210,7 @@ void fyai_tool_intake_stop(struct fyai_tool_intake *in)
 		return;
 	fyai_event_source_remove(in->delay);
 	in->delay = NULL;
-	fyai_sink_band_destroy(in->band);
+	fyai_sink_band_discard(in->band);
 	in->band = NULL;
 	if (in->checkpointed)
 		(void)fyai_output_resume(tool_intake_ctx(in));

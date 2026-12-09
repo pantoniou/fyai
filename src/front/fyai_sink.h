@@ -233,6 +233,8 @@ void fyai_sink_band_close(struct fyai_sink *s, bool ok, const char *cause,
 /* Commit and retire an independently owned band. */
 void fyai_sink_band_commit(struct fyai_sink_band *b);
 void fyai_sink_band_destroy(struct fyai_sink_band *b);
+/* Destroy a band that ends with no rows to follow it: its block goes at once. */
+void fyai_sink_band_discard(struct fyai_sink_band *b);
 /* Return the granted tile width, or zero for a full-width band. */
 int fyai_sink_band_cols(const struct fyai_sink_band *b);
 /*

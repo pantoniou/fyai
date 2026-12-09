@@ -43,6 +43,7 @@ static const char *uiwork_end_name(enum fyai_uiwork_end end)
 	static const char *const names[] = {
 		[FYAI_UIWORK_COMMITTED] = "committed",
 		[FYAI_UIWORK_DESTROYED] = "destroyed",
+		[FYAI_UIWORK_DISCARDED] = "discarded",
 		[FYAI_UIWORK_CLOSED] = "closed",
 	};
 

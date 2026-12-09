@@ -54,10 +54,12 @@ void fyai_uiwork_band_source(struct fyai_ctx *ctx, struct fyai_sink_band *band,
 void fyai_uiwork_band_view(struct fyai_ctx *ctx, struct fyai_sink_band *band,
 			   fy_generic view);
 
-/* How a band ended. The model publishes it as committed, destroyed or closed. */
+/* How a band ended. The model publishes it as committed, destroyed, discarded or closed. */
 enum fyai_uiwork_end {
 	FYAI_UIWORK_COMMITTED,
 	FYAI_UIWORK_DESTROYED,
+	/* Destroyed with no rows to follow: the block goes at once. */
+	FYAI_UIWORK_DISCARDED,
 	FYAI_UIWORK_CLOSED,
 };
 
