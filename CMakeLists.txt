@@ -260,7 +260,7 @@ if(NOT TARGET libfyaml::libfyaml)
     set(BUILD_TESTING OFF)
     FetchContent_Declare(libfyaml
         GIT_REPOSITORY https://github.com/pantoniou/libfyaml
-        GIT_TAG 2ca89265e773d8c8d0fa920eed7e199cb955b2cb
+        GIT_TAG b39cd5a09f0ef2c5fc9421f47f79f185db4ff98e
     )
     FetchContent_MakeAvailable(libfyaml)
     set(BUILD_TESTING "${_FYAI_BUILD_TESTING}")

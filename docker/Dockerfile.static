@@ -80,7 +80,7 @@ RUN if [ "$STATIC_MODE" = musl ]; then \
 # Build and install a static libfyaml (libfyaml.a + libfyaml.pc + headers). Pin
 # matches fyai's FetchContent libfyaml GIT_TAG; override with --build-arg.
 ARG LIBFYAML_REPO=https://github.com/pantoniou/libfyaml
-ARG LIBFYAML_REF=2ca89265e773d8c8d0fa920eed7e199cb955b2cb
+ARG LIBFYAML_REF=b39cd5a09f0ef2c5fc9421f47f79f185db4ff98e
 # The mostly mode builds its own libfyaml in scripts/build-static-native.sh.
 RUN if [ "$STATIC_MODE" = mostly ]; then exit 0; fi \
     && git clone "$LIBFYAML_REPO" /libfyaml \
