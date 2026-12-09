@@ -91,6 +91,39 @@
     },
     {
       "response": {
+        "id": "diff1",
+        "object": "chat.completion",
+        "created": 1735689604,
+        "model": "mock-model",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_diff_1",
+                  "type": "function",
+                  "function": {
+                    "name": "project_view",
+                    "arguments": "{\"action\": \"diff\", \"name\": \"worker\"}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 50,
+          "completion_tokens": 6,
+          "total_tokens": 56
+        }
+      }
+    },
+    {
+      "response": {
         "id": "chatcmpl-v1",
         "object": "chat.completion",
         "created": 1735689604,
