@@ -457,6 +457,129 @@ err:
 	return NULL;
 }
 
+char *read_file_bytes(const char *path, size_t offset, size_t max,
+		      size_t *lenp, size_t *fullp)
+{
+	struct stat st;
+	size_t want, got = 0;
+	ssize_t n;
+	char *data;
+	int fd;
+
+	fd = open(path, O_RDONLY | O_CLOEXEC);
+	if (fd < 0)
+		return NULL;
+	if (fstat(fd, &st) || !S_ISREG(st.st_mode)) {
+		if (!errno)
+			errno = EINVAL;
+		close(fd);
+		return NULL;
+	}
+	want = (size_t)st.st_size > offset ? (size_t)st.st_size - offset : 0;
+	if (max && want > max)
+		want = max;
+	data = malloc(want + 1);
+	if (!data) {
+		close(fd);
+		return NULL;
+	}
+	while (got < want) {
+		n = pread(fd, data + got, want - got, (off_t)(offset + got));
+		if (n < 0 && errno == EINTR)
+			continue;
+		if (n <= 0)
+			break;
+		got += (size_t)n;
+	}
+	close(fd);
+	data[got] = '\0';
+	if (lenp)
+		*lenp = got;
+	if (fullp)
+		*fullp = (size_t)st.st_size;
+	return data;
+}
+
+unsigned char *fyai_hex_decode(const char *text, size_t *lenp)
+{
+	unsigned char *out;
+	size_t n = 0;
+	int hi = -1, v;
+
+	if (!text || !lenp)
+		return NULL;
+	out = malloc(strlen(text) / 2 + 1);
+	if (!out)
+		return NULL;
+	for (; *text; text++) {
+		if (*text == ' ' || *text == '\t' || *text == '\r' ||
+		    *text == '\n')
+			continue;
+		if (*text >= '0' && *text <= '9')
+			v = *text - '0';
+		else if (*text >= 'a' && *text <= 'f')
+			v = *text - 'a' + 10;
+		else if (*text >= 'A' && *text <= 'F')
+			v = *text - 'A' + 10;
+		else
+			goto err;
+		if (hi < 0) {
+			hi = v;
+			continue;
+		}
+		out[n++] = (unsigned char)(hi << 4 | v);
+		hi = -1;
+	}
+	if (hi >= 0 || !n)
+		goto err;
+	out[n] = 0;
+	*lenp = n;
+	return out;
+err:
+	free(out);
+	return NULL;
+}
+
+char *fyai_hexdump(const void *data, size_t len, size_t base)
+{
+	static const char hex[] = "0123456789abcdef";
+	const unsigned char *p = data;
+	size_t rows = (len + 15) / 16, r, i, n;
+	char *out, *o;
+
+	out = malloc(rows * 80 + 1);
+	if (!out)
+		return NULL;
+	o = out;
+	for (r = 0; r < rows; r++) {
+		n = len - r * 16 < 16 ? len - r * 16 : 16;
+		o += sprintf(o, "%08zx ", base + r * 16);
+		for (i = 0; i < 16; i++) {
+			if (i == 8)
+				*o++ = ' ';
+			if (i < n) {
+				*o++ = ' ';
+				*o++ = hex[p[r * 16 + i] >> 4];
+				*o++ = hex[p[r * 16 + i] & 15];
+			} else {
+				*o++ = ' ';
+				*o++ = ' ';
+				*o++ = ' ';
+			}
+		}
+		*o++ = ' ';
+		*o++ = ' ';
+		*o++ = '|';
+		for (i = 0; i < n; i++)
+			*o++ = p[r * 16 + i] >= 32 && p[r * 16 + i] < 127 ?
+			       (char)p[r * 16 + i] : '.';
+		*o++ = '|';
+		*o++ = '\n';
+	}
+	*o = '\0';
+	return out;
+}
+
 char *read_text_file(const char *path)
 {
 	return read_text_file_limited(path, 0, NULL);
@@ -488,6 +611,18 @@ out:
 err_out:
 	rc = -1;
 	goto out;
+}
+
+int write_file_bytes(const char *path, const void *data, size_t len)
+{
+	FILE *fp;
+
+	fp = fopen(path, "wb");
+	if (!fp)
+		return -1;
+	if ((len && fwrite(data, 1, len, fp) != len) || fclose(fp))
+		return -1;
+	return 0;
 }
 
 /* Close the descriptors from @from to @to, both included. */

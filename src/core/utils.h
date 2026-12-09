@@ -135,7 +135,26 @@ char *read_text_file_window(const char *path, long long offset,
 			    long long offset_bytes, long long limit,
 			    size_t max_bytes,
 			    struct read_text_info *info);
+/*
+ * Read up to @max bytes of @path from zero-based @offset. Return them in a
+ * malloc'd buffer, with *@lenp the bytes read and *@fullp the file size, or
+ * NULL with errno set.
+ */
+char *read_file_bytes(const char *path, size_t offset, size_t max,
+		      size_t *lenp, size_t *fullp);
+/*
+ * Decode the hex digits of @text, blanks ignored, into a malloc'd buffer of
+ * *@lenp bytes. Return NULL for an odd count, another character, or no byte.
+ */
+unsigned char *fyai_hex_decode(const char *text, size_t *lenp);
+/*
+ * A hexdump of @len bytes at @data, 16 to a row, as "OFFSET  HEX  |TEXT|".
+ * @base is the file offset of @data. Return a malloc'd string or NULL.
+ */
+char *fyai_hexdump(const void *data, size_t len, size_t base);
 int write_text_file(const char *path, const char *content);
+/* Write @len bytes, which may hold NUL, to @path. Return 0 or -1 with errno. */
+int write_file_bytes(const char *path, const void *data, size_t len);
 /* Close the descriptors from @from to @to, both included. */
 void fyai_close_fds_range(unsigned int from, unsigned int to);
 /* Close every descriptor from @lowfd upward. */
