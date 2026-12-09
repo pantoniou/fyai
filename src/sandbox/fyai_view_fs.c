@@ -248,6 +248,13 @@ static int view_fs_pack_entry(struct view_fs_pack *pack, int parent, const char 
 		return 0;
 	}
 	if (!S_ISREG(st.st_mode)) {
+		/*
+		 * The stream holds no FIFO, socket, or device. One that a walk
+		 * finds below a root is left out of the view, because it has no
+		 * content to capture; a root that names one is an error.
+		 */
+		if (depth)
+			return 0;
 		errno = ENOTSUP;
 		return -1;
 	}
