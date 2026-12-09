@@ -188,7 +188,8 @@ assert proc.returncode == 0, proc.stderr.read().decode()
 
 # With no can_use_tool, a call that needs permission does not run.
 proc = subprocess.Popen([binary, "--output-format", "stream-json",
-                         "--verbose", "--input-format", "stream-json"],
+                         "--verbose", "--input-format", "stream-json",
+                         "--permission-mode", "default"],
                         cwd=cwd, stdin=subprocess.PIPE,
                         stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                         bufsize=0)

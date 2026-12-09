@@ -212,6 +212,12 @@ It stops at the first step that decides:
 8. `can_use_tool` decides. A denial with `interrupt` stops the turn.
 9. Without `can_use_tool`, the call is denied, as in Claude Code.
 
+fyai guarantees the containment, so a session asks no one by default: with no
+`permission_mode` and no `permission_prompt_tool`, the mode is
+`bypassPermissions`. A client that passes `permission_prompt_tool` or an
+explicit mode gets the steps above. fyai never puts a permission to the user
+as a question; only the `ask_user` tool asks.
+
 Thus a call of `Bash`, of `Task`, or of an MCP tool runs only when a rule,
 the permission mode, a hook, or `can_use_tool` allows it. The calls of a
 sub-agent go through the same steps.

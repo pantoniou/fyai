@@ -24,7 +24,7 @@ import time
 
 binary, cwd, scale = sys.argv[1], sys.argv[2], int(sys.argv[3])
 base = ["--output-format", "stream-json", "--verbose",
-        "--input-format", "stream-json"]
+        "--input-format", "stream-json", "--permission-mode", "default"]
 
 def start(extra=()):
     return subprocess.Popen([binary] + base + list(extra), cwd=cwd,

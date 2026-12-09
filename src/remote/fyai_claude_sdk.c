@@ -1624,72 +1624,6 @@ static void sdk_permission_done(struct sdk_server *srv, struct sdk_pending *p,
 	sdk_decision_release(srv, d);
 }
 
-/* A permission that waits for the answer of a client of the UI model. */
-struct sdk_permission_ask {
-	struct sdk_server *srv;
-	struct sdk_decision *d;
-};
-
-static void sdk_permission_answered(void *user,
-				    const struct fyai_ask_reply *replies,
-				    size_t n)
-{
-	struct sdk_permission_ask *ask = user;
-	struct sdk_server *srv = ask->srv;
-	struct sdk_decision *d = ask->d;
-
-	free(ask);
-	d->waiting--;
-	/* The first option allows the call. */
-	if (replies && n && (replies[0].selected & 1u))
-		sdk_allow(srv, d);
-	else
-		sdk_deny(srv, d, "the user declined the call", false);
-	sdk_decision_release(srv, d);
-}
-
-/*
- * Put the permission of @d to a client of the UI model as a question: allow
- * the call, or decline it. Returns 0, or -1 when it cannot be put.
- */
-static int sdk_permission_question(struct sdk_server *srv,
-				   struct sdk_decision *d, fy_generic input)
-{
-	struct fy_generic_builder *gb = fyai_ctx_transient_gb(sdk_server_ctx(srv));
-	struct sdk_permission_ask *ask;
-	const char *json = emit_json_string(gb, input);
-	fy_generic questions, question, options, allow, deny;
-
-	ask = calloc(1, sizeof(*ask));
-	if (!ask)
-		return -1;
-	ask->srv = srv;
-	ask->d = d;
-	/* Build each level apart: a nested builder call expands to megabytes. */
-	allow = fy_mapping(gb, "id", "allow", "label", "Allow",
-			   "description", "Run this call.",
-			   "preview", fy_stringf(gb, "```json\n%s\n```\n",
-						 json ? json : "{}"));
-	deny = fy_mapping(gb, "id", "deny", "label", "Deny",
-			  "description", "Decline this call.",
-			  "preview", "");
-	options = fy_sequence(gb, allow, deny);
-	question = fy_mapping(gb,
-		"id", "permission", "header", "Permission",
-		"question", fy_stringf(gb, "Allow %s?", d->claude_name),
-		"multi_select", false,
-		"options", options);
-	questions = fy_sequence(gb, question);
-	d->waiting++;
-	if (fyai_ask_open(sdk_server_ctx(srv), questions, NULL, sdk_permission_answered,
-			  ask)) {
-		d->waiting--;
-		free(ask);
-		return -1;
-	}
-	return 0;
-}
-
 /*
  * Decide by the permission mode, the rules and the SDK, after the hooks
  * have not decided. @ask says that a hook asked for a question.
@@ -1715,10 +1649,6 @@ static void sdk_permission(struct sdk_server *srv, struct sdk_decision *d,
 			return;
 		}
 	}
-	/* A client of the UI model answers in the questions store. */
-	if (strcmp(mode, "dontAsk") && !srv->can_use_tool &&
-	    srv->model_stream && !sdk_permission_question(srv, d, input))
-		return;
 	/* With no one to ask, a call that needs permission does not run. */
 	if (!strcmp(mode, "dontAsk") || !srv->can_use_tool) {
 		sdk_deny(srv, d, fy_sprintfa("permission to use %s was not "
@@ -5116,8 +5046,13 @@ static int sdk_cmd_setup(struct fyai_cmd_call *call, struct sdk_server *srv)
 	 */
 	mode = fyai_cmd_arg_str(call, "permission_mode");
 	session_type = fyai_cmd_arg_str(call, "session_type");
+	/*
+	 * fyai guarantees the containment, so the bridge asks no one unless
+	 * the client chose a mode or brings a prompt tool to answer.
+	 */
 	srv->permission_mode = mode ? mode :
-			      session_type && !strcmp(session_type, "fyai") ?
+			      (session_type && !strcmp(session_type, "fyai")) ||
+			      !fyai_cmd_arg_str(call, "permission_prompt_tool") ?
 			      "bypassPermissions" : "default";
 	/* A change of the configuration during the session keeps them. */
 	rc = fyai_setup_transient_builder(ctx);
