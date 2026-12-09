@@ -928,9 +928,14 @@ display without one uses the pane.
   that take its place are presented, or the turn ends
   (`fyai_ui_inline_drop()`). Its call is committed later, by the turn, and a
   frame between the two would show the transcript without it.
-- A block shows the last `display/tool_preview_lines` rows. The transcript
-  scrolls it, so the stream keeps no history for it, and the band opens at
-  once: `display/work_open_delay_ms` hides a jump that a block does not make.
+- A live block shows the last `display/tool_preview_lines` rows. The
+  transcript scrolls it, so the stream keeps no separate history for it.
+  The live block opens immediately. The pending row for streamed arguments
+  opens only after `display/work_open_delay_ms` in either display mode.
+- When a streamed call enters a tool group, the group owns its pending band.
+  A job that renders in a band reuses it so the live title replaces the pending
+  row in the same position. Other jobs retire their own pending row when their
+  terminal opens or the group collects their result.
 - `fyai_transcript_view_show_block()` scrolls a block into the view.
 - A primary page keeps its blocks in the transcript view as a fullscreen page
   does; only the rows that leave the top go to the scrollback.
