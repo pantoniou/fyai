@@ -1,0 +1,50 @@
+{
+  "steps": [
+    {
+      "response": {
+        "id": "chatcmpl-a1",
+        "object": "chat.completion",
+        "created": 1735689600,
+        "model": "mock-model",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_ask_1",
+                  "type": "function",
+                  "function": {
+                    "name": "ask_user",
+                    "arguments": "{\"questions\": [{\"id\": \"scope\", \"header\": \"Scope\", \"question\": \"Which build configuration should I use for the next round of testing? It changes how long builds take.\", \"options\": [{\"label\": \"Release (Recommended) with a label long enough to wrap onto a second row\", \"description\": \"Fast build and runtime; closest to what users run, but less debug info and fewer assertions.\"}, {\"label\": \"Debug\", \"description\": \"Slower but full symbols and assertions for easier diagnosis of problems.\"}]}]}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ]
+      }
+    },
+    {
+      "response": {
+        "id": "chatcmpl-a2",
+        "object": "chat.completion",
+        "created": 1735689601,
+        "model": "mock-model",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "Answers received."
+            },
+            "finish_reason": "stop"
+          }
+        ]
+      }
+    }
+  ]
+}
