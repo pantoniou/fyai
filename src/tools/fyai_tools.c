@@ -64,6 +64,8 @@
 #include "fyai_view.h"
 #include "fyai_cover.h"
 #include "fyai_fsview.h"
+#include "fyai_media.h"
+#include "fyai_auth_util.h"
 #include "fyai_asks.h"
 #include "fyai_fleet_watch.h"
 #include "fyai_wait.h"
@@ -804,12 +806,83 @@ static int read_note_parse(const char *result, long long *first,
 	return 0;
 }
 
+#define READ_RAW_DEFAULT_BYTES	4096
+#define READ_RAW_MAX_BYTES	(READ_RAW_DEFAULT_BYTES * 16)
+
+/*
+ * The bytes of a window of any file as a hexdump or as base64, and the offset
+ * that continues it. A base64 window is a multiple of three bytes until the
+ * end of the file, so the windows join into the one text that write_file takes.
+ */
+static char *read_raw_window(const char *path, long long offset_bytes,
+			     size_t max_bytes, bool base64)
+{
+	size_t len, full, start, next;
+	char *data, *body, *out = NULL;
+	const char *fmt = base64 ? "base64" : "hex";
+	int rc;
+
+	start = offset_bytes > 0 ? (size_t)offset_bytes : 0;
+	if (!max_bytes || max_bytes > READ_RAW_MAX_BYTES)
+		max_bytes = READ_RAW_DEFAULT_BYTES;
+	if (base64)
+		max_bytes -= max_bytes % 3 ? max_bytes % 3 : 0;
+	data = read_file_bytes(path, start, max_bytes, &len, &full);
+	if (!data)
+		return NULL;
+	body = base64 ? fyai_base64_encode((unsigned char *)data, len) :
+			fyai_hexdump(data, len, start);
+	free(data);
+	if (!body)
+		return NULL;
+	next = start + len;
+	if (!len)
+		rc = asprintf(&out, "[fyai: no bytes returned - the file has "
+			      "%zu bytes and the read started at byte %zu]\n",
+			      full, start);
+	else if (next < full)
+		rc = asprintf(&out, "%s\n[fyai: bytes %zu-%zu of %zu; continue "
+			      "with format=%s offset_bytes=%zu]\n",
+			      body, start, next - 1, full, fmt, next);
+	else
+		rc = asprintf(&out, "%s\n[fyai: bytes %zu-%zu of %zu]\n", body,
+			      start, next - 1, full);
+	free(body);
+	return rc < 0 ? NULL : out;
+}
+
+/* The report for a binary file: what it is, and how to read it further. */
+static char *read_binary_report(const char *path, size_t full)
+{
+	enum fyai_media_type type = FYAI_MEDIA_TYPE_UNKNOWN;
+	unsigned int w = 0, h = 0;
+	char label[32], what[96] = "binary data";
+	size_t len;
+	char *head, *out;
+	int rc;
+
+	head = read_file_bytes(path, 0, FYAI_MEDIA_HEAD_MAX, &len, NULL);
+	if (head && !fyai_media_sniff(head, len, &type)) {
+		if (!fyai_media_dimensions(head, len, type, &w, &h))
+			snprintf(what, sizeof(what), "%s image, %ux%u",
+				 fyai_media_type_name(type), w, h);
+		else
+			snprintf(what, sizeof(what), "%s image",
+				 fyai_media_type_name(type));
+	}
+	free(head);
+	fyai_size_label(label, sizeof(label), (long long)full);
+	rc = asprintf(&out, "binary file: %zu bytes, %s (%s); read its bytes "
+		      "with format=hex or format=base64\n", full, what, label);
+	return rc < 0 ? NULL : out;
+}
+
 /* Return a bounded file result and report truncation. */
 static char *fyai_read_file_tool(struct fyai_ctx *ctx, fy_generic args)
 {
 	struct read_text_info info;
 	long long offset, offset_bytes, limit;
-	const char *path;
+	const char *path, *format;
 	size_t max_bytes;
 	char *text, *out;
 	int rc;
@@ -820,14 +893,21 @@ static char *fyai_read_file_tool(struct fyai_ctx *ctx, fy_generic args)
 	limit = fy_get(args, "limit", 0LL);
 	max_bytes = fyai_read_max_bytes(ctx, args);
 
+	format = fy_get(args, "format", "");
+	if (!strcmp(format, "hex") || !strcmp(format, "base64"))
+		return read_raw_window(path, offset_bytes, max_bytes,
+				       format[0] == 'b');
+
 	text = read_text_file_window(path, offset, offset_bytes, limit, max_bytes,
 				     &info);
 	if (!text)
 		return NULL;
 
-	/* A binary file returns only a size report. */
-	if (info.binary)
-		return text;
+	/* A binary file returns a report of what it is. */
+	if (info.binary) {
+		free(text);
+		return read_binary_report(path, info.full_bytes);
+	}
 
 	/* Report an offset past the end as an empty window. */
 	if (!info.first_line) {
@@ -1796,18 +1876,33 @@ static void tool_read_file_meter(fy_generic args, const char *result,
 				 struct fyai_tool_meter *m)
 {
 	long long first, last, total, offset;
-	size_t bytes;
-	int end;
+	const char *format = fy_get(args, "format", ""), *p, *q;
+	size_t bytes, from, to, all;
 
 	if (!result)
 		return;
+	/* A binary file or a window of bytes counts bytes. */
+	if (!strncmp(result, "binary file: ", 13) &&
+	    sscanf(result, "binary file: %zu bytes", &bytes) == 1) {
+		*m = (struct fyai_tool_meter){ .kind = FYAI_TOOL_METER_BYTES,
+					       .first = 0, .last = (long long)bytes,
+					       .total = (long long)bytes };
+		return;
+	}
+	if (!strcmp(format, "hex") || !strcmp(format, "base64")) {
+		for (p = NULL, q = result; (q = strstr(q, "[fyai: bytes ")); q++)
+			p = q;
+		if (p && sscanf(p, "[fyai: bytes %zu-%zu of %zu", &from, &to,
+				&all) == 3)
+			*m = (struct fyai_tool_meter){
+				.kind = FYAI_TOOL_METER_BYTES,
+				.first = (long long)from,
+				.last = (long long)to + 1,
+				.total = (long long)all };
+		return;
+	}
 	if (read_note_parse(result, &first, &last, &total)) {
-		end = 0;
 		if (!strncmp(result, "[fyai: ", 7))
-			return;
-		if (!strchr(result, '\n') &&
-		    sscanf(result, "binary file: %zu bytes%n", &bytes,
-			   &end) == 1 && end && !result[end])
 			return;
 		if (fy_get(args, "offset_bytes", -1LL) >= 0)
 			return;
@@ -1860,15 +1955,34 @@ static fy_generic tool_read_file(struct fyai_ctx *ctx, fy_generic args,
 static fy_generic tool_write_file(struct fyai_ctx *ctx, fy_generic args,
 				  bool *okp)
 {
-	const char *path, *content;
+	const char *path, *content, *encoding;
+	unsigned char *bytes = NULL;
+	size_t len = 0;
+	bool encoded;
 	int rc, err;
 
 	path = fy_get(args, "path", "");
 	content = fy_get(args, "content", "");
+	encoding = fy_get(args, "encoding", "");
+	encoded = !strcmp(encoding, "base64") || !strcmp(encoding, "hex");
+	if (encoded) {
+		/* The bytes are decoded before the file is touched. */
+		bytes = *content ? (encoding[0] == 'b' ?
+				    fyai_base64_decode(content, &len) :
+				    fyai_hex_decode(content, &len)) : NULL;
+		if (*content && !bytes) {
+			*okp = false;
+			return fy_stringf(ctx->transient->gb,
+					  "tool error: write %s: content is "
+					  "not %s", path, encoding);
+		}
+	}
 	/* The directories above the file are made, as apply_patch makes them. */
 	rc = fyai_patch_ensure_parent_dir(path);
 	if (!rc)
-		rc = write_text_file(path, content);
+		rc = encoded ? write_file_bytes(path, bytes, len) :
+			       write_text_file(path, content);
+	free(bytes);
 	err = errno;
 	*okp = !rc;
 	if (rc)

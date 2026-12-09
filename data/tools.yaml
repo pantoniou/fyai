@@ -54,7 +54,8 @@
   function:
     name: read_file
     description: |-
-      Read a UTF-8 text file from the workspace.
+      Read a UTF-8 text file from the workspace. A binary file returns a report of its type and
+      size; read its bytes with format "hex" (a dump to inspect) or "base64" (to copy or write back).
     parameters:
       type: object
       properties:
@@ -81,6 +82,14 @@
           description: >-
             Optional cap on the bytes returned. A larger window is truncated and the result says so.
             Omit for the configured default.
+        format:
+          type: string
+          enum: [text, hex, base64]
+          description: >-
+            "hex" returns a hexdump and "base64" the base64 of the bytes from offset_bytes (4096 by
+            default), for any file; the result gives the offset that continues it. The base64
+            windows join into the content that write_file takes with encoding "base64". Omit for
+            text.
       required:
         - path
       additionalProperties: false
@@ -88,7 +97,8 @@
   function:
     name: write_file
     description: |-
-      Write UTF-8 text to a workspace file. Missing parent directories are created.
+      Write UTF-8 text to a workspace file. Missing parent directories are created. Set encoding
+      "base64" or "hex" to write binary bytes given in that form in content.
     parameters:
       type: object
       properties:
@@ -99,7 +109,12 @@
         content:
           type: string
           description: |-
-            Complete UTF-8 file contents.
+            Complete file contents: UTF-8 text, or the bytes as base64 or hex when encoding says so.
+        encoding:
+          type: string
+          enum: [utf8, base64, hex]
+          description: |-
+            How content is written. Omit for UTF-8 text.
       required:
         - path
         - content

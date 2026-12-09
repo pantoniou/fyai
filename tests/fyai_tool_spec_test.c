@@ -469,7 +469,15 @@ static void test_meter(void)
 	args = fy_mapping(gb, "path", "x.bin");
 	fyai_tool_meter_of("read_file", args,
 			   fy_value(gb, "binary file: 12 bytes"), true, &m);
-	require(m.kind == FYAI_TOOL_METER_NONE, "a binary file");
+	require(m.kind == FYAI_TOOL_METER_BYTES && m.first == 0 && m.last == 12 &&
+		m.total == 12, "a binary file counts bytes");
+	fyai_tool_meter_of("read_file",
+			   fy_mapping(gb, "path", "x.bin", "format", "hex"),
+			   fy_value(gb, "0000  00\n[fyai: bytes 0-4095 of 9000; "
+					"continue with format=hex "
+					"offset_bytes=4096]\n"), true, &m);
+	require(m.kind == FYAI_TOOL_METER_BYTES && m.first == 0 &&
+		m.last == 4096 && m.total == 9000, "a window of bytes");
 	/* A call that failed shows no meter. */
 	fyai_tool_meter_of("read_file", args, fy_value(gb, "one\n"), false, &m);
 	require(m.kind == FYAI_TOOL_METER_NONE, "a failed call");
