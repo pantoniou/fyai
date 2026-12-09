@@ -20,7 +20,9 @@ mkdir -p a/.git
 	"$FYAI_BIN" "${set_common[@]}" >/dev/null 2>&1) || fail "cannot make the project"
 "$FYAI_BIN" config set fleet/root true >/dev/null 2>&1 ||
 	fail "cannot make the project a fleet root"
-"$FYAI_BIN" serve --daemon >"$TEST_DIR/serve.out" 2>&1 ||
+# An idle worker must not end while the case holds alpha: that frees the slot.
+printf "serve:\n  idle_ms: 0\n" >"$TEST_DIR/serve.yaml"
+"$FYAI_BIN" --config "$TEST_DIR/serve.yaml" serve --daemon >"$TEST_DIR/serve.out" 2>&1 ||
 	fail "the root server did not start: $(cat "$TEST_DIR/serve.out")"
 fyai_test_on_exit '"$FYAI_BIN" serve stop >/dev/null 2>&1 || true'
 
