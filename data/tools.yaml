@@ -718,7 +718,8 @@
       Work with the project views that the sub-agents you started leave. A sub-agent that ran with
       `isolated` changed its own private copy of the project, not the project; its report names it.
       Use the `list` tool to see which sub-agents left a view. `changes` lists what one changed
-      against its baseline, and `apply` writes those changes into the project. You reach only the
+      against its baseline, `diff` gives the same changes with their unified diff, and `apply` writes
+      those changes into the project. You reach only the
       sub-agents you started, by the name you gave them. A sub-agent of another agent, a view of the
       user and a branch are not reachable. Apply only takes a path that the project still has as the
       baseline had it: a path that you or another agent changed since is reported as a conflict and
@@ -729,9 +730,9 @@
       properties:
         action:
           type: string
-          enum: [changes, apply]
+          enum: [changes, diff, apply]
           description: |-
-            `changes` of the view of one sub-agent, or `apply` it to the project.
+            `changes` of the view of one sub-agent, its `diff`, or `apply` it to the project.
         name:
           type: string
           description: >-
@@ -740,7 +741,7 @@
         paths:
           type: array
           description: |-
-            For `apply`: project-relative paths to apply. Omit it to apply every change.
+            For `diff` and `apply`: project-relative paths to take. Omit it to take every change.
           items:
             type: string
         dry_run:

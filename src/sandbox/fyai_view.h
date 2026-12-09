@@ -79,6 +79,8 @@ int fyai_view_session_bootstrap(struct fyai_ctx *ctx);
 enum fyai_view_pull_mode {
 	/* List the changes of the result. */
 	FYAI_VIEW_PULL_CHANGES,
+	/* List the changes with their unified diff, as `view diff` writes it. */
+	FYAI_VIEW_PULL_DIFF,
 	/* Report what an apply would do. */
 	FYAI_VIEW_PULL_DRY_RUN,
 	/* Write the result to the project. */

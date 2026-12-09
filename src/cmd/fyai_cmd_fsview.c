@@ -1159,6 +1159,78 @@ static bool view_scope_has(const char *scope, const char *path)
 	return !length || (!strncmp(path, scope, length) && (!path[length] || path[length] == '/'));
 }
 
+/* Format the same change rows for the command and model tool. */
+static int view_format_diff(struct fy_generic_builder *gb, struct fyai_manifest manifests[2],
+			    const char *const stores[2], fy_generic changes, bool stat,
+			    struct fyai_buf *listing, const char **error_path)
+{
+	fy_generic row, before, after, note;
+	const char *objects, *path;
+	int cas[2] = { -1, -1 }, rc = -1, saved;
+	size_t i;
+
+	if (!fy_len(changes))
+		return 0;
+	if (stat) {
+		fy_foreach(row, changes) {
+			if (fyai_buf_append(listing, fy_get(row, "status", "")) ||
+			    fyai_buf_append(listing, " ") ||
+			    fyai_buf_append(listing, fy_get(row, "path", "")) ||
+			    fyai_buf_append(listing, "\n"))
+				goto out;
+		}
+		rc = 0;
+		goto out;
+	}
+	for (i = 0; i < 2; i++) {
+		objects = fy_sprintfa("%s/objects/blake3", stores[i]);
+		cas[i] = open(objects, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+		if (cas[i] < 0)
+			goto out;
+	}
+	fy_foreach(row, changes) {
+		path = fy_get(row, "path", "");
+		if (!strcmp(path, "."))
+			continue;
+		*error_path = path;
+		if (view_diff_path(listing, manifests, cas, path))
+			goto out;
+	}
+	*error_path = "";
+	fy_foreach(row, changes) {
+		before = fy_get(row, "before", fy_invalid);
+		after = fy_get(row, "after", fy_invalid);
+		if (!fy_equal(fy_get(before, "kind", ""), "directory") &&
+		    !fy_equal(fy_get(after, "kind", ""), "directory") &&
+		    (!fy_is_mapping(before) || !fy_is_mapping(after) ||
+		     !fy_equal(fy_get(before, "kind", ""), fy_get(after, "kind", "")) ||
+		     !fy_equal(fy_get(before, "digest", fy_null),
+			       fy_get(after, "digest", fy_null)) ||
+		     !fy_equal(fy_get(before, "target_hex", fy_null),
+			       fy_get(after, "target_hex", fy_null))))
+			continue;
+		*error_path = "formatting metadata";
+		note = fy_emit(gb, row,
+			       FYOPEF_DISABLE_DIRECTORY | FYOPEF_NO_ENDING_NEWLINE |
+				       FYOPEF_MODE_JSON | FYOPEF_STYLE_COMPACT | FYOPEF_WIDTH_INF,
+			       NULL);
+		if (!fy_is_string(note) || fyai_buf_append(listing, "# metadata ") ||
+		    fyai_buf_append(listing, fy_castp(&note, "")) ||
+		    fyai_buf_append(listing, "\n")) {
+			goto out;
+		}
+	}
+	*error_path = "";
+	rc = 0;
+out:
+	saved = errno;
+	for (i = 0; i < 2; i++)
+		if (cas[i] >= 0)
+			close(cas[i]);
+	errno = saved;
+	return rc;
+}
+
 int fyai_cmd_view_diff(struct fyai_cmd_call *call, fy_generic *result)
 {
 	const char *given = fyai_cmd_arg_str(call, "name");
@@ -1171,10 +1243,8 @@ int fyai_cmd_view_diff(struct fyai_cmd_call *call, fy_generic *result)
 	struct fyai_mobject probe;
 	struct fyai_ignore_spec ignore;
 	struct fyai_ignore_tree *tree;
-	fy_generic snapshots[2], changes, row, patch, before, after, note, scoped;
-	const char *objects;
-	const char *stores[2], *path, *error_path = "";
-	int cas[2] = { -1, -1 };
+	fy_generic snapshots[2], changes, row, patch, scoped;
+	const char *stores[2], *error_path = "";
 	int rc = -1, saved;
 	size_t i;
 
@@ -1248,73 +1318,21 @@ int fyai_cmd_view_diff(struct fyai_cmd_call *call, fy_generic *result)
 		rc = 0;
 		goto out;
 	}
-	if (fyai_cmd_arg_bool(call, "stat")) {
-		fy_foreach(row, changes) {
-			if (fyai_buf_append(&listing, fy_get(row, "status", "")) ||
-			    fyai_buf_append(&listing, " ") ||
-			    fyai_buf_append(&listing, fy_get(row, "path", "")) ||
-			    fyai_buf_append(&listing, "\n"))
-				goto out;
-		}
-		*result = fy_assoc(call->gb, *result, "patch", fy_value(call->gb, listing.data));
-		rc = 0;
+	if (view_format_diff(call->gb, manifests, stores, changes,
+			     fyai_cmd_arg_bool(call, "stat"), &listing, &error_path))
 		goto out;
-	}
-	for (i = 0; i < 2; i++) {
-		objects = fy_sprintfa("%s/objects/blake3", stores[i]);
-		cas[i] = open(objects, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-		if (cas[i] < 0)
-			goto out;
-	}
-	fy_foreach(row, changes) {
-		path = fy_get(row, "path", "");
-		if (!strcmp(path, "."))
-			continue;
-		error_path = path;
-		if (view_diff_path(&listing, manifests, cas, path))
-			goto out;
-	}
-	error_path = "";
-	fy_foreach(row, changes) {
-		before = fy_get(row, "before", fy_invalid);
-		after = fy_get(row, "after", fy_invalid);
-		if (!fy_equal(fy_get(before, "kind", ""), "directory") &&
-		    !fy_equal(fy_get(after, "kind", ""), "directory") &&
-		    (!fy_is_mapping(before) || !fy_is_mapping(after) ||
-		     !fy_equal(fy_get(before, "kind", ""), fy_get(after, "kind", "")) ||
-		     !fy_equal(fy_get(before, "digest", fy_null),
-			       fy_get(after, "digest", fy_null)) ||
-		     !fy_equal(fy_get(before, "target_hex", fy_null),
-			       fy_get(after, "target_hex", fy_null))))
-			continue;
-		error_path = "formatting metadata";
-		note = fy_emit(call->gb, row,
-			       FYOPEF_DISABLE_DIRECTORY | FYOPEF_NO_ENDING_NEWLINE |
-				       FYOPEF_MODE_JSON | FYOPEF_STYLE_COMPACT | FYOPEF_WIDTH_INF,
-			       NULL);
-		if (!fy_is_string(note) || fyai_buf_append(&listing, "# metadata ") ||
-		    fyai_buf_append(&listing, fy_castp(&note, "")) ||
-		    fyai_buf_append(&listing, "\n")) {
-			rc = -1;
-			goto out;
-		}
-	}
-	error_path = "";
 	patch = fy_value(call->gb, listing.data ? listing.data : "");
 	*result = fy_assoc(call->gb, *result, "patch", patch);
 	rc = 0;
-	if (call->format == FYAI_CMD_OUT_MARKDOWN) {
+	if (call->format == FYAI_CMD_OUT_MARKDOWN && !fyai_cmd_arg_bool(call, "stat")) {
 		rc = fyai_present_diff(fyai_cmd_call_ctx(call), fy_castp(&patch, ""),
 				       fyai_cmd_arg_bool(call, "unified"));
 		*result = fy_invalid;
 	}
 out:
 	saved = errno;
-	for (i = 0; i < 2; i++) {
-		if (cas[i] >= 0)
-			close(cas[i]);
+	for (i = 0; i < 2; i++)
 		fyai_manifest_close(&manifests[i]);
-	}
 	free(listing.data);
 	if (rc)
 		fyai_error(fyai_cmd_call_ctx(call), "view '%s': cannot diff%s%s: %s", name,
@@ -1326,6 +1344,41 @@ fy_generic fyai_view_list(struct fyai_ctx *ctx, struct fy_generic_builder *gb)
 {
 	(void)gb;
 	return fy_get(view_store(ctx), "views", fy_map_empty);
+}
+
+/*
+ * The changes of a pull with the unified diff of each, for the project_view tool.
+ * paths narrows the changes to those paths and what is beneath them; none selects
+ * every change. The result is {changes, patch}.
+ */
+static int view_pull_diff(struct fy_generic_builder *gb, struct fyai_manifest manifests[2],
+			  const char *left_store, const char *right_store, fy_generic rows,
+			  const char *const *paths, size_t count, fy_generic *result)
+{
+	struct fyai_buf listing = { 0 };
+	const char *stores[2] = { left_store, right_store }, *path, *error_path = "";
+	char scope[PATH_MAX];
+	fy_generic kept, row;
+	int rc;
+	size_t i;
+	bool wanted;
+
+	kept = fy_sequence(gb);
+	fy_foreach(row, rows) {
+		path = fy_get(row, "path", "");
+		wanted = !count;
+		for (i = 0; i < count && !wanted; i++)
+			wanted = fyai_view_fs_path(paths[i], scope, sizeof(scope)) &&
+				 view_scope_has(scope, path);
+		if (wanted)
+			kept = fy_append(gb, kept, row);
+	}
+	rc = view_format_diff(gb, manifests, stores, kept, false, &listing, &error_path);
+	if (!rc)
+		*result = fy_mapping(gb, "changes", kept, "patch",
+				     fy_value(gb, listing.data ? listing.data : ""));
+	free(listing.data);
+	return rc;
 }
 
 /*
@@ -1393,12 +1446,18 @@ int fyai_view_pull(struct fyai_ctx *ctx, struct fy_generic_builder *gb, const ch
 	    fyai_fsview_manifest_open(target.storage, target.reference, &manifests[1]))
 		goto out;
 	tree = view_ignore_tree(ctx, gb, target.project, &ignore);
-	if (mode == FYAI_VIEW_PULL_CHANGES) {
+	if (mode == FYAI_VIEW_PULL_CHANGES || mode == FYAI_VIEW_PULL_DIFF) {
 		rows = fyai_manifest_diff(gb, &manifests[0], &manifests[1]);
 		if (!fy_is_sequence(rows))
 			goto out;
-		*result = fy_mapping(gb, "changes", view_changes_visible(gb, tree, rows));
-		rc = 0;
+		rows = view_changes_visible(gb, tree, rows);
+		if (mode == FYAI_VIEW_PULL_DIFF) {
+			rc = view_pull_diff(gb, manifests, from.storage, target.storage,
+					    rows, paths, count, result);
+		} else {
+			*result = fy_mapping(gb, "changes", rows);
+			rc = 0;
+		}
 		goto out;
 	}
 	if (!target.project[0]) {
@@ -1433,7 +1492,7 @@ out:
 	fyai_manifest_close(&manifests[1]);
 	if (rc)
 		fyai_error(ctx, "view '%s': cannot %s '%s': %s", name,
-			   mode == FYAI_VIEW_PULL_CHANGES ? "list the changes of" : "apply to",
+			   mode == FYAI_VIEW_PULL_CHANGES || mode == FYAI_VIEW_PULL_DIFF ? "read the changes of" : "apply to",
 			   target.project, strerror(saved));
 	errno = saved;
 	return rc ? -1 : 0;
