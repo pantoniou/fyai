@@ -1,0 +1,6 @@
+{"processes": [
+  {"replies": [
+    {"blocks": [{"tool": "read_file", "id": "toolu_img",
+                 "input": {"path": "shot.png"}}]},
+    {"blocks": [{"text": "The CLI got the image."}]}]}
+]}

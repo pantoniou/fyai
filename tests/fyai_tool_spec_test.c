@@ -471,6 +471,11 @@ static void test_meter(void)
 			   fy_value(gb, "binary file: 12 bytes"), true, &m);
 	require(m.kind == FYAI_TOOL_METER_BYTES && m.first == 0 && m.last == 12 &&
 		m.total == 12, "a binary file counts bytes");
+	fyai_tool_meter_of("read_file", args,
+			   fy_value(gb, "image: a.png, image/png 4x3, 98 B "
+					"(98 bytes)"), true, &m);
+	require(m.kind == FYAI_TOOL_METER_BYTES && m.last == 98 &&
+		m.total == 98, "an image counts bytes");
 	fyai_tool_meter_of("read_file",
 			   fy_mapping(gb, "path", "x.bin", "format", "hex"),
 			   fy_value(gb, "0000  00\n[fyai: bytes 0-4095 of 9000; "
