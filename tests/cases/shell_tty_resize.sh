@@ -14,7 +14,7 @@ FYAI_PTY_ROWS2=30 FYAI_PTY_COLS2=100 \
 FYAI_PTY_NEEDLE="TRAP-SET" \
 "$PYTHON" "$TESTS_DIR/pty_resize.py" "$TEST_DIR/pty.out" \
     "$FYAI_BIN" tool shell \
-    '{"command":"trap \"stty size\" WINCH; echo TRAP\"\"-SET; sleep 5 & p=$!; wait $p","tty":true,"timeout":10000}' \
+    '{"command":"trap \"stty size\" WINCH; echo TRAP\"\"-SET; sleep 3 & p=$!; wait $p","tty":true,"timeout":10000}' \
     || fail "the resized tty run did not finish"
 
 if ! grep -q "30 100" "$TEST_DIR/pty.out"; then
