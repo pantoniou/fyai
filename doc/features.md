@@ -93,7 +93,7 @@ main features in recordings. The [user guide](user-guide.md) and the
 
 ## Model tools
 
-- **File tools**: `read_file` (line/byte windows), `write_file`, `apply_patch` (unified diff or Begin Patch envelope). Use: tools.
+- **File tools**: `read_file` (line/byte windows; `format` hex or base64 for the bytes of any file), `write_file` (`encoding` base64 or hex for bytes), `apply_patch` (unified diff or Begin Patch envelope). Use: tools.
 - **Shell**: `exec_command` with time limit, shell/login choice, workdir, output token cap; bash everywhere. Use: tool.
 - **Terminal programs on a PTY**: `tty` calls and named terminal sessions the model drives (`shell_input` keystrokes incl. control chars, `shell_output` screen reads, `shell_close`). Use: tools.
 - **Screen-aware output**: A program that draws (even on a pipe) is returned as its rendered screen, not bytes.

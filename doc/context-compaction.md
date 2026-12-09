@@ -68,6 +68,8 @@ conversation than the window holds.
   `max_bytes` by `read/hard_max_bytes`. It also takes `offset` and `limit` to
   read a window of lines. Use the reported `offset` to continue at a line
   boundary. Use `offset_bytes` to continue after a byte-limited result.
+  With `format` hex or base64 it returns a window of bytes, 4096 by
+  default, and the result names the `offset_bytes` that continues it.
 - `shell` returns at most `shell/max_output_tokens`, bounding a
   model-supplied `max_output_tokens` by `shell/hard_max_output_tokens`. The
   end of the output is kept, because a command reports its conclusion last,
