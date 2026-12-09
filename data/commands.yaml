@@ -2284,7 +2284,9 @@ commands:
           changed differently is a conflict: it is reported and not changed.
           Name paths to apply only those and what is beneath them. Skip .git
           and .fyai. A written file gets the time of the write. The view stays
-          unchanged; update it to compare again.
+          unchanged; update it to compare again. With --to DIR the changes are
+          written to DIR instead of the project, and are checked against the
+          baseline in the same way; the view does not record them as applied.
         handler: view_apply
         arguments:
           type: object
@@ -2302,6 +2304,11 @@ commands:
               x-fyai-long: base
               x-fyai-meta: BASE
               x-fyai-complete: view
+            to:
+              type: string
+              description: write the changes to this directory instead of the project
+              x-fyai-long: to
+              x-fyai-meta: DIR
             name:
               type: string
               description: the view or reference whose changes to apply

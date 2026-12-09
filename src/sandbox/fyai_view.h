@@ -81,6 +81,8 @@ enum fyai_view_pull_mode {
 	FYAI_VIEW_PULL_CHANGES,
 	/* List the changes with their unified diff, as `view diff` writes it. */
 	FYAI_VIEW_PULL_DIFF,
+	/* List the changed paths with their status, as `view diff --stat` writes it. */
+	FYAI_VIEW_PULL_STAT,
 	/* Report what an apply would do. */
 	FYAI_VIEW_PULL_DRY_RUN,
 	/* Write the result to the project. */
@@ -93,10 +95,12 @@ enum fyai_view_pull_mode {
  * the project_view tool. The result is built in gb. name is a view or a
  * reference, and base the state that the change starts from: a view's baseline,
  * or the head, when it is NULL. paths selects what to apply; none selects every
- * change. Return 0, or -1 with the cause reported.
+ * change. to is the directory that an apply writes to, or NULL for the project
+ * of the view; it is checked as the project is, against the baseline. Return 0,
+ * or -1 with the cause reported.
  */
 int fyai_view_pull(struct fyai_ctx *ctx, struct fy_generic_builder *gb, const char *name,
-		   const char *base, const char *const *paths, size_t count,
+		   const char *base, const char *const *paths, size_t count, const char *to,
 		   enum fyai_view_pull_mode mode, fy_generic *result);
 
 /* The stored views of the branch, by name; the value is borrowed. */
@@ -110,8 +114,8 @@ fy_generic fyai_view_list(struct fyai_ctx *ctx, struct fy_generic_builder *gb);
  * fyai_view_pull().
  */
 int fyai_view_pull_agent(struct fyai_ctx *ctx, struct fy_generic_builder *gb, const char *child,
-			 const char *const *paths, size_t count, enum fyai_view_pull_mode mode,
-			 fy_generic *result);
+			 const char *const *paths, size_t count,
+			 enum fyai_view_pull_mode mode, fy_generic *result);
 
 /*
  * The project state of a ref-log entry. When view/track_project is on, each

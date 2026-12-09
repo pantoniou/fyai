@@ -715,16 +715,13 @@
   function:
     name: project_view
     description: >-
-      Work with the project views that the sub-agents you started leave. A sub-agent that ran with
-      `isolated` changed its own private copy of the project, not the project; its report names it.
-      Use the `list` tool to see which sub-agents left a view. `changes` lists what one changed
-      against its baseline, `diff` gives the same changes with their unified diff, and `apply` writes
-      those changes into the project. You reach only the
-      sub-agents you started, by the name you gave them. A sub-agent of another agent, a view of the
-      user and a branch are not reachable. Apply only takes a path that the project still has as the
-      baseline had it: a path that you or another agent changed since is reported as a conflict and
-      is left alone. Name `paths` to apply only those paths and what is beneath them. Use `dry_run`
-      to see the outcome first. The user can review the same views with `view diff agent/NAME`.
+      Review and apply changes from your isolated sub-agents. Use the `list` tool to find which
+      sub-agents left a view. Give the name you assigned to the sub-agent. `changes` lists paths
+      that differ from its baseline. `diff` includes the unified patch unless you set `stat` to true.
+      `apply` writes changes to the project. If a project path differs from both the baseline
+      and the result, the tool reports a conflict and leaves the path alone. Give `paths` to select
+      paths and their descendants, and set `dry_run` to preview an apply. The user can review
+      the same views with `view diff agent/NAME`.
     parameters:
       type: object
       properties:
@@ -736,8 +733,7 @@
         name:
           type: string
           description: >-
-            The name that you gave the sub-agent, as its report names it. Required for `changes` and
-            `apply`.
+            The name you gave the sub-agent, as shown in its report.
         paths:
           type: array
           description: |-
@@ -748,6 +744,10 @@
           type: boolean
           description: |-
             For `apply`: report what would change and write nothing.
+        stat:
+          type: boolean
+          description: |-
+            For `diff`: list the changed paths with their status, with no patch.
       required:
         - action
       additionalProperties: false

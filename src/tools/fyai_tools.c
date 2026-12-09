@@ -2712,6 +2712,8 @@ static fy_generic fyai_view_tool(struct fyai_ctx *ctx, fy_generic args, bool *ok
 		return fy_value(ctx->transient->gb, "tool error: project_view is not available to this agent");
 	if (strcmp(action, "changes") && strcmp(action, "diff") && strcmp(action, "apply"))
 		return fy_value(ctx->transient->gb, "tool error: action is changes, diff or apply");
+	if (fy_is_valid(fy_get(args, "to", fy_invalid)))
+		return fy_value(ctx->transient->gb, "tool error: project_view applies changes only to the project");
 	if (!*name)
 		return fy_value(ctx->transient->gb, "tool error: name the sub-agent");
 	selected = calloc(count + 1, sizeof(*selected));
@@ -2719,9 +2721,11 @@ static fy_generic fyai_view_tool(struct fyai_ctx *ctx, fy_generic args, bool *ok
 	fy_foreach(path, paths)
 		selected[index++] = path;
 	mode = !strcmp(action, "changes") ? FYAI_VIEW_PULL_CHANGES :
-	       !strcmp(action, "diff") ? FYAI_VIEW_PULL_DIFF :
+	       !strcmp(action, "diff") ? (fy_get(args, "stat", false) ? FYAI_VIEW_PULL_STAT :
+					  FYAI_VIEW_PULL_DIFF) :
 	       fy_get(args, "dry_run", false) ? FYAI_VIEW_PULL_DRY_RUN : FYAI_VIEW_PULL_APPLY;
-	rc = fyai_view_pull_agent(ctx, ctx->transient->gb, name, selected, count, mode, &result);
+	rc = fyai_view_pull_agent(ctx, ctx->transient->gb, name, selected, count,
+				  mode, &result);
 	free(selected);
 	if (rc) {
 		diag = fyai_diag_string(fyai_ctx_diag(ctx));

@@ -1353,7 +1353,7 @@ fy_generic fyai_view_list(struct fyai_ctx *ctx, struct fy_generic_builder *gb)
  */
 static int view_pull_diff(struct fy_generic_builder *gb, struct fyai_manifest manifests[2],
 			  const char *left_store, const char *right_store, fy_generic rows,
-			  const char *const *paths, size_t count, fy_generic *result)
+			  const char *const *paths, size_t count, bool stat, fy_generic *result)
 {
 	struct fyai_buf listing = { 0 };
 	const char *stores[2] = { left_store, right_store }, *path, *error_path = "";
@@ -1373,7 +1373,7 @@ static int view_pull_diff(struct fy_generic_builder *gb, struct fyai_manifest ma
 		if (wanted)
 			kept = fy_append(gb, kept, row);
 	}
-	rc = view_format_diff(gb, manifests, stores, kept, false, &listing, &error_path);
+	rc = view_format_diff(gb, manifests, stores, kept, stat, &listing, &error_path);
 	if (!rc)
 		*result = fy_mapping(gb, "changes", kept, "patch",
 				     fy_value(gb, listing.data ? listing.data : ""));
@@ -1415,7 +1415,7 @@ static void view_applied_record(struct fyai_ctx *ctx, const char *name,
 }
 
 int fyai_view_pull(struct fyai_ctx *ctx, struct fy_generic_builder *gb, const char *name,
-		   const char *base, const char *const *paths, size_t count,
+		   const char *base, const char *const *paths, size_t count, const char *to,
 		   enum fyai_view_pull_mode mode, fy_generic *result)
 {
 	struct view_state target = { 0 }, from = { 0 };
@@ -1446,25 +1446,26 @@ int fyai_view_pull(struct fyai_ctx *ctx, struct fy_generic_builder *gb, const ch
 	    fyai_fsview_manifest_open(target.storage, target.reference, &manifests[1]))
 		goto out;
 	tree = view_ignore_tree(ctx, gb, target.project, &ignore);
-	if (mode == FYAI_VIEW_PULL_CHANGES || mode == FYAI_VIEW_PULL_DIFF) {
+	if (mode == FYAI_VIEW_PULL_CHANGES || mode == FYAI_VIEW_PULL_DIFF ||
+	    mode == FYAI_VIEW_PULL_STAT) {
 		rows = fyai_manifest_diff(gb, &manifests[0], &manifests[1]);
 		if (!fy_is_sequence(rows))
 			goto out;
 		rows = view_changes_visible(gb, tree, rows);
-		if (mode == FYAI_VIEW_PULL_DIFF) {
+		if (mode != FYAI_VIEW_PULL_CHANGES) {
 			rc = view_pull_diff(gb, manifests, from.storage, target.storage,
-					    rows, paths, count, result);
+					    rows, paths, count, mode == FYAI_VIEW_PULL_STAT, result);
 		} else {
 			*result = fy_mapping(gb, "changes", rows);
 			rc = 0;
 		}
 		goto out;
 	}
-	if (!target.project[0]) {
+	if (!to && !target.project[0]) {
 		errno = EINVAL;
 		goto out;
 	}
-	root = open(target.project, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+	root = open(to ? to : target.project, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
 	objects = fy_sprintfa("%s/objects/blake3", target.storage);
 	cas = open(objects, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
 	if (root < 0 || cas < 0)
@@ -1479,7 +1480,8 @@ int fyai_view_pull(struct fyai_ctx *ctx, struct fy_generic_builder *gb, const ch
 			     "skipped", (long long)summary.skipped, "changes", rows);
 	if (summary.conflicts)
 		ctx->cfg->exit_status = 1;
-	if (mode == FYAI_VIEW_PULL_APPLY && summary.applied)
+	/* A directory other than the project is not what the view records as applied. */
+	if (mode == FYAI_VIEW_PULL_APPLY && summary.applied && !to)
 		view_applied_record(ctx, name, &target, &summary);
 out:
 	saved = errno;
@@ -1492,8 +1494,9 @@ out:
 	fyai_manifest_close(&manifests[1]);
 	if (rc)
 		fyai_error(ctx, "view '%s': cannot %s '%s': %s", name,
-			   mode == FYAI_VIEW_PULL_CHANGES || mode == FYAI_VIEW_PULL_DIFF ? "read the changes of" : "apply to",
-			   target.project, strerror(saved));
+			   mode == FYAI_VIEW_PULL_CHANGES || mode == FYAI_VIEW_PULL_DIFF ||
+					   mode == FYAI_VIEW_PULL_STAT ? "read the changes of" : "apply to",
+			   to ? to : target.project, strerror(saved));
 	errno = saved;
 	return rc ? -1 : 0;
 }
@@ -1514,6 +1517,7 @@ int fyai_cmd_view_apply(struct fyai_cmd_call *call, fy_generic *result)
 		selected[index++] = path;
 	rc = fyai_view_pull(fyai_cmd_call_ctx(call), call->gb, fyai_cmd_arg_str(call, "name"),
 			    fyai_cmd_arg_str(call, "base"), selected, count,
+			    fyai_cmd_arg_str(call, "to"),
 			    fyai_cmd_arg_bool(call, "dry_run") ? FYAI_VIEW_PULL_DRY_RUN :
 								 FYAI_VIEW_PULL_APPLY,
 			    result);
@@ -1522,8 +1526,8 @@ int fyai_cmd_view_apply(struct fyai_cmd_call *call, fy_generic *result)
 }
 
 int fyai_view_pull_agent(struct fyai_ctx *ctx, struct fy_generic_builder *gb, const char *child,
-			 const char *const *paths, size_t count, enum fyai_view_pull_mode mode,
-			 fy_generic *result)
+			 const char *const *paths, size_t count,
+			 enum fyai_view_pull_mode mode, fy_generic *result)
 {
 	char name[FYAI_BRANCH_NAME_MAX + sizeof(FYAI_VIEW_AGENT_PREFIX)];
 
@@ -1542,7 +1546,7 @@ int fyai_view_pull_agent(struct fyai_ctx *ctx, struct fy_generic_builder *gb, co
 		fyai_error(ctx, "no sub-agent '%s' of this agent left a view", child);
 		return -1;
 	}
-	return fyai_view_pull(ctx, gb, name, NULL, paths, count, mode, result);
+	return fyai_view_pull(ctx, gb, name, NULL, paths, count, NULL, mode, result);
 }
 
 static int view_capture(struct fyai_cmd_call *call, fy_generic *result, bool replace)
@@ -3570,7 +3574,7 @@ static fy_generic view_session_push(struct view_session_link *link, struct fy_ge
 	rc = view_run_checkpoint(ctx, link->run);
 	if (!rc)
 		rc = fyai_view_pull(ctx, gb, link->run->name, NULL, paths, count,
-				    dry ? FYAI_VIEW_PULL_DRY_RUN : FYAI_VIEW_PULL_APPLY, &result);
+				    NULL, dry ? FYAI_VIEW_PULL_DRY_RUN : FYAI_VIEW_PULL_APPLY, &result);
 	free(paths);
 	/* A conflict is an outcome to read; it does not end the supervisor with a status. */
 	ctx->cfg->exit_status = status;
@@ -3607,7 +3611,7 @@ static fy_generic view_session_pull(struct view_session_link *link, struct fy_ge
 		rc = view_run_checkpoint(ctx, link->run);
 		if (!rc)
 			rc = fyai_view_pull(ctx, gb, link->run->name, NULL, NULL, 0,
-					    FYAI_VIEW_PULL_DRY_RUN, &result);
+					    NULL, FYAI_VIEW_PULL_DRY_RUN, &result);
 		ctx->cfg->exit_status = status;
 		if (rc)
 			return view_session_failure(ctx, gb, seq, "cannot compare the view with the project");
@@ -3642,7 +3646,7 @@ static fy_generic view_session_restart(struct view_session_link *link, struct fy
 	for (pass = 0; !rc && pass < 2; pass++) {
 		/* Look first: a conflict must stop the request before anything is written. */
 		rc = fyai_view_pull(ctx, gb, link->run->name, NULL, NULL, 0,
-				    pass ? FYAI_VIEW_PULL_APPLY : FYAI_VIEW_PULL_DRY_RUN, &result);
+				    NULL, pass ? FYAI_VIEW_PULL_APPLY : FYAI_VIEW_PULL_DRY_RUN, &result);
 		ctx->cfg->exit_status = status;
 		if (rc)
 			break;
@@ -3768,7 +3772,7 @@ static int view_session_pending(struct fyai_ctx *ctx, long long *applied, long l
 	fy_generic result;
 	int rc;
 
-	rc = fyai_view_pull(ctx, ctx->arena->gb, "session", NULL, NULL, 0, FYAI_VIEW_PULL_DRY_RUN, &result);
+	rc = fyai_view_pull(ctx, ctx->arena->gb, "session", NULL, NULL, 0, NULL, FYAI_VIEW_PULL_DRY_RUN, &result);
 	/* A conflict is an outcome to read; it does not end the run with a status. */
 	ctx->cfg->exit_status = status;
 	if (rc)
@@ -4069,7 +4073,7 @@ restart:
 	if (output.exit_code == 0 && fy_get(section, "apply_on_exit", true) &&
 	    !view_session_pending(ctx, &applied, &conflicts) && applied && !conflicts) {
 		status = cfg->exit_status;
-		rc = fyai_view_pull(ctx, ctx->arena->gb, "session", NULL, NULL, 0, FYAI_VIEW_PULL_APPLY,
+		rc = fyai_view_pull(ctx, ctx->arena->gb, "session", NULL, NULL, 0, NULL, FYAI_VIEW_PULL_APPLY,
 				    &result);
 		cfg->exit_status = status;
 		if (!rc) {
@@ -4815,14 +4819,14 @@ int fyai_view_session_bootstrap(struct fyai_ctx *ctx)
 }
 
 int fyai_view_pull_agent(struct fyai_ctx *ctx, struct fy_generic_builder *gb, const char *child,
-			 const char *const *paths, size_t count, enum fyai_view_pull_mode mode,
-			 fy_generic *result)
+			 const char *const *paths, size_t count,
+			 enum fyai_view_pull_mode mode, fy_generic *result)
 {
-	return fyai_view_pull(ctx, gb, child, NULL, paths, count, mode, result);
+	return fyai_view_pull(ctx, gb, child, NULL, paths, count, NULL, mode, result);
 }
 
 int fyai_view_pull(struct fyai_ctx *ctx, struct fy_generic_builder *gb, const char *name,
-		   const char *base, const char *const *paths, size_t count,
+		   const char *base, const char *const *paths, size_t count, const char *to,
 		   enum fyai_view_pull_mode mode, fy_generic *result)
 {
 	(void)gb;
@@ -4830,6 +4834,7 @@ int fyai_view_pull(struct fyai_ctx *ctx, struct fy_generic_builder *gb, const ch
 	(void)name;
 	(void)paths;
 	(void)count;
+	(void)to;
 	(void)mode;
 	(void)result;
 	fyai_error(ctx, "view: filesystem views require Linux");
