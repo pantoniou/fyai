@@ -281,20 +281,35 @@ pages:
         Shift-Tab: page.focus:prompt
 
   question_heading:
-    - if: ask.question_shown
-      row:
-        - space: 2
-        - sgr: header.on
-        - text: "{ask.header}"
-        - sgr: header.off
-        - text: "  {ask.question}"
-        - if: ask.progress_shown
-          role:
-            name: chrome
-            items:
-              - text: "  ({ask.progress})"
-        - if: ask.waiting_shown
-          text: "  ({ask.waiting} more)"
+    # The heading is broken to the width in rows as the options are: the
+    # text goes on under itself, and the progress ends the last row.
+    - each: ask.heading
+      body:
+        - if: first
+          row:
+            - space: 2
+            - sgr: header.on
+            - text: "{ask.header}"
+            - sgr: header.off
+            - text: "  {text}"
+            - if: tail_progress
+              role:
+                name: chrome
+                items:
+                  - text: "  ({ask.progress})"
+            - if: tail_waiting
+              text: "  ({ask.waiting} more)"
+        - if: cont
+          row:
+            - space: "{pad}"
+            - text: "{text}"
+            - if: tail_progress
+              role:
+                name: chrome
+                items:
+                  - text: "  ({ask.progress})"
+            - if: tail_waiting
+              text: "  ({ask.waiting} more)"
     - if: ask.review
       row:
         - space: 2
@@ -315,12 +330,13 @@ pages:
             name: chrome
             items:
               - text: "asked by {ask.from}"
-    - each: ask.options
+    # An option is broken into rows to the width, and every row of the one
+    # under the cursor keeps the bar and the ground of the theme. The first
+    # row of a label is its act; a description is text to read: text.dim,
+    # not the faint chrome.
+    - each: ask.rows
       body:
-        # The option under the cursor stands on the ground of the theme and
-        # carries its bar, which its description shares. A description is
-        # text to read: text.dim, not the faint chrome.
-        - if: selected
+        - if: sel_first
           row:
             - space: 2
             - role: { name: select.bar, items: [ { text: "{ask.bar}" } ] }
@@ -328,13 +344,23 @@ pages:
                 name: select.row
                 items:
                   - space: 1
-                  - act: { action: ask.choose, arg: "{number}", role: select.label, text: "{number}. {box}{text}" }
+                  - act: { action: ask.choose, arg: "{opt}", role: select.label, text: "{text}" }
                   - fill: {}
-        - if: other
+        - if: sel_cont
           row:
-            - space: 4
-            - act: { action: ask.choose, arg: "{number}", role: select.label, text: "{number}. {box}{text}" }
-        - if: selected_description
+            - space: 2
+            - role: { name: select.bar, items: [ { text: "{ask.bar}" } ] }
+            - role:
+                name: select.row
+                items:
+                  - space: 1
+                  - space: "{pad}"
+                  - role:
+                      name: select.label
+                      items:
+                        - text: "{text}"
+                  - fill: {}
+        - if: sel_desc
           row:
             - space: 2
             - role: { name: select.bar, items: [ { text: "{ask.bar}" } ] }
@@ -345,15 +371,27 @@ pages:
                   - role:
                       name: text.dim
                       items:
-                        - text: "{description}"
+                        - text: "{text}"
                   - fill: {}
-        - if: other_description
+        - if: other_first
+          row:
+            - space: 4
+            - act: { action: ask.choose, arg: "{opt}", role: select.label, text: "{text}" }
+        - if: other_cont
+          row:
+            - space: 4
+            - space: "{pad}"
+            - role:
+                name: select.label
+                items:
+                  - text: "{text}"
+        - if: other_desc
           row:
             - space: 7
             - role:
                 name: text.dim
                 items:
-                  - text: "{description}"
+                  - text: "{text}"
 
   question_details:
     - if: ask.preview_option

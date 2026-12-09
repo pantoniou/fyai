@@ -28,28 +28,43 @@ properties:
   ask:
     type: object
     additionalProperties: false
-    required: [question, header, from, from_agent, options, lines, hint, progress, progress_shown, review, preview_shown, preview_rows, preview_title, preview_option, proposal_shown, diff_shown, diff, proposal, no_diff, bar, question_shown, waiting, waiting_shown]
+    required: [question, header, from, from_agent, rows, heading, lines, hint, progress, progress_shown, review, preview_shown, preview_rows, preview_title, preview_option, proposal_shown, diff_shown, diff, proposal, no_diff, bar, question_shown, waiting, waiting_shown]
     properties:
       question: { description: The question to the user., type: string }
       header: { description: The short label of the question., type: string }
       from: { description: The sub-agent that asks., type: string }
       from_agent: { description: A sub-agent asks., type: boolean }
-      options:
-        description: The answers that are offered.
+      heading:
+        description: The rows of the text of the question, each broken to the width.
         type: array
         items:
           type: object
           additionalProperties: false
-          required: [text, box, description, has_description, selected_description, other_description, selected, other]
+          required: [text, first, cont, pad, tail_progress, tail_waiting]
           properties:
-            text: { description: The answer., type: string }
-            box: { description: The mark of a many-choice question, with a blank after it, else empty., type: string }
-            description: { description: What the answer means., type: string }
-            has_description: { description: The answer has a description., type: boolean }
-            selected_description: { description: The cursor is on the answer and it has a description., type: boolean }
-            other_description: { description: The cursor is not on the answer and it has a description., type: boolean }
-            selected: { description: The cursor is on the answer., type: boolean }
-            other: { description: The cursor is not on the answer., type: boolean }
+            text: { description: The text of the row., type: string }
+            first: { description: The row that follows the header., type: boolean }
+            cont: { description: A row after the first., type: boolean }
+            pad: { description: The columns that a row after the first starts at., type: integer }
+            tail_progress: { description: The position of the question ends the row., type: boolean }
+            tail_waiting: { description: The count of waiting questions ends the row., type: boolean }
+      rows:
+        description: The rows of the answers that are offered, each broken to the width.
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [text, opt, pad, sel_first, sel_cont, sel_desc, other_first, other_cont, other_desc]
+          properties:
+            text: { description: The text of the row., type: string }
+            opt: { description: The number of the answer, from 1., type: string }
+            pad: { description: The columns that a row after the first of a label starts at., type: integer }
+            sel_first: { description: The first row of the label of the answer under the cursor., type: boolean }
+            sel_cont: { description: A later row of the label of the answer under the cursor., type: boolean }
+            sel_desc: { description: A row of the description of the answer under the cursor., type: boolean }
+            other_first: { description: The first row of the label of another answer., type: boolean }
+            other_cont: { description: A later row of the label of another answer., type: boolean }
+            other_desc: { description: A row of the description of another answer., type: boolean }
       lines:
         description: The answers given, in the review step.
         type: array

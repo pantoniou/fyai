@@ -1198,7 +1198,7 @@ static int page_review_marks_each_row_run(void)
 	/* A slot is named by its region, as the header is. */
 	FYAI_TCHECK(strstr(out.data, "<fy-slot id=\"status.row\" height=\"1\"/>"));
 	FYAI_TCHECK(strstr(out.data,
-			   "<fy-mark id=\"review:ask.options/selected\"/>"));
+			   "<fy-mark id=\"review:ask.rows/sel_first\"/>"));
 	FYAI_TCHECK(strstr(out.data, "<fy-mark id=\"review:pane/blank\"/>"));
 	FYAI_TCHECK(strstr(out.data, "<fy-mark id=\"review:question_details\"/>"));
 	free(out.data);

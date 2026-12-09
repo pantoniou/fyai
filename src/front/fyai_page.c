@@ -295,18 +295,186 @@ static fy_generic page_escaped(struct fy_generic_builder *gb, const char *text)
 	return v;
 }
 
-/* The rows a question takes: its line, who asks, each option with its
- * description, and the hint. The review takes a line for each answer. */
-static int page_ask_rows(const struct fyai_page_ask *ask)
+/* One row of broken text: @n bytes at @p. */
+struct page_seg {
+	const char *p;
+	size_t n;
+};
+
+/*
+ * Break @text into rows of at most @width columns, at spaces, and inside a
+ * word longer than a row. Fill up to @max of @seg, or none when @seg is NULL,
+ * and return the rows the text takes, one at least. The segments borrow @text.
+ */
+static size_t page_wrap(const char *text, int width, struct page_seg *seg,
+			size_t max)
 {
+	const char *p = text ? text : "", *ws, *we, *cs = NULL, *ce = NULL;
+	size_t n = 0, step;
+	int w, col = 0, cw;
+
+	if (width < 1)
+		width = 1;
+#define PAGE_WRAP_EMIT(s_, e_) do { \
+		if (seg && n < max) { \
+			seg[n].p = (s_); \
+			seg[n].n = (size_t)((e_) - (s_)); \
+		} \
+		n++; \
+	} while (0)
+	while (*p) {
+		while (*p == ' ')
+			p++;
+		if (!*p)
+			break;
+		ws = p;
+		while (*p && *p != ' ')
+			p++;
+		we = p;
+		w = fymd_str_width(ws, (size_t)(we - ws));
+		if (w < 0)
+			w = (int)(we - ws);
+		if (cs && col + 1 + w <= width) {
+			ce = we;
+			col += 1 + w;
+			continue;
+		}
+		if (cs)
+			PAGE_WRAP_EMIT(cs, ce);
+		cs = NULL;
+		while (w > width) {
+			/* A word wider than a row is cut by characters. */
+			for (ce = ws, cw = 0; *ce && cw < width; ce += step, cw++)
+				for (step = 1; (ce[step] & 0xc0) == 0x80; )
+					step++;
+			PAGE_WRAP_EMIT(ws, ce);
+			ws = ce;
+			w = fymd_str_width(ws, (size_t)(we - ws));
+			if (w < 0)
+				w = (int)(we - ws);
+		}
+		cs = ws;
+		ce = we;
+		col = w;
+	}
+	if (cs)
+		PAGE_WRAP_EMIT(cs, ce);
+	else if (!n)
+		PAGE_WRAP_EMIT(p, p);
+#undef PAGE_WRAP_EMIT
+	return n;
+}
+
+/* The text of a row of the page with line breaks folded to blanks. */
+static char *page_fold(const char *text)
+{
+	char *c = strdup(text ? text : ""), *q;
+
+	for (q = c; q && *q; q++)
+		if (*q == '\n' || *q == '\r' || *q == '\t')
+			*q = ' ';
+	return c;
+}
+
+/* Columns that the label of an option leaves after "N. [x] " at @cols. */
+static int page_ask_label_width(const struct fyai_page_ask *ask, size_t i,
+				int cols)
+{
+	char num[40];
+
+	snprintf(num, sizeof(num), "%zu. %s", i + 1, ask->multi ? "[ ] " : "");
+	return cols - 1 - 4 - (int)strlen(num);
+}
+
+static const char *page_str(const char *s);
+
+/*
+ * The rows of the heading of a question: its header and text, broken to the
+ * columns, and the progress at the end of the last row, or on a row of its
+ * own when it does not fit. Append them to *@outp when @gb is given, and
+ * return how many they are. The header takes the first row, and the rows
+ * after it start under the text.
+ */
+static int page_ask_heading(struct fy_generic_builder *gb, fy_generic *outp,
+			    const struct fyai_page_ask *ask, int cols)
+{
+	char tail[48] = "", *work;
+	struct page_seg *seg;
+	int hdr, pad, width, last, rows, k;
+	size_t n, nseg;
+	char *text;
+
+	hdr = fymd_str_width(ask->header ? ask->header : "",
+			     strlen(ask->header ? ask->header : ""));
+	if (hdr < 0)
+		hdr = 0;
+	pad = 2 + hdr + 2;
+	width = cols - 1 - pad;
+	if (ask->count > 1)
+		snprintf(tail + strlen(tail), sizeof(tail) - strlen(tail),
+			 "  (%zu of %zu)", ask->index + 1, ask->count);
+	if (ask->waiting > 0)
+		snprintf(tail + strlen(tail), sizeof(tail) - strlen(tail),
+			 "  (%d more)", ask->waiting);
+	work = page_fold(ask->question);
+	if (!work)
+		return 1;
+	nseg = page_wrap(work, width, NULL, 0);
+	seg = calloc(nseg, sizeof(*seg));
+	if (!seg) {
+		free(work);
+		return 1;
+	}
+	n = page_wrap(work, width, seg, nseg);
+	last = fymd_str_width(seg[n - 1].p, seg[n - 1].n);
+	rows = (int)n + (*tail && last + (int)strlen(tail) > width);
+	for (k = 0; gb && k < rows; k++) {
+		bool text_row = (size_t)k < n, final = k == rows - 1;
+
+		text = text_row ? strndup(seg[k].p, seg[k].n) : NULL;
+		*outp = fy_append(gb, *outp, fy_mapping(gb,
+			"text", page_str(text ? text : ""),
+			"first", (_Bool)(k == 0),
+			"cont", (_Bool)(k > 0),
+			"pad", (long long)pad,
+			"tail_progress", (_Bool)(final && ask->count > 1 &&
+						 !ask->review),
+			"tail_waiting", (_Bool)(final && ask->waiting > 0)));
+		free(text);
+	}
+	free(seg);
+	free(work);
+	return rows;
+}
+
+/* The rows a question takes: its line, who asks, each option with its
+ * description, and the hint. An option is broken into the rows that the page
+ * draws for it, which page_ask_generic() gives. The review takes a line for
+ * each answer. */
+static int page_ask_rows(const struct fyai_page_ask *ask, int cols)
+{
+	const struct fyai_page_ask_option *o;
+	char *c;
 	int rows;
 	size_t i;
 
+	if (cols <= 0)
+		cols = 80;
 	if (ask->review)
 		return 2 + (int)ask->nlines;
-	rows = 2 + !fy_str_empty(ask->from);
-	for (i = 0; i < ask->noptions; i++)
-		rows += 1 + !fy_str_empty(ask->options[i].description);
+	rows = page_ask_heading(NULL, NULL, ask, cols) + 1 + !fy_str_empty(ask->from);
+	for (i = 0; i < ask->noptions; i++) {
+		o = &ask->options[i];
+		c = page_fold(o->label);
+		rows += c ? (int)page_wrap(c, page_ask_label_width(ask, i, cols),
+					   NULL, 0) : 1;
+		free(c);
+		if (fy_str_empty(o->description))
+			continue;
+		c = page_fold(o->description);
+		rows += c ? (int)page_wrap(c, cols - 1 - 7, NULL, 0) : 1;
+		free(c);
+	}
 	return rows + (ask->npreview ? ask->npreview + 1 : 0);
 }
 
@@ -330,7 +498,7 @@ int fyai_page_chrome_rows(const struct fyai_page_state *st)
 	if (st->pane_rows > 0)
 		rows++;
 	if (st->ask)
-		rows += page_ask_rows(st->ask);
+		rows += page_ask_rows(st->ask, st->screen_cols);
 	/* The waiting lines stand on top of the input area, under a blank row. */
 	if (st->pending_rows > 0)
 		rows += st->pending_rows + 1;
@@ -815,18 +983,106 @@ static const char *page_ask_hint(const struct fyai_page_ask *ask)
 }
 
 /* The question of the input area, as the document names it. */
+/*
+ * One row of an option for the page: @text, whose first row of the label is
+ * the act of the option. A label and a description are broken to the columns
+ * they have, so that a row of the option under the cursor keeps its bar and
+ * its ground on every row.
+ */
+static fy_generic page_ask_row(struct fy_generic_builder *gb, fy_generic rows,
+			       size_t opt, bool selected, const char *kind,
+			       const char *seg, size_t len, int pad)
+{
+	char num[24], *t;
+	fy_generic row;
+
+	snprintf(num, sizeof(num), "%zu", opt + 1);
+	t = strndup(seg, len);
+	row = fy_mapping(gb,
+		"text", page_str(t ? t : ""),
+		"opt", num,
+		"pad", (long long)pad,
+		"sel_first", (_Bool)(selected && !strcmp(kind, "first")),
+		"sel_cont", (_Bool)(selected && !strcmp(kind, "cont")),
+		"sel_desc", (_Bool)(selected && !strcmp(kind, "desc")),
+		"other_first", (_Bool)(!selected && !strcmp(kind, "first")),
+		"other_cont", (_Bool)(!selected && !strcmp(kind, "cont")),
+		"other_desc", (_Bool)(!selected && !strcmp(kind, "desc")));
+	free(t);
+	return fy_append(gb, rows, row);
+}
+
+/* Append the rows of option @i to @rows: its label, then its description. */
+static fy_generic page_ask_option_rows(struct fy_generic_builder *gb,
+				       fy_generic rows,
+				       const struct fyai_page_ask *ask,
+				       size_t i, bool selected,
+				       const char *box, int cols)
+{
+	const struct fyai_page_ask_option *o = &ask->options[i];
+	struct page_seg *seg;
+	char *work, lead[32];
+	size_t n, k, nseg;
+
+	snprintf(lead, sizeof(lead), "%zu. %s", i + 1, box);
+	work = page_fold(o->label);
+	if (!work)
+		return rows;
+	nseg = page_wrap(work, page_ask_label_width(ask, i, cols), NULL, 0);
+	seg = calloc(nseg, sizeof(*seg));
+	if (seg) {
+		n = page_wrap(work, page_ask_label_width(ask, i, cols), seg,
+			      nseg);
+		for (k = 0; k < n; k++) {
+			char *line = NULL;
+
+			if (!k && asprintf(&line, "%s%.*s", lead,
+					   (int)seg[k].n, seg[k].p) < 0)
+				line = NULL;
+			rows = k ? page_ask_row(gb, rows, i, selected, "cont",
+						seg[k].p, seg[k].n,
+						(int)strlen(lead)) :
+				   page_ask_row(gb, rows, i, selected, "first",
+						line ? line : "",
+						line ? strlen(line) : 0, 0);
+			free(line);
+		}
+	}
+	free(seg);
+	free(work);
+	if (fy_str_empty(o->description))
+		return rows;
+	work = page_fold(o->description);
+	if (!work)
+		return rows;
+	nseg = page_wrap(work, cols - 1 - 7, NULL, 0);
+	seg = calloc(nseg, sizeof(*seg));
+	if (seg) {
+		n = page_wrap(work, cols - 1 - 7, seg, nseg);
+		for (k = 0; k < n; k++)
+			rows = page_ask_row(gb, rows, i, selected, "desc",
+					    seg[k].p, seg[k].n, 0);
+	}
+	free(seg);
+	free(work);
+	return rows;
+}
+
 static fy_generic page_ask_generic(struct fy_generic_builder *gb,
-				   const char *focus,
+				   const char *focus, int cols,
 				   const struct fyai_page_ask *ask)
 {
-	fy_generic options = fy_seq_empty, lines = fy_seq_empty;
-	const struct fyai_page_ask_option *o;
+	fy_generic rows = fy_seq_empty, lines = fy_seq_empty;
+	fy_generic heading = fy_seq_empty;
 	char box[8], progress[32];
 	size_t i, sel;
 
+	if (cols <= 0)
+		cols = 80;
+
 	if (!ask)
 		return fy_mapping(gb, "question", "", "header", "", "from", "",
-			"from_agent", false, "options", options,
+			"from_agent", false, "rows", rows, "heading", heading,
 			"lines", lines, "hint", "", "progress", "",
 			"progress_shown", false, "review", false,
 			"preview_shown", false, "preview_rows", 0,
@@ -839,21 +1095,13 @@ static fy_generic page_ask_generic(struct fy_generic_builder *gb,
 	sel = fy_str_empty(focus) || !strcmp(focus, "choices") ?
 	      ask->selected : (size_t)-1;
 	for (i = 0; i < ask->noptions; i++) {
-		o = &ask->options[i];
 		snprintf(box, sizeof(box), "%s", !ask->multi ? "" :
-			 o->checked ? "[x] " : "[ ] ");
-		options = fy_append(gb, options, fy_mapping(gb,
-			"text", page_str(o->label),
-			"box", box,
-			"description", page_str(o->description),
-			"has_description", (_Bool)!fy_str_empty(o->description),
-			"selected_description", (_Bool)(i == sel &&
-				!fy_str_empty(o->description)),
-			"other_description", (_Bool)(i != sel &&
-				!fy_str_empty(o->description)),
-			"selected", (_Bool)(i == sel),
-			"other", (_Bool)(i != sel)));
+			 ask->options[i].checked ? "[x] " : "[ ] ");
+		rows = page_ask_option_rows(gb, rows, ask, i, i == sel, box,
+					    cols);
 	}
+	if (!ask->review)
+		(void)page_ask_heading(gb, &heading, ask, cols);
 	for (i = 0; i < ask->nlines; i++)
 		lines = fy_append(gb, lines, fy_mapping(gb,
 			"header", page_str(ask->lines[i].header),
@@ -865,7 +1113,8 @@ static fy_generic page_ask_generic(struct fy_generic_builder *gb,
 		"header", page_str(ask->header),
 		"from", page_str(ask->from),
 		"from_agent", (_Bool)!fy_str_empty(ask->from),
-		"options", options,
+		"rows", rows,
+		"heading", heading,
 		"lines", lines,
 		"hint", page_ask_hint(ask),
 		"progress", progress,
@@ -911,7 +1160,7 @@ fy_generic fyai_page_state_generic(struct fy_generic_builder *gb,
 	bool grid = !fy_str_empty(st->pane_source);
 	bool hint = page_text_visible(st->hint);
 	bool side = st->pane_side && grid;
-	fy_generic ask = page_ask_generic(gb, st->input_focus, st->ask);
+	fy_generic ask = page_ask_generic(gb, st->input_focus, st->screen_cols, st->ask);
 	fy_generic live = page_live_generic(gb, st);
 	fy_generic work = fy_mapping(gb,
 		"source", page_str(st->work.source),
