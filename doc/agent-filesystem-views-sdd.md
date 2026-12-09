@@ -1853,15 +1853,15 @@ the parent need not wait: it collects each result when its job ends. A job that
 the parent cancels is still captured, from what its upper holds. Two views that
 change one path are not a conflict until the second is applied.
 
-**The `project_view` tool.** The parent model reads a view back with the
-`project_view` tool: `changes` gives the changed paths with their status, and
-`apply` (with `paths` and `dry_run`) writes the result to the project. The `list`
-tool names the sub-agents and the views that the caller has. The tool and the `view apply`
-command use one function, so the outcome is the same. A conflict is part of the
-result, not a failure of the call. The tool runs in the parent process, where
-the arena is readable, and it is not given to a sub-agent that the supervisor did
-not register, or to anything that runs in a view. The handler refuses such a
-call too.
+**The `project_view` tool.** The parent model reviews views from its sub-agents.
+`changes` lists changed paths and their status. `diff` includes the unified
+patch unless `stat` is set. `list` names the sub-agents and their views.
+`apply` writes to the project, with optional `paths` and `dry_run`.
+The tool shares the command's baseline checks. The user can set another
+destination with `view apply --to DIR`. The tool returns conflicts in its
+result. It runs in the parent process, where the arena is readable.
+Only callers outside a view can use it. A sub-agent also needs a supervisor
+registration.
 
 **Scope of names.** The namespace `agent/` holds the views of sub-agents, and
 the component marker `agent:` holds their branches. The agent tool makes both. A
@@ -2014,7 +2014,7 @@ the commands that review and apply them. `/session push` applies them while the
 session runs, and `/session pull` takes the project into a fresh view (see above).
 `/session` shows the state of both.
 
-**Apply.** `view apply [--dry-run] NAME [PATH...]` reconciles each changed path
+**Apply.** `view apply [--dry-run] [--to DIR] NAME [PATH...]` reconciles each changed path
 with the host by the table of section 10. The host takes the result when it
 still equals the baseline. A path that already equals the result is satisfied.
 A path that both sides changed is a conflict: it is reported and not changed,
@@ -2024,7 +2024,8 @@ written file is staged beside its destination and renamed into place, and has
 the time of the write. Every path is walked from the project descriptor with no
 symlink followed, so a result cannot write outside the project. A directory is
 created, or removed when it is empty. `.git` and `.fyai` are never touched. A
-selection takes the path and what is beneath it.
+selection takes the path and what is beneath it. With `--to DIR`, the command
+uses the same baseline checks in DIR and leaves the applied record alone.
 
 NAME can be a reference as well as a view (section 11.6); the change is from
 `--base` (a view or a reference), else from the baseline of a view, else from the

@@ -1951,7 +1951,7 @@ return structured content and metadata changes with the patch.
 
 apply the changes of a view to the project
 
-**Usage:** `fyai view apply [--dry-run] [--base BASE] NAME [PATH...]`
+**Usage:** `fyai view apply [--dry-run] [--base BASE] [--to DIR] NAME [PATH...]`
 
 Take the changes that NAME recorded, from its baseline to its result,
 and write them into the project. NAME can be a reference such as
@@ -1963,7 +1963,9 @@ the result is left as it is. A path that the project and the view
 changed differently is a conflict: it is reported and not changed.
 Name paths to apply only those and what is beneath them. Skip .git
 and .fyai. A written file gets the time of the write. The view stays
-unchanged; update it to compare again.
+unchanged; update it to compare again. With --to DIR the changes are
+written to DIR instead of the project, and are checked against the
+baseline in the same way; the view does not record them as applied.
 
 
 ### Arguments
@@ -1979,6 +1981,7 @@ unchanged; update it to compare again.
 | --- | --- |
 | `--dry-run` | report what would change and write nothing; default false |
 | `--base BASE` | the view or reference that the change starts from |
+| `--to DIR` | write the changes to this directory instead of the project |
 | `--output FORMAT` | write the result as markdown, json, or yaml; see `help output` |
 | `-h`, `--help` | show this help |
 
@@ -6046,7 +6049,7 @@ return structured content and metadata changes with the patch.
 
 apply the changes of a view to the project
 
-**Usage:** `/view apply [--dry-run] [--base BASE] NAME [PATH...]`
+**Usage:** `/view apply [--dry-run] [--base BASE] [--to DIR] NAME [PATH...]`
 
 Take the changes that NAME recorded, from its baseline to its result,
 and write them into the project. NAME can be a reference such as
@@ -6058,7 +6061,9 @@ the result is left as it is. A path that the project and the view
 changed differently is a conflict: it is reported and not changed.
 Name paths to apply only those and what is beneath them. Skip .git
 and .fyai. A written file gets the time of the write. The view stays
-unchanged; update it to compare again.
+unchanged; update it to compare again. With --to DIR the changes are
+written to DIR instead of the project, and are checked against the
+baseline in the same way; the view does not record them as applied.
 
 
 ### Arguments
@@ -6074,6 +6079,7 @@ unchanged; update it to compare again.
 | --- | --- |
 | `--dry-run` | report what would change and write nothing; default false |
 | `--base BASE` | the view or reference that the change starts from |
+| `--to DIR` | write the changes to this directory instead of the project |
 | `-h`, `--help` | show this help |
 
 ## /view remove
