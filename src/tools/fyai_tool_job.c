@@ -921,6 +921,11 @@ static int fyai_tool_job_submit_agent(struct fyai_ctx *ctx,
 		if (fyai_agent_isolated(ctx, args)) {
 			rc = fyai_agent_view_begin(ctx, fy_castp(&agent_name, "agent"),
 						   &sub->view_run);
+			if (rc)
+				fyai_tool_submit_error_set(ctx,
+					"tool error: the sub-agent could not start "
+					"because its project view could not be created. "
+					"See the diagnostics for the cause.");
 			fyai_tool_submit_check(ctx, !rc, err,
 					       "could not isolate the sub-agent");
 		}
