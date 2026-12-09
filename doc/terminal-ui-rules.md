@@ -116,6 +116,10 @@ display makes them again.
   rows, and renders it again at the new width. Rows without a source, and
   rows already sent to the scrollback of a primary page, stay as they are.
   The stored exchange replaces all of them when the turn ends.
+- The card of the line that opens a turn is in the live rows. The first
+  exchange of a session takes that line in at the next width, so the view
+  records the rows of the echoed card (`fyai_ui_echo_mark()`) and drops them
+  when the exchange draws the card. Without this the card shows twice.
 - A head stored while the document of a turn is live does not hold the rows
   of that document. The view keeps its live rows, and takes the head when the
   document ends.
