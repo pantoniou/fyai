@@ -75,6 +75,7 @@ struct fyai_transcript_view {
 	struct view_rows tail;
 	size_t tail_final;	/* the first rows of the tail that no longer change */
 	bool live_open;		/* the last live row did not end yet */
+	size_t echo_rows;	/* the first live rows: the card of the line typed */
 	int offset;		/* rows back from the end of the transcript */
 	/*
 	 * The rows from the first that the owner took out (the scrollback of a
@@ -742,9 +743,41 @@ void fyai_transcript_view_clear_live(struct fyai_transcript_view *v)
 		return;
 	view_rows_clear(&v->live);
 	view_sources_clear(v);
+	v->echo_rows = 0;
 	v->live_open = false;
 	if (v->sent > v->stored)
 		v->sent = v->stored;
+}
+
+void fyai_transcript_view_echo_mark(struct fyai_transcript_view *v)
+{
+	if (v && !v->live_open)
+		v->echo_rows = v->live.count;
+}
+
+/*
+ * Take the rows of the echoed card out of the live rows: the exchange of the
+ * stored line draws the card, made for the width of the view.
+ */
+static void view_echo_drop(struct fyai_transcript_view *v)
+{
+	size_t n = v->echo_rows, i;
+
+	v->echo_rows = 0;
+	if (!n || n > v->live.count || v->live_open)
+		return;
+	for (i = 0; i < v->nsources; i++)
+		if (v->source[i].row < n)
+			return;
+	for (i = 0; i < n; i++)
+		free(v->live.row[i]);
+	memmove(v->live.row, v->live.row + n,
+		(v->live.count - n) * sizeof(*v->live.row));
+	v->live.count -= n;
+	for (i = 0; i < v->nsources; i++)
+		v->source[i].row -= n;
+	if (v->sent > v->stored)
+		v->sent -= v->sent - v->stored < n ? v->sent - v->stored : n;
 }
 
 int fyai_transcript_view_set_tail(struct fyai_transcript_view *v,
@@ -1231,7 +1264,7 @@ int fyai_transcript_view_refresh(struct fyai_ctx *ctx,
 	size_t *starts = NULL;
 	uintptr_t *keys = NULL;
 	size_t count, exchanges = 0, i;
-	bool head_changed, in_flight;
+	bool head_changed, in_flight, user = false;
 	int rc = -1;
 
 	if (!ctx || !v || width < 1)
@@ -1265,8 +1298,10 @@ int fyai_transcript_view_refresh(struct fyai_ctx *ctx,
 	fyai_error_check(ctx, starts && keys, out,
 			 "cannot list the exchanges of the transcript view");
 	for (i = 0; i < count; i++)
-		if (fyai_turn_has_user_message(stack.items[i]))
+		if (fyai_turn_has_user_message(stack.items[i])) {
 			starts[exchanges++] = i;
+			user = true;
+		}
 	/* Include leading turns in the first exchange; if there are no user
 	 * messages, treat all turns as a single exchange. */
 	if (exchanges)
@@ -1274,6 +1309,13 @@ int fyai_transcript_view_refresh(struct fyai_ctx *ctx,
 	else if (count)
 		starts[exchanges++] = 0;
 	starts[exchanges] = count;
+	/*
+	 * The first exchange of a session takes the line of the live turn in,
+	 * and so draws its card at the new width. The live rows hold the same
+	 * card, made for the old one: they let it go.
+	 */
+	if (in_flight && user && exchanges <= v->nexchanges)
+		view_echo_drop(v);
 	/* The exchanges the view shows lead the head. */
 	if (in_flight && exchanges > v->nexchanges)
 		exchanges = v->nexchanges;

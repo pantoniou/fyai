@@ -56,6 +56,8 @@ bool fyai_ui_has_line(struct fyai_ctx *ctx);
 void fyai_ui_quit_request(struct fyai_ctx *ctx);
 bool fyai_ui_quit_requested(const struct fyai_ctx *ctx);
 void fyai_ui_drain_output(struct fyai_ctx *ctx);
+/* The rows drawn so far are the card of the line that opens a turn. */
+void fyai_ui_echo_mark(struct fyai_ctx *ctx);
 /*
  * Present again the status and the diagnostics that the error spool showed
  * while no turn ran, after stored turns replaced the live rows that held

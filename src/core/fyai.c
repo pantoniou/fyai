@@ -3517,6 +3517,7 @@ static int fyai_interactive_prepare_user_line(struct fyai_ctx *ctx,
 	}
 	fyai_echo_user_turn(ctx, line);
 	fyai_ui_drain_output(ctx);
+	fyai_ui_echo_mark(ctx);
 	return 0;
 }
 

@@ -1870,6 +1870,7 @@ static int remote_ui_line(struct fyai_remote_ui *view, const char *line)
 				"user", "content", line)));
 	fyai_echo_user_turn(fyai_remote_ui_ctx(view), line);
 	fyai_ui_drain_output(fyai_remote_ui_ctx(view));
+	fyai_ui_echo_mark(fyai_remote_ui_ctx(view));
 	if (fyai_uidraw_echoed(fyai_remote_ui_ctx(view), line))
 		return -1;
 

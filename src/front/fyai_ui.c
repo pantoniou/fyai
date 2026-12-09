@@ -1474,6 +1474,14 @@ static void spool_capture(struct ui_spool *s, off_t start,
 	s->off = start;
 }
 
+void fyai_ui_echo_mark(struct fyai_ctx *ctx)
+{
+	struct fyai_ui *ui = ctx ? ctx->screen->ui : NULL;
+
+	if (ui && ui->view)
+		fyai_transcript_view_echo_mark(ui->view);
+}
+
 void fyai_ui_drain_output(struct fyai_ctx *ctx)
 {
 	struct fyai_ui *ui = ctx ? ctx->screen->ui : NULL;

@@ -104,6 +104,13 @@ int fyai_transcript_view_replace_live(struct fyai_transcript_view *v,
 				      fyai_transcript_view_measure_fn measure,
 				      void *user);
 
+/*
+ * The live rows so far are the card of the line the user typed, which opens a
+ * turn. A later exchange that holds the line makes the card again and takes
+ * these rows out.
+ */
+void fyai_transcript_view_echo_mark(struct fyai_transcript_view *v);
+
 /* Replace the rendered rows of the in-flight tail. The view owns a copy. The
  * tail has no final rows until fyai_transcript_view_set_tail_final(). */
 int fyai_transcript_view_set_tail(struct fyai_transcript_view *v,
