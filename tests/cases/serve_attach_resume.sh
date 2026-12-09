@@ -39,14 +39,20 @@ cd a
 	fail "the server did not start: $(cat "$TEST_DIR/serve.out")"
 fyai_test_on_exit '"$FYAI_BIN" serve stop >/dev/null 2>&1 || true'
 
+# The modes use sources of their own (slack, short, mute) and the grace and
+# the pings are real waits, so they run side by side.
 run_mode() {
 	"$PYTHON" -I "$TESTS_DIR/mock/mock_attach_source.py" "$TEST_DIR/a/.fyai/unix/remote.sock" \
-		"$TEST_DIR/$1.log" "$FYAI_TIMEOUT_SCALE" "$1" >"$TEST_DIR/$1.out" 2>&1 ||
-		fail "the generator ($1) did not finish: $(cat "$TEST_DIR/$1.out") $(cat "$TEST_DIR/$1.log" 2>/dev/null)"
+		"$TEST_DIR/$1.log" "$FYAI_TIMEOUT_SCALE" "$1" >"$TEST_DIR/$1.out" 2>&1
 }
-run_mode resume
-run_mode grace
-run_mode mute
+run_mode resume & pid_resume=$!
+run_mode grace & pid_grace=$!
+run_mode mute & pid_mute=$!
+for m in resume grace mute; do
+	eval "pid=\$pid_$m"
+	wait "$pid" ||
+		fail "the generator ($m) did not finish: $(cat "$TEST_DIR/$m.out") $(cat "$TEST_DIR/$m.log" 2>/dev/null)"
+done
 
 # The cursors that the branch of the owner holds, from the published root.
 "$FYAI_BIN" inbox list --cursors --output json owner >"$TEST_DIR/cursors.json" 2>&1 ||
