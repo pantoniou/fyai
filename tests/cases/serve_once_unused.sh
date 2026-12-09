@@ -12,10 +12,12 @@ fyai_test_setup
 import os, subprocess, sys, time
 
 binary, cwd, scale = sys.argv[1], sys.argv[2], int(sys.argv[3])
+# The admission wait is 10 seconds; the server is told to wait 1.
+os.environ["FYAI_TEST_ONCE_ADMIT_MS"] = "1000"
 log = open(cwd + "/server.err", "wb")
 server = subprocess.Popen([binary, "serve", "--once"], cwd=cwd,
                           stdout=subprocess.DEVNULL, stderr=log)
-# The admission wait is 10 seconds; the deadline only bounds a failure.
+# The deadline only bounds a failure.
 try:
     server.wait(timeout=60 * scale)
 except subprocess.TimeoutExpired:
