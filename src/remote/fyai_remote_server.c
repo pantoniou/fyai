@@ -4233,7 +4233,14 @@ int fyai_cmd_remote_serve(struct fyai_cmd_call *call, fy_generic *result)
 	token_fd = fy_get(call->args, "token_fd", -1);
 	server.front_fd = fy_get(call->args, "front_fd", -1);
 	server.once = fy_get(call->args, "once", false);
-	server.once_until = fyai_event_now_ms() + REMOTE_ADMIT_MS;
+	{
+		/* Tests shorten the wait for the session of `serve --once`. */
+		const char *admit = getenv("FYAI_TEST_ONCE_ADMIT_MS");
+		long ms = admit ? strtol(admit, NULL, 10) : 0;
+
+		server.once_until = fyai_event_now_ms() +
+				    (ms > 0 ? ms : REMOTE_ADMIT_MS);
+	}
 	serve_cfg = fy_get(ctx->cfg->config_doc, "serve", fy_invalid);
 	server.idle_ms = fy_get(serve_cfg, "idle_ms", 30000LL);
 	fyai_error_check(ctx, !server.once || (!projects && server.front_fd < 0),
