@@ -712,7 +712,7 @@ fyai_model_step_transition(struct fyai_model_step *step,
 }
 
 static void fyai_stream_tool_ready(fyai_stream_request *request,
-				   fy_generic tool_call, size_t index,
+				   fy_generic tool_call, struct fyai_sink_band **pending,
 				   void *userdata)
 {
 	struct fyai_model_step *step;
@@ -721,7 +721,6 @@ static void fyai_stream_tool_ready(fyai_stream_request *request,
 	int rc;
 	int resume_rc;
 
-	(void)index;
 	step = userdata;
 	sink = &step->tool_sink;
 	checkpointed = false;
@@ -736,7 +735,7 @@ static void fyai_stream_tool_ready(fyai_stream_request *request,
 			sink->separated = true;
 	}
 	if (!rc)
-		rc = fyai_tool_job_group_add(sink->group, tool_call);
+		rc = fyai_tool_job_group_add_pending(sink->group, tool_call, pending);
 	if (checkpointed) {
 		resume_rc = fyai_output_resume(fyai_stream_tool_sink_ctx(sink));
 		if (!rc)

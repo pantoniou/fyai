@@ -533,13 +533,15 @@ int fyai_stream_tool_emit(struct fyai_stream_parse *p, size_t index,
 {
 	struct stream_response *stream = parse_stream(p);
 	struct fy_generic_builder *gb;
+	struct fyai_sink_band *pending;
 	fy_generic emitted;
 	fy_generic slot;
 	const char *key;
 
-	fyai_tool_intake_end(stream->intake, index);
-	if (!stream->callbacks.tool)
+	if (!stream->callbacks.tool) {
+		fyai_sink_band_discard(fyai_tool_intake_take(stream->intake, index));
 		return 0;
+	}
 	key = fy_get(tool_call, "call_id", "");
 	fy_foreach(emitted, stream->emitted_tools)
 		if (*key && fy_equal(emitted, key))
@@ -563,8 +565,10 @@ int fyai_stream_tool_emit(struct fyai_stream_parse *p, size_t index,
 						  key);
 	if (fy_is_invalid(stream->emitted_tools))
 		return -1;
-	stream->callbacks.tool(stream, tool_call, index,
+	pending = fyai_tool_intake_take(stream->intake, index);
+	stream->callbacks.tool(stream, tool_call, &pending,
 			       stream->callbacks.userdata);
+	fyai_sink_band_discard(pending);
 	return 0;
 }
 

@@ -14,6 +14,7 @@
 #define FYAI_KEY_INTR 0x03
 
 struct fyai_tool_job;
+struct fyai_sink_band;
 struct jsonrpc_conn;
 struct fyai_tool_job_group;
 struct fyai_mcp_call_request;
@@ -324,6 +325,9 @@ fyai_tool_job_group_create_open(struct fyai_ctx *ctx,
 				void *userdata);
 int fyai_tool_job_group_add(struct fyai_tool_job_group *group,
 			    fy_generic tool_call);
+/* Take and clear @pending when a new call enters the group. */
+int fyai_tool_job_group_add_pending(struct fyai_tool_job_group *group,
+				    fy_generic tool_call, struct fyai_sink_band **pending);
 /*
  * A regular submission seals and starts the FIFO immediately. An open group
  * may accept parallel calls while a model response is still streaming; seal()

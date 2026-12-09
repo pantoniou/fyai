@@ -6,6 +6,7 @@
 
 struct fyai_ctx;
 struct fyai_tool_intake;
+struct fyai_sink_band;
 
 enum fyai_tool_intake_state {
 	FYAI_TOOL_INTAKE_IDLE,
@@ -29,8 +30,8 @@ struct fyai_tool_intake *fyai_tool_intake_create(struct fyai_ctx *ctx);
 void fyai_tool_intake_grow(struct fyai_tool_intake *in, size_t index,
 			   const char *name, const char *text, size_t len);
 
-/* Close the indicator for call @index once its arguments are complete. */
-void fyai_tool_intake_end(struct fyai_tool_intake *in, size_t index);
+/* Stop tracking @index and give its band, if any, to the caller. */
+struct fyai_sink_band *fyai_tool_intake_take(struct fyai_tool_intake *in, size_t index);
 
 /* Close any active indicator when the response stops or retries. */
 void fyai_tool_intake_stop(struct fyai_tool_intake *in);

@@ -8,6 +8,7 @@
 struct stream_response;
 typedef struct stream_response fyai_stream_request;
 struct fyai_buffered_request;
+struct fyai_sink_band;
 
 enum fyai_stream_state {
 	FYAISS_NEW,
@@ -22,8 +23,9 @@ enum fyai_stream_state {
 
 typedef void (*fyai_stream_complete_fn)(fyai_stream_request *request,
 					void *userdata);
+/* A callback can take the pending band by clearing *@pending. */
 typedef void (*fyai_stream_tool_fn)(fyai_stream_request *request,
-				    fy_generic tool_call, size_t index,
+				    fy_generic tool_call, struct fyai_sink_band **pending,
 				    void *userdata);
 typedef void (*fyai_buffered_complete_fn)(
 		struct fyai_buffered_request *request, void *userdata);

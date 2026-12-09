@@ -281,10 +281,16 @@ void fyai_tool_intake_grow(struct fyai_tool_intake *in, size_t index,
 		tool_intake_paint(in, false);
 }
 
-void fyai_tool_intake_end(struct fyai_tool_intake *in, size_t index)
+struct fyai_sink_band *fyai_tool_intake_take(struct fyai_tool_intake *in, size_t index)
 {
-	if (in && in->index == index)
-		fyai_tool_intake_stop(in);
+	struct fyai_sink_band *band;
+
+	if (!in || in->index != index)
+		return NULL;
+	band = in->band;
+	in->band = NULL;
+	fyai_tool_intake_stop(in);
+	return band;
 }
 
 enum fyai_tool_intake_state fyai_tool_intake_state(const struct fyai_tool_intake *in)

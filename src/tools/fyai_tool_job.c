@@ -761,7 +761,8 @@ static void fyai_tool_job_band_open(struct fyai_tool_job *job)
 	size_t lines = fyai_tool_history_lines(ctx);
 	int rc = -1;
 
-	job->band = fyai_sink_band_open(ctx->out->sink, false, NULL, NULL);
+	if (!job->band)
+		job->band = fyai_sink_band_open(ctx->out->sink, false, NULL, NULL);
 	if (job->band && job->agent) {
 		/* The progress of a sub-agent is its prose: a quoted stream. */
 		rc = fyai_markdown_quote_stream_start(&job->stream, ctx,
@@ -827,6 +828,7 @@ static void fyai_scope_ensure(struct fyai_ctx *ctx)
  */
 struct fyai_job_submit {
 	fy_generic tool_call;
+	struct fyai_sink_band **pending;
 	fy_generic args;
 	const char *name;
 	bool native_call;
@@ -1218,6 +1220,12 @@ static int fyai_tool_job_submit_display(struct fyai_ctx *ctx,
 		/* A terminal session displays output on its own surface. */
 		if (sub->have_session)
 			return 0;
+		if (sub->pending && *sub->pending) {
+			job->band = *sub->pending;
+			*sub->pending = NULL;
+			fyai_tool_job_band_open(job);
+			return 0;
+		}
 		el = fyai_ctx_loop(ctx);
 		/* A call drawn in the transcript grows in place: it has no
 		 * jump of the page to hide. */
@@ -1279,10 +1287,10 @@ err:
 	return -1;
 }
 
-struct fyai_tool_job *fyai_tool_job_submit(struct fyai_ctx *ctx,
-					    fy_generic tool_call)
+static struct fyai_tool_job *fyai_tool_job_submit_pending(struct fyai_ctx *ctx,
+					    fy_generic tool_call, struct fyai_sink_band **pending)
 {
-	struct fyai_job_submit sub = { .tool_call = tool_call };
+	struct fyai_job_submit sub = { .tool_call = tool_call, .pending = pending };
 
 	if (fyai_tool_job_submit_validate(ctx, &sub) ||
 	    fyai_tool_job_submit_agent(ctx, &sub) ||
@@ -1293,12 +1301,21 @@ struct fyai_tool_job *fyai_tool_job_submit(struct fyai_ctx *ctx,
 	    fyai_tool_job_submit_display(ctx, &sub) ||
 	    fyai_tool_job_submit_arm(ctx, &sub))
 		goto err;
+	if (pending && (sub.job->session || sub.job->view || sub.job->model_text)) {
+		fyai_sink_band_discard(*pending);
+		*pending = NULL;
+	}
 	return sub.job;
 
 err:
 	fyai_view_run_free(sub.view_run);
 	fyai_tool_job_discard(sub.job);
 	return NULL;
+}
+
+struct fyai_tool_job *fyai_tool_job_submit(struct fyai_ctx *ctx, fy_generic tool_call)
+{
+	return fyai_tool_job_submit_pending(ctx, tool_call, NULL);
 }
 
 /*
@@ -2098,8 +2115,8 @@ static void fyai_tool_group_entry_store(struct fyai_tool_job_group *group,
 					   FYAITGS_SUBMIT_FAILED;
 }
 
-int fyai_tool_job_group_add(struct fyai_tool_job_group *group,
-			    fy_generic tool_call)
+int fyai_tool_job_group_add_pending(struct fyai_tool_job_group *group,
+				    fy_generic tool_call, struct fyai_sink_band **pending)
 {
 	fy_generic call;
 	bool parallel, instant;
@@ -2126,6 +2143,10 @@ int fyai_tool_job_group_add(struct fyai_tool_job_group *group,
 		if (fy_equal(group->entries[i].call, call))
 			return 0;
 	group->entries[group->count].call = call;
+	if (pending) {
+		group->entries[group->count].pending = *pending;
+		*pending = NULL;
+	}
 	group->entries[group->count].result = fy_invalid;
 	group->entries[group->count].parallel = parallel && !instant;
 	group->entries[group->count].state = FYAITGS_QUEUED;
@@ -2137,6 +2158,11 @@ int fyai_tool_job_group_add(struct fyai_tool_job_group *group,
 	if (group->phase == FYAITGP_OPEN)
 		fyai_tool_job_group_service(group);
 	return 0;
+}
+
+int fyai_tool_job_group_add(struct fyai_tool_job_group *group, fy_generic tool_call)
+{
+	return fyai_tool_job_group_add_pending(group, tool_call, NULL);
 }
 
 /* A waiter of the group ended: look at the group again. */
@@ -2255,7 +2281,8 @@ static void fyai_tool_job_group_dispatch(struct fyai_tool_job_group *group)
 			continue;
 		}
 		entry->job = fy_is_valid(call) ?
-			fyai_tool_job_submit(fyai_tool_job_group_ctx(group), call) : NULL;
+			fyai_tool_job_submit_pending(fyai_tool_job_group_ctx(group), call,
+						     &entry->pending) : NULL;
 		if (!entry->job) {
 			/* Return a submission error as the tool result. */
 			result = fy_value(fyai_tool_job_group_ctx(group)->transient->gb,
@@ -2499,6 +2526,8 @@ int fyai_tool_job_group_collect(struct fyai_tool_job_group *group,
 	} else {
 		return -1;
 	}
+	fyai_sink_band_discard(entry->pending);
+	entry->pending = NULL;
 	entry->state = FYAITGS_COLLECTED;
 	return 0;
 }
@@ -2517,6 +2546,7 @@ void fyai_tool_job_group_destroy(struct fyai_tool_job_group *group)
 		entry = &group->entries[i];
 		if (entry->job)
 			fyai_tool_job_discard(entry->job);
+		fyai_sink_band_discard(entry->pending);
 		fyai_mcp_call_destroy(entry->mcp_request);
 		fyai_waiter_destroy(entry->waiter);
 		fyai_ask_call_destroy(entry->ask);

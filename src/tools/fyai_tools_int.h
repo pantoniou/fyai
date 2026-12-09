@@ -253,6 +253,7 @@ struct fyai_decide_call;
 
 struct fyai_tool_group_entry {
 	fy_generic call;		/* held in the builder of the group */
+	struct fyai_sink_band *pending;	/* the row for this call before it runs */
 	fy_generic result;
 	bool has_result;
 	struct fyai_tool_job *job;
