@@ -314,6 +314,13 @@ the page source; the terminal library draws its slots.
   The page document names the roles; do not put a colour for them in C. A
   theme without them leaves the bar uncoloured and the row bare, so the
   selection is still marked.
+- A question is made of rows, not of text that the markup wraps.
+  `page_ask_generic()` breaks the heading, each label and each description to
+  the columns of the window with `page_wrap()`, and `page_ask_rows()` counts
+  the same rows for the chrome. Every row of the option under the cursor
+  carries the bar and `select.row`; the first row of a label is the act of the
+  option. Change the wrapping in one place only, or the chrome and the page
+  disagree on the height.
 - A question given `background` or a `name` is an object of the run, as a
   named wait is. `src/tools/fyai_asks.c` keeps them in `ctx->asks` with a builder of
   their own, because the turn that asked ends before the user answers. `list`
