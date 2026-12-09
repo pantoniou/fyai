@@ -54,13 +54,22 @@ static fy_generic chat_input(struct fyai_ctx *ctx, fy_generic messages)
 	fy_generic out = fy_seq_empty;
 	fy_generic pending = fy_invalid;	/* the calls of an assistant turn */
 	fy_generic held = fy_invalid;		/* its text, before the calls */
-	fy_generic m, call, function, tmp;
+	/* The images of the results: a tool message holds text only. */
+	fy_generic shown = fy_invalid;
+	fy_generic m, call, function, tmp, image;
 	fy_generic type, content;
 	const char *cmd;
 	const char *args;
 
 	fy_foreach(m, messages) {
 		type = fy_get(m, "type");
+
+		/* The images follow the last tool message of their turn. */
+		if (fy_is_valid(shown) && !fyai_item_type_is_call_output(type)) {
+			out = fy_append(gb, out, fy_mapping("role", "user",
+							    "content", shown));
+			shown = fy_invalid;
+		}
 
 		if (fyai_item_type_is_call(type)) {
 			if (fy_equal(type, "shell_call")) {
@@ -92,6 +101,17 @@ static fy_generic chat_input(struct fyai_ctx *ctx, fy_generic messages)
 					 "tool_call_id", fy_get(m, "call_id", ""),
 					 "content", fyai_wire_tool_text(ctx, fy_get(m, "output", fy_invalid)));
 			out = fy_append(gb, out, tmp);
+			image = fy_get(m, "output", fy_invalid);
+			if (ctx->cfg->image_input_supported &&
+			    fy_is_sequence(image) &&
+			    fyai_media_content_has_images(image)) {
+				image = fyai_wire_content(ctx, image, "text");
+				if (fy_is_invalid(image))
+					return fyai_provider_result(ctx, image,
+						"could not build the Chat input");
+				shown = fy_is_valid(shown) ?
+					fy_concat(gb, shown, image) : image;
+			}
 			continue;
 		}
 
@@ -137,6 +157,9 @@ static fy_generic chat_input(struct fyai_ctx *ctx, fy_generic messages)
 			out = fy_append(gb, out, m);
 	}
 	out = chat_flush(ctx, out, &held, &pending);
+	if (fy_is_valid(shown))
+		out = fy_append(gb, out, fy_mapping("role", "user",
+						    "content", shown));
 
 	out = fy_gb_internalize(gb, out);
 	return fyai_provider_result(ctx, out, "could not build the Chat input");

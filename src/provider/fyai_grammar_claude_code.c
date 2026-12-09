@@ -68,6 +68,40 @@ static int cc_append(struct fyai_buf *buf, const char *a, const char *b)
 	return fyai_buf_append(buf, "\n\n");
 }
 
+/*
+ * The MCP content of a tool result that holds images: its text, and each
+ * image as {type: image, data, mimeType}, which the CLI hands to the model.
+ * fy_invalid for a result with no image or for a model that takes none, which
+ * then reads the words and the names of the images.
+ */
+static fy_generic cc_result_blocks(struct fyai_ctx *ctx, fy_generic output)
+{
+	struct fy_generic_builder *gb = ctx->transient->gb;
+	fy_generic blocks = fy_seq_empty, part;
+	char *data;
+
+	if (!fy_is_sequence(output) || !fyai_media_content_has_images(output) ||
+	    !ctx->cfg->image_input_supported)
+		return fy_invalid;
+	fy_foreach(part, output) {
+		if (fyai_media_part_is_image(part)) {
+			data = fyai_media_part_base64(ctx, part);
+			if (!data)
+				return fy_invalid;
+			blocks = fy_append(gb, blocks, fy_mapping(gb,
+				"type", "image",
+				"data", fy_value(gb, data),
+				"mimeType", fy_get(part, "media_type", "")));
+			free(data);
+		} else if (fy_equal(fy_get(part, "type"), FYAI_MEDIA_PART_TEXT)) {
+			blocks = fy_append(gb, blocks, fy_mapping(gb,
+				"type", "text",
+				"text", fy_get(part, "text", "")));
+		}
+	}
+	return blocks;
+}
+
 /* One stored message as transcript text; system messages give nothing. */
 static int cc_render(struct fyai_ctx *ctx, struct fyai_buf *buf, fy_generic m)
 {
@@ -168,6 +202,7 @@ static fy_generic cc_build_request(struct fyai_ctx *ctx,
 	struct fyai_cfg *cfg = ctx->cfg;
 	struct fyai_buf history = {}, tail = {};
 	fy_generic messages, m, results, result, prompt, content, output, turns;
+	fy_generic blocks;
 	size_t n, i, last_user, tail_from;
 	fy_generic request = fy_invalid;
 
@@ -197,6 +232,9 @@ static fy_generic cc_build_request(struct fyai_ctx *ctx,
 		result = fy_mapping(gb,
 			"call_id", fy_get(m, "call_id", ""),
 			"output", output);
+		blocks = cc_result_blocks(ctx, fy_get(m, "output", fy_invalid));
+		if (fy_is_sequence(blocks))
+			result = fy_assoc(gb, result, "blocks", blocks);
 		results = fy_append(gb, results, result);
 	}
 

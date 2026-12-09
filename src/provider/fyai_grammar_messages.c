@@ -181,7 +181,11 @@ static fy_generic messages_blocks(struct fyai_ctx *ctx, fy_generic messages,
 		/* Native output items -> user tool_result. */
 		if (fyai_item_type_is_call_output(type)) {
 			output = fy_get(m, "output");
-			if (!fy_is_string(output)) {
+			if (fy_is_sequence(output) &&
+			    fyai_media_content_has_images(output)) {
+				/* The image goes in the result, as Messages has it. */
+				output = fyai_wire_tool_output(ctx, output, "text");
+			} else if (!fy_is_string(output)) {
 				text = emit_json_string(gb, output);
 				output = fy_value(text ? text : "");
 			}

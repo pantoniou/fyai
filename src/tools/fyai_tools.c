@@ -1881,9 +1881,16 @@ static void tool_read_file_meter(fy_generic args, const char *result,
 
 	if (!result)
 		return;
-	/* A binary file or a window of bytes counts bytes. */
+	/* A binary file, an image, or a window of bytes counts bytes. */
 	if (!strncmp(result, "binary file: ", 13) &&
 	    sscanf(result, "binary file: %zu bytes", &bytes) == 1) {
+		*m = (struct fyai_tool_meter){ .kind = FYAI_TOOL_METER_BYTES,
+					       .first = 0, .last = (long long)bytes,
+					       .total = (long long)bytes };
+		return;
+	}
+	if (!strncmp(result, "image: ", 7) && (p = strrchr(result, '(')) &&
+	    sscanf(p, "(%zu bytes)", &bytes) == 1) {
 		*m = (struct fyai_tool_meter){ .kind = FYAI_TOOL_METER_BYTES,
 					       .first = 0, .last = (long long)bytes,
 					       .total = (long long)bytes };
@@ -1943,10 +1950,76 @@ static void tool_apply_patch_meter(fy_generic args, const char *result,
 }
 
 /* The tools whose behaviour is a short function of the arguments. */
+/*
+ * The result for an image file: its words, then the image as a part, which a
+ * grammar carries in the way it has. The part is built in the transient
+ * builder, which the result is copied from. fy_invalid when the file is not
+ * an image or is too large; the text result then stands.
+ */
+static fy_generic read_image_result(struct fyai_ctx *ctx, const char *path)
+{
+	struct fy_generic_builder *gb = ctx->transient->gb;
+	struct fyai_media_image image;
+	const char *base;
+	char label[32], *text;
+	fy_generic part, words;
+	int fd;
+
+	enum fyai_media_type type;
+	char *head;
+	size_t len;
+
+	/* Only the head is read to find out whether the file is an image. */
+	head = read_file_bytes(path, 0, 32, &len, NULL);
+	if (!head || fyai_media_sniff(head, len, &type)) {
+		free(head);
+		return fy_invalid;
+	}
+	free(head);
+	fd = open(path, O_RDONLY | O_CLOEXEC);
+	if (fd < 0)
+		return fy_invalid;
+	base = strrchr(path, '/');
+	base = base ? base + 1 : path;
+	if (fyai_media_image_read(NULL, gb, fd, ctx->cfg->media_max_bytes > 0 ?
+				  (uint64_t)ctx->cfg->media_max_bytes : 0,
+				  NULL, base, &image)) {
+		close(fd);
+		return fy_invalid;
+	}
+	close(fd);
+	part = fyai_media_image_part(gb, &image);
+	fyai_size_label(label, sizeof(label), (long long)image.bytes);
+	text = NULL;
+	if (asprintf(&text, "image: %s, %s %ux%u, %s (%llu bytes)", base,
+		     fyai_media_type_name(image.type), image.width,
+		     image.height, label, (unsigned long long)image.bytes) < 0)
+		text = NULL;
+	words = text ? fy_mapping(gb, "type", FYAI_MEDIA_PART_TEXT,
+				  "text", text) : fy_invalid;
+	free(text);
+	fyai_media_image_release(&image);
+	if (!fy_is_valid(part) || !fy_is_valid(words))
+		return fy_invalid;
+	return fy_sequence(gb, words, part);
+}
+
 static fy_generic tool_read_file(struct fyai_ctx *ctx, fy_generic args,
 				 bool *okp)
 {
-	char *result = fyai_read_file_tool(ctx, args);
+	const char *path = fy_get(args, "path", "");
+	char *result;
+	fy_generic image;
+
+	/* An image goes to a model that reads images, as an image. */
+	if (ctx->cfg->image_input_supported && !*(const char *)fy_get(args, "format", "")) {
+		image = read_image_result(ctx, path);
+		if (fy_is_valid(image)) {
+			*okp = true;
+			return image;
+		}
+	}
+	result = fyai_read_file_tool(ctx, args);
 
 	*okp = result != NULL;
 	return fyai_tool_take_text(ctx, result);

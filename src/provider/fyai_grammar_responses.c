@@ -203,7 +203,8 @@ static fy_generic responses_input(struct fyai_ctx *ctx, fy_generic messages)
 		 * function_call_output, message, ...): pass through. */
 		if (fy_equal(type, "function_call_output"))
 			m = fy_assoc(ctx->transient->gb, m, "output",
-				     fyai_wire_tool_text(ctx, fy_get(m, "output", fy_invalid)));
+				     fyai_wire_tool_output(ctx, fy_get(m, "output", fy_invalid),
+							   "input_text"));
 		if (fy_is_string(type)) {
 			input = fy_append(ctx->transient->gb, input, m);
 			continue;

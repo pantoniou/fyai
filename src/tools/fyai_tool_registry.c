@@ -56,12 +56,18 @@ void fyai_tool_meter_of(const char *name, fy_generic args, fy_generic result,
 {
 	const struct fyai_tool_def *def = fyai_tool_find(name);
 	const char *text;
+	fy_generic words;
 
 	memset(m, 0, sizeof(*m));
 	if (!ok || !def || !def->meter || !fy_is_mapping(args))
 		return;
 	/* @text can point into @result: use it only in this frame. */
 	text = fy_is_string(result) ? fy_castp(&result, "") : NULL;
+	/* A result of parts, an image with its words, is measured by its words. */
+	if (!text && fy_is_sequence(result) && fy_len(result)) {
+		words = fy_get(fy_get_at(result, 0), "text", fy_invalid);
+		text = fy_is_string(words) ? fy_castp(&words, "") : NULL;
+	}
 	def->meter(args, text, m);
 }
 

@@ -349,10 +349,28 @@ fy_generic fyai_wire_tool_text(struct fyai_ctx *ctx, fy_generic output)
 
 	if (!fy_is_valid(output) || fy_is_null(output))
 		return fy_value(ctx->transient->gb, "");
+	/* A grammar with no image in a result reads the words and the names. */
+	if (fy_is_sequence(output) && fyai_media_content_has_images(output))
+		return fyai_media_text_references(ctx->transient->gb, output);
 	if (!fy_is_mapping(output))
 		return output;
 	text = emit_json_string(ctx->transient->gb, output);
 	return fy_value(ctx->transient->gb, text ? text : "");
+}
+
+/*
+ * A tool result for a grammar that carries an image in it: the parts in the
+ * shape of the grammar, with the text runs under @text_type. A model that
+ * takes no image gets the words and the names of the images, so a result
+ * stored under another model does not fail the request.
+ */
+fy_generic fyai_wire_tool_output(struct fyai_ctx *ctx, fy_generic output,
+				 const char *text_type)
+{
+	if (!fy_is_sequence(output) || !fyai_media_content_has_images(output) ||
+	    !ctx->cfg->image_input_supported)
+		return fyai_wire_tool_text(ctx, output);
+	return fyai_wire_content(ctx, output, text_type);
 }
 
 /*

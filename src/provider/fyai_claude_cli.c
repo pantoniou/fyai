@@ -65,6 +65,7 @@ struct ccli_use {
 	char *request_id;	/* of the control request; NULL until it comes */
 	fy_generic rpc_id;	/* of the JSON-RPC request, in cli->gb */
 	char *output;		/* the result; NULL until fyai gives it */
+	fy_generic blocks;	/* its MCP content with images, in cli->gb, or invalid */
 	bool answered;
 };
 
@@ -313,7 +314,7 @@ static void ccli_use_answer(struct fyai_claude_cli *cli, struct ccli_use *u)
 		return;
 	u->answered = true;
 	block = fy_mapping(gb, "type", "text", "text", u->output);
-	content = fy_sequence(gb, block);
+	content = fy_is_sequence(u->blocks) ? u->blocks : fy_sequence(gb, block);
 	result = fy_mapping(gb, "content", content);
 	reply = fy_mapping(gb, "jsonrpc", "2.0", "id", u->rpc_id,
 			   "result", result);
@@ -1072,6 +1073,10 @@ static bool ccli_continues(struct fyai_claude_cli *cli, fy_generic results)
 			u->output = strdup(fy_get(r, "output", ""));
 			if (!u->output)
 				return false;
+			/* A result with images keeps its parts for the CLI. */
+			u->blocks = fy_get(r, "blocks", fy_invalid);
+			if (fy_is_sequence(u->blocks))
+				u->blocks = fy_gb_internalize(cli->gb, u->blocks);
 		}
 	}
 	return true;

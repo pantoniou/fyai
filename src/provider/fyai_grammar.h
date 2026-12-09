@@ -336,6 +336,9 @@ fy_generic fyai_agent_wire_text(struct fyai_ctx *ctx, fy_generic message);
 
 /* A tool result as the text that every grammar takes. */
 fy_generic fyai_wire_tool_text(struct fyai_ctx *ctx, fy_generic output);
+/* A tool result with its images in the parts of the grammar. */
+fy_generic fyai_wire_tool_output(struct fyai_ctx *ctx, fy_generic output,
+				 const char *text_type);
 
 /* Canonical content with each image part in the shape of the grammar. */
 fy_generic fyai_wire_content(struct fyai_ctx *ctx, fy_generic content,
