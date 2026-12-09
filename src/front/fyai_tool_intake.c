@@ -235,9 +235,11 @@ static void tool_intake_begin(struct fyai_tool_intake *in, size_t index)
 	in->settled = false;
 	if (!ctx->out->sink || !fyai_sink_bands_available(ctx->out->sink))
 		return;
-	/* Inline calls open immediately; work-pane calls wait for the open delay. */
-	if (ctx->cfg->work_open_delay_ms > 0 && el &&
-	    !fyai_ui_tools_inline(ctx)) {
+	/*
+	 * The row shows only for a call that is still streaming after the open
+	 * delay: a short call would flash it and make the transcript jump.
+	 */
+	if (ctx->cfg->work_open_delay_ms > 0 && el) {
 		if (!fyai_event_add_timer(el, ctx->cfg->work_open_delay_ms, 0,
 					  tool_intake_delay, in, &in->delay))
 			in->state = FYAI_TOOL_INTAKE_WAITING;
