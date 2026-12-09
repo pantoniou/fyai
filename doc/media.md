@@ -135,10 +135,23 @@ same rule the provider boundary follows for every other canonical item.
 
 Tool results are less portable. Messages carries an image block inside a
 `tool_result`, and Responses carries one in the content of a
-`function_call_output`; a Chat Completions tool message is a string. A tool
-that attached an image would therefore return the reference where the grammar
-carries it, and a note in its place where it does not. No such tool exists yet:
-this series attaches images to what the user sends.
+`function_call_output`; a Chat Completions tool message is a string.
+`read_file` on an image of a supported type returns a result of parts: its
+words (`image: NAME, image/png 1024x768, 98 KiB (100352 bytes)`), then the
+image part. A model that takes no image modality, or `format` set, gets the
+text report instead. A result of parts is stored as it is, and each grammar
+builds its wire form at the request boundary:
+
+| Grammar | Image of a tool result |
+| --- | --- |
+| Responses | `output` is a list of `input_text` and `input_image` |
+| Messages | `content` of the `tool_result` is a list of `text` and `image` blocks |
+| Chat Completions | The tool message holds the words. A user message with the image follows the last tool message of the turn |
+
+A reader that cannot draw the image, such as an export or a grammar that is
+given a model with no image modality, reads the words and the name of the
+image. `read_file` also takes `format` `hex` or `base64` to read the bytes of
+any file, and `write_file` takes `encoding` `base64` or `hex` to write them.
 
 ## Capability
 
