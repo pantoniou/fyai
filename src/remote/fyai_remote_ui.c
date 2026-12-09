@@ -1393,6 +1393,15 @@ static int remote_ui_history(struct fyai_remote_ui *view, fy_generic response)
 			goto err;
 		}
 	}
+	/*
+	 * Turns that follow the line the head moved to, with a record sent, hold
+	 * that record: its output is in them, so it is not held to show again.
+	 */
+	if (!dropped && !fy_empty(fy_get(response, "turns", fy_seq_empty)))
+		for (c = view->commands; c; c = c->next)
+			if (c->state == REMOTE_UI_COMMAND_STORING &&
+			    c->record[0] && c->output)
+				c->moved = false;
 	if (gb != view->history_gb) {
 		/* The transient builder has the builder of the turns as its
 		 * parent: it goes before that builder does. */
