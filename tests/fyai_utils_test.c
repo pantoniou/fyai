@@ -14,6 +14,9 @@ FYAI_TEST_ENTRY(utils, close_fds_except, utils_close_fds_except)
 FYAI_TEST_ENTRY(utils, utf8_length, utils_utf8_length)
 FYAI_TEST_ENTRY(utils, shell_quote, utils_shell_quote)
 FYAI_TEST_ENTRY(utils, path_beneath, utils_path_beneath)
+FYAI_TEST_ENTRY(utils, hexdump_rows, utils_hexdump_rows)
+FYAI_TEST_ENTRY(utils, hex_decode, utils_hex_decode)
+FYAI_TEST_ENTRY(utils, file_bytes, utils_file_bytes)
 
 int utils_wire_text_utf8(void)
 {
@@ -96,5 +99,59 @@ int utils_path_beneath(void)
 	FYAI_TCHECK(fyai_path_beneath("/a/b", "/"));
 	FYAI_TCHECK(!fyai_path_beneath("/ab", "/a"));
 	FYAI_TCHECK(!fyai_path_beneath("/", "/a"));
+	return 0;
+}
+
+int utils_hexdump_rows(void)
+{
+	char *dump;
+
+	dump = fyai_hexdump("AB\x00\xff", 4, 16);
+	FYAI_TCHECK(dump);
+	FYAI_TCHECK(strstr(dump, "00000010  41 42 00 ff") == dump);
+	FYAI_TCHECK(strstr(dump, "|AB..|\n"));
+	free(dump);
+	/* A second row starts at the next 16 bytes. */
+	dump = fyai_hexdump("0123456789abcdefg", 17, 0);
+	FYAI_TCHECK(dump && strstr(dump, "\n00000010  67 "));
+	free(dump);
+	return 0;
+}
+
+int utils_hex_decode(void)
+{
+	unsigned char *b;
+	size_t n = 0;
+
+	b = fyai_hex_decode("00 Ff\n41", &n);
+	FYAI_TCHECK(b && n == 3 && b[0] == 0 && b[1] == 0xff && b[2] == 0x41);
+	free(b);
+	FYAI_TCHECK(!fyai_hex_decode("abc", &n));	/* odd count */
+	FYAI_TCHECK(!fyai_hex_decode("zz", &n));	/* not hex */
+	FYAI_TCHECK(!fyai_hex_decode("  ", &n));	/* no byte */
+	return 0;
+}
+
+int utils_file_bytes(void)
+{
+	static const char bytes[] = "a\0b\xff";
+	char path[] = "/tmp/fyai-utils-XXXXXX";
+	size_t len = 0, full = 0;
+	char *data;
+	int fd;
+
+	fd = mkstemp(path);
+	FYAI_TCHECK(fd >= 0);
+	close(fd);
+	FYAI_TCHECK(!write_file_bytes(path, bytes, 4));
+	data = read_file_bytes(path, 1, 2, &len, &full);
+	FYAI_TCHECK(data && len == 2 && full == 4);
+	FYAI_TCHECK(data[0] == 0 && data[1] == 'b');
+	free(data);
+	/* A read past the end returns no byte. */
+	data = read_file_bytes(path, 9, 0, &len, &full);
+	FYAI_TCHECK(data && !len && full == 4);
+	free(data);
+	unlink(path);
 	return 0;
 }
