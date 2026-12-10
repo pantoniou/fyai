@@ -1,5 +1,5 @@
 /*
- * fyai_shell_session_test.c - tests for the stop of a terminal session
+ * fyai_shell_session_test.c - tests for mirrored terminal sessions
  *
  * Copyright (c) 2026 Pantelis Antoniou <pantelis@konsulko.com>
  * SPDX-License-Identifier: MIT
@@ -20,11 +20,16 @@
 #include "fyai_test_registry.h"
 
 FYAI_TEST_ENTRY(shell_session, stop_survives_end, shell_session_stop)
+FYAI_TEST_ENTRY(shell_session, mirror_sends_no_reply, shell_session_mirror_reply)
+
+/* The bytes that the mirror sent to its remote owner. */
+static size_t remote_sent;
 
 static void remote_input(void *data, const char *name, const char *bytes,
 			 size_t len)
 {
-	(void)data; (void)name; (void)bytes; (void)len;
+	(void)data; (void)name; (void)bytes;
+	remote_sent += len;
 }
 
 static void remote_resize(void *data, const char *name, int rows, int cols)
@@ -108,6 +113,42 @@ int shell_session_stop(void)
 			    cases[i].want_timed_out);
 		fyai_tools_mirror_drop(sess);
 	}
+	fyai_uimodel_release(&ctx);
+	return 0;
+}
+
+/*
+ * The remote owner of a session holds its terminal and answers the queries of
+ * its program. A mirror that answers too gives the program a second reply,
+ * which arrives after the program left raw mode. The mirror sends typed input
+ * and no reply.
+ */
+int shell_session_mirror_reply(void)
+{
+	struct fyai_cfg cfg = { 0 };
+	struct fyai_waitq waitq = {};
+	struct fyai_branch_state bstate = {};
+	struct fyai_jobs jobs = {};
+	struct fyai_ctx ctx = { .cfg = &cfg, .waitq = &waitq, .bstate = &bstate, .jobs = &jobs, .out = &(struct fyai_out){}, .uistores = &(struct fyai_uistores){}, .screen = &(struct fyai_screen){} };
+	struct fyai_shell_session *sess;
+	fy_generic item;
+
+	FYAI_TCHECK(!fyai_uimodel_create(&ctx));
+	item = fy_mapping("name", "t", "command", "true", "kind", "shell");
+	sess = fyai_tools_mirror_open(&ctx, item, &remote, NULL);
+	FYAI_TCHECK(sess != NULL);
+	if (!sess)
+		goto out;
+	/* The positive control: typed input reaches the remote owner. */
+	remote_sent = 0;
+	fyai_shell_session_reply("x", 1, sess);
+	FYAI_TCHECK(remote_sent == 1);
+	/* DA1, DSR and an OSC 11 query: the view has an answer to each. */
+	remote_sent = 0;
+	fyai_tools_mirror_feed(sess, "\033[c\033[6n\033]11;?\033\\", 15);
+	FYAI_TCHECK(remote_sent == 0);
+	fyai_tools_mirror_drop(sess);
+out:
 	fyai_uimodel_release(&ctx);
 	return 0;
 }
