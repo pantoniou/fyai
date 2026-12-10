@@ -213,6 +213,18 @@ static void fyai_tool_job_settle(struct fyai_tool_job *job)
 		fyai_tool_job_group_service(job->group);
 }
 
+/*
+ * Whether the child of a session job died of a signal before it said that
+ * the program ended. A forced close kills the whole group, the child that
+ * reports the end among them, so nothing else will ever mark the session
+ * exited, and a close that follows finds no channel to ask.
+ */
+static bool fyai_tool_job_session_lost(const struct fyai_tool_job *job,
+				       int status)
+{
+	return job->session && !job->session->exited && WIFSIGNALED(status);
+}
+
 static enum fyai_event_action fyai_tool_job_child(const struct fyai_event *ev)
 {
 	struct fyai_tool_job *job = ev->userdata;
@@ -225,6 +237,8 @@ static enum fyai_event_action fyai_tool_job_child(const struct fyai_event *ev)
 					       WEXITSTATUS(ev->status) == 0);
 	job->term_signal = WIFSIGNALED(ev->status) ?
 				WTERMSIG(ev->status) : 0;
+	if (fyai_tool_job_session_lost(job, ev->status))
+		fyai_shell_session_exited(job->session, 0, job->term_signal);
 	fyai_tool_job_settle(job);
 	return FYAIEA_CONTINUE;
 }
