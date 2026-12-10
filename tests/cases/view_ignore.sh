@@ -42,7 +42,7 @@ has() {
 }
 
 EDIT='echo new > build/new; echo y > z.o; echo m >> src/main.c; echo q > doc/q.tmp;
-      echo ok > added.txt; echo l > cfg.local; echo e > keep.o'
+      echo ok > added.txt; echo l > cfg.local; echo e > keep.o; echo r > fyai-record-001.cast; echo r > src/fyai-record-012.cast'
 
 # The view holds everything: the agent that works in it needs the artifacts.
 run_fyai view create v project
@@ -60,10 +60,11 @@ paths="$(paths_of v --set 'view/ignore=["cfg.local"]')"
 for want in added.txt src/main.c keep.o; do
 	has "$paths" "$want" || fail "$want is not in the changes: $paths"
 done
-for gone in build build/new z.o doc/q.tmp cfg.local; do
+for gone in build build/new z.o doc/q.tmp cfg.local fyai-record-001.cast src/fyai-record-012.cast; do
 	! has "$paths" "$gone" || fail "$gone is in the changes: $paths"
 done
 
+# The recordings of /cast are no change, with or without a rule of the configuration.
 # Without the rule of the configuration a path of it is a change. The rules of the
 # files still apply.
 paths="$(paths_of v)"
