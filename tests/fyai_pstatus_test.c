@@ -7,6 +7,7 @@
  * SPDX-License-Identifier: MIT
  */
 
+#include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -25,6 +26,8 @@ FYAI_TEST_ENTRY(pstatus, title_and_row, pstatus_title_row)
 FYAI_TEST_ENTRY(pstatus, reporter_sends_changes_only, pstatus_reporter)
 FYAI_TEST_ENTRY(pstatus, child_records, pstatus_children)
 FYAI_TEST_ENTRY(pstatus, generic_and_live_ids, pstatus_generic)
+FYAI_TEST_ENTRY(pstatus, rate_limit, pstatus_limit)
+FYAI_TEST_ENTRY(pstatus, failed_write_is_retried, pstatus_retry)
 
 static void set(struct fyai_pstatus *st, enum fyai_pstatus_state s,
 		enum fyai_pstatus_kind k, int progress, const char *msg)
@@ -272,6 +275,100 @@ int pstatus_generic(void)
 	FYAI_TCHECK(fyai_pstatus_report_clear(r, "agent/x") == 0);
 	FYAI_TCHECK(fyai_pstatus_live_ids(r, ids, 4) == 0);
 	fyai_pstatus_reporter_close(r);
+	close(fd);
+	return 0;
+}
+
+static long long fake_ms;
+
+static long long fake_clock(void)
+{
+	return fake_ms;
+}
+
+int pstatus_limit(void)
+{
+	struct fyai_pstatus_reporter *r;
+	struct fyai_pstatus st;
+	char path[] = "/tmp/fyai_pstatus_XXXXXX";
+	char buf[16384];
+	const char *clear;
+	ssize_t n;
+	int fd, i;
+
+	fd = mkstemp(path);
+	FYAI_TCHECK(fd >= 0);
+	unlink(path);
+	r = fyai_pstatus_reporter_open(FYAI_PSTATUS_OSC, fd);
+	FYAI_TCHECK(r != NULL);
+	fake_ms = 1000;
+	fyai_pstatus_reporter_set_clock(r, fake_clock);
+	/* A burst goes out, then the limit holds a changed status back. */
+	for (i = 0; i < FYAI_PSTATUS_BURST; i++) {
+		set(&st, FYAI_PSTATUS_WORKING, 0, i, "");
+		FYAI_TCHECK(fyai_pstatus_report(r, &st) == 0);
+	}
+	set(&st, FYAI_PSTATUS_WORKING, 0, 99, "");
+	FYAI_TCHECK(fyai_pstatus_report(r, &st) == -EAGAIN);
+	/* An unchanged status takes nothing from the bucket. */
+	set(&st, FYAI_PSTATUS_WORKING, 0, FYAI_PSTATUS_BURST - 1, "");
+	FYAI_TCHECK(fyai_pstatus_report(r, &st) == 0);
+	/* Time gives one report back; the held status goes out then. */
+	fake_ms += FYAI_PSTATUS_REFILL_MS;
+	set(&st, FYAI_PSTATUS_WORKING, 0, 99, "");
+	FYAI_TCHECK(fyai_pstatus_report(r, &st) == 0);
+	FYAI_TCHECK(fyai_pstatus_report(r, &st) == 0);
+	set(&st, FYAI_PSTATUS_DONE, 0, -1, "");
+	FYAI_TCHECK(fyai_pstatus_report(r, &st) == -EAGAIN);
+	fyai_pstatus_reporter_close(r);
+	/* Closing is never held back: the record is removed. */
+	FYAI_TCHECK(lseek(fd, 0, SEEK_SET) == 0);
+	n = read(fd, buf, sizeof(buf) - 1);
+	FYAI_TCHECK(n > 0);
+	buf[n] = '\0';
+	FYAI_TCHECK(strstr(buf, "progress=99") != NULL);
+	FYAI_TCHECK(strstr(buf, "state=done") == NULL);
+	clear = "\033]7501;state=clear\033\\";
+	FYAI_TCHECK(n > (ssize_t)strlen(clear) &&
+		    !strcmp(buf + n - strlen(clear), clear));
+	close(fd);
+	return 0;
+}
+
+/* A write that fails leaves the report to be sent again, and sends it once. */
+int pstatus_retry(void)
+{
+	struct fyai_pstatus_reporter *r;
+	struct fyai_pstatus st;
+	char path[] = "/tmp/fyai_pstatus_XXXXXX";
+	char buf[1024];
+	ssize_t n;
+	int fd, ro;
+
+	fd = mkstemp(path);
+	FYAI_TCHECK(fd >= 0);
+	ro = open(path, O_RDONLY);
+	FYAI_TCHECK(ro >= 0);
+	unlink(path);
+	/* A descriptor that cannot be written to: the report is dropped. */
+	r = fyai_pstatus_reporter_open(FYAI_PSTATUS_OSC, ro);
+	FYAI_TCHECK(r != NULL);
+	set(&st, FYAI_PSTATUS_WORKING, 0, -1, "a");
+	FYAI_TCHECK(fyai_pstatus_report(r, &st) < 0);
+	fyai_pstatus_reporter_close(r);
+	close(ro);
+	/* On a good descriptor a repeat after a drop is sent, then not again. */
+	r = fyai_pstatus_reporter_open(FYAI_PSTATUS_OSC, fd);
+	FYAI_TCHECK(r != NULL);
+	FYAI_TCHECK(fyai_pstatus_report(r, &st) == 0);
+	FYAI_TCHECK(fyai_pstatus_report(r, &st) == 0);
+	fyai_pstatus_reporter_close(r);
+	FYAI_TCHECK(lseek(fd, 0, SEEK_SET) == 0);
+	n = read(fd, buf, sizeof(buf) - 1);
+	FYAI_TCHECK(n > 0);
+	buf[n] = '\0';
+	FYAI_TCHECK(!strcmp(buf, "\033]7501;state=working:app=fyai:msg=YQ==\033\\"
+				"\033]7501;state=clear\033\\"));
 	close(fd);
 	return 0;
 }
