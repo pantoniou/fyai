@@ -748,7 +748,6 @@ set(FYAI_SOURCES
     src/cmd/fyai_cmd_fsview.c
 )
 
-configure_file(scripts/git-remote-fyai git-remote-fyai COPYONLY)
 install(PROGRAMS scripts/git-remote-fyai DESTINATION bin/)
 
 add_executable(fyai
