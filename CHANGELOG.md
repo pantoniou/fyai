@@ -21,6 +21,10 @@
   is a child record `shell/NAME`: working while it runs, blocked (question)
   while it waits for input, done when it exits clean or is closed, and error
   when it fails. The records are removed when the session goes.
+- **Sub-agents in the program status.** Each sub-agent is a child record
+  `agent/NAME`: working while it runs, blocked (question) while it waits for
+  input, done when it completes, and error when it fails or is interrupted. A
+  cancelled agent's record is removed.
 
 ### Changed
 
