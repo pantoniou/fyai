@@ -253,6 +253,11 @@ cast_screen() {
 fyai_test_setup_bare() {
 	# A case can set up more than one time. Remove the sandbox of the
 	# previous one, and keep making each new one beside it and not in it.
+	# macOS $TMPDIR is long, and the header of the session shows the directory:
+	# a long path pushes the indicators of the header off the screen.
+	if [ -z "${FYAI_TMPDIR_BASE:-}" ] && [ "$(uname -s)" = Darwin ]; then
+		FYAI_TMPDIR_BASE=/tmp
+	fi
 	: "${FYAI_TMPDIR_BASE:=${TMPDIR:-/tmp}}"
 	if [ -n "$TEST_DIR" ]; then
 		cd "$FYAI_TMPDIR_BASE" || exit 99
