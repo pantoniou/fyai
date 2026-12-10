@@ -28,3 +28,6 @@ x/
 
 # A release run's downloads
 /assets/
+
+# Recordings of /cast
+fyai-record-*.cast

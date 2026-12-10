@@ -289,6 +289,55 @@ static fy_generic ignore_path_rule(struct fy_generic_builder *gb, fy_generic out
 	return out;
 }
 
+/* Append @text to @out, with the characters of a gitignore pattern escaped. */
+static char *ignore_escape(char *out, const char *text, size_t n)
+{
+	size_t i;
+
+	for (i = 0; i < n; i++) {
+		if (strchr("*?[]\\ !#", text[i]))
+			*out++ = '\\';
+		*out++ = text[i];
+	}
+	return out;
+}
+
+/*
+ * The rules of @patterns after the rule that leaves the recordings of /cast
+ * out: the name of display/record_file, its last run of X as "*", in any
+ * directory. The rule goes first, so a rule of the user can still negate it.
+ */
+static fy_generic ignore_with_recordings(struct fy_generic_builder *gb, fy_generic config,
+					 fy_generic patterns)
+{
+	const char *name = fy_get(fy_get(config, "display", fy_invalid), "record_file",
+				  "fyai-record-XXX.cast");
+	const char *base = strrchr(name, '/'), *end, *start;
+	fy_generic out = fy_seq_empty, pattern;
+	char *rule, *w;
+
+	base = base ? base + 1 : name;
+	end = base + strlen(base);
+	while (end > base && end[-1] != 'X')
+		end--;
+	if (end == base)
+		return patterns;
+	for (start = end; start > base && start[-1] == 'X'; start--)
+		;
+	rule = malloc(2 * strlen(base) + 2);
+	if (!rule)
+		return patterns;
+	w = ignore_escape(rule, base, (size_t)(start - base));
+	*w++ = '*';
+	w = ignore_escape(w, end, strlen(end));
+	*w = '\0';
+	out = fy_append(gb, out, fy_value(gb, rule));
+	free(rule);
+	fy_foreach(pattern, patterns)
+		out = fy_append(gb, out, pattern);
+	return out;
+}
+
 fy_generic fyai_ignore_record(struct fy_generic_builder *gb, fy_generic config,
 			      const char *root, fy_generic paths)
 {
@@ -299,6 +348,8 @@ fy_generic fyai_ignore_record(struct fy_generic_builder *gb, fy_generic config,
 
 	if (!fy_is_sequence(patterns))
 		patterns = fy_seq_empty;
+	/* A recording of the screen is no change of the project. */
+	patterns = ignore_with_recordings(gb, config, patterns);
 	if (rl && root[rl - 1] == '/')
 		rl--;
 	if (rl && fy_is_sequence(paths)) {
