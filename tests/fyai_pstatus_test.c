@@ -24,6 +24,7 @@ FYAI_TEST_ENTRY(pstatus, keys_follow_the_state, pstatus_keys)
 FYAI_TEST_ENTRY(pstatus, title_and_row, pstatus_title_row)
 FYAI_TEST_ENTRY(pstatus, reporter_sends_changes_only, pstatus_reporter)
 FYAI_TEST_ENTRY(pstatus, child_records, pstatus_children)
+FYAI_TEST_ENTRY(pstatus, generic_and_live_ids, pstatus_generic)
 
 static void set(struct fyai_pstatus *st, enum fyai_pstatus_state s,
 		enum fyai_pstatus_kind k, int progress, const char *msg)
@@ -232,6 +233,45 @@ int pstatus_children(void)
 		"\033]7501;state=done:app=fyai:id=shell/a:title=QQ==\033\\"
 		"\033]7501;state=clear:id=shell/a\033\\"
 		"\033]7501;state=clear\033\\"));
+	close(fd);
+	return 0;
+}
+
+int pstatus_generic(void)
+{
+	struct fy_generic_builder *gb;
+	struct fyai_pstatus a, b;
+	struct fyai_pstatus_reporter *r;
+	char ids[4][FYAI_PSTATUS_ID_MAX + 1];
+	char path[] = "/tmp/fyai_pstatus_XXXXXX";
+	int fd;
+
+	gb = fy_generic_builder_create(NULL);
+	FYAI_TCHECK(gb != NULL);
+	set(&a, FYAI_PSTATUS_BLOCKED, FYAI_PSTATUS_AUTH, 70, "log in");
+	snprintf(a.id, sizeof(a.id), "agent/x");
+	snprintf(a.title, sizeof(a.title), "X");
+	fyai_pstatus_from_generic(fyai_pstatus_to_generic(gb, &a), &b);
+	FYAI_TCHECK(b.state == a.state && b.kind == a.kind && b.progress == 70);
+	FYAI_TCHECK(!strcmp(b.msg, "log in") && !strcmp(b.id, "agent/x") &&
+		    !strcmp(b.title, "X"));
+	/* No mapping reads as no state. */
+	fyai_pstatus_from_generic(fy_null, &b);
+	FYAI_TCHECK(b.state == FYAI_PSTATUS_NONE && b.progress == -1);
+	fy_generic_builder_destroy(gb);
+
+	fd = mkstemp(path);
+	FYAI_TCHECK(fd >= 0);
+	unlink(path);
+	r = fyai_pstatus_reporter_open(FYAI_PSTATUS_OSC, fd);
+	FYAI_TCHECK(r != NULL);
+	FYAI_TCHECK(fyai_pstatus_live_ids(r, ids, 4) == 0);
+	FYAI_TCHECK(fyai_pstatus_report(r, &a) == 0);
+	FYAI_TCHECK(fyai_pstatus_live_ids(r, ids, 4) == 1 &&
+		    !strcmp(ids[0], "agent/x"));
+	FYAI_TCHECK(fyai_pstatus_report_clear(r, "agent/x") == 0);
+	FYAI_TCHECK(fyai_pstatus_live_ids(r, ids, 4) == 0);
+	fyai_pstatus_reporter_close(r);
 	close(fd);
 	return 0;
 }
