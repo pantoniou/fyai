@@ -187,6 +187,43 @@ char *fyai_path_home_link(const char *path, const char *home)
 	return out;
 }
 
+char *fyai_path_next_free(const char *tmpl)
+{
+	size_t len = strlen(tmpl), end = len, start, width, i;
+	unsigned long long n, limit = 1;
+	struct stat st;
+	char *path, digits[32];
+
+	/* The last run of X is the number; a name with none is used as it is. */
+	while (end && tmpl[end - 1] != 'X')
+		end--;
+	if (!end)
+		return strdup(tmpl);
+	for (start = end; start && tmpl[start - 1] == 'X'; start--)
+		;
+	width = end - start;
+	if (width > 9)
+		width = 9;
+	/* A run longer than 9 keeps its leading X: they stay in the name. */
+	start = end - width;
+	for (i = 0; i < width; i++)
+		limit *= 10;
+	path = malloc(len + 1);
+	if (!path)
+		return NULL;
+	for (n = 1; n < limit; n++) {
+		memcpy(path, tmpl, start);
+		/* n < 10^width: the padded number is exactly width digits. */
+		snprintf(digits, sizeof(digits), "%0*llu", (int)width, n);
+		memcpy(path + start, digits, width);
+		memcpy(path + end, tmpl + end, len - end + 1);
+		if (lstat(path, &st) && errno == ENOENT)
+			return path;
+	}
+	free(path);
+	return NULL;
+}
+
 double fyai_monotonic_sec(void)
 {
 	struct timespec ts;

@@ -1758,7 +1758,28 @@ static void session_token_count(char *buf, size_t size, long long tokens)
 		snprintf(buf, size, "%lld", tokens);
 }
 
-#define SESSION_HEADER_VARS	20
+#define SESSION_HEADER_VARS	21
+
+static const char *session_status_role(const struct fyai_cfg *cfg,
+				       enum fyai_pstatus_state s);
+static int session_status_part(struct fyai_cfg *cfg, struct fyai_buf *b,
+			       const char *role, const char *text);
+
+/* The mark of a running recording in the red of a failure; NULL if none. */
+static char *session_recording_mark(struct fyai_cfg *cfg)
+{
+	struct fyai_buf rb = {0};
+	int rc;
+
+	rc = fyai_buf_append(&rb, " \u00b7 ") ||
+	     session_status_part(cfg, &rb, session_status_role(cfg,
+				FYAI_PSTATUS_ERROR), "\u25cf rec");
+	if (rc || !rb.data) {
+		free(rb.data);
+		return NULL;
+	}
+	return rb.data;
+}
 
 /*
  * Colour and expand the header and the status from @vars, the
@@ -1774,7 +1795,7 @@ static int session_header_expand(struct fyai_ctx *ctx,
 	struct fyai_cfg *cfg = ctx->cfg;
 	struct fyai_tmpl_var top_vars[SESSION_HEADER_VARS];
 	const struct fyai_tmpl_var *header_vars;
-	char *coloured[14], *name_c = NULL, *sandbox_c = NULL;
+	char *coloured[14], *name_c = NULL, *sandbox_c = NULL, *rec_c = NULL;
 	const char *tmpl;
 	bool colour_ok;
 	size_t i;
@@ -1820,6 +1841,13 @@ static int session_header_expand(struct fyai_ctx *ctx,
 	top_vars[17] = vars[17];
 	top_vars[18] = vars[18];
 	top_vars[19] = vars[19];
+	top_vars[20] = vars[20];
+	/* The recording mark is red, as a failure is. */
+	if (colour_ok && *vars[20].val) {
+		rec_c = session_recording_mark(cfg);
+		if (rec_c)
+			top_vars[20].val = rec_c;
+	}
 	if (colour_ok && profile) {
 		name_c = session_series_text(cfg, 13, profile, true);
 		colour_ok = name_c && asprintf(&sandbox_c, " · sandbox %s", name_c) >= 0;
@@ -1839,6 +1867,7 @@ static int session_header_expand(struct fyai_ctx *ctx,
 		free(coloured[i]);
 	free(name_c);
 	free(sandbox_c);
+	free(rec_c);
 	return *topp && *bottomp ? 0 : -1;
 }
 
@@ -2199,7 +2228,7 @@ int fyai_session_header_format(struct fyai_ctx *ctx, fy_generic values,
 			       char **bottomp)
 {
 	struct fyai_tmpl_var vars[SESSION_HEADER_VARS];
-	const char *isolation, *view, *sandbox;
+	const char *isolation, *view, *sandbox, *recording;
 	const char *effort = "", *summary = "", *temp = "", *ctxpct = "";
 	const char *tokens = "", *cost = "", *cache = "";
 	char amount[32];
@@ -2343,6 +2372,8 @@ int fyai_session_header_format(struct fyai_ctx *ctx, fy_generic values,
 		 session_status_text(ctx->cfg, values, total > 0 ? 0 :
 				     SESSION_STATUS_MSG_COLS);
 	vars[19] = (struct fyai_tmpl_var){ "status", status ? status : "" };
+	recording = !attached && fyai_ui_cast_path(ctx) ? " \u00b7 \u25cf rec" : "";
+	vars[20] = (struct fyai_tmpl_var){ "recording", recording };
 	if (attached) {
 		vars[1].val = "agent";
 		vars[2].val = fy_get(values, "attached_state", (const char *)NULL);

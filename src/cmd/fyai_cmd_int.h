@@ -144,6 +144,9 @@ int fyai_cmd_cast_markers(struct fyai_cmd_call *call, fy_generic *result);
 int fyai_cmd_cast_screen(struct fyai_cmd_call *call, fy_generic *result);
 int fyai_cmd_cast_grep(struct fyai_cmd_call *call, fy_generic *result);
 int fyai_cmd_cast_info(struct fyai_cmd_call *call, fy_generic *result);
+int fyai_cmd_cast_start(struct fyai_cmd_call *call, fy_generic *result);
+int fyai_cmd_cast_stop(struct fyai_cmd_call *call, fy_generic *result);
+int fyai_cmd_cast_status(struct fyai_cmd_call *call, fy_generic *result);
 
 int fyai_cmd_history(struct fyai_cmd_call *call, fy_generic *result);
 int fyai_cmd_reset(struct fyai_cmd_call *call, fy_generic *result);

@@ -127,7 +127,8 @@ enum ui_popup_state { UI_POPUP_HIDDEN, UI_POPUP_COMPACT, UI_POPUP_FULL };
 struct fyai_ui {
 	struct fyai_ctx *ctx;
 	struct fytim *ft;
-	struct fyai_cast *cast;		/* --cast: the terminal output */
+	struct fyai_cast *cast;		/* --cast, or /cast: the terminal output */
+	char *cast_path;		/* the file of cast, or NULL */
 	/* Right-side input-header panel shared by both renderers. */
 	char *panel;
 	int panel_cols;
@@ -2582,6 +2583,24 @@ static void ui_page_action(struct fyai_ui *ui, const char *id)
 #define UI_ACT_FOCUS_PROMPT "fyai.focus.prompt"
 /* The action of a key that shows or hides the popup of the log. */
 #define UI_ACT_MESSAGES "fyai.messages.toggle"
+/* The action of a key that starts or stops the recording of the screen. */
+#define UI_ACT_CAST "fyai.cast.toggle"
+
+/* The key of the recording: stop it when it runs, start it when it does not. */
+static void ui_cast_toggle(struct fyai_ui *ui)
+{
+	struct fyai_ctx *ctx = fyai_ui_ctx(ui);
+	char *path = NULL;
+
+	if (ui->cast) {
+		if (!fyai_ui_cast_stop(ctx, &path))
+			fyai_notice(ctx, "recording saved to %s", path);
+	} else if (!fyai_ui_cast_start(ctx, NULL, &path)) {
+		fyai_notice(ctx, "recording to %s", path);
+	}
+	free(path);
+	fyai_ui_wake(ctx);
+}
 
 static void ui_page_key(struct fyai_ui *ui, const struct fytim_event *ev)
 {
@@ -2603,6 +2622,12 @@ static void ui_page_key(struct fyai_ui *ui, const struct fytim_event *ev)
 	    !strncmp(ev->text, UI_ACT_MESSAGES, ev->text_len)) {
 		ui_popup_toggle(ui);
 		fyai_ui_wake(fyai_ui_ctx(ui));
+		return;
+	}
+
+	if (ev->text && ev->text_len == strlen(UI_ACT_CAST) &&
+	    !strncmp(ev->text, UI_ACT_CAST, ev->text_len)) {
+		ui_cast_toggle(ui);
 		return;
 	}
 
@@ -4143,14 +4168,21 @@ static void ui_trace_tap(const char *kind, const char *text, void *user)
 	fyai_cast_marker(ui->cast, fy_sprintfa("%s: %.200s", kind, text));
 }
 
-static void ui_cast_open(struct fyai_ui *ui, int cols, int rows)
+/* Tell the worker of a remote session to send, or stop sending, its markers. */
+static void ui_cast_worker(struct fyai_ui *ui, bool on)
 {
 	struct fyai_ctx *ctx = fyai_ui_ctx(ui);
-	const char *path = ctx->cfg->cast_path;
+
+	(void)fyai_uimodel_intent(ctx, "fyai_marks", fy_mapping("fyai",
+		fy_mapping("cast", on, "cast_trace", on && !ctx->cfg->cast_compat)));
+}
+
+/* Start the recording @path of a screen of @cols by @rows. */
+static int ui_cast_start(struct fyai_ui *ui, const char *path, int cols, int rows)
+{
+	struct fyai_ctx *ctx = fyai_ui_ctx(ui);
 	fy_generic props;
 
-	if (!path || !*path)
-		return;
 	/* What the program knew at the start, for the reader of the recording. A plain
 	 * asciicast has nothing of ours: the header member and the trace markers stay out. */
 	props = fy_invalid;
@@ -4163,10 +4195,77 @@ static void ui_cast_open(struct fyai_ui *ui, int cols, int rows)
 				   "sandbox_scope", ctx->cfg->sandbox_scope);
 	ui->cast = fyai_cast_open(ctx, path, cols, rows, "fyai", props);
 	if (!ui->cast)
-		return;
+		return -1;
+	ui->cast_path = strdup(path);
 	(void)fytim_set_output_tap(ui->ft, ui_cast_tap, ui->cast);
 	if (!ctx->cfg->cast_compat)
 		fyai_diag_trace_tap(ui_trace_tap, ui);
+	return 0;
+}
+
+static void ui_cast_open(struct fyai_ui *ui, int cols, int rows)
+{
+	const char *path = fyai_ui_ctx(ui)->cfg->cast_path;
+
+	if (path && *path)
+		(void)ui_cast_start(ui, path, cols, rows);
+}
+
+const char *fyai_ui_cast_path(const struct fyai_ctx *ctx)
+{
+	return ctx && ctx->screen->ui && ctx->screen->ui->cast ?
+	       ctx->screen->ui->cast_path : NULL;
+}
+
+int fyai_ui_cast_start(struct fyai_ctx *ctx, const char *file, char **pathp)
+{
+	struct fyai_ui *ui = ctx ? ctx->screen->ui : NULL;
+	char *path;
+	int width = 0, height = 0, rc;
+
+	fyai_error_check(ctx, ui && ui->ft, err, "cast: this session has no terminal to record");
+	fyai_error_check(ctx, !ui->cast, err, "cast: already recording to %s", ui->cast_path);
+	path = fyai_path_next_free(file && *file ? file : ctx->cfg->record_file);
+	fyai_error_check(ctx, path, err, "cast: no free name for the recording; "
+			 "remove some of %s", ctx->cfg->record_file);
+	(void)fytim_size(ui->ft, &width, &height);
+	rc = ui_cast_start(ui, path, width, height);
+	if (rc) {
+		free(path);
+		return -1;
+	}
+	ui_cast_worker(ui, true);
+	/* The recording starts on a blank screen: show it the page as it is. */
+	fyai_ui_repaint(ctx);
+	fyai_ui_header_refresh(ctx);
+	if (pathp)
+		*pathp = path;
+	else
+		free(path);
+	return 0;
+err:
+	return -1;
+}
+
+int fyai_ui_cast_stop(struct fyai_ctx *ctx, char **pathp)
+{
+	struct fyai_ui *ui = ctx ? ctx->screen->ui : NULL;
+
+	fyai_error_check(ctx, ui && ui->cast, err, "cast: not recording");
+	(void)fytim_set_output_tap(ui->ft, NULL, NULL);
+	fyai_diag_trace_tap(NULL, NULL);
+	ui_cast_worker(ui, false);
+	fyai_cast_close(ui->cast);
+	ui->cast = NULL;
+	if (pathp)
+		*pathp = ui->cast_path;
+	else
+		free(ui->cast_path);
+	ui->cast_path = NULL;
+	fyai_ui_header_refresh(ctx);
+	return 0;
+err:
+	return -1;
 }
 
 void fyai_ui_marker(struct fyai_ctx *ctx, const char *label)
@@ -4534,6 +4633,7 @@ void fyai_ui_close(struct fyai_ctx *ctx)
 	fytim_destroy(ui->ft);
 	fyai_diag_trace_tap(NULL, NULL);
 	fyai_cast_close(ui->cast);
+	free(ui->cast_path);
 	fymd_renderer_destroy(ui->chrome_renderer);
 	if (ui->tty_fd >= 0)
 		close(ui->tty_fd);
@@ -5152,7 +5252,7 @@ static bool ui_key_action_known(const char *action)
 	if (!*action)
 		return true;
 	if (!strcmp(action, UI_ACT_FOCUS_PROMPT) ||
-	    !strcmp(action, UI_ACT_MESSAGES))
+	    !strcmp(action, UI_ACT_MESSAGES) || !strcmp(action, UI_ACT_CAST))
 		return true;
 	for (i = 0; (name = fytim_action_name(i)); i++)
 		if (!strcmp(name, action))

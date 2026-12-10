@@ -108,6 +108,14 @@ bool fyai_char_is_blank(unsigned char c);
  */
 char *fyai_path_home_link(const char *path, const char *home);
 
+/*
+ * The file for a new numbered name from the template @tmpl: the last run of X
+ * becomes the first number, zero padded to its width, that names no file, so
+ * "fyai-record-XXX.cast" gives "fyai-record-001.cast". A template with no X
+ * is the name. Return NULL when no number is free. The caller frees it.
+ */
+char *fyai_path_next_free(const char *tmpl);
+
 /* Seconds of the monotonic clock. */
 double fyai_monotonic_sec(void);
 

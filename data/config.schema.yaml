@@ -2090,6 +2090,17 @@ properties:
           neither. The status that the model sets with the program_status tool
           shows under the prompt whatever the value, except off. It takes
           effect when the session starts.
+      record_file:
+        type: string
+        default: fyai-record-XXX.cast
+        description: >-
+          Name the file that /cast start, or the key bound to
+          fyai.cast.toggle, records the screen to. The last run of X in the
+          name is replaced by the first number that names no file yet, so
+          fyai-record-XXX.cast gives fyai-record-001.cast, then
+          fyai-record-002.cast. A relative name is relative to the directory
+          of the session. A name with no X is used as it is. A view leaves the files of
+          this name out of its diff, its list of changes and its apply.
       work_controls:
         type: string
         enum: [none, zoom, full]
@@ -2285,12 +2296,13 @@ properties:
       prompt_top:
         x-fyai-model: review
         type: string
-        default: " {fleet}{location}{sandbox}{status}"
+        default: " {fleet}{location}{sandbox}{recording}{status}"
         description: >-
           Set the top row of the interactive prompt. It is a {key} template over the
           session vars (model, provider, api, effort, summary, temp, ctx,
           tokens, cache, cost, branch, cwd, location, layout, isolation, view,
-          sandbox, fleet, status). {status} is the program status, " · STATE"
+          sandbox, fleet, recording, status). {recording} is " · ● rec" while
+          /cast records the screen, and empty otherwise. {status} is the program status, " · STATE"
           with its meter bar and message, and empty when the session is idle.
           {fleet} is "jumped from SESSION · /root returns · "
           in a client that `/jump` or `fleet attach --return` brought into a

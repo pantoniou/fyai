@@ -2565,6 +2565,12 @@ commands:
   - command: cast
     title: play or inspect a recording of a session
     description: |
+      In a session, `/cast start` records the screen of this session to a file
+      and `/cast stop` ends it; the header shows `● rec` meanwhile. A key bound
+      to `fyai.cast.toggle` does the same (`display/keys`). The file is the next
+      free name of `display/record_file`, `fyai-record-001.cast` by default,
+      and the recording is for `fyai cast play` and `fyai cast screen`.
+
       A recording is the file that `--cast FILE` writes: what the terminal
       showed, and markers of what the program did. `play` shows it again in
       this terminal, `markers` lists the markers with their time, and `info`
@@ -2572,10 +2578,66 @@ commands:
       `screen` and `grep` play it into a screen model, for a test or a
       script: `screen` writes the screen at a marker, and `grep` finds text
       that the screen showed.
-    surfaces: [cli]
+    surfaces: [cli, session]
     see_also: [list]
     commands:
+      - command: start
+        scope: view
+        title: record the screen of this session
+        description: |
+          Record what this terminal shows to FILE, or, with no FILE, to the next
+          free name of `display/record_file` (`fyai-record-001.cast`, then
+          `fyai-record-002.cast`). In FILE the last run of X is a number, as in
+          the setting. The file holds all that the screen shows, so only the
+          owner can read it. `/cast stop` ends it.
+        surfaces: [session]
+        handler: cast_start
+        flags: [no-storage]
+        while_busy: run
+        render:
+          message:
+            - "recording to {file}"
+        arguments:
+          type: object
+          additionalProperties: false
+          properties:
+            file:
+              type: string
+              description: the file, or a name with a run of X for a number
+              x-fyai-positional: 0
+              x-fyai-meta: FILE
+              x-fyai-complete: file
+      - command: stop
+        scope: view
+        title: end the recording of the screen
+        description: End the recording that `/cast start` began, and name its file.
+        surfaces: [session]
+        handler: cast_stop
+        flags: [no-storage]
+        while_busy: run
+        render:
+          message:
+            - "recording saved to {file}"
+        arguments:
+          type: object
+          additionalProperties: false
+      - command: status
+        scope: view
+        title: say if the screen is recorded
+        description: Name the file of the recording, or say that there is none.
+        surfaces: [session]
+        handler: cast_status
+        flags: [no-storage]
+        while_busy: run
+        render:
+          message:
+            - "recording to {file}"
+            - "not recording{?idle}"
+        arguments:
+          type: object
+          additionalProperties: false
       - command: play
+        surfaces: [cli]
         title: play a recording in this terminal
         description: |
           On a terminal, open a player on the alternate screen: space plays and
@@ -2618,6 +2680,7 @@ commands:
               type: boolean
               description: write the bytes with their timing, with no controls
       - command: markers
+        surfaces: [cli]
         title: list the markers of a recording
         description: List each marker of the recording with the time at which it was recorded.
         handler: cast_markers
@@ -2642,6 +2705,7 @@ commands:
               time: {name: Seconds}
               marker: {name: Marker, align: left}
       - command: info
+        surfaces: [cli]
         title: show the header of a recording
         description: Show the size, the time and the command of the recording, and what the program knew when it started.
         handler: cast_info
@@ -2663,6 +2727,7 @@ commands:
             key_header: Field
             value_header: Value
       - command: screen
+        surfaces: [cli]
         title: show the screen of a recording at a marker or at the end
         description: |
           Play the recording into the screen model of the PTY driver, without
@@ -2709,6 +2774,7 @@ commands:
               type: boolean
               description: write only the text of the rows
       - command: grep
+        surfaces: [cli]
         title: find text that a recording showed
         description: |
           Play the recording into the screen model of the PTY driver, without

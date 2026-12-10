@@ -3702,6 +3702,17 @@ static void sdk_control(struct sdk_server *srv, fy_generic frame)
 		fyai_warning(sdk_server_ctx(srv), "claude-sdk: a control request has no ID");
 		return;
 	}
+	if (!strcmp(subtype, "fyai_marks") && srv->remote_worker) {
+		/* The client starts or stops a recording while it runs. */
+		if (fy_get(fy_get(req, "fyai", fy_invalid), "cast", false)) {
+			sdk_marks(srv, req);
+		} else {
+			fyai_uistores_set_marker(sdk_server_ctx(srv), NULL, NULL);
+			fyai_diag_trace_tap(NULL, NULL);
+		}
+		sdk_respond(srv, id, fy_invalid, NULL);
+		return;
+	}
 	if (!strcmp(subtype, "initialize")) {
 		if (srv->initialized) {
 			/* A client of a worker reattaches with its own

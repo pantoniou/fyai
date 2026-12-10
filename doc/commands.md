@@ -2245,6 +2245,12 @@ play or inspect a recording of a session
 
 **Usage:** `fyai cast {grep|info|markers|play|screen} ...`
 
+In a session, `/cast start` records the screen of this session to a file
+and `/cast stop` ends it; the header shows `● rec` meanwhile. A key bound
+to `fyai.cast.toggle` does the same (`display/keys`). The file is the next
+free name of `display/record_file`, `fyai-record-001.cast` by default,
+and the recording is for `fyai cast play` and `fyai cast screen`.
+
 A recording is the file that `--cast FILE` writes: what the terminal
 showed, and markers of what the program did. `play` shows it again in
 this terminal, `markers` lists the markers with their time, and `info`
@@ -6326,6 +6332,90 @@ a different absolute path, with Seatbelt confinement. Session entry,
 | `--verify` | independently verify copied bytes and hashes serially before publication; default false |
 | `--lockdown` | confine the command as a tool of a session under /session lockdown, for this run only; the same as --profile lockdown; default false |
 | `--profile PROFILE` | confine the command by the named sandbox profile, for this run only, as a tool of a session under /session profile NAME is confined |
+| `-h`, `--help` | show this help |
+
+## /cast
+
+play or inspect a recording of a session
+
+**Usage:** `/cast {start|status|stop} ...`
+
+In a session, `/cast start` records the screen of this session to a file
+and `/cast stop` ends it; the header shows `● rec` meanwhile. A key bound
+to `fyai.cast.toggle` does the same (`display/keys`). The file is the next
+free name of `display/record_file`, `fyai-record-001.cast` by default,
+and the recording is for `fyai cast play` and `fyai cast screen`.
+
+A recording is the file that `--cast FILE` writes: what the terminal
+showed, and markers of what the program did. `play` shows it again in
+this terminal, `markers` lists the markers with their time, and `info`
+shows the header, which says what the program knew when it started.
+`screen` and `grep` play it into a screen model, for a test or a
+script: `screen` writes the screen at a marker, and `grep` finds text
+that the screen showed.
+
+
+### Commands
+
+| Command | Description |
+| --- | --- |
+| `start` | record the screen of this session |
+| `status` | say if the screen is recorded |
+| `stop` | end the recording of the screen |
+
+**See also:** `/help list`
+
+## /cast start
+
+record the screen of this session
+
+**Usage:** `/cast start [FILE]`
+
+Record what this terminal shows to FILE, or, with no FILE, to the next
+free name of `display/record_file` (`fyai-record-001.cast`, then
+`fyai-record-002.cast`). In FILE the last run of X is a number, as in
+the setting. The file holds all that the screen shows, so only the
+owner can read it. `/cast stop` ends it.
+
+
+### Arguments
+
+| Argument | Description |
+| --- | --- |
+| `FILE` | the file, or a name with a run of X for a number |
+
+### Options
+
+| Option | Description |
+| --- | --- |
+| `-h`, `--help` | show this help |
+
+## /cast stop
+
+end the recording of the screen
+
+**Usage:** `/cast stop`
+
+End the recording that `/cast start` began, and name its file.
+
+### Options
+
+| Option | Description |
+| --- | --- |
+| `-h`, `--help` | show this help |
+
+## /cast status
+
+say if the screen is recorded
+
+**Usage:** `/cast status`
+
+Name the file of the recording, or say that there is none.
+
+### Options
+
+| Option | Description |
+| --- | --- |
 | `-h`, `--help` | show this help |
 
 ## /catalog

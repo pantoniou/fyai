@@ -24,6 +24,16 @@ int fyai_ui_open(struct fyai_ctx *ctx);
 void fyai_ui_close(struct fyai_ctx *ctx);
 /* Name a point of the recording that --cast asks for; no effect without it. */
 void fyai_ui_marker(struct fyai_ctx *ctx, const char *label);
+/*
+ * The recording of the screen that /cast and the key fyai.cast.toggle start and
+ * stop. fyai_ui_cast_path() is the file while it records, NULL otherwise.
+ * fyai_ui_cast_start() records to the next free name of @file, or of
+ * display/record_file when @file is NULL. Both give the file in *@pathp, which
+ * the caller frees. They report a failure and return -1.
+ */
+const char *fyai_ui_cast_path(const struct fyai_ctx *ctx);
+int fyai_ui_cast_start(struct fyai_ctx *ctx, const char *file, char **pathp);
+int fyai_ui_cast_stop(struct fyai_ctx *ctx, char **pathp);
 
 /*
  * Say if a user types here. A sub-agent draws on a terminal that only the

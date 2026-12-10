@@ -34,6 +34,7 @@
 #include "fyai_event.h"
 #include "fyai_ptyscr.h"
 #include "fyai_sink.h"
+#include "fyai_ui.h"
 #include "utils.h"
 
 #define FYAI_MODULE FYAIEM_UNKNOWN
@@ -469,4 +470,37 @@ int fyai_cmd_cast_grep(struct fyai_cmd_call *call, fy_generic *result)
 out:
 	cast_replay_close(&r);
 	return rc;
+}
+
+/* The recording of the screen of a session: the terminal's own, so the view runs these. */
+int fyai_cmd_cast_start(struct fyai_cmd_call *call, fy_generic *result)
+{
+	char *path = NULL;
+
+	if (fyai_ui_cast_start(fyai_cmd_call_ctx(call), fyai_cmd_arg_str(call, "file"),
+			       &path))
+		return -1;
+	*result = fy_mapping(call->gb, "file", path);
+	free(path);
+	return 0;
+}
+
+int fyai_cmd_cast_stop(struct fyai_cmd_call *call, fy_generic *result)
+{
+	char *path = NULL;
+
+	if (fyai_ui_cast_stop(fyai_cmd_call_ctx(call), &path))
+		return -1;
+	*result = fy_mapping(call->gb, "file", path);
+	free(path);
+	return 0;
+}
+
+int fyai_cmd_cast_status(struct fyai_cmd_call *call, fy_generic *result)
+{
+	const char *path = fyai_ui_cast_path(fyai_cmd_call_ctx(call));
+
+	*result = path ? fy_mapping(call->gb, "file", path) :
+			 fy_mapping(call->gb, "idle", true);
+	return 0;
 }
