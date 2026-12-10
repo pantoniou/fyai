@@ -175,6 +175,7 @@ struct fyai_ui {
 	const char *status_hint;	/* the focus hint row, or NULL */
 	struct fyai_pstatus_reporter *pstatus;	/* OSC 7501 / title, or NULL */
 	struct fyai_pstatus pst;	/* the status in force */
+	bool pst_held;			/* the limit held a report: send it again */
 	struct fyai_page *page;		/* the page renderer, or NULL */
 	bool page_review;		/* paint and name the areas of the page */
 	/* The layout of the last frame, for {layout} of the header. */
@@ -3767,6 +3768,9 @@ static void ui_select(struct fyai_ui *ui, const struct fytim_event *ev)
 }
 
 /* The frame of the service: the size, the page, the pump and the owners. */
+static void ui_pstatus_model(void *data, enum fyai_ui_store store,
+			     unsigned long long seq, fy_generic root);
+
 static enum fyai_event_action ui_service_frame(struct fyai_ui *ui)
 {
 	bool painted_frame;
@@ -3786,6 +3790,9 @@ static enum fyai_event_action ui_service_frame(struct fyai_ui *ui)
 			ui_apply_resize(ui, rows, width);
 	}
 	fyai_ui_drain_output(fyai_ui_ctx(ui));
+	/* The limit held a report: the status in force is sent as time allows. */
+	if (ui->pst_held)
+		ui_pstatus_model(fyai_ui_ctx(ui), FYAI_UI_SESSION, 0, fy_null);
 	if (ui_activity_refresh(ui))
 		return FYAIEA_ABORT;
 	painted_frame = ui->frame_pending;
@@ -4223,8 +4230,9 @@ static bool ui_pstatus_has(fy_generic children, const char *id)
  * Report the child records of the store, and remove those that the store no
  * longer holds: a shell that closed, an agent that ended.
  */
-static void ui_pstatus_children(struct fyai_ui *ui, fy_generic children)
+static bool ui_pstatus_children(struct fyai_ui *ui, fy_generic children)
 {
+	bool held = false;
 	char ids[FYAI_PSTATUS_RECORDS][FYAI_PSTATUS_ID_MAX + 1];
 	struct fyai_pstatus st;
 	fy_generic item;
@@ -4232,13 +4240,16 @@ static void ui_pstatus_children(struct fyai_ui *ui, fy_generic children)
 
 	fy_foreach(item, children) {
 		fyai_pstatus_from_generic(item, &st);
-		if (st.id[0] && st.state != FYAI_PSTATUS_NONE)
-			(void)fyai_pstatus_report(ui->pstatus, &st);
+		if (st.id[0] && st.state != FYAI_PSTATUS_NONE &&
+		    fyai_pstatus_report(ui->pstatus, &st) == -EAGAIN)
+			held = true;
 	}
 	n = fyai_pstatus_live_ids(ui->pstatus, ids, FYAI_PSTATUS_RECORDS);
 	for (i = 0; i < n; i++)
-		if (!ui_pstatus_has(children, ids[i]))
-			(void)fyai_pstatus_report_clear(ui->pstatus, ids[i]);
+		if (!ui_pstatus_has(children, ids[i]) &&
+		    fyai_pstatus_report_clear(ui->pstatus, ids[i]) == -EAGAIN)
+			held = true;
+	return held;
 }
 
 /*
@@ -4261,9 +4272,10 @@ static void ui_pstatus_model(void *data, enum fyai_ui_store store,
 	fyai_session_pstatus_current(ctx, &st);
 	ui->pst = st;
 	if (ui->pstatus) {
-		(void)fyai_pstatus_report(ui->pstatus, &st);
-		ui_pstatus_children(ui, fy_get(sess, "pstatus_children",
-					       fy_seq_empty));
+		ui->pst_held = fyai_pstatus_report(ui->pstatus, &st) == -EAGAIN;
+		if (ui_pstatus_children(ui, fy_get(sess, "pstatus_children",
+						   fy_seq_empty)))
+			ui->pst_held = true;
 	}
 }
 

@@ -6,6 +6,7 @@
  */
 
 #include <errno.h>
+#include <time.h>
 #include <fcntl.h>
 #include <poll.h>
 #include <stdio.h>
@@ -419,6 +420,10 @@ struct fyai_pstatus_reporter {
 	int fd;
 	bool own_fd;
 	bool pushed;		/* the window title was saved */
+	/* The limit: a bucket that holds FYAI_PSTATUS_BURST reports. */
+	long long (*now_ms)(void);
+	long long refilled;
+	int tokens;
 	/* The last status the title sent; a channel sends only a change. */
 	bool title_sent;
 	struct fyai_pstatus last_title;
@@ -441,7 +446,45 @@ struct fyai_pstatus_reporter *fyai_pstatus_reporter_open(enum fyai_pstatus_mode 
 		return NULL;
 	r->mode = mode;
 	r->fd = fd;
+	r->tokens = FYAI_PSTATUS_BURST;
 	return r;
+}
+
+static long long clock_ms(void)
+{
+	struct timespec ts;
+
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+void fyai_pstatus_reporter_set_clock(struct fyai_pstatus_reporter *r,
+				     long long (*now_ms)(void))
+{
+	if (r)
+		r->now_ms = now_ms;
+}
+
+/* Take one report out of the bucket, after giving back what time earned. */
+static bool bucket_take(struct fyai_pstatus_reporter *r)
+{
+	long long now = (r->now_ms ? r->now_ms : clock_ms)();
+	long long earned;
+
+	if (!r->refilled)
+		r->refilled = now;
+	earned = (now - r->refilled) / FYAI_PSTATUS_REFILL_MS;
+	if (earned > 0) {
+		r->tokens += earned > FYAI_PSTATUS_BURST ? FYAI_PSTATUS_BURST :
+							   (int)earned;
+		if (r->tokens > FYAI_PSTATUS_BURST)
+			r->tokens = FYAI_PSTATUS_BURST;
+		r->refilled += earned * FYAI_PSTATUS_REFILL_MS;
+	}
+	if (r->tokens <= 0)
+		return false;
+	r->tokens--;
+	return true;
 }
 
 static int rep_fd(struct fyai_pstatus_reporter *r)
@@ -563,6 +606,7 @@ int fyai_pstatus_report(struct fyai_pstatus_reporter *r,
 	struct fyai_pstatus n = { .progress = -1 };
 	char buf[FYAI_PSTATUS_OUT_MAX + 64];
 	int fd, len, slot = -1;
+	bool taken = false;
 
 	if (!r)
 		return -1;
@@ -579,6 +623,8 @@ int fyai_pstatus_report(struct fyai_pstatus_reporter *r,
 		if (slot < 0)
 			return -1;
 		if (!rec_is_current(r, slot, &n)) {
+			if (!(taken = bucket_take(r)))
+				return -EAGAIN;
 			len = fyai_pstatus_build(buf, sizeof(buf), &n);
 			if (len < 0 || send_all(fd, buf, (size_t)len))
 				return -1;
@@ -593,6 +639,8 @@ int fyai_pstatus_report(struct fyai_pstatus_reporter *r,
 	}
 	/* The title is the root's: a child record has no window title. */
 	if (title_due(r, &n)) {
+		if (!taken && !bucket_take(r))
+			return -EAGAIN;
 		if (!r->pushed) {
 			if (send_all(fd, FYAI_PSTATUS_TITLE_PUSH,
 				    sizeof(FYAI_PSTATUS_TITLE_PUSH) - 1))

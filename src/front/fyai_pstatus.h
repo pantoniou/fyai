@@ -137,8 +137,21 @@ struct fyai_pstatus_reporter;
 struct fyai_pstatus_reporter *fyai_pstatus_reporter_open(enum fyai_pstatus_mode mode,
 							 int fd);
 /*
+ * The most reports sent in a burst, and the time that gives one back. A
+ * program can change its status as fast as it writes: what a terminal does
+ * outside itself for a record (a notification, a sound) must not follow it.
+ */
+#define FYAI_PSTATUS_BURST	16
+#define FYAI_PSTATUS_REFILL_MS	100
+
+/* The clock of the limit, in milliseconds; the tests set it. NULL: monotonic. */
+void fyai_pstatus_reporter_set_clock(struct fyai_pstatus_reporter *r,
+				     long long (*now_ms)(void));
+
+/*
  * Report @st unless it equals the last report. Never blocks; a dropped write
- * is sent again by the next call. Returns 0, or -1 when it was dropped.
+ * is sent again by the next call. Returns 0, -EAGAIN when the limit held the
+ * report back (call again later; nothing is lost), or -1 when it was dropped.
  */
 int fyai_pstatus_report(struct fyai_pstatus_reporter *r,
 			const struct fyai_pstatus *st);
