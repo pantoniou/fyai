@@ -500,11 +500,20 @@ fyai_shell_session_create(struct fyai_ctx *ctx, const char *name,
 	/* Pipe output uses bare line feeds. */
 	fyai_terminal_view_cooked(sess->view, pipes);
 	fyai_terminal_view_line_cb(sess->view, fyai_shell_session_line, sess);
-	fyai_terminal_view_reply_cb(sess->view, fyai_shell_session_reply, sess);
 	sess->title = title ? strdup(title) : NULL;
 	sess->description = description ? strdup(description) : NULL;
 	sess->remote = remote;
 	sess->remote_data = remote_data;
+	/*
+	 * Only the owner of the program's terminal answers its queries. A
+	 * mirror shows the screen of a session that another process owns, and
+	 * that owner already answers: a second reply arrives after the program
+	 * has left raw mode, and the line discipline echoes it as text. Many
+	 * mirrors can show one session, so each would add one more reply.
+	 */
+	if (!remote)
+		fyai_terminal_view_reply_cb(sess->view,
+					    fyai_shell_session_reply, sess);
 	sess->rows = rows;
 	sess->pipes = pipes;
 	sess->user_owned = user_owned;
