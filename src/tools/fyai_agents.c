@@ -21,6 +21,7 @@
 #include "fyai_tools.h"
 #include "fyai_wait.h"
 #include "fyai_ui.h"
+#include "fyai_pstatus.h"
 #include "fyai_uimodel.h"
 #include "fyai_workpane.h"
 
@@ -434,6 +435,59 @@ static void agent_record_destroy(struct agent_record *r)
 	free(r);
 }
 
+/*
+ * The status record of agent @r, from the state the registry holds. Returns
+ * false when the agent has none: a cancelled agent leaves no trace to find.
+ */
+static bool agent_pstatus_fill(const struct agent_record *r,
+			       struct fyai_pstatus *st)
+{
+	const char *leaf = agent_leaf_name(r->branch);
+
+	memset(st, 0, sizeof(*st));
+	st->progress = -1;
+	if (leaf && *leaf)
+		snprintf(st->id, sizeof(st->id), "agent/%s", leaf);
+	else
+		snprintf(st->id, sizeof(st->id), "agent/%lld", r->execution);
+	snprintf(st->title, sizeof(st->title), "%s", leaf ? leaf : r->branch);
+	snprintf(st->msg, sizeof(st->msg), "%s", agent_state_name(r->state));
+	switch (r->state) {
+	case AGENT_WAITING:
+		st->state = FYAI_PSTATUS_BLOCKED;
+		st->kind = FYAI_PSTATUS_QUESTION;
+		return true;
+	case AGENT_FAILED:
+	case AGENT_INTERRUPTED:
+		st->state = FYAI_PSTATUS_ERROR;
+		return true;
+	case AGENT_COMPLETED:
+		st->state = FYAI_PSTATUS_DONE;
+		return true;
+	case AGENT_CANCELLED:
+		return false;
+	default:
+		st->state = FYAI_PSTATUS_WORKING;
+		return true;
+	}
+}
+
+/*
+ * Tell the terminal how agent @r stands. Only the root run holds the
+ * terminal: an agent that delegates in turn passes its events up instead.
+ */
+static void agents_pstatus(struct fyai_agents *a, const struct agent_record *r)
+{
+	struct fyai_ctx *ctx = fyai_agents_ctx(a);
+	struct fyai_pstatus st;
+	bool shown;
+
+	if (ctx->astate->execution)
+		return;
+	shown = agent_pstatus_fill(r, &st);
+	fyai_session_pstatus_child(ctx, st.id, shown ? &st : NULL);
+}
+
 static struct agent_record *agents_add(struct fyai_agents *a,
 				      struct jsonrpc_conn *route,
 				      fy_generic params, long long execution)
@@ -460,6 +514,7 @@ static struct agent_record *agents_add(struct fyai_agents *a,
 	r->next = a->records;
 	a->records = r;
 	agents_changed(a);
+	agents_pstatus(a, r);
 	return r;
 
 err_out:
@@ -499,6 +554,8 @@ static void agents_event(struct fyai_ctx *ctx, struct jsonrpc_conn *from,
 	r->sequence = sequence;
 	changed = r->state != (enum agent_state)state;
 	r->state = state;
+	if (changed)
+		agents_pstatus(a, r);
 	/* Running follows the admission response; the child now knows its ID. */
 	if (agent_active(r))
 		agents_messages_admitted(a, r);
@@ -1042,8 +1099,10 @@ void fyai_agents_conn_closed(struct fyai_ctx *ctx, struct jsonrpc_conn *conn)
 		if (r->route != conn)
 			continue;
 		r->route = NULL;
-		if (agent_active(r))
+		if (agent_active(r)) {
 			r->state = AGENT_INTERRUPTED;
+			agents_pstatus(a, r);
+		}
 	}
 	agents_changed(a);
 }
