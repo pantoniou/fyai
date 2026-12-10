@@ -1,0 +1,237 @@
+/*
+ * fyai_pstatus_test.c - unit tests for OSC 7501 program status reports
+ *
+ * The vector is the first example of the Program Status Protocol.
+ *
+ * Copyright (c) 2026 Pantelis Antoniou <pantelis.antoniou@konsulko.com>
+ * SPDX-License-Identifier: MIT
+ */
+
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+#include "fyai_pstatus.h"
+#include "fyai_test.h"
+
+#include "fyai_test_registry.h"
+
+FYAI_TEST_ENTRY(pstatus, spec_vector_matches, pstatus_vector)
+FYAI_TEST_ENTRY(pstatus, normalize_cleans_text, pstatus_normalize)
+FYAI_TEST_ENTRY(pstatus, keys_follow_the_state, pstatus_keys)
+FYAI_TEST_ENTRY(pstatus, title_and_row, pstatus_title_row)
+FYAI_TEST_ENTRY(pstatus, reporter_sends_changes_only, pstatus_reporter)
+FYAI_TEST_ENTRY(pstatus, child_records, pstatus_children)
+
+static void set(struct fyai_pstatus *st, enum fyai_pstatus_state s,
+		enum fyai_pstatus_kind k, int progress, const char *msg)
+{
+	size_t n;
+
+	memset(st, 0, sizeof(*st));
+	st->state = s;
+	st->kind = k;
+	st->progress = progress;
+	n = strlen(msg);
+	if (n >= sizeof(st->msg))
+		n = sizeof(st->msg) - 1;
+	memcpy(st->msg, msg, n);
+}
+
+int pstatus_vector(void)
+{
+	struct fyai_pstatus st;
+	char out[FYAI_PSTATUS_OUT_MAX];
+
+	set(&st, FYAI_PSTATUS_BLOCKED, FYAI_PSTATUS_PERMISSION, -1,
+	    "Apply 3 to add, 1 to change, 0 to destroy?");
+	FYAI_TCHECK(fyai_pstatus_build(out, sizeof(out), &st) > 0);
+	FYAI_TCHECK(!strcmp(out, "\033]7501;state=blocked:app=fyai:kind=permission:"
+		"msg=QXBwbHkgMyB0byBhZGQsIDEgdG8gY2hhbmdlLCAwIHRvIGRlc3Ryb3k/"
+		"\033\\"));
+	FYAI_TCHECK(fyai_pstatus_build(out, sizeof(out), NULL) > 0);
+	FYAI_TCHECK(!strcmp(out, "\033]7501;state=clear\033\\"));
+	/* Padding is part of the base64 of a one and a two byte tail. */
+	set(&st, FYAI_PSTATUS_DONE, 0, -1, "ab");
+	FYAI_TCHECK(fyai_pstatus_build(out, sizeof(out), &st) > 0);
+	FYAI_TCHECK(strstr(out, "msg=YWI=") != NULL);
+	set(&st, FYAI_PSTATUS_DONE, 0, -1, "a");
+	FYAI_TCHECK(fyai_pstatus_build(out, sizeof(out), &st) > 0);
+	FYAI_TCHECK(strstr(out, "msg=YQ==") != NULL);
+	return 0;
+}
+
+int pstatus_normalize(void)
+{
+	struct fyai_pstatus st;
+
+	set(&st, FYAI_PSTATUS_DONE, 0, -1, "  a\nb\t\x1b[31mc\x7f  ");
+	fyai_pstatus_normalize(&st);
+	FYAI_TCHECK(!strcmp(st.msg, "a b [31mc"));
+	/* C1 controls and invalid UTF-8 never reach the terminal. */
+	set(&st, FYAI_PSTATUS_DONE, 0, -1, "a\xc2\x85" "b\xff" "c\xc0\x80" "d");
+	fyai_pstatus_normalize(&st);
+	FYAI_TCHECK(!strcmp(st.msg, "a b c d"));
+	set(&st, FYAI_PSTATUS_DONE, 0, -1, "caf\xc3\xa9 \xe2\x9c\x93");
+	fyai_pstatus_normalize(&st);
+	FYAI_TCHECK(!strcmp(st.msg, "caf\xc3\xa9 \xe2\x9c\x93"));
+	return 0;
+}
+
+int pstatus_keys(void)
+{
+	struct fyai_pstatus st;
+	char out[FYAI_PSTATUS_OUT_MAX];
+	char big[FYAI_PSTATUS_TEXT_MAX + 64];
+
+	/* kind is for blocked only, progress for working and blocked. */
+	set(&st, FYAI_PSTATUS_WORKING, FYAI_PSTATUS_QUESTION, 40, "");
+	FYAI_TCHECK(fyai_pstatus_build(out, sizeof(out), &st) > 0);
+	FYAI_TCHECK(!strcmp(out, "\033]7501;state=working:app=fyai:progress=40\033\\"));
+	set(&st, FYAI_PSTATUS_DONE, FYAI_PSTATUS_AUTH, 40, "");
+	FYAI_TCHECK(fyai_pstatus_build(out, sizeof(out), &st) > 0);
+	FYAI_TCHECK(!strcmp(out, "\033]7501;state=done:app=fyai\033\\"));
+	set(&st, FYAI_PSTATUS_WORKING, 0, 400, "");
+	FYAI_TCHECK(fyai_pstatus_build(out, sizeof(out), &st) > 0);
+	FYAI_TCHECK(strstr(out, "progress=100") != NULL);
+	/* The longest message stays under the limit of the whole sequence. */
+	memset(big, 'x', sizeof(big) - 1);
+	big[sizeof(big) - 1] = '\0';
+	set(&st, FYAI_PSTATUS_ERROR, 0, -1, big);
+	FYAI_TCHECK(fyai_pstatus_build(out, sizeof(out), &st) > 0);
+	FYAI_TCHECK(strlen(out) < 4096);
+	/* Names. */
+	FYAI_TCHECK(fyai_pstatus_state_parse("blocked") == FYAI_PSTATUS_BLOCKED);
+	FYAI_TCHECK(fyai_pstatus_state_parse("clear") == FYAI_PSTATUS_NONE);
+	FYAI_TCHECK(fyai_pstatus_state_parse(NULL) == FYAI_PSTATUS_NONE);
+	FYAI_TCHECK(fyai_pstatus_kind_parse("auth") == FYAI_PSTATUS_AUTH);
+	FYAI_TCHECK(fyai_pstatus_kind_parse("nope") == FYAI_PSTATUS_KIND_NONE);
+	FYAI_TCHECK(fyai_pstatus_mode_parse("auto") == FYAI_PSTATUS_OSC);
+	FYAI_TCHECK(fyai_pstatus_mode_parse("off") == FYAI_PSTATUS_OFF);
+	return 0;
+}
+
+int pstatus_title_row(void)
+{
+	struct fyai_pstatus st;
+	char out[FYAI_PSTATUS_OUT_MAX];
+
+	set(&st, FYAI_PSTATUS_BLOCKED, FYAI_PSTATUS_QUESTION, -1, "Which branch?");
+	FYAI_TCHECK(fyai_pstatus_build_title(out, sizeof(out), &st) > 0);
+	FYAI_TCHECK(!strcmp(out, "\033]2;fyai: blocked (question) - Which branch?\033\\"));
+	set(&st, FYAI_PSTATUS_IDLE, 0, -1, "ignored");
+	FYAI_TCHECK(fyai_pstatus_build_title(out, sizeof(out), &st) > 0);
+	FYAI_TCHECK(!strcmp(out, "\033]2;fyai\033\\"));
+
+	set(&st, FYAI_PSTATUS_WORKING, 0, 30, "run *tests*");
+	FYAI_TCHECK(fyai_pstatus_row(out, sizeof(out), &st) > 0);
+	FYAI_TCHECK(!strcmp(out, "working 30%: run \\*tests\\*"));
+	set(&st, FYAI_PSTATUS_IDLE, 0, -1, "x");
+	FYAI_TCHECK(fyai_pstatus_row(out, sizeof(out), &st) == 0);
+	FYAI_TCHECK(fyai_pstatus_row(out, sizeof(out), NULL) == 0);
+	return 0;
+}
+
+int pstatus_reporter(void)
+{
+	struct fyai_pstatus_reporter *r;
+	struct fyai_pstatus st;
+	char path[] = "/tmp/fyai_pstatus_XXXXXX";
+	char buf[1024];
+	ssize_t n;
+	int fd, rfd;
+
+	fd = mkstemp(path);
+	FYAI_TCHECK(fd >= 0);
+	unlink(path);
+	/* The reporter does not own the descriptor: it needs a writable one. */
+	r = fyai_pstatus_reporter_open(FYAI_PSTATUS_OSC, fd);
+	FYAI_TCHECK(r != NULL);
+	set(&st, FYAI_PSTATUS_WORKING, 0, -1, "a");
+	FYAI_TCHECK(fyai_pstatus_report(r, &st) == 0);
+	FYAI_TCHECK(fyai_pstatus_report(r, &st) == 0);	/* same: nothing sent */
+	set(&st, FYAI_PSTATUS_DONE, 0, -1, "a");
+	FYAI_TCHECK(fyai_pstatus_report(r, &st) == 0);
+	fyai_pstatus_reporter_close(r);			/* sends the clear */
+	rfd = fd;
+	FYAI_TCHECK(lseek(rfd, 0, SEEK_SET) == 0);
+	n = read(rfd, buf, sizeof(buf) - 1);
+	FYAI_TCHECK(n > 0);
+	buf[n] = '\0';
+	FYAI_TCHECK(!strcmp(buf,
+		"\033]7501;state=working:app=fyai:msg=YQ==\033\\"
+		"\033]7501;state=done:app=fyai:msg=YQ==\033\\"
+		"\033]7501;state=clear\033\\"));
+	close(fd);
+	FYAI_TCHECK(fyai_pstatus_reporter_open(FYAI_PSTATUS_OFF, -1) == NULL);
+	return 0;
+}
+
+static void child(struct fyai_pstatus *st, const char *id, const char *title,
+		  enum fyai_pstatus_state s, const char *msg)
+{
+	set(st, s, 0, -1, msg);
+	snprintf(st->id, sizeof(st->id), "%s", id);
+	snprintf(st->title, sizeof(st->title), "%s", title);
+}
+
+int pstatus_children(void)
+{
+	struct fyai_pstatus_reporter *r;
+	struct fyai_pstatus st;
+	char path[] = "/tmp/fyai_pstatus_XXXXXX";
+	char buf[2048], out[FYAI_PSTATUS_OUT_MAX];
+	ssize_t n;
+	int fd;
+
+	FYAI_TCHECK(fyai_pstatus_id_valid(""));
+	FYAI_TCHECK(fyai_pstatus_id_valid("shell/build.1"));
+	FYAI_TCHECK(!fyai_pstatus_id_valid("/a"));
+	FYAI_TCHECK(!fyai_pstatus_id_valid("a/"));
+	FYAI_TCHECK(!fyai_pstatus_id_valid("a//b"));
+	FYAI_TCHECK(!fyai_pstatus_id_valid("a b"));
+	FYAI_TCHECK(!fyai_pstatus_id_valid("a/b/c/d/e/f/g/h/i"));
+	FYAI_TCHECK(!fyai_pstatus_id_valid("0123456789012345678901234567890123"));
+
+	child(&st, "shell/a", "A", FYAI_PSTATUS_WORKING, "");
+	FYAI_TCHECK(fyai_pstatus_build(out, sizeof(out), &st) > 0);
+	FYAI_TCHECK(!strcmp(out, "\033]7501;state=working:app=fyai:id=shell/a:title=QQ==\033\\"));
+	/* A clear of a child names it; a bad id is refused, never the root. */
+	child(&st, "shell/a", "", FYAI_PSTATUS_NONE, "");
+	FYAI_TCHECK(fyai_pstatus_build(out, sizeof(out), &st) > 0);
+	FYAI_TCHECK(!strcmp(out, "\033]7501;state=clear:id=shell/a\033\\"));
+	child(&st, "bad id", "", FYAI_PSTATUS_WORKING, "");
+	FYAI_TCHECK(fyai_pstatus_build(out, sizeof(out), &st) < 0);
+
+	fd = mkstemp(path);
+	FYAI_TCHECK(fd >= 0);
+	unlink(path);
+	r = fyai_pstatus_reporter_open(FYAI_PSTATUS_OSC, fd);
+	FYAI_TCHECK(r != NULL);
+	child(&st, "shell/a", "A", FYAI_PSTATUS_WORKING, "");
+	FYAI_TCHECK(fyai_pstatus_report(r, &st) == 0);
+	FYAI_TCHECK(fyai_pstatus_report(r, &st) == 0);	/* same: nothing sent */
+	child(&st, "shell/b", "B", FYAI_PSTATUS_WORKING, "");
+	FYAI_TCHECK(fyai_pstatus_report(r, &st) == 0);
+	child(&st, "shell/a", "A", FYAI_PSTATUS_DONE, "");
+	FYAI_TCHECK(fyai_pstatus_report(r, &st) == 0);
+	FYAI_TCHECK(fyai_pstatus_report_clear(r, "shell/a") == 0);
+	FYAI_TCHECK(fyai_pstatus_report_clear(r, "shell/a") == 0);	/* none left */
+	FYAI_TCHECK(fyai_pstatus_report_clear(r, "shell/zzz") == 0);	/* never sent */
+	FYAI_TCHECK(fyai_pstatus_report_clear(r, "") < 0);
+	fyai_pstatus_reporter_close(r);	/* records are left: a clear of all */
+	FYAI_TCHECK(lseek(fd, 0, SEEK_SET) == 0);
+	n = read(fd, buf, sizeof(buf) - 1);
+	FYAI_TCHECK(n > 0);
+	buf[n] = '\0';
+	FYAI_TCHECK(!strcmp(buf,
+		"\033]7501;state=working:app=fyai:id=shell/a:title=QQ==\033\\"
+		"\033]7501;state=working:app=fyai:id=shell/b:title=Qg==\033\\"
+		"\033]7501;state=done:app=fyai:id=shell/a:title=QQ==\033\\"
+		"\033]7501;state=clear:id=shell/a\033\\"
+		"\033]7501;state=clear\033\\"));
+	close(fd);
+	return 0;
+}
