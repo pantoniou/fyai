@@ -26,6 +26,7 @@
 #include "fyai_app.h"
 #include "fyai_tool_meter.h"
 #include "fyai_resume_report.h"
+#include "fyai_pstatus.h"
 #include "fyai_host.h"
 #include "fyai_cmd.h"
 #include "fyai_agent.h"
@@ -172,6 +173,8 @@ struct fyai_ui {
 	char *status_top_source;	/* Markdown of the header, for the page */
 	int header_cols;		/* frame width the header was made for */
 	const char *status_hint;	/* the focus hint row, or NULL */
+	struct fyai_pstatus_reporter *pstatus;	/* OSC 7501 / title, or NULL */
+	struct fyai_pstatus pst;	/* the status in force */
 	struct fyai_page *page;		/* the page renderer, or NULL */
 	bool page_review;		/* paint and name the areas of the page */
 	/* The layout of the last frame, for {layout} of the header. */
@@ -4206,6 +4209,29 @@ static void ui_resume_model(void *data, enum fyai_ui_store store,
 }
 
 /*
+ * The status of the session: what the model set, else what the session
+ * itself knows: a question is blocked, a turn is working, the rest is idle.
+ * It goes to the terminal and to the row under the prompt.
+ */
+static void ui_pstatus_model(void *data, enum fyai_ui_store store,
+			     unsigned long long seq, fy_generic root)
+{
+	struct fyai_ctx *ctx = data;
+	struct fyai_ui *ui = ctx->screen->ui;
+	fy_generic sess;
+	struct fyai_pstatus st;
+
+	(void)seq; (void)root;
+	if (!ui || (store != FYAI_UI_SESSION && store != FYAI_UI_QUESTIONS))
+		return;
+	sess = fyai_uimodel_get(ctx, FYAI_UI_SESSION);
+	fyai_session_pstatus_current(ctx, &st);
+	ui->pst = st;
+	if (ui->pstatus)
+		(void)fyai_pstatus_report(ui->pstatus, &st);
+}
+
+/*
  * Whether this process may report. A terminal that runs as root should not
  * resume programs, so auto leaves root out; always is the explicit opt-in.
  */
@@ -4221,6 +4247,7 @@ static bool ui_resume_allowed(const struct fyai_ctx *ctx)
 int fyai_ui_open(struct fyai_ctx *ctx)
 {
 	const struct fypal_term *term;
+	enum fyai_pstatus_mode mode;
 	struct fytim_cfg cfg;
 	struct fyai_ui *ui;
 	struct fyai_event_loop *el;
@@ -4244,6 +4271,14 @@ int fyai_ui_open(struct fyai_ctx *ctx)
 	if (fyai_uimodel_subscribe(ctx, ui_resume_model, ctx) == 0)
 		ui_resume_model(ctx, FYAI_UI_SESSION, 0,
 				fyai_uimodel_get(ctx, FYAI_UI_SESSION));
+	/* The status follows the session and question stores. */
+	ui->pst.progress = -1;
+	mode = fyai_pstatus_mode_resolve(ctx->cfg);
+	ui->pstatus = fyai_pstatus_reporter_open(mode, -1);
+	if (mode != FYAI_PSTATUS_OFF &&
+	    fyai_uimodel_subscribe(ctx, ui_pstatus_model, ctx) == 0)
+		ui_pstatus_model(ctx, FYAI_UI_SESSION, 0,
+				 fyai_uimodel_get(ctx, FYAI_UI_SESSION));
 	ttyout = dup(STDOUT_FILENO);
 	if (ttyout < 0) goto fail;
 	fytim_cfg_default(&cfg);
@@ -4463,6 +4498,8 @@ void fyai_ui_close(struct fyai_ctx *ctx)
 	ctx->cfg->color = ui->saved_color;
 	ctx->cfg->render_width = 0;
 	for (l = ui->head; l; l = n) { n = l->next; free(l->text); free(l); }
+	fyai_uimodel_unsubscribe(ctx, ui_pstatus_model, ctx);
+	fyai_pstatus_reporter_close(ui->pstatus);
 	free(ui);
 	fyai_uimodel_unsubscribe(ctx, ui_resume_model, ctx);
 	ctx->screen->ui = NULL;

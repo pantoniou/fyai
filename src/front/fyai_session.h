@@ -179,6 +179,16 @@ void fyai_session_turn_set(struct fyai_ctx *ctx, bool busy);
  * Say how many lines that the client queued during a turn the worker has
  * taken: the client keeps the others in its queue, which shows them.
  */
+struct fyai_pstatus;
+/* Publish the status the model reports; a NONE state removes it. */
+/* Set the status again from the last program_status call of the exchange. */
+void fyai_session_pstatus_restore(struct fyai_ctx *ctx);
+void fyai_session_pstatus_set(struct fyai_ctx *ctx, const struct fyai_pstatus *st);
+/*
+ * The status in force: what the model set, else what the session knows (a
+ * question is blocked, a turn is working, the rest idle). Never NONE.
+ */
+void fyai_session_pstatus_current(struct fyai_ctx *ctx, struct fyai_pstatus *st);
 void fyai_session_queued_set(struct fyai_ctx *ctx, long long taken);
 /* Notify remote clients whether an active command is reading stdin lines. */
 void fyai_session_input_set(struct fyai_ctx *ctx, bool input);

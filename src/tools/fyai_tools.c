@@ -57,6 +57,7 @@
 #include "fyai_settings.h"
 #include "fyai_cred.h"
 #include "fyai_todo.h"
+#include "fyai_pstatus.h"
 #include "fyai_home.h"
 #include "fyai_tools.h"
 #include "fyai_tools_int.h"
@@ -2233,6 +2234,42 @@ static fy_generic tool_todo_write(struct fyai_ctx *ctx, fy_generic args,
 	return todos;
 }
 
+/*
+ * Execute the `program_status` tool: publish the status the model reports.
+ * The frontend shows it under the prompt and sends it to the terminal.
+ */
+static fy_generic tool_program_status(struct fyai_ctx *ctx, fy_generic args,
+				      bool *okp)
+{
+	struct fyai_pstatus st;
+
+	*okp = false;
+	if (!fyai_pstatus_from_args(args, &st))
+		return fy_value(ctx->transient->gb,
+			"tool error: program_status: state is not idle, "
+			"working, done, blocked, error or clear");
+	fyai_session_pstatus_set(ctx, &st);
+	*okp = true;
+	return fy_value(ctx->transient->gb, "status set");
+}
+
+static void tool_head_program_status(struct fyai_ctx *ctx, FILE *mf,
+				     struct fy_generic_builder *gb,
+				     fy_generic args, int preview_lines,
+				     struct fyai_md_blocks *blocks)
+{
+	const char *state = fy_get(args, "state", "");
+	const char *msg = fy_get(args, "message", "");
+
+	(void)ctx;
+	(void)gb;
+	(void)preview_lines;
+	(void)blocks;
+	fprintf(mf, "**status** %s", state);
+	if (*msg)
+		fprintf(mf, ": %s", msg);
+}
+
 static void tool_head_todo_write(struct fyai_ctx *ctx, FILE *mf,
 				 struct fy_generic_builder *gb, fy_generic args,
 				 int preview_lines, struct fyai_md_blocks *blocks)
@@ -2397,6 +2434,9 @@ const struct fyai_tool_def fyai_tools_defs[] = {
 	{ .name = "todo_write", .run = tool_todo_write,
 	  .head = tool_head_todo_write, .format_result = fyai_todo_format_result,
 	  .flags = FYAI_TOOL_PARENT },
+	{ .name = "program_status", .run = tool_program_status,
+	  .head = tool_head_program_status,
+	  .flags = FYAI_TOOL_PARENT | FYAI_TOOL_INSTANT },
 	{ .name = "list", .run = tool_list, .head = tool_head_list,
 	  .format_result = tool_list_format,
 	  .flags = FYAI_TOOL_PARENT },

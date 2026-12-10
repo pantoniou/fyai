@@ -45,6 +45,7 @@
 
 #include "commands.h"
 #include "fyai_sink.h"
+#include "fyai_pstatus.h"
 #include "fyai.h"
 #include "fyai_auth.h"
 #include "fyai_catalog.h"
@@ -1757,7 +1758,7 @@ static void session_token_count(char *buf, size_t size, long long tokens)
 		snprintf(buf, size, "%lld", tokens);
 }
 
-#define SESSION_HEADER_VARS	19
+#define SESSION_HEADER_VARS	20
 
 /*
  * Colour and expand the header and the status from @vars, the
@@ -1818,6 +1819,7 @@ static int session_header_expand(struct fyai_ctx *ctx,
 	top_vars[16] = vars[16];
 	top_vars[17] = vars[17];
 	top_vars[18] = vars[18];
+	top_vars[19] = vars[19];
 	if (colour_ok && profile) {
 		name_c = session_series_text(cfg, 13, profile, true);
 		colour_ok = name_c && asprintf(&sandbox_c, " · sandbox %s", name_c) >= 0;
@@ -1912,6 +1914,19 @@ static fy_generic session_put_str(struct fy_generic_builder *gb, fy_generic v,
 	return session_put(gb, v, key, fy_value(gb, str));
 }
 
+/* @v with the status that the program reports set as "status". */
+static fy_generic session_put_status(struct fyai_ctx *ctx,
+				     struct fy_generic_builder *gb,
+				     fy_generic v)
+{
+	struct fyai_pstatus st;
+	fy_generic status;
+
+	fyai_session_pstatus_current(ctx, &st);
+	status = fyai_pstatus_to_generic(gb, &st);
+	return session_put(gb, v, "status", status);
+}
+
 fy_generic fyai_session_values(struct fyai_ctx *ctx,
 			       struct fy_generic_builder *gb)
 {
@@ -1938,6 +1953,7 @@ fy_generic fyai_session_values(struct fyai_ctx *ctx,
 	cwd = session_display_cwd();
 	v = session_put_str(gb, v, "cwd", cwd);
 	free(cwd);
+	v = session_put_status(ctx, gb, v);
 	model = fyai_agents_model(ctx) ? fyai_agents_model(ctx) : cfg->model;
 	v = session_put_str(gb, v, "model", model);
 	v = session_put_str(gb, v, "provider", cfg->provider);
@@ -2001,6 +2017,156 @@ fy_generic fyai_session_values(struct fyai_ctx *ctx,
 
 #define SESSION_DIR_MIN_COLS 8
 
+/* Longest message the header shows; the header is cut at its end anyway. */
+/* The columns of the status message when the width of the header is unknown. */
+#define SESSION_STATUS_MSG_COLS 40
+/* A message gets no less than this much room, else the header omits it. */
+#define SESSION_STATUS_MSG_MIN_COLS 8
+
+/* The first of @names that the palette defines, else the last. */
+static const char *session_role_first(const struct fyai_cfg *cfg,
+				      const char *const *names)
+{
+	const char *on;
+	size_t i;
+
+	for (i = 0; names[i + 1]; i++) {
+		on = cfg->palette ? fypal_ctx_on(cfg->palette, names[i]) : NULL;
+		if (on && *on)
+			return names[i];
+	}
+	return names[i];
+}
+
+/* The palette role that colours a state of the program status. */
+static const char *session_status_role(const struct fyai_cfg *cfg,
+				       enum fyai_pstatus_state s)
+{
+	static const char *const working[] = { "tool.pending", "text.dim", NULL };
+	static const char *const blocked[] = { "status.blocked", "tool.pending",
+					       "text.dim", NULL };
+	static const char *const done[] = { "tool.ok", "text.dim", NULL };
+	static const char *const error[] = { "tool.fail", "text.dim", NULL };
+
+	switch (s) {
+	case FYAI_PSTATUS_DONE:
+		return session_role_first(cfg, done);
+	case FYAI_PSTATUS_ERROR:
+		return session_role_first(cfg, error);
+	case FYAI_PSTATUS_BLOCKED:
+		return session_role_first(cfg, blocked);
+	default:
+		return session_role_first(cfg, working);
+	}
+}
+
+/* Append @text, escaped as Markdown, in the SGR of @role. */
+static int session_status_part(struct fyai_cfg *cfg, struct fyai_buf *b,
+			       const char *role, const char *text)
+{
+	char *lit = fyai_prompt_literal(text);
+	int rc;
+
+	if (!lit)
+		return -1;
+	rc = fyai_buf_append(b, markdown_role_on(cfg, role, "")) ||
+	     fyai_buf_append(b, lit) ||
+	     fyai_buf_append(b, markdown_role_off(cfg, role, ""));
+	free(lit);
+	return rc;
+}
+
+/*
+ * Copy the text @msg to @out of @size bytes as it fits in @cols columns: when
+ * it is longer, the last column is "…". Every character takes one column.
+ */
+static void session_clip_cols(const char *msg, int cols, char *out, size_t size)
+{
+	size_t len = strlen(msg), i = 0, keep = 0;
+	int col = 0;
+	ssize_t n;
+
+	if (fyai_utf8_length(msg) <= (size_t)cols) {
+		snprintf(out, size, "%s", msg);
+		return;
+	}
+	/* Walk to the end of the first cols - 1 characters. */
+	while (i < len && col < cols - 1) {
+		n = fyai_utf8_scan((const unsigned char *)msg + i, len - i);
+		if (n <= 0)
+			break;
+		i += (size_t)n;
+		col++;
+	}
+	keep = i;
+	snprintf(out, size, "%.*s\u2026", (int)keep, msg);
+}
+
+/*
+ * The columns that the text @s takes: a character counts one, an SGR sequence
+ * and the backslash of a Markdown escape none.
+ */
+static int session_visible_cols(const char *s)
+{
+	int cols = 0;
+
+	for (; *s; s++) {
+		if (*s == '\033' && s[1] == '[') {
+			for (s += 2; *s && (*s < '@' || *s > '~'); s++)
+				;
+			if (!*s)
+				break;
+			continue;
+		}
+		if (*s == '\\' && s[1])
+			s++;
+		if (((unsigned char)*s & 0xc0) != 0x80)
+			cols++;
+	}
+	return cols;
+}
+
+/*
+ * The {status} of the header: " · " and the state in its colour, the kind,
+ * the meter bar of the progress and the message, from the member "status" of
+ * @values. The message is clipped to @msg_cols columns, with "…" for the rest;
+ * 0 leaves it out. Empty when the status says nothing. The caller frees the
+ * result.
+ */
+static char *session_status_text(struct fyai_cfg *cfg, fy_generic values,
+				 int msg_cols)
+{
+	struct fyai_buf b = {0};
+	struct fyai_pstatus st;
+	char word[64], pct[16], clipped[FYAI_PSTATUS_MSG_MAX + 4];
+	int rc;
+
+	fyai_pstatus_from_generic(fy_get(values, "status", fy_null), &st);
+	if (st.state == FYAI_PSTATUS_NONE || st.state == FYAI_PSTATUS_IDLE)
+		return strdup("");
+	snprintf(word, sizeof(word), "%s%s%s%s", fyai_pstatus_state_name(st.state),
+		 st.kind ? " (" : "", st.kind ? fyai_pstatus_kind_name(st.kind) : "",
+		 st.kind ? ")" : "");
+	rc = fyai_buf_append(&b, " \u00b7 ") ||
+	     session_status_part(cfg, &b, session_status_role(cfg, st.state), word);
+	if (!rc && st.progress >= 0) {
+		snprintf(pct, sizeof(pct), " %d%%", st.progress);
+		rc = fyai_buf_append(&b, " ") ||
+		     markdown_progress_bar(cfg, st.progress, &b) ||
+		     session_status_part(cfg, &b, "tool.meter.label", pct);
+	}
+	if (!rc && st.msg[0] && msg_cols > 0) {
+		session_clip_cols(st.msg, msg_cols, clipped, sizeof(clipped));
+		rc = fyai_buf_append(&b, "  ") ||
+		     session_status_part(cfg, &b, "text.dim", clipped);
+	}
+	if (rc) {
+		free(b.data);
+		return NULL;
+	}
+	return b.data ? b.data : strdup("");
+}
+
 /*
  * The directory @cwd as it fits in @room columns: the last components, with
  * "…" for those that are left out. @room <= 0 keeps it whole. The caller
@@ -2040,9 +2206,9 @@ int fyai_session_header_format(struct fyai_ctx *ctx, fy_generic values,
 	fy_generic item;
 	long long used, window, input, cached;
 	double delta;
-	char *directory, *branch, *location = NULL, *back, *clipped;
+	char *directory, *branch, *location = NULL, *back, *clipped, *status;
 	size_t i, fixed;
-	int rc, room;
+	int rc, room, total;
 
 	*topp = *bottomp = NULL;
 	attached = fy_get(values, "attached", (const char *)NULL);
@@ -2167,6 +2333,13 @@ int fyai_session_header_format(struct fyai_ctx *ctx, fy_generic values,
 	vars[18] = (struct fyai_tmpl_var){ "credential",
 		attached || fy_get(values, "available", false) ?
 		"" : " (no credentials)" };
+	/* The width is known: the header says the rest first, and the message
+	 * of the status takes the room that is left. */
+	total = fyai_ui_header_room(ctx);
+	status = attached ? strdup("") :
+		 session_status_text(ctx->cfg, values, total > 0 ? 0 :
+				     SESSION_STATUS_MSG_COLS);
+	vars[19] = (struct fyai_tmpl_var){ "status", status ? status : "" };
 	if (attached) {
 		vars[1].val = "agent";
 		vars[2].val = fy_get(values, "attached_state", (const char *)NULL);
@@ -2179,11 +2352,53 @@ int fyai_session_header_format(struct fyai_ctx *ctx, fy_generic values,
 	}
 	rc = session_header_expand(ctx, vars, attached != NULL, profile,
 				   topp, bottomp);
+	if (!rc && total > 0 && !attached && status && *status) {
+		/* Two columns of the gap before the message. */
+		room = total - session_visible_cols(*topp) - 2;
+		if (room >= SESSION_STATUS_MSG_MIN_COLS) {
+			free(status);
+			status = session_status_text(ctx->cfg, values, room);
+			vars[19].val = status ? status : "";
+			free(*topp);
+			free(*bottomp);
+			rc = session_header_expand(ctx, vars, false, profile,
+						   topp, bottomp);
+		}
+	}
+	free(status);
 	free(back);
 	free(location);
 	free(directory);
 	free(branch);
 	return rc;
+}
+
+void fyai_session_pstatus_current(struct fyai_ctx *ctx, struct fyai_pstatus *st)
+{
+	fy_generic sess = fyai_uimodel_get(ctx, FYAI_UI_SESSION);
+	bool busy = fy_get(fy_get(sess, "turn", fy_invalid), "busy", false);
+
+	fyai_pstatus_from_generic(fy_get(sess, "pstatus", fy_null), st);
+	/*
+	 * Work that the model set ends with a turn that ended in a reply: the
+	 * model waits for the user. A turn that stopped before its reply was
+	 * cut short, and the status stays, also after a resume.
+	 */
+	if (st->state == FYAI_PSTATUS_WORKING && !busy &&
+	    !fyai_turn_continuable(ctx->turn->last_message))
+		st->state = FYAI_PSTATUS_NONE;
+	if (st->state == FYAI_PSTATUS_NONE) {
+		memset(st, 0, sizeof(*st));
+		st->progress = -1;
+		st->state = busy ? FYAI_PSTATUS_WORKING : FYAI_PSTATUS_IDLE;
+		if (!fy_empty(fy_get(fyai_uimodel_get(ctx, FYAI_UI_QUESTIONS),
+				     "open", fy_seq_empty))) {
+			st->state = FYAI_PSTATUS_BLOCKED;
+			st->kind = FYAI_PSTATUS_QUESTION;
+			snprintf(st->msg, sizeof(st->msg), "waiting for your answer");
+		}
+	}
+	fyai_pstatus_normalize(st);
 }
 
 void fyai_session_turn_set(struct fyai_ctx *ctx, bool busy)
@@ -2199,7 +2414,78 @@ void fyai_session_turn_set(struct fyai_ctx *ctx, bool busy)
 		(void)fyai_uimodel_set_member(ctx, FYAI_UI_SESSION, "turn",
 			fy_mapping(gb, "busy", busy, "started", started));
 	fyai_uimodel_end(ctx);
+	/* The status the model set belongs to the turn that set it. */
+	if (busy)
+		fyai_session_pstatus_set(ctx, NULL);
 	fyai_ui_set_busy(ctx, busy);
+	/* A turn working or idle is part of the status in the header. */
+	fyai_session_banner_update(ctx);
+}
+
+/*
+ * The status that the arguments @text of a program_status call set, in @st.
+ * False when they do not parse or set none. The arguments are read in a
+ * builder of their own: the transient one lives only during a turn.
+ */
+static bool session_pstatus_from_call(const char *text, struct fyai_pstatus *st)
+{
+	struct fy_generic_builder *gb;
+	bool ok;
+
+	gb = fy_generic_builder_create(NULL);
+	if (!gb)
+		return false;
+	ok = fyai_pstatus_from_args(parse_json_string(gb, text), st) &&
+	     st->state != FYAI_PSTATUS_NONE;
+	fy_generic_builder_destroy(gb);
+	return ok;
+}
+
+void fyai_session_pstatus_restore(struct fyai_ctx *ctx)
+{
+	fy_generic cur, msgs, m;
+	struct fyai_pstatus st;
+	size_t i;
+
+	/* A status that is set already is newer than the transcript. */
+	if (fy_is_mapping(fy_get(fyai_uimodel_get(ctx, FYAI_UI_SESSION),
+				 "pstatus", fy_null)))
+		return;
+	/* The status belongs to the exchange that set it: look no further
+	 * back than the last message of the user. */
+	fyai_turn_foreach(cur, ctx->turn->last_message) {
+		msgs = fy_get(cur, "messages", fy_seq_empty);
+		for (i = fy_len(msgs); i-- > 0; ) {
+			m = fy_get_at(msgs, i);
+			if (fy_any_equal(fy_get(m, "role"), "user", "agent"))
+				return;
+			if (!fy_equal(fy_get(m, "type"), "function_call") ||
+			    !fy_equal(fy_get(m, "name"), "program_status"))
+				continue;
+			if (session_pstatus_from_call(fy_get(m, "arguments", ""),
+						      &st))
+				fyai_session_pstatus_set(ctx, &st);
+			return;
+		}
+	}
+}
+
+void fyai_session_pstatus_set(struct fyai_ctx *ctx, const struct fyai_pstatus *st)
+{
+	struct fy_generic_builder *gb;
+
+	gb = fyai_uimodel_begin(ctx);
+	if (gb)
+		(void)fyai_uimodel_set_member(ctx, FYAI_UI_SESSION, "pstatus",
+			!st || st->state == FYAI_PSTATUS_NONE ? fy_null :
+			fy_mapping(gb, "state", fyai_pstatus_state_name(st->state),
+				"kind", fyai_pstatus_kind_name(st->kind) ?
+					fyai_pstatus_kind_name(st->kind) : "",
+				"progress", (long long)st->progress,
+				"msg", st->msg));
+	fyai_uimodel_end(ctx);
+	/* The header carries the status. */
+	fyai_session_banner_update(ctx);
 }
 
 void fyai_session_queued_set(struct fyai_ctx *ctx, long long taken)

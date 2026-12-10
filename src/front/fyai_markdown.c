@@ -1513,6 +1513,31 @@ static int markdown_meter_part(const struct fyai_cfg *cfg, bool color,
 	return rc;
 }
 
+/* Write @text as UI Markdown in the palette role @role. */
+static int markdown_meter_part_ui(const char *role, const char *text,
+				  struct fyai_buf *out)
+{
+	char *esc = markdown_ui_escape(text);
+	int rc;
+
+	if (!esc)
+		return -1;
+	rc = fyai_buf_append(out, "<fy-role name=\"") ||
+	     fyai_buf_append(out, role) || fyai_buf_append(out, "\">") ||
+	     fyai_buf_append(out, esc) || fyai_buf_append(out, "</fy-role>");
+	free(esc);
+	return rc;
+}
+
+/* One part of the bar: SGR escapes, or the role tags of UI Markdown. */
+static int markdown_meter_emit(const struct fyai_cfg *cfg, bool color, bool ui,
+			       const char *role, const char *fallback,
+			       const char *text, struct fyai_buf *out)
+{
+	return ui ? markdown_meter_part_ui(role, text, out) :
+		    markdown_meter_part(cfg, color, role, fallback, text, out);
+}
+
 /*
  * Glyph for a cell covered @part eighths from one edge: @side is "end" when
  * the filled portion starts at the left edge (where the window ends) and
@@ -1580,7 +1605,7 @@ static const char *markdown_meter_role(const struct fyai_cfg *cfg,
 }
 
 /* The bar of the window [@s, @e) of @total. */
-static int markdown_meter_bar(const struct fyai_cfg *cfg, bool color,
+static int markdown_meter_bar(const struct fyai_cfg *cfg, bool color, bool ui,
 			      long long s, long long e, long long total,
 			      struct fyai_buf *out)
 {
@@ -1594,21 +1619,42 @@ static int markdown_meter_bar(const struct fyai_cfg *cfg, bool color,
 	/* A window is never too small to see. */
 	if (b <= a)
 		b = a + 1;
-	rc = markdown_meter_part(cfg, color, "tool.meter.edge", FYAI_ANSI_DIM,
+	rc = markdown_meter_emit(cfg, color, ui, "tool.meter.edge", FYAI_ANSI_DIM,
 		markdown_glyph(cfg, "tool.meter.left", ascii ? "|" : "\u2595"),
 		out);
 	for (c = 0; !rc && c < MARKDOWN_METER_CELLS; c++) {
 		glyph = markdown_meter_cell(cfg, ascii, a, b, c, &fill);
-		rc = markdown_meter_part(cfg, color,
+		rc = markdown_meter_emit(cfg, color, ui,
 			fill ? "tool.meter.fill" : "tool.meter.track",
 			fill ? FYAI_ANSI_CYAN : FYAI_ANSI_DIM, glyph, out);
 	}
 	if (!rc)
-		rc = markdown_meter_part(cfg, color, "tool.meter.edge",
+		rc = markdown_meter_emit(cfg, color, ui, "tool.meter.edge",
 			FYAI_ANSI_DIM, markdown_glyph(cfg, "tool.meter.right",
 						      ascii ? "|" : "\u258f"),
 			out);
 	return rc;
+}
+
+int markdown_progress_bar(const struct fyai_cfg *cfg, int percent,
+			  struct fyai_buf *out)
+{
+	if (percent < 0)
+		return 0;
+	if (percent > 100)
+		percent = 100;
+	return markdown_meter_bar(cfg, markdown_color_enabled(cfg->color), false,
+				  0, percent, 100, out);
+}
+
+int markdown_progress_bar_ui(const struct fyai_cfg *cfg, int percent,
+			    struct fyai_buf *out)
+{
+	if (percent < 0)
+		return 0;
+	if (percent > 100)
+		percent = 100;
+	return markdown_meter_bar(cfg, true, true, 0, percent, 100, out);
 }
 
 /* Append @m after a space: a window label and bar, or diff line counts. */
@@ -1653,7 +1699,7 @@ static int markdown_tool_meter(const struct fyai_cfg *cfg,
 				 m->first, dash, m->last, m->total);
 		rc = markdown_meter_part(cfg, color, "tool.meter.label",
 					 FYAI_ANSI_DIM, text, out);
-		return rc ? rc : markdown_meter_bar(cfg, color, m->first - 1,
+		return rc ? rc : markdown_meter_bar(cfg, color, false, m->first - 1,
 						    m->last, m->total, out);
 	case FYAI_TOOL_METER_BYTES:
 		fyai_size_label(a, sizeof(a), m->first);
@@ -1662,7 +1708,7 @@ static int markdown_tool_meter(const struct fyai_cfg *cfg,
 		snprintf(text, sizeof(text), " %s%s%s of %s ", a, dash, b, n);
 		rc = markdown_meter_part(cfg, color, "tool.meter.label",
 					 FYAI_ANSI_DIM, text, out);
-		return rc ? rc : markdown_meter_bar(cfg, color, m->first,
+		return rc ? rc : markdown_meter_bar(cfg, color, false, m->first,
 						    m->last, m->total, out);
 	case FYAI_TOOL_METER_NONE:
 		break;

@@ -2077,6 +2077,19 @@ properties:
           terminal that offers the protocol, except when the user is root.
           always reports as root too. off never reports. It takes effect when
           the session starts.
+      program_status:
+        type: string
+        enum: [auto, osc, title, both, off]
+        default: auto
+        description: >-
+          Select how an interactive session reports what it is doing: idle,
+          working, blocked on the user, done or failed. auto and osc send the
+          Program Status Protocol (OSC 7501), which a terminal that does not
+          know it ignores. title writes the status to the window title instead,
+          for a terminal that has only that. both sends the two. off sends
+          neither. The status that the model sets with the program_status tool
+          shows under the prompt whatever the value, except off. It takes
+          effect when the session starts.
       work_controls:
         type: string
         enum: [none, zoom, full]
@@ -2272,12 +2285,14 @@ properties:
       prompt_top:
         x-fyai-model: review
         type: string
-        default: " {fleet}{location}{sandbox}"
+        default: " {fleet}{location}{sandbox}{status}"
         description: >-
           Set the top row of the interactive prompt. It is a {key} template over the
           session vars (model, provider, api, effort, summary, temp, ctx,
           tokens, cache, cost, branch, cwd, location, layout, isolation, view,
-          sandbox, fleet). {fleet} is "jumped from SESSION · /root returns · "
+          sandbox, fleet, status). {status} is the program status, " · STATE"
+          with its meter bar and message, and empty when the session is idle.
+          {fleet} is "jumped from SESSION · /root returns · "
           in a client that `/jump` or `fleet attach --return` brought into a
           session of the fleet, and empty otherwise. {sandbox} is " · sandbox PROFILE" for the profile that
           confines the tools, and

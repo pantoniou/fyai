@@ -1141,6 +1141,39 @@
       additionalProperties: false
 - type: function
   function:
+    name: program_status
+    description: >-
+      Tell the user's terminal what you are doing, so that the user can see it without reading the
+      conversation. The status shows in the header and, in a terminal that supports the Program
+      Status Protocol (OSC 7501), in the tab or the session list. Use `working` with a short message
+      for a long step, `blocked` when you cannot go on until the user acts (kind says what:
+      permission, question or auth), `done` when a piece of work is ready to look at, and `error`
+      when it went wrong. Use `idle` or `clear` to remove it. The status clears when the next turn
+      starts. Keep the message to one short line.
+    parameters:
+      type: object
+      properties:
+        state:
+          type: string
+          description: What the status says.
+          enum: [idle, working, done, blocked, error, clear]
+        kind:
+          type: string
+          description: With blocked only, what the user must do.
+          enum: [permission, question, auth]
+        progress:
+          type: integer
+          description: With working or blocked, the percentage done, 0 to 100. Leave it out when unknown.
+          minimum: 0
+          maximum: 100
+        message:
+          type: string
+          description: One short line about what is happening.
+      required:
+        - state
+      additionalProperties: false
+- type: function
+  function:
     name: time
     description: >-
       Report the current time. The system instructions are frozen when a conversation starts, so

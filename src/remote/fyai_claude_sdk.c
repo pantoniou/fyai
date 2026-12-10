@@ -2686,6 +2686,8 @@ static void sdk_model_start(struct sdk_server *srv, fy_generic id)
 	 * for it alone: it ends at the second marker. */
 	sdk_send(srv, fy_mapping("type", "fyai", "subtype", "snapshot",
 				 "phase", "begin", "request_id", id));
+	/* The status that the model set stays across a resume. */
+	fyai_session_pstatus_restore(ctx);
 	/* The state goes first: the client opens its display with it. */
 	fyai_uimodel_state_update(ctx);
 	fyai_uimodel_text_foreach(ctx, sdk_model_text, srv);

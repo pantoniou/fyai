@@ -88,6 +88,13 @@ void fyai_width_reserve_end(struct fyai_cfg *cfg, int saved);
  * escape stays valid while the palette lives. */
 const char *markdown_role_on(const struct fyai_cfg *cfg, const char *role,
 			     const char *fallback);
+/* The same bar with SGR escapes, for the header Markdown. */
+int markdown_progress_bar(const struct fyai_cfg *cfg, int percent,
+			  struct fyai_buf *out);
+/* Append the bar of the meter, @percent filled, as UI Markdown with the roles
+ * of the tool meter. Nothing for a negative @percent. */
+int markdown_progress_bar_ui(const struct fyai_cfg *cfg, int percent,
+			     struct fyai_buf *out);
 const char *markdown_role_off(const struct fyai_cfg *cfg, const char *role,
 			      const char *fallback);
 /* The ground of what holds the keys, the pane.focus wash of the palette theme,

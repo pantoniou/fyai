@@ -476,6 +476,9 @@ display:
   # Tell a terminal that offers OSC 7577 (Rex) how to bring the session back:
   # auto reports unless the user is root; always reports as root too.
   resume_report: auto
+  # Report idle/working/blocked/done/error to the terminal (OSC 7501); auto
+  # falls back to the window title, osc, title, both or off force a channel.
+  program_status: auto
   # YAML page document; empty selects embedded data/page.yaml.
   # `/page` reports the document in use.
   page: ""
@@ -540,7 +543,7 @@ display:
   # prompt_busy is the glyph of the prompt marker while a line would wait.
   # Empty takes the prompt.busy glyph of the theme, else an ellipsis.
   prompt_busy: ""
-  prompt_top: " {fleet}{location}{sandbox}"
+  prompt_top: " {fleet}{location}{sandbox}{status}"
   # Initial /branches view: tree or gitgraph; g cycles the available views.
   branch_view: tree
   # Browser preview placement: auto, right, bottom, or off; p cycles it.

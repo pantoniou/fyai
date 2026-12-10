@@ -88,6 +88,18 @@ bool data_is_wire_text(const char *data, size_t len);
  */
 ssize_t fyai_utf8_scan(const unsigned char *p, size_t n);
 
+/* Whether the two-byte sequence at @s is a C1 control, U+0080..U+009F. */
+bool fyai_utf8_is_c1(const unsigned char *s);
+
+/*
+ * Length of the character at @s of @left bytes, or 0 when it is not valid
+ * UTF-8 or is a C1 control.
+ */
+size_t fyai_utf8_text_len(const unsigned char *s, size_t left);
+
+/* Whether the one-byte character @c is a control or a blank. */
+bool fyai_char_is_blank(unsigned char c);
+
 /* Seconds of the monotonic clock. */
 double fyai_monotonic_sec(void);
 

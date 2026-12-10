@@ -977,6 +977,8 @@ static void config_apply_display_misc(struct fyai_cfg *cfg, fy_generic v)
 		fy_get(v, "screen", cfg->screen));
 	cfg->resume_report = fy_gb_intern_string(cfg->gb,
 		fy_get(v, "resume_report", cfg->resume_report));
+	cfg->program_status = fy_gb_intern_string(cfg->gb,
+		fy_get(v, "program_status", cfg->program_status));
 	cfg->recap_exchanges = fy_get(v, "recap_exchanges",
 				      cfg->recap_exchanges);
 	cfg->tool_update_interval_ms =
@@ -3381,6 +3383,7 @@ void fyai_config_set_defaults(struct fyai_cfg *cfg)
 	cfg->page_path = "";
 	cfg->screen = DEFAULT_SCREEN;
 	cfg->resume_report = "auto";
+	cfg->program_status = "auto";
 	cfg->recap_exchanges = DEFAULT_RECAP_EXCHANGES;
 	cfg->tool_update_interval_ms = DEFAULT_TOOL_UPDATE_INTERVAL_MS;
 	cfg->idle_poll_ms = 16;

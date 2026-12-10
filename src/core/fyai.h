@@ -189,7 +189,7 @@ static inline fy_generic fyai_generic_or_null(fy_generic v)
 #define DEFAULT_PROMPT_BOTTOM \
 	" {model}{effort} · {provider}{credential}{summary}{tokens}{cache}" \
 	"{cost}{isolation}{view}"
-#define DEFAULT_PROMPT_TOP " {fleet}{location}{sandbox}"
+#define DEFAULT_PROMPT_TOP " {fleet}{location}{sandbox}{status}"
 /* Streaming markdown render cadence / colour / theme defaults. */
 #define DEFAULT_MARKDOWN_MODE "line"	/* oneshot | line | stream */
 #define DEFAULT_MARKDOWN_UPDATE_INTERVAL_MS 50
@@ -429,6 +429,7 @@ struct fyai_cfg {
 	const char *work_controls;	/* none | zoom | full */
 	const char *page_path;		/* display/page: a page document file */
 	const char *resume_report;	/* display/resume_report: auto | off | always */
+	const char *program_status;	/* display/program_status: auto | osc | title | both | off */
 	const char *screen;		/* display/screen: primary | fullscreen */
 	bool agent_pty;			/* this sub-agent has a terminal */
 	bool shell_tty;			/* run a shell call on a terminal by default */

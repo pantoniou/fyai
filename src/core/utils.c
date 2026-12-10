@@ -128,6 +128,27 @@ ssize_t fyai_utf8_scan(const unsigned char *p, size_t n)
 	return n < len ? -1 : (ssize_t)len;
 }
 
+bool fyai_utf8_is_c1(const unsigned char *s)
+{
+	return s[0] == 0xc2 && s[1] >= 0x80 && s[1] <= 0x9f;
+}
+
+size_t fyai_utf8_text_len(const unsigned char *s, size_t left)
+{
+	ssize_t n = fyai_utf8_scan(s, left);
+
+	if (n <= 0)
+		return 0;
+	if (n == 2 && fyai_utf8_is_c1(s))
+		return 0;
+	return (size_t)n;
+}
+
+bool fyai_char_is_blank(unsigned char c)
+{
+	return c < 0x20 || c == 0x7f || c == ' ';
+}
+
 double fyai_monotonic_sec(void)
 {
 	struct timespec ts;

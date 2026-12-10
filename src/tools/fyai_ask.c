@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "fyai_ask.h"
+#include "fyai_session.h"
 #include "fyai_ui.h"
 #include "fyai_uimodel.h"
 #include "utils.h"
@@ -392,6 +393,8 @@ static void ask_store_remove(struct fyai_ctx *ctx, const char *qid)
 					      open);
 	}
 	fyai_uimodel_end(ctx);
+	/* The header says that a question waits. */
+	fyai_session_banner_update(ctx);
 }
 
 int fyai_ask_open(struct fyai_ctx *ctx, fy_generic questions, const char *from,
@@ -424,6 +427,7 @@ int fyai_ask_open(struct fyai_ctx *ctx, fy_generic questions, const char *from,
 					     open);
 	}
 	fyai_uimodel_end(ctx);
+	fyai_session_banner_update(ctx);
 	if (rc < 0) {
 		free(e);
 		return -1;
