@@ -22,7 +22,7 @@ cols: 100
 timeout: 20
 steps:
   - type: ""
-  - wait: "fyai:"
+  - wait: "~/sub"
     timeout: session
 PTY
 cd "$TEST_DIR"
