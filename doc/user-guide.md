@@ -282,6 +282,14 @@ status ends with a turn that ended in a reply, and stays when the turn was
 interrupted. A report is sent only when it differs from the last
 one.
 
+Each shell session of the model is also a record of its own, `shell/NAME`:
+`working` while it runs, `blocked` (kind `question`) while it waits for input,
+`done` when it exits clean or is closed, and `error` when it fails. The record
+goes when the session is dismissed. `blocked` comes from a poll of the
+program for a read on its input, so an interactive shell waiting at its prompt
+shows as `blocked` too, and the kind is always `question`. The root record does
+not follow its children.
+
 `display/program_status` selects the channel: `auto` (the default) sends OSC
 7501, except in a terminal that answered the startup probe without it, which
 gets the window title (`fyai: working - message`); `osc` and `title` force one

@@ -17,6 +17,10 @@
   that answers the probe without the protocol gets the window title instead.
   Set it with `display/program_status`: `auto`, `osc`, `title`, `both` or
   `off`.
+- **Shell sessions in the program status.** Each shell session of the model
+  is a child record `shell/NAME`: working while it runs, blocked (question)
+  while it waits for input, done when it exits clean or is closed, and error
+  when it fails. The records are removed when the session goes.
 
 ### Changed
 
