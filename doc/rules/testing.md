@@ -10,6 +10,12 @@ mock provider scenarios.
   or a baseline worktree build) inside or beside the project, never under
   `/tmp`. The sandbox mounts a private tmpfs on `/tmp`, hiding binaries and
   helpers placed there and causing unrelated sandbox test failures.
+- **No in-source builds:** Never run `cmake .`, `make` or `ctest` in the
+  project root. It litters the root with `CMakeCache.txt`, `CMakeFiles/`,
+  `compile_commands.json`, `embedded_*.inc`, binaries and `Testing/`, which
+  show up as huge diffs in a view. Build with `ninja` in `build/` or
+  `build-asan/` and run `ctest --test-dir build`. Do not hide root output
+  with `.gitignore`; do not generate it. Write `/cast` recordings elsewhere.
 - **Unit tests:** The unit test binary links production sources directly
   (everything except `main.c`) with no stubs. Register tests with
   `FYAI_TEST_ENTRY(suite, name, entry)` in `tests/fyai_*_test.c`.
