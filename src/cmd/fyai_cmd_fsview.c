@@ -1073,6 +1073,8 @@ static bool view_spec_split(const char *arg, char *view, size_t size, const char
 	return true;
 }
 
+static char *project_state_root(struct fyai_ctx *ctx);
+
 /*
  * The paths that the project ignores are kept out of what faces the user and the
  * project: a diff, a list of changes and an apply. A view holds the whole project,
@@ -1243,6 +1245,7 @@ int fyai_cmd_view_diff(struct fyai_cmd_call *call, fy_generic *result)
 	struct fyai_mobject probe;
 	struct fyai_ignore_spec ignore;
 	struct fyai_ignore_tree *tree;
+	char *root;
 	fy_generic snapshots[2], changes, row, patch, scoped;
 	const char *stores[2], *error_path = "";
 	int rc = -1, saved;
@@ -1306,8 +1309,11 @@ int fyai_cmd_view_diff(struct fyai_cmd_call *call, fy_generic *result)
 		}
 	}
 	/* What the project ignores is not a change that the user is asked about. */
-	tree = view_ignore_tree(fyai_cmd_call_ctx(call), call->gb, *right.project ? right.project : left.project,
-				&ignore);
+	/* A state of the ref log names no project: the project of the session is it. */
+	root = *right.project ? NULL : *left.project ? NULL : project_state_root(fyai_cmd_call_ctx(call));
+	tree = view_ignore_tree(fyai_cmd_call_ctx(call), call->gb,
+				root ? root : *right.project ? right.project : left.project, &ignore);
+	free(root);
 	changes = view_changes_visible(call->gb, tree, changes);
 	fyai_ignore_tree_close(tree);
 	*result = fy_mapping(call->gb, "changes", changes);
