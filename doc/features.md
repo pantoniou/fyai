@@ -181,7 +181,7 @@ main features in recordings. The [user guide](user-guide.md) and the
 - **Reload**: Commit and restart the binary on the same branch. Use: `/reload`.
 - **Split-worker sessions**: The terminal is a client; model, tools and arena live in a local worker that survives the client.
 - **Interrupt**: Escape/Ctrl-C cancel a turn keeping completed steps. Use: keys.
-- **Screen recording**: Record to asciicast with fyai markers (turns, requests, tool calls, warnings); `--cast-compat` plain. Use: `--cast FILE`.
+- **Screen recording**: Record to asciicast with fyai markers (turns, requests, tool calls, warnings); `--cast-compat` plain. `/cast start|stop|status`, the key `fyai.cast.toggle` and the red `● rec` of the header (`{recording}`) record a running session. Use: `--cast FILE`, `display/record_file`.
 - **Cast player**: Play/pause, step, speed, marker jumps and list, timeline, mouse seek; `--plain` pipe mode; markers/info. Use: `fyai cast play|markers|info`.
 
 ## Sandbox and isolation

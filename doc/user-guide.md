@@ -2047,6 +2047,20 @@ fyai cast screen /tmp/glitch.cast --time 12.5 --text
 format, and the markers that come from the trace are left out. Another player,
 such as `asciinema`, then needs nothing of fyai.
 
+A running session starts and stops a recording too. `/cast start` records to
+the next free name of `display/record_file` (`fyai-record-XXX.cast` by default:
+the last run of `X` becomes the first number that names no file, so
+`fyai-record-001.cast`, then `fyai-record-002.cast`). `/cast start FILE` takes
+another name, with a run of `X` or none. `/cast stop` ends the recording and
+names the file, and `/cast status` says if one runs. The header shows a red
+`● rec` meanwhile (`{recording}` of `display/prompt_top`, before `{status}`).
+Bind a key to `fyai.cast.toggle` to start and stop from the keyboard, for
+example `--set 'display/keys={prompt: {Ctrl-R: fyai.cast.toggle}}'`. A session
+whose worker is remote records in the client, and its worker sends the markers
+while it records. A view leaves the files of `display/record_file` out of its
+diff, its list of changes and its apply. The file is the same as that of
+`--cast`, with mode 0600.
+
 The recording holds all that the screen showed, thus it can hold text that you
 would not share. fyai makes the file with mode 0600. The option is not passed to
 the programs that fyai starts, so they do not record to the same file. The bytes
