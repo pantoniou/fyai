@@ -268,6 +268,26 @@ the `import/claude-code` and `import/codex` groups. A cancelled picker stores
 nothing. The picker needs an interactive terminal; without one, name a session
 or use `--last`.
 
+### Program status
+
+An interactive session tells its terminal what it is doing with OSC 7501, the
+Program Status Protocol: `working` while a turn runs, `blocked` (kind
+`question`) while a question waits, `idle` when the turn ends, and a clear when
+you leave. The same status shows in the header, as the `{status}` of
+`display/prompt_top`, in the colour of its state with the meter bar of the
+progress and the message, which the header cuts at its end. The model sets its own status with the `program_status` tool
+(a state, an optional kind, percentage and one-line message); the status stays
+until the next turn starts, and a resumed session shows it again. A `working`
+status ends with a turn that ended in a reply, and stays when the turn was
+interrupted. A report is sent only when it differs from the last
+one.
+
+`display/program_status` selects the channel: `auto` (the default) sends OSC
+7501, except in a terminal that answered the startup probe without it, which
+gets the window title (`fyai: working - message`); `osc` and `title` force one
+channel, `both` sends the two, and `off` sends neither. It is read when the
+session starts.
+
 ## 2. The mental model
 
 ### Durable state

@@ -8,6 +8,16 @@
   commands, daemons and model-started event sources at once. `/kill NAME` now
   stops a monitor or background command too, and the model is told.
 
+- **Program status (OSC 7501).** An interactive session tells its terminal
+  what it does: working during a turn, blocked while a question waits, idle
+  when the turn ends, and a clear when the user leaves. A report is sent only
+  when the status changes. The new `program_status` tool lets the model set
+  the status (`working`, `blocked`, `done`, `error`, a message and a
+  percentage), and the status shows in the header (`{status}` of `display/prompt_top`). A terminal
+  that answers the probe without the protocol gets the window title instead.
+  Set it with `display/program_status`: `auto`, `osc`, `title`, `both` or
+  `off`.
+
 ### Changed
 
 - **The inline screen is gone.** `display/screen` takes `primary` or
