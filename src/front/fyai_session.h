@@ -185,6 +185,12 @@ struct fyai_pstatus;
 void fyai_session_pstatus_restore(struct fyai_ctx *ctx);
 void fyai_session_pstatus_set(struct fyai_ctx *ctx, const struct fyai_pstatus *st);
 /*
+ * Publish the child record @id of the status, or remove it with a NULL @st.
+ * The process that owns the terminal reports the records of the store.
+ */
+void fyai_session_pstatus_child(struct fyai_ctx *ctx, const char *id,
+				const struct fyai_pstatus *st);
+/*
  * The status in force: what the model set, else what the session knows (a
  * question is blocked, a turn is working, the rest idle). Never NONE.
  */

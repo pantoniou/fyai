@@ -197,6 +197,7 @@ struct fyai_shell_session {
 	bool pipes;			/* it was given no terminal */
 	struct fyai_event_source *waiter;
 	bool wants_input;		/* it stopped for input and was said so */
+	bool pstatus_live;		/* its record is at the terminal */
 	fyai_event_ms_t quiet_since;	/* when its terminal last had output */
 	bool feeding;			/* keystrokes are on their way to it */
 	bool drew;			/* its terminal had output one time */

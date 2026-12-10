@@ -2470,6 +2470,12 @@ void fyai_session_pstatus_restore(struct fyai_ctx *ctx)
 	}
 }
 
+/* Whether @st holds a status to show, and not a removal. */
+static bool pstatus_present(const struct fyai_pstatus *st)
+{
+	return st && st->state != FYAI_PSTATUS_NONE;
+}
+
 void fyai_session_pstatus_set(struct fyai_ctx *ctx, const struct fyai_pstatus *st)
 {
 	struct fy_generic_builder *gb;
@@ -2477,15 +2483,35 @@ void fyai_session_pstatus_set(struct fyai_ctx *ctx, const struct fyai_pstatus *s
 	gb = fyai_uimodel_begin(ctx);
 	if (gb)
 		(void)fyai_uimodel_set_member(ctx, FYAI_UI_SESSION, "pstatus",
-			!st || st->state == FYAI_PSTATUS_NONE ? fy_null :
-			fy_mapping(gb, "state", fyai_pstatus_state_name(st->state),
-				"kind", fyai_pstatus_kind_name(st->kind) ?
-					fyai_pstatus_kind_name(st->kind) : "",
-				"progress", (long long)st->progress,
-				"msg", st->msg));
+			pstatus_present(st) ? fyai_pstatus_to_generic(gb, st) :
+					      fy_null);
 	fyai_uimodel_end(ctx);
 	/* The header carries the status. */
 	fyai_session_banner_update(ctx);
+}
+
+void fyai_session_pstatus_child(struct fyai_ctx *ctx, const char *id,
+				const struct fyai_pstatus *st)
+{
+	struct fy_generic_builder *gb;
+	fy_generic old, out = fy_seq_empty, item;
+
+	gb = fyai_uimodel_begin(ctx);
+	if (!gb) {
+		fyai_uimodel_end(ctx);
+		return;
+	}
+	old = fy_get(fyai_uimodel_get(ctx, FYAI_UI_SESSION), "pstatus_children",
+		     fy_seq_empty);
+	/* The list holds one record for each id: the others stay as they are. */
+	fy_foreach(item, old)
+		if (!fy_equal(fy_get(item, "id", fy_invalid), id))
+			out = fy_append(gb, out, item);
+	if (pstatus_present(st))
+		out = fy_append(gb, out, fyai_pstatus_to_generic(gb, st));
+	(void)fyai_uimodel_set_member(ctx, FYAI_UI_SESSION, "pstatus_children",
+				      fy_empty(out) ? fy_null : out);
+	fyai_uimodel_end(ctx);
 }
 
 void fyai_session_queued_set(struct fyai_ctx *ctx, long long taken)

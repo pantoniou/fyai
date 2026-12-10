@@ -4208,6 +4208,39 @@ static void ui_resume_model(void *data, enum fyai_ui_store store,
 	(void)fyai_resume_report_set(r, argv, 3, *cwd ? cwd : NULL);
 }
 
+/* Whether the list @children of the store holds a record named @id. */
+static bool ui_pstatus_has(fy_generic children, const char *id)
+{
+	fy_generic item;
+
+	fy_foreach(item, children)
+		if (fy_equal(fy_get(item, "id", fy_invalid), id))
+			return true;
+	return false;
+}
+
+/*
+ * Report the child records of the store, and remove those that the store no
+ * longer holds: a shell that closed, an agent that ended.
+ */
+static void ui_pstatus_children(struct fyai_ui *ui, fy_generic children)
+{
+	char ids[FYAI_PSTATUS_RECORDS][FYAI_PSTATUS_ID_MAX + 1];
+	struct fyai_pstatus st;
+	fy_generic item;
+	size_t i, n;
+
+	fy_foreach(item, children) {
+		fyai_pstatus_from_generic(item, &st);
+		if (st.id[0] && st.state != FYAI_PSTATUS_NONE)
+			(void)fyai_pstatus_report(ui->pstatus, &st);
+	}
+	n = fyai_pstatus_live_ids(ui->pstatus, ids, FYAI_PSTATUS_RECORDS);
+	for (i = 0; i < n; i++)
+		if (!ui_pstatus_has(children, ids[i]))
+			(void)fyai_pstatus_report_clear(ui->pstatus, ids[i]);
+}
+
 /*
  * The status of the session: what the model set, else what the session
  * itself knows: a question is blocked, a turn is working, the rest is idle.
@@ -4227,8 +4260,11 @@ static void ui_pstatus_model(void *data, enum fyai_ui_store store,
 	sess = fyai_uimodel_get(ctx, FYAI_UI_SESSION);
 	fyai_session_pstatus_current(ctx, &st);
 	ui->pst = st;
-	if (ui->pstatus)
+	if (ui->pstatus) {
 		(void)fyai_pstatus_report(ui->pstatus, &st);
+		ui_pstatus_children(ui, fy_get(sess, "pstatus_children",
+					       fy_seq_empty));
+	}
 }
 
 /*

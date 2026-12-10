@@ -144,6 +144,12 @@ int fyai_pstatus_report(struct fyai_pstatus_reporter *r,
  * removed by fyai_pstatus_reporter_close(). Returns as fyai_pstatus_report().
  */
 int fyai_pstatus_report_clear(struct fyai_pstatus_reporter *r, const char *id);
+/*
+ * Copy the ids of the child records that the terminal holds for this reporter
+ * into @ids, at most @max. Returns how many.
+ */
+size_t fyai_pstatus_live_ids(const struct fyai_pstatus_reporter *r,
+			     char (*ids)[FYAI_PSTATUS_ID_MAX + 1], size_t max);
 /* Remove the records and restore the title. Sends nothing in mode off. */
 void fyai_pstatus_reporter_close(struct fyai_pstatus_reporter *r);
 

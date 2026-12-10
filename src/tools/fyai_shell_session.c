@@ -68,6 +68,7 @@
 #include "fyai_render.h"
 #include "fyai_sink.h"
 #include "fyai_ui.h"
+#include "fyai_pstatus.h"
 #include "fyai_uimodel.h"
 #include "fyai_uilog.h"
 #include "fyai_uiwork.h"
@@ -362,6 +363,74 @@ struct fyai_shell_session *fyai_shell_session_find(struct fyai_ctx *ctx,
 	return NULL;
 }
 
+/* Whether this process owns the terminal that shows @sess, and may report it. */
+static bool shell_pstatus_owner(const struct fyai_shell_session *sess)
+{
+	return !sess->remote;
+}
+
+/* Whether @sess ended as it was meant to: it exited clean, or was closed. */
+static bool shell_ended_well(const struct fyai_shell_session *sess)
+{
+	bool clean = !sess->exit_code && !sess->signal;
+
+	return clean || sess->stop != FYAI_SESSION_STOP_NONE;
+}
+
+/* The state of the record of @sess, from what the session already knows. */
+static void shell_pstatus_fill(const struct fyai_shell_session *sess,
+			       struct fyai_pstatus *st)
+{
+	memset(st, 0, sizeof(*st));
+	st->progress = -1;
+	snprintf(st->id, sizeof(st->id), "shell/%s", sess->name);
+	snprintf(st->title, sizeof(st->title), "%s", sess->name);
+	if (sess->exited && shell_ended_well(sess)) {
+		st->state = FYAI_PSTATUS_DONE;
+		snprintf(st->msg, sizeof(st->msg),
+			 sess->stop != FYAI_SESSION_STOP_NONE ? "closed" : "exited");
+	} else if (sess->exited) {
+		st->state = FYAI_PSTATUS_ERROR;
+		if (sess->signal)
+			snprintf(st->msg, sizeof(st->msg), "killed by signal %d",
+				 sess->signal);
+		else
+			snprintf(st->msg, sizeof(st->msg), "exit status %d",
+				 sess->exit_code);
+	} else if (sess->wants_input) {
+		st->state = FYAI_PSTATUS_BLOCKED;
+		st->kind = FYAI_PSTATUS_QUESTION;
+		snprintf(st->msg, sizeof(st->msg), "waiting for input");
+	} else {
+		st->state = FYAI_PSTATUS_WORKING;
+		snprintf(st->msg, sizeof(st->msg), "%s", sess->command);
+	}
+}
+
+/* Tell the terminal how @sess stands. A change only: the reporter checks. */
+static void shell_pstatus_report(struct fyai_shell_session *sess)
+{
+	struct fyai_pstatus st;
+
+	if (!shell_pstatus_owner(sess))
+		return;
+	shell_pstatus_fill(sess, &st);
+	fyai_session_pstatus_child(fyai_shell_session_ctx(sess), st.id, &st);
+	sess->pstatus_live = true;
+}
+
+/* Remove the record of @sess, if it has one at the terminal. */
+static void shell_pstatus_clear(struct fyai_shell_session *sess)
+{
+	char id[FYAI_PSTATUS_ID_MAX + 1];
+
+	if (!sess->pstatus_live)
+		return;
+	sess->pstatus_live = false;
+	snprintf(id, sizeof(id), "shell/%s", sess->name);
+	fyai_session_pstatus_child(fyai_shell_session_ctx(sess), id, NULL);
+}
+
 /*
  * A session name says what the shell is for. Write it as a sub-agent name is
  * written: letters, digits, a dash or an underscore.
@@ -568,6 +637,7 @@ fyai_shell_session_create(struct fyai_ctx *ctx, const char *name,
 		fyai_scope_pin(ctx->scope, &sess->pin);
 	}
 	fyai_shell_session_idle_arm(sess);
+	shell_pstatus_report(sess);
 	return sess;
 
 fail:
@@ -822,6 +892,7 @@ static enum fyai_event_action fyai_shell_session_wait_poll(
 	/* Said one time for each wait; reading on is not a new question. */
 	if (wants)
 		fyai_shell_session_input_wanted(sess);
+	shell_pstatus_report(sess);
 	return FYAIEA_CONTINUE;
 }
 
@@ -1134,6 +1205,7 @@ void fyai_shell_session_exited(struct fyai_shell_session *sess,
 	 * queued, or a later turn asks the model about a program that ended.
 	 */
 	fyai_events_drop_session(fyai_shell_session_ctx(sess)->waitq, sess->name);
+	shell_pstatus_report(sess);
 	fyai_shell_session_notify_exit(sess, exit_code, signal);
 	fyai_waiters_kick(fyai_shell_session_ctx(sess));
 }
@@ -1168,6 +1240,7 @@ static void fyai_shell_session_destroy(struct fyai_shell_session *sess)
 	/* A session that goes before its program ends still reports an end. */
 	if (!sess->exited)
 		fyai_shell_session_notify_exit(sess, -1, SIGKILL);
+	shell_pstatus_clear(sess);
 	/* Commit output displayed before teardown. */
 	fyai_shell_session_display_finish(sess);
 	if (sess->inline_block)
@@ -1212,6 +1285,8 @@ void fyai_shell_sessions_abandon(struct fyai_ctx *ctx)
 		sess->idle = NULL;
 		sess->waiter = NULL;
 		sess->animation = NULL;
+		/* The record at the terminal is the parent's. */
+		sess->pstatus_live = false;
 		/* Exit callbacks belong to the parent invocation. */
 		sess->on_exit = NULL;
 		sess->on_exit_data = NULL;

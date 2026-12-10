@@ -621,6 +621,18 @@ int fyai_pstatus_report_clear(struct fyai_pstatus_reporter *r, const char *id)
 	return fyai_pstatus_report(r, &st);
 }
 
+size_t fyai_pstatus_live_ids(const struct fyai_pstatus_reporter *r,
+			     char (*ids)[FYAI_PSTATUS_ID_MAX + 1], size_t max)
+{
+	size_t n = 0;
+	int i;
+
+	for (i = 0; r && i < FYAI_PSTATUS_RECORDS && n < max; i++)
+		if (r->rec[i].used && r->rec[i].last.id[0])
+			memcpy(ids[n++], r->rec[i].last.id, FYAI_PSTATUS_ID_MAX + 1);
+	return n;
+}
+
 void fyai_pstatus_reporter_close(struct fyai_pstatus_reporter *r)
 {
 	char buf[64];
