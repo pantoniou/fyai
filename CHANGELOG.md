@@ -24,7 +24,9 @@
 - **Sub-agents in the program status.** Each sub-agent is a child record
   `agent/NAME`: working while it runs, blocked (question) while it waits for
   input, done when it completes, and error when it fails or is interrupted. A
-  cancelled agent's record is removed.
+  cancelled agent's record is removed. A sub-agent that calls
+  `program_status` shows its message on its live head and in its record, and
+  the root's footer is left alone.
 
 ### Changed
 

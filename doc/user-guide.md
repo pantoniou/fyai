@@ -295,6 +295,11 @@ parent: `working` while it runs, `blocked` while it waits for input, `done`
 when it completes, and `error` when it fails or is interrupted. A cancelled
 agent has no record.
 
+When a sub-agent calls `program_status` itself, the status goes to its parent
+and not to the footer: the parent shows it on the live head of the agent and
+reports it as the `agent/NAME` record (state, kind, percentage and message)
+while the agent is active. It ends with the agent's next turn.
+
 `display/program_status` selects the channel: `auto` (the default) sends OSC
 7501, except in a terminal that answered the startup probe without it, which
 gets the window title (`fyai: working - message`); `osc` and `title` force one
