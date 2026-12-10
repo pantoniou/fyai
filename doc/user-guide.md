@@ -300,6 +300,10 @@ and not to the footer: the parent shows it on the live head of the agent and
 reports it as the `agent/NAME` record (state, kind, percentage and message)
 while the agent is active. It ends with the agent's next turn.
 
+A burst of 16 changes goes out at once, then one more for every 100 ms; a
+status that the limit holds back is sent as time allows, so the last one is
+never lost. Leaving is not held back.
+
 `display/program_status` selects the channel: `auto` (the default) sends OSC
 7501, except in a terminal that answered the startup probe without it, which
 gets the window title (`fyai: working - message`); `osc` and `title` force one
