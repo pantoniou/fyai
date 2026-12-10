@@ -319,6 +319,13 @@ static fy_generic fyai_tool_child_serve(struct jsonrpc_conn *conn,
 		jsonrpc_conn_defer(conn);
 		return fy_invalid;
 	}
+	if (!strcmp(method, "agent/focus")) {
+		/* The parent says whether the user is at this agent. */
+		fyai_tool_child_ctx(tc)->cfg->agent_focused =
+			fy_get(params, "focused", false);
+		fyai_ui_wake(fyai_tool_child_ctx(tc));
+		return fy_invalid;
+	}
 	if (!strcmp(method, "tty/resize")) {
 		fyai_tool_child_ctx(tc)->tty->rows = (int)fy_get(params, "rows", 0LL);
 		fyai_tool_child_ctx(tc)->tty->cols = (int)fy_get(params, "cols", 0LL);

@@ -51,6 +51,7 @@
  */
 struct remote_ui_term {
 	struct remote_ui_term *next;
+	struct fyai_remote_ui *owner;	/* the client that shows it */
 	const char *name;
 	long long source;
 	size_t shown;
@@ -247,7 +248,19 @@ static char *remote_ui_term_last_line(void *owner)
 	return fyai_terminal_view_last_line(t->view);
 }
 
+/* The worker's sub-agent draws its prompt only while the user is at it. */
+static void remote_ui_term_focus(void *owner, bool focused)
+{
+	struct remote_ui_term *t = owner;
+
+	if (t->agent && !t->exited &&
+	    remote_ui_request(t->owner, "fyai_terminal_focus", fy_mapping(
+			"name", t->name, "focused", focused)))
+		t->owner->failed = true;
+}
+
 static const struct fyai_workpane_tile_ops remote_ui_term_ops = {
+	.focus_changed = remote_ui_term_focus,
 	.apply_grant = remote_ui_term_grant,
 	.last_line = remote_ui_term_last_line,
 };
@@ -809,6 +822,7 @@ static int remote_ui_terms(struct fyai_remote_ui *view, fy_generic root)
 		if (!t) {
 			t = calloc(1, sizeof(*t));
 			fyai_error_check(ctx, t, err, "cannot keep a terminal");
+			t->owner = view;
 			t->name = fyai_ctx_keep_str(ctx, name);
 			t->agent = !strcmp(fy_get(item, "kind", ""), "agent");
 			t->btw = fy_get(item, "btw", false);

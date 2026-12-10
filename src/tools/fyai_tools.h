@@ -178,6 +178,8 @@ int fyai_tools_session_input(struct fyai_ctx *ctx, const char *name,
  * (@force ends the program at once); or drop the screen that stays after its
  * program. Return -1 when no session has the name.
  */
+/* Tell the sub-agent @name whether the client is at its tile; -1 when none. */
+int fyai_tools_session_focus(struct fyai_ctx *ctx, const char *name, bool focused);
 int fyai_tools_session_resize(struct fyai_ctx *ctx, const char *name,
 			      int rows, int cols);
 int fyai_tools_session_close(struct fyai_ctx *ctx, const char *name,

@@ -295,6 +295,20 @@ int fyai_tools_session_input(struct fyai_ctx *ctx, const char *name,
 	return 0;
 }
 
+int fyai_tools_session_focus(struct fyai_ctx *ctx, const char *name, bool focused)
+{
+	struct fyai_tool_job *job;
+
+	/* Only a sub-agent draws differently when the user is at it. */
+	for (job = ctx->jobs->tools; job; job = job->next)
+		if (job->agent && job->phase != FYAI_JOB_DONE && job->pty >= 0 &&
+		    job->branch && !strcmp(job->branch, name)) {
+			fyai_agent_focus_send(job, focused);
+			return 0;
+		}
+	return -1;
+}
+
 int fyai_tools_session_resize(struct fyai_ctx *ctx, const char *name,
 			      int rows, int cols)
 {
@@ -600,11 +614,20 @@ static bool fyai_inline_focus(struct fyai_ctx *ctx, uintptr_t key)
 	uintptr_t was = fyai_ui_inline_focused(ctx);
 	int rc;
 
+	struct fyai_shell_session *sess;
+	struct fyai_tool_job *job;
+
 	rc = fyai_ui_inline_keys(ctx, key, fyai_inline_keys, ctx);
-	if (was && was != key)
+	if (was && was != key) {
+		fyai_inline_owner(ctx, was, &sess, &job);
+		fyai_agent_focus_send(job, false);
 		fyai_inline_repaint(ctx, was);
-	if (key && !rc)
+	}
+	if (key && !rc) {
+		fyai_inline_owner(ctx, key, &sess, &job);
+		fyai_agent_focus_send(job, true);
 		fyai_inline_repaint(ctx, key);
+	}
 	return !rc;
 }
 

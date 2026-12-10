@@ -3780,6 +3780,13 @@ static void sdk_control(struct sdk_server *srv, fy_generic frame)
 			NULL);
 		return;
 	}
+	if (!strcmp(subtype, "fyai_terminal_focus") && srv->model_stream) {
+		sdk_respond(srv, id, fy_invalid, fyai_tools_session_focus(
+			sdk_server_ctx(srv), fy_get(req, "name", ""),
+			fy_get(req, "focused", false)) ?
+			"no sub-agent has the name" : NULL);
+		return;
+	}
 	if (!strcmp(subtype, "fyai_terminal_close") && srv->model_stream) {
 		sdk_respond(srv, id, fy_invalid, fyai_tools_session_close(
 			sdk_server_ctx(srv), fy_get(req, "name", ""),

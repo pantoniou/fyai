@@ -433,6 +433,7 @@ struct fyai_cfg {
 	const char *record_file;	/* display/record_file: template of the /cast file */
 	const char *screen;		/* display/screen: primary | fullscreen */
 	bool agent_pty;			/* this sub-agent has a terminal */
+	bool agent_focused;		/* its tile or block holds the keys */
 	bool shell_tty;			/* run a shell call on a terminal by default */
 	const char *shell_shell;	/* the shell a call runs under; empty = /bin/sh */
 	/* The program that writes a catalogue, and its time limit. */

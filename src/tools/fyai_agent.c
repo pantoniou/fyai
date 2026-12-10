@@ -1527,6 +1527,12 @@ static fy_generic agent_rpc_serve(struct jsonrpc_conn *conn, const char *method,
 		rpc->quit = true;
 		return fy_null;
 	}
+	if (!strcmp(method, "agent/focus")) {
+		/* The parent says whether the user is at this agent. */
+		ctx->cfg->agent_focused = fy_get(params, "focused", false);
+		fyai_ui_wake(ctx);
+		return fy_invalid;
+	}
 	if (!strcmp(method, "agent/run")) {
 		if (!fy_is_valid(id)) {
 			return fy_invalid;

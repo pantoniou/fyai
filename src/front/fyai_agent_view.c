@@ -140,10 +140,17 @@ static void fyai_agent_apply_grant(void *owner, int rows, int cols)
 	fyai_workpane_grid_resized(fyai_tool_job_ctx(job)->screen->workpane, job->surface, rows, cols);
 }
 
+/* Tell the agent whether the user is at it: it draws its prompt only then. */
+void fyai_agent_focus_send(struct fyai_tool_job *job, bool focused)
+{
+	if (job && job->conn && job->pty >= 0)
+		(void)jsonrpc_notify(job->conn, "agent/focus",
+				     fy_mapping("focused", focused));
+}
+
 static void fyai_agent_focus_changed(void *owner, bool focused)
 {
-	(void)owner;
-	(void)focused;
+	fyai_agent_focus_send(owner, focused);
 }
 
 static void fyai_agent_present(void *owner, enum fyai_workpane_present p)
