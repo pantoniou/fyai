@@ -2248,7 +2248,12 @@ static fy_generic tool_program_status(struct fyai_ctx *ctx, fy_generic args,
 		return fy_value(ctx->transient->gb,
 			"tool error: program_status: state is not idle, "
 			"working, done, blocked, error or clear");
-	fyai_session_pstatus_set(ctx, &st);
+	/* A sub-agent tells its parent, which shows it on the head of the
+	 * agent; the root run shows it under the prompt. */
+	if (ctx->astate->execution)
+		fyai_agents_pstatus_set(ctx, &st);
+	else
+		fyai_session_pstatus_set(ctx, &st);
 	*okp = true;
 	return fy_value(ctx->transient->gb, "status set");
 }

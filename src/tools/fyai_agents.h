@@ -11,6 +11,17 @@ struct fytim_surface;
 int fyai_agents_enter(struct fyai_ctx *ctx);
 void fyai_agents_leave(struct fyai_ctx *ctx, bool ok);
 void fyai_agents_activity(struct fyai_ctx *ctx, const char *state);
+struct fyai_pstatus;
+/*
+ * A sub-agent's own status: sent to the parent with the next event. Does
+ * nothing in the root run, whose status is the footer.
+ */
+void fyai_agents_pstatus_set(struct fyai_ctx *ctx, const struct fyai_pstatus *st);
+/* The percentage the agent of @branch reports, or -1. */
+int fyai_agents_branch_progress(struct fyai_ctx *ctx, const char *branch);
+/* The one-line status the agent of @branch reports, for its live head. */
+bool fyai_agents_branch_pstatus_text(struct fyai_ctx *ctx, const char *branch,
+				     char *buf, size_t size);
 void fyai_agents_output(struct fyai_ctx *ctx);
 bool fyai_agents_serve(struct fyai_ctx *ctx, struct jsonrpc_conn *conn,
 		       const char *method, fy_generic params, fy_generic id,

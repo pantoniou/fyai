@@ -2415,8 +2415,10 @@ void fyai_session_turn_set(struct fyai_ctx *ctx, bool busy)
 			fy_mapping(gb, "busy", busy, "started", started));
 	fyai_uimodel_end(ctx);
 	/* The status the model set belongs to the turn that set it. */
-	if (busy)
+	if (busy) {
 		fyai_session_pstatus_set(ctx, NULL);
+		fyai_agents_pstatus_set(ctx, NULL);
+	}
 	fyai_ui_set_busy(ctx, busy);
 	/* A turn working or idle is part of the status in the header. */
 	fyai_session_banner_update(ctx);

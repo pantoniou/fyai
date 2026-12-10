@@ -445,6 +445,8 @@ void fyai_agent_tty_size(struct fyai_ctx *ctx, int *rowsp, int *colsp);
 void fyai_agent_inline_paint(struct fyai_tool_job *job, bool done,
 			     bool ok);
 void fyai_agent_view_refresh(struct fyai_tool_job *job);
+/* The title with the bar and message the agent reports: UI Markdown. */
+char *fyai_agent_head_title_ui(struct fyai_tool_job *job);
 void fyai_agent_head_paint(struct fyai_tool_job *job);
 char *fyai_agent_head_title(struct fyai_tool_job *job);
 void fyai_agent_view_reply(const char *data, size_t len, void *user);

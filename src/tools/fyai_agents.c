@@ -50,6 +50,7 @@ struct fyai_agents {
 	struct fyai_ctx *ctx;
 	struct agent_record *records;
 	struct agent_forward *forwards;
+	struct fyai_pstatus pst;	/* what this agent says it does (child side) */
 	struct agent_question *questions, **question_tail;
 	struct agent_message_ack *messages;
 	struct agent_parent_ask *parent_asks;
@@ -107,6 +108,7 @@ static struct fyai_agents *agents_get(struct fyai_ctx *ctx)
 	a = calloc(1, sizeof(*a));
 	fyai_error_check(ctx, a, err_out, "cannot allocate the agent registry");
 	a->ctx = ctx;
+	a->pst.progress = -1;
 	a->question_tail = &a->questions;
 	snprintf(a->activity, sizeof(a->activity), "running");
 	ctx->astate->registry = a;
@@ -124,6 +126,7 @@ struct agent_record {
 	char *source;
 	enum agent_state state;
 	bool subscribed;
+	struct fyai_pstatus pst;	/* what the agent says it does, if anything */
 };
 
 struct agent_forward {
@@ -452,6 +455,14 @@ static bool agent_pstatus_fill(const struct agent_record *r,
 		snprintf(st->id, sizeof(st->id), "agent/%lld", r->execution);
 	snprintf(st->title, sizeof(st->title), "%s", leaf ? leaf : r->branch);
 	snprintf(st->msg, sizeof(st->msg), "%s", agent_state_name(r->state));
+	/* What the agent says of its own work wins while it is active. */
+	if (agent_active(r) && r->pst.state != FYAI_PSTATUS_NONE) {
+		st->state = r->pst.state;
+		st->kind = r->pst.kind;
+		st->progress = r->pst.progress;
+		snprintf(st->msg, sizeof(st->msg), "%s", r->pst.msg);
+		return true;
+	}
 	switch (r->state) {
 	case AGENT_WAITING:
 		st->state = FYAI_PSTATUS_BLOCKED;
@@ -476,6 +487,20 @@ static bool agent_pstatus_fill(const struct agent_record *r,
  * Tell the terminal how agent @r stands. Only the root run holds the
  * terminal: an agent that delegates in turn passes its events up instead.
  */
+/* Read the status an event carries into @r; whether it differs. Absent clears it. */
+static bool agent_pstatus_read(struct agent_record *r, fy_generic params)
+{
+	struct fyai_pstatus n;
+
+	fyai_pstatus_from_generic(fy_get(params, "pstatus", fy_null), &n);
+	n.id[0] = n.title[0] = '\0';
+	fyai_pstatus_normalize(&n);
+	if (fyai_pstatus_same(&n, &r->pst))
+		return false;
+	r->pst = n;
+	return true;
+}
+
 static void agents_pstatus(struct fyai_agents *a, const struct agent_record *r)
 {
 	struct fyai_ctx *ctx = fyai_agents_ctx(a);
@@ -511,6 +536,7 @@ static struct agent_record *agents_add(struct fyai_agents *a,
 	r->started = fyai_event_now_ms();
 	r->route = route;
 	r->state = AGENT_STARTING;
+	r->pst.progress = -1;
 	r->next = a->records;
 	a->records = r;
 	agents_changed(a);
@@ -531,7 +557,7 @@ static void agents_event(struct fyai_ctx *ctx, struct jsonrpc_conn *from,
 	const char *name, *model, *text;
 	const char *kept;
 	char *copy;
-	bool changed;
+	bool changed, pst_changed;
 	int rc, state;
 
 	a = agents_get(ctx);
@@ -554,7 +580,8 @@ static void agents_event(struct fyai_ctx *ctx, struct jsonrpc_conn *from,
 	r->sequence = sequence;
 	changed = r->state != (enum agent_state)state;
 	r->state = state;
-	if (changed)
+	pst_changed = agent_pstatus_read(r, params);
+	if (changed || pst_changed)
 		agents_pstatus(a, r);
 	/* Running follows the admission response; the child now knows its ID. */
 	if (agent_active(r))
@@ -609,6 +636,9 @@ static int agents_publish(struct fyai_ctx *ctx, const char *state)
 		"parent", ctx->astate->parent, "branch", ctx->bstate->agent_branch,
 		"model", ctx->cfg->model ? ctx->cfg->model : "",
 		"sequence", ++a->sequence, "state", state);
+	if (a->pst.state != FYAI_PSTATUS_NONE)
+		params = fy_assoc(gb, params, "pstatus",
+				  fyai_pstatus_to_generic(gb, &a->pst));
 	if (a->subscribed) {
 		source = ctx->out->display_output ? fyai_output_markdown(ctx, &len) : NULL;
 		if (source && len > AGENT_SOURCE_MAX) {
@@ -639,6 +669,51 @@ static enum fyai_event_action agents_tick(const struct fyai_event *event)
 			     ctx->astate->registry->activity);
 	fyai_agents_present(ctx);
 	return FYAIEA_CONTINUE;
+}
+
+void fyai_agents_pstatus_set(struct fyai_ctx *ctx, const struct fyai_pstatus *st)
+{
+	struct fyai_agents *a = ctx->astate->registry;
+	struct fyai_pstatus n = { .progress = -1 };
+
+	if (!ctx->astate->execution || !a)
+		return;
+	if (st)
+		n = *st;
+	fyai_pstatus_normalize(&n);
+	n.id[0] = n.title[0] = '\0';
+	if (fyai_pstatus_same(&n, &a->pst))
+		return;
+	a->pst = n;
+	(void)agents_publish(ctx, a->activity);
+}
+
+static struct agent_record *agents_branch_record(struct fyai_ctx *ctx,
+						 const char *branch);
+
+int fyai_agents_branch_progress(struct fyai_ctx *ctx, const char *branch)
+{
+	struct agent_record *r = agents_branch_record(ctx, branch);
+
+	return r && agent_active(r) ? r->pst.progress : -1;
+}
+
+bool fyai_agents_branch_pstatus_text(struct fyai_ctx *ctx, const char *branch,
+				     char *buf, size_t size)
+{
+	struct agent_record *r = agents_branch_record(ctx, branch);
+	struct fyai_pstatus st;
+
+	if (size)
+		buf[0] = '\0';
+	if (!r || !agent_active(r) || r->pst.state == FYAI_PSTATUS_NONE ||
+	    r->pst.state == FYAI_PSTATUS_IDLE)
+		return false;
+	st = r->pst;
+	/* The percentage is the bar of the head, not text. */
+	st.progress = -1;
+	fyai_pstatus_msg_cut(&st, 40);
+	return fyai_pstatus_row(buf, size, &st) > 0;
 }
 
 void fyai_agents_activity(struct fyai_ctx *ctx, const char *state)

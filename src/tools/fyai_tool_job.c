@@ -374,6 +374,8 @@ void fyai_tool_agent_title_refresh(struct fyai_ctx *ctx, const char *branch)
 	job = fyai_tool_job_by_branch(ctx, branch);
 	if (job && job->surface)
 		fyai_agent_head_paint(job);
+	else if (job && job->inline_block && job->phase != FYAI_JOB_DONE)
+		fyai_agent_inline_paint(job, false, false);
 	/* A client of the UI model draws the title from the work store. */
 	if (job)
 		fyai_tools_work_update(ctx);

@@ -70,6 +70,9 @@ void fyai_pstatus_from_generic(fy_generic v, struct fyai_pstatus *st);
  */
 bool fyai_pstatus_from_args(fy_generic args, struct fyai_pstatus *st);
 
+/* Whether @a and @b say the same: state, kind, progress, texts and id. */
+bool fyai_pstatus_same(const struct fyai_pstatus *a, const struct fyai_pstatus *b);
+
 /* Cut the msg of @st to at most @max bytes, at a character boundary. */
 void fyai_pstatus_msg_cut(struct fyai_pstatus *st, size_t max);
 

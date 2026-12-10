@@ -494,7 +494,7 @@ static bool has_records(const struct fyai_pstatus_reporter *r)
 	return false;
 }
 
-static bool same(const struct fyai_pstatus *a, const struct fyai_pstatus *b)
+bool fyai_pstatus_same(const struct fyai_pstatus *a, const struct fyai_pstatus *b)
 {
 	return a->state == b->state && a->kind == b->kind &&
 	       a->progress == b->progress && !strcmp(a->msg, b->msg) &&
@@ -529,7 +529,7 @@ static bool id_is_under(const char *id, const char *parent)
 static bool rec_is_current(const struct fyai_pstatus_reporter *r, int slot,
 			   const struct fyai_pstatus *n)
 {
-	return r->rec[slot].used && same(&r->rec[slot].last, n);
+	return r->rec[slot].used && fyai_pstatus_same(&r->rec[slot].last, n);
 }
 
 /* Whether the root status @n is new to the window title. */
@@ -538,7 +538,7 @@ static bool title_due(const struct fyai_pstatus_reporter *r,
 {
 	if (!mode_has_title(r->mode) || n->id[0])
 		return false;
-	return !(r->title_sent && same(&r->last_title, n));
+	return !(r->title_sent && fyai_pstatus_same(&r->last_title, n));
 }
 
 /* Whether the terminal holds anything of this reporter to take back. */

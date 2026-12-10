@@ -178,6 +178,9 @@ static const struct fyai_workpane_tile_ops fyai_agent_tile_ops = {
 	.last_line = fyai_agent_last_line,
 };
 
+static char *agent_title_with_bar(struct fyai_tool_job *job, char *title,
+				  bool say);
+
 /* Draw the screen of an inline sub-agent in its block of the transcript, or
  * with @done present it there with the outcome @ok. */
 void fyai_agent_inline_paint(struct fyai_tool_job *job, bool done,
@@ -185,7 +188,7 @@ void fyai_agent_inline_paint(struct fyai_tool_job *job, bool done,
 {
 	struct fyai_buf screen = {0};
 	const char *indent;
-	char edge[256];
+	char edge[256], *head;
 	int first, last, rc;
 
 	if (!job->view)
@@ -202,13 +205,17 @@ void fyai_agent_inline_paint(struct fyai_tool_job *job, bool done,
 	if (done)
 		screen.len = fyai_inline_screen_trim(fyai_tool_job_ctx(job), screen.data,
 						     screen.len);
+	head = strdup(job->title ? job->title : "**agent**");
+	if (head && !done)
+		head = agent_title_with_bar(job, head, true);
 	if (fyai_ui_inline_terminal(fyai_tool_job_ctx(job), (uintptr_t)job,
-				    job->title ? job->title : "**agent**",
+				    head ? head : "**agent**",
 				    NULL, screen.data, screen.len,
 				    job->pty_rows, job->animation_frame, done,
 				    ok, true))
 		fyai_warning(fyai_tool_job_ctx(job),
 			     "agent: cannot draw a sub-agent in the transcript");
+	free(head);
 out:
 	free(screen.data);
 }
@@ -301,6 +308,14 @@ void fyai_agent_view_refresh(struct fyai_tool_job *job)
  * the model, and the execution id from the agent registry. Leave out a field
  * that the registry does not have. The caller frees the result.
  */
+static char *agent_title_with_bar(struct fyai_tool_job *job, char *title,
+				  bool say);
+
+char *fyai_agent_head_title_ui(struct fyai_tool_job *job)
+{
+	return agent_title_with_bar(job, fyai_agent_head_title(job), true);
+}
+
 char *fyai_agent_head_title(struct fyai_tool_job *job)
 {
 	const char *base, *end, *leaf, *model, *id;
@@ -343,10 +358,59 @@ err_out:
 }
 
 /* Paint the title of a live sub-agent tile with the running mark. */
+/*
+ * Put the meter bar of the progress that the agent reports after its
+ * description, and with @say the state and message it reports. Takes @title
+ * and returns the new one; @title stays when the agent reports nothing.
+ */
+static char *agent_title_with_bar(struct fyai_tool_job *job, char *title,
+				  bool say)
+{
+	struct fyai_ctx *ctx = fyai_tool_job_ctx(job);
+	struct fyai_buf b = {0};
+	char pct[16], said[160];
+	char *out, *lit;
+	int p = fyai_agents_branch_progress(ctx, job->branch);
+	size_t len;
+	int rc = 0;
+
+	if (!say || !fyai_agents_branch_pstatus_text(ctx, job->branch, said,
+						     sizeof(said)))
+		said[0] = '\0';
+	if ((p < 0 && !said[0]) || !title)
+		return title;
+	len = strlen(title);
+	while (len && (title[len - 1] == '\n' || title[len - 1] == '\r'))
+		len--;
+	rc = fyai_buf_append_data(&b, title, len);
+	if (!rc && p >= 0) {
+		snprintf(pct, sizeof(pct), " %d%%", p);
+		rc = fyai_buf_append(&b, " ") ||
+		     markdown_progress_bar_ui(ctx->cfg, p, &b) ||
+		     fyai_buf_append(&b, pct);
+	}
+	if (!rc && said[0]) {
+		/* The text is the model's: no markup of it is acted on. */
+		lit = fyai_prompt_literal(said);
+		/* Italic, in brackets; the brackets are escaped so that they
+		 * are never read as a link. */
+		rc = !lit || fyai_buf_append(&b, "  *\\[") ||
+		     fyai_buf_append(&b, lit) || fyai_buf_append(&b, "\\]*");
+		free(lit);
+	}
+	if (rc || fyai_buf_append(&b, "\n")) {
+		free(b.data);
+		return title;
+	}
+	out = b.data;
+	free(title);
+	return out;
+}
+
 void fyai_agent_head_paint(struct fyai_tool_job *job)
 {
 	const char *right, *model;
-	char elapsed[24];
+	char elapsed[24], said[160];
 	long long execution, started;
 	char *title;
 
@@ -354,7 +418,9 @@ void fyai_agent_head_paint(struct fyai_tool_job *job)
 	(void)fyai_agents_branch_identity(fyai_tool_job_ctx(job), job->branch, &model,
 					  &execution, &started);
 	fyai_event_elapsed_format(elapsed, sizeof(elapsed), started);
-	right = fy_sprintfa("%s%s", job->overdue ? "overdue " : "",
+	said[0] = '\0';
+	right = fy_sprintfa("%s%s%s%s", said, said[0] ? " \xc2\xb7 " : "",
+			    job->overdue ? "overdue " : "",
 			    elapsed[0] == ' ' ? elapsed + 1 : elapsed);
 	title = fyai_agent_head_title(job);
 	(void)fyai_chrome_update(fyai_tool_job_ctx(job), job->surface,

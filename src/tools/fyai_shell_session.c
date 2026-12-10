@@ -132,7 +132,7 @@ void fyai_tools_work_update(struct fyai_ctx *ctx)
 					  "name", job->branch ? job->branch : "",
 					  "btw", job->btw);
 			/* The title names the call, the model and the id. */
-			head = fyai_agent_head_title(job);
+			head = fyai_agent_head_title_ui(job);
 			if (head) {
 				item = fy_assoc(gb, item, "title",
 						fy_value(gb, head));
