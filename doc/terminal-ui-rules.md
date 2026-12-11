@@ -1076,6 +1076,15 @@ do not put a colour for a role in C.
   and the colours of the conversation on the screen do not change. A PTY case
   stops answering OSC 11 when the session is started
   (`background_while_starting:` in its script).
+- A terminal that reports mode 2031 (`FYPAL_TERM_THEME_REPORT`) gets
+  `fytim_cfg.scheme_reports`, and libfytimui raises `FYTIM_EVENT_SCHEME`
+  with the new scheme. `fyai_markdown_scheme_changed()` records it in
+  `cfg->terminal` and drops the measured background, which belongs to the old
+  scheme. When an `auto` theme now resolves to the other variant, the UI loads
+  the style again and calls `fyai_ui_config_changed()`. A named variant, a
+  sub-agent and an output without colour do not change. A PTY case sets
+  `scheme_reports: true` in its script and sends `CSI ? 997 ; 1|2 n` with
+  `write`.
 - A fullscreen page with `display/theme_ground=theme` fills cells whose
   background is default with the palette's `ground` colour. Keep explicit
   backgrounds and cell attributes. Resolve the escape through the palette's

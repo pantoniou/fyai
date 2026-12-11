@@ -4012,6 +4012,16 @@ static void ui_event(struct fyai_ui *ui, struct fytim_event *ev)
 		/* Ctrl-L requests a clean repaint. */
 		ui->repaint_pending = true;
 		break;
+	case FYTIM_EVENT_SCHEME:
+		/* The terminal went light or dark: an auto theme follows it.
+		 * The configuration adopts the new style as it does for a
+		 * setting changed from the prompt. */
+		if (fyai_markdown_scheme_changed(fyai_ui_ctx(ui)->cfg,
+						 ev->light)) {
+			fyai_markdown_load_style(fyai_ui_ctx(ui)->cfg);
+			fyai_ui_config_changed(fyai_ui_ctx(ui));
+		}
+		break;
 	case FYTIM_EVENT_GLYPH_WIDTH:
 		/* A glyph is narrower than the rows made with it: make
 		 * them again, as a change of width does. */
@@ -4476,6 +4486,8 @@ int fyai_ui_open(struct fyai_ctx *ctx)
 	/* Probe before the UI reads the terminal: the UI would take the
 	 * replies as keys. */
 	term = fyai_terminal_probe(ctx->cfg);
+	/* A terminal that reports its scheme tells the UI when it changes. */
+	cfg.scheme_reports = !!(term->flags & FYPAL_TERM_THEME_REPORT);
 	ui->ft = fytim_create(&cfg);
 	if (!ui->ft) goto fail;
 	fytim_set_legibility(ctx->cfg->legibility);

@@ -136,6 +136,7 @@ The script is a YAML mapping. Each key is optional, except `steps`.
 | `ready` | The text that says the program is ready for keys. The default is the escape that shows the cursor. |
 | `background` | The answer to the `OSC 11` query, such as `rgb:1e1e/1e1e/2e2e`. Without it, the query has no answer. |
 | `background_while_starting` | When true, the driver stops the answer to `OSC 11` after it is ready. |
+| `scheme_reports` | When true, the driver answers the `DECRQM` query of mode 2031 as a known mode, so the program asks for scheme reports. A `write` step then sends `CSI ? 997 ; 1 n` (dark) or `; 2 n` (light). |
 | `emoji_vs` | `narrow` plays a terminal that draws a base with U+FE0F in one column. |
 | `snapshot` | A file for the capture at the end of the steps. A `snapshot` step takes the capture earlier. |
 | `mask` | A list of extended regular expressions. A `checkpoint` writes each cell of a match as `?` with no style: text that differs by design, such as the name of a temporary file. |

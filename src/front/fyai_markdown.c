@@ -927,6 +927,24 @@ static void markdown_load_style(struct fyai_cfg *cfg, const char *auto_variant)
 	cfg->markdown_rev_pending = 3;
 }
 
+bool fyai_markdown_scheme_changed(struct fyai_cfg *cfg, bool light)
+{
+	char name[128];
+	const char *variant, *old;
+
+	cfg->terminal.flags &= ~(FYPAL_TERM_BACKGROUND | FYPAL_TERM_SCHEME_LIGHT);
+	cfg->terminal.flags |= FYPAL_TERM_SCHEME;
+	if (light)
+		cfg->terminal.flags |= FYPAL_TERM_SCHEME_LIGHT;
+	if (cfg->agent_pty || markdown_emulated_variant() ||
+	    !markdown_color_enabled(cfg->color) || !cfg->theme ||
+	    !markdown_theme_split(cfg->theme, name, sizeof(name), &variant) ||
+	    strcmp(variant, "auto"))
+		return false;
+	old = cfg->theme_variant;
+	return !old || strcmp(old, light ? "light" : "dark");
+}
+
 void fyai_markdown_load_style(struct fyai_cfg *cfg)
 {
 	markdown_load_style(cfg, NULL);

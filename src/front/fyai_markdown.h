@@ -65,6 +65,16 @@ char *markdown_lang_for_path(const char *path);
  */
 const struct fypal_term *fyai_terminal_probe(struct fyai_cfg *cfg);
 
+/*
+ * The terminal reported a change of colour scheme, @light or dark. Record it
+ * in the probe result of @cfg and drop the background the probe measured,
+ * which belongs to the old scheme. Return true when the theme of the auto
+ * variant now resolves to another variant: the caller loads the style again.
+ * A theme of a named variant, a sub-agent and an output without colour are
+ * not changed.
+ */
+bool fyai_markdown_scheme_changed(struct fyai_cfg *cfg, bool light);
+
 void fyai_markdown_load_style(struct fyai_cfg *cfg);
 /* As fyai_markdown_load_style(), but a theme of the auto variant takes
  * @variant and the terminal is not asked. */
