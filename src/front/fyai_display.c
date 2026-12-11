@@ -2943,6 +2943,10 @@ int fyai_record_shell_screen(struct fyai_ctx *ctx, const char *description,
 	gb = fyai_ctx_transient_gb(ctx);
 	if (!gb)
 		return -1;
+	/* The open output belongs to another builder: a session that ends
+	 * beside a scratch line has no place in it. */
+	if (!fyai_output_owns_builder(ctx, gb))
+		return 0;
 
 	base = strlen(fyai_output_markdown(ctx, NULL));
 	mf = open_memstream(&md, &mdlen);

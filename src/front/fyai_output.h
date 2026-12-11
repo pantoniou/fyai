@@ -43,6 +43,7 @@ int fyai_output_add_fragment(struct fyai_ctx *ctx, const char *kind,
  * @shown says that a path a mirror sees (a band, a session screen) presented
  * the call; the transcript store carries it, the stored fragment does not.
  */
+bool fyai_output_owns_builder(struct fyai_ctx *ctx, struct fy_generic_builder *gb);
 int fyai_output_add_tool_head_fragment(struct fyai_ctx *ctx, size_t start,
 				       size_t end, const char *tool, bool ok,
 				       const char *cause,

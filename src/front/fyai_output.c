@@ -26,6 +26,9 @@ struct fyai_display_output {
 	enum fyai_output_tag tag;
 	struct fyai_buf markdown;
 	fy_generic fragments;
+	/* The builder the fragments live in: a later call with another builder
+	 * (a scratch line beside the turn) must not append to them. */
+	struct fy_generic_builder *gb;
 	size_t banner_len;
 	bool reasoning;
 	bool paused;		/* the live render stopped at a checkpoint */
@@ -73,6 +76,7 @@ int fyai_output_begin(struct fyai_ctx *ctx, enum fyai_output_tag tag)
 			 "could not allocate display output");
 	output->tag = tag;
 	output->fragments = fy_seq_empty;
+	output->gb = ctx->transient->gb;
 	ctx->out->display_output = output;
 	fyai_uitranscript_begin(ctx, fyai_output_tag_name(tag));
 	return 0;
@@ -288,6 +292,12 @@ err:
 }
 
 /* Store a tool title fragment and its outcome. */
+bool fyai_output_owns_builder(struct fyai_ctx *ctx, struct fy_generic_builder *gb)
+{
+	return ctx && ctx->out->display_output &&
+	       ctx->out->display_output->gb == gb;
+}
+
 int fyai_output_add_tool_head_fragment(struct fyai_ctx *ctx, size_t start,
 				       size_t end, const char *tool, bool ok,
 				       const char *cause,
