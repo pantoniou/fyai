@@ -290,7 +290,7 @@ if(FYAI_STATIC_DEPS AND TARGET libfyaml::fyaml_static)
 endif()
 
 fyai_fy_dep(libfymermaid 9026f951a862c795c54f9f6710ecae4b874e2610)
-fyai_fy_dep(libfytimui 6c866e9d9fbc03ff78043bcf2e3aa783cfc94b23)
+fyai_fy_dep(libfytimui d82b9e1f86b44b05638f2434a415766a40b8e525)
 # libfyvterm: the terminal emulator behind the terminal view and the terminal
 # rendering tests.
 fyai_fy_dep(libfyvterm 9cf7480bc54b1424823b0ecc6d6f5451b394828e)
