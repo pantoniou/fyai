@@ -4443,10 +4443,6 @@ int fyai_ui_open(struct fyai_ctx *ctx)
 	ui->err.saved = ui->err.reader = -1;
 	ui->tty_fd = -1;
 	ctx->screen->ui = ui;
-	/* The report follows the session store, and starts from what it holds. */
-	if (fyai_uimodel_subscribe(ctx, ui_resume_model, ctx) == 0)
-		ui_resume_model(ctx, FYAI_UI_SESSION, 0,
-				fyai_uimodel_get(ctx, FYAI_UI_SESSION));
 	/* The status follows the session and question stores. */
 	ui->pst.progress = -1;
 	mode = fyai_pstatus_mode_resolve(ctx->cfg);
@@ -4477,7 +4473,14 @@ int fyai_ui_open(struct fyai_ctx *ctx)
 	term = fyai_terminal_probe(ctx->cfg);
 	ui->ft = fytim_create(&cfg);
 	if (!ui->ft) goto fail;
-	/* The terminal library writes the status: it owns the terminal. */
+	/* The terminal library writes the reports: it owns the terminal. The
+	 * resume report follows the session store, and starts from what it
+	 * holds. */
+	fyai_resume_report_set_emit(fyai_ctx_app(ctx)->resume,
+				    ui_pstatus_emit, ui);
+	if (fyai_uimodel_subscribe(ctx, ui_resume_model, ctx) == 0)
+		ui_resume_model(ctx, FYAI_UI_SESSION, 0,
+				fyai_uimodel_get(ctx, FYAI_UI_SESSION));
 	if (mode != FYAI_PSTATUS_OFF &&
 	    fyai_uimodel_subscribe(ctx, ui_pstatus_model, ctx) == 0)
 		ui_pstatus_model(ctx, FYAI_UI_SESSION, 0,
@@ -4664,6 +4667,8 @@ void fyai_ui_close(struct fyai_ctx *ctx)
 	fyai_uimodel_unsubscribe(ctx, ui_pstatus_model, ctx);
 	fyai_pstatus_reporter_close(ui->pstatus);
 	ui->pstatus = NULL;
+	fyai_uimodel_unsubscribe(ctx, ui_resume_model, ctx);
+	fyai_resume_report_set_emit(fyai_ctx_app(ctx)->resume, NULL, NULL);
 	fytim_destroy(ui->ft);
 	fyai_diag_trace_tap(NULL, NULL);
 	fyai_cast_close(ui->cast);
@@ -4681,7 +4686,6 @@ void fyai_ui_close(struct fyai_ctx *ctx)
 	ctx->cfg->render_width = 0;
 	for (l = ui->head; l; l = n) { n = l->next; free(l->text); free(l); }
 	free(ui);
-	fyai_uimodel_unsubscribe(ctx, ui_resume_model, ctx);
 	ctx->screen->ui = NULL;
 }
 

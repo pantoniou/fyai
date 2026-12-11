@@ -84,7 +84,14 @@ int fyai_resume_report_set(struct fyai_resume_report *r,
 /* Remove the record of this process. A later set sends it again. */
 int fyai_resume_report_clear(struct fyai_resume_report *r);
 
-/* Where the reports go and when. The tests set both; fd -1 is /dev/tty. */
+/*
+ * Where the reports go and when. The host that owns the terminal writes
+ * them, whole, through @emit (0, or -1 when the terminal cannot be written);
+ * a test sets a descriptor instead. With neither, a report is not sent.
+ */
+typedef int (*fyai_resume_emit_fn)(void *ctx, const char *buf, size_t len);
+void fyai_resume_report_set_emit(struct fyai_resume_report *r,
+				 fyai_resume_emit_fn emit, void *emit_ctx);
 void fyai_resume_report_set_fd(struct fyai_resume_report *r, int fd);
 void fyai_resume_report_set_clock(struct fyai_resume_report *r,
 				  time_t (*now)(void));

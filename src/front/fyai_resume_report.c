@@ -7,7 +7,6 @@
 
 #include <errno.h>
 #include <fcntl.h>
-#include <poll.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -33,8 +32,9 @@ static pid_t active_pid;
 
 struct fyai_resume_report {
 	char token[TOKEN_MAX + 1];
-	int fd;			/* -1 until /dev/tty is opened */
-	bool own_fd;
+	int fd;			/* a descriptor of a test, or -1 */
+	fyai_resume_emit_fn emit;	/* the host that owns the terminal */
+	void *emit_ctx;
 	enum fyai_resume_state state;
 	time_t (*now)(void);
 	char key[KEY_MAX];	/* the command of the live record */
@@ -294,10 +294,16 @@ void fyai_resume_report_set_fd(struct fyai_resume_report *r, int fd)
 {
 	if (!r)
 		return;
-	if (r->own_fd && r->fd >= 0)
-		close(r->fd);
 	r->fd = fd;
-	r->own_fd = false;
+}
+
+void fyai_resume_report_set_emit(struct fyai_resume_report *r,
+				 fyai_resume_emit_fn emit, void *emit_ctx)
+{
+	if (!r)
+		return;
+	r->emit = emit;
+	r->emit_ctx = emit_ctx;
 }
 
 void fyai_resume_report_set_clock(struct fyai_resume_report *r,
@@ -307,37 +313,25 @@ void fyai_resume_report_set_clock(struct fyai_resume_report *r,
 		r->now = now;
 }
 
-static int tty_fd(struct fyai_resume_report *r)
-{
-	if (r->fd < 0) {
-		r->fd = open("/dev/tty",
-			     O_WRONLY | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
-		r->own_fd = r->fd >= 0;
-	}
-	return r->fd;
-}
-
 /* Write the whole sequence or none of it; a cut-off sequence would show. */
-static int send_all(int fd, const char *buf, size_t len)
+static int send_all(struct fyai_resume_report *r, const char *buf, size_t len)
 {
-	struct pollfd pfd = { .fd = fd, .events = POLLOUT };
 	size_t off = 0;
 	ssize_t n;
 
-	while (off < len) {
-		n = write(fd, buf + off, len - off);
-		if (n > 0) {
-			off += (size_t)n;
-			continue;
-		}
-		if (n < 0 && errno == EINTR)
-			continue;
-		if (n < 0 && errno == EAGAIN && off) {
-			/* Part is out; finish it rather than leave junk. */
-			if (poll(&pfd, 1, 100) > 0)
-				continue;
-		}
+	if (r->emit)
+		return r->emit(r->emit_ctx, buf, len);
+	if (r->fd < 0)
 		return -1;
+	/* A descriptor of a test: a short write is a failure. */
+	while (off < len) {
+		n = write(r->fd, buf + off, len - off);
+		if (n > 0)
+			off += (size_t)n;
+		else if (n < 0 && errno == EINTR)
+			continue;
+		else
+			return -1;
 	}
 	return 0;
 }
@@ -367,18 +361,17 @@ static int emit(struct fyai_resume_report *r, const char *const *argv,
 {
 	char out[FYAI_RESUME_MAX_BYTES + 1];
 	time_t now = r->now ? r->now() : time(NULL);
-	int fd, len;
+	int len;
 
 	if (r->state == FYAI_RESUME_REPORTED && !strcmp(r->key, key))
 		return 0;
-	fd = tty_fd(r);
-	if (fd < 0)
+	if (!r->emit && r->fd < 0)
 		return -1;
 	len = fyai_resume_build(out, sizeof(out), getpid(), now, r->token,
 				argv, argc, cwd);
 	if (len < 0)
 		return -2;
-	if (send_all(fd, out, (size_t)len))
+	if (send_all(r, out, (size_t)len))
 		return -1;
 	r->state = argc ? FYAI_RESUME_REPORTED : FYAI_RESUME_IDLE;
 	snprintf(r->key, sizeof(r->key), "%s", argc ? key : "");
@@ -440,8 +433,6 @@ void fyai_resume_report_close(struct fyai_resume_report *r)
 		return;
 	if (r == active)
 		active = NULL;
-	if (r->own_fd && r->fd >= 0)
-		close(r->fd);
 	OPENSSL_cleanse(r, sizeof(*r));
 	free(r);
 }
