@@ -2303,6 +2303,15 @@ The page fills default backgrounds with the theme's ground colour and keeps
 card and code backgrounds. `display/theme_ground=terminal`, the default, leaves
 the page background to the terminal and adapts the palette to that background.
 
+`display/theme_ansi` makes the hues of a palette theme follow the colour scheme
+of the terminal. `normal` takes red, green, yellow, blue, magenta and cyan from
+ANSI slots 1 to 6 and `bright` from slots 9 to 14. `auto` reads both and keeps
+the entry whose lightness is nearest to the theme's, so a scheme whose bright
+red reads better than its normal red gets the bright one. The slot is chosen by
+its position in the ANSI spec, never by its colour, so an odd scheme still maps
+red to red. Only the hue is taken. `auto` is the default; `off` keeps the
+hues of the theme.
+
 `display/notice_output=transcript` draws headed session notices and warnings in
 the live transcript. It is the default. Set `display/notice_output=pane` to
 show them in the notice panel or fullscreen popup. Errors still use the error

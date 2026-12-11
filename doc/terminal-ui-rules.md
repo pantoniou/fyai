@@ -1068,6 +1068,13 @@ do not put a colour for a role in C.
   and decides what follows it; fyai holds no colour. The background comes
   from the probe. A background of the other variant is not applied. A PTY
   case answers the query with `background:` in its script.
+- `display/theme_ansi` sets the hue parameters of the theme from the probe's
+  ANSI palette. The slot comes from the position the ANSI spec names (red 1,
+  green 2, yellow 3, blue 4, magenta 5, cyan 6, bright +8), not from the
+  colour. `auto` keeps, of the normal and bright entry, the one whose OKLCH
+  lightness is nearest to the theme's `ring.l` (`strong.l` for red and green).
+  An entry without chroma is skipped. It applies under the same variant check
+  as the ground.
 - A theme of the `auto` variant takes its variant from the terminal's measured
   background when available. Without a background reply, it uses
   `fypal_term_variant()`: the scheme the terminal reported, then
