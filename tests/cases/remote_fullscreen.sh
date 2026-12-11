@@ -28,7 +28,7 @@ steps:
   - type: /todo clear
   - wait-gone: Remote panel task
   - type: /checkout -b remote/moved remote/ui
-  - wait-screen: "fyai: remote/moved"
+  - wait-screen: "remote/moved · "
   - type: /quit
 PTY
 # The worker reported the branch it moved to: the new name finds it.

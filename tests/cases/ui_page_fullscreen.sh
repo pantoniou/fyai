@@ -95,7 +95,7 @@ while True:
     pos = i + len(END)
     rows = screen.display()
     # The view is the rows above the blank row that stands over the header.
-    head = next((y for y, r in enumerate(rows) if "fyai: session/" in r), None)
+    head = next((y for y, r in enumerate(rows) if "session/" in r), None)
     height = head - 1 if head else 6
     view = rows[:height]
     # PageUp takes the view back once the second question was asked; the
@@ -114,7 +114,7 @@ while True:
 # stays under the view.
 if back is None:
     raise SystemExit("the view never showed the first exchange with the second")
-if not any("fyai: session/" in r for r in back[back_height:]):
+if not any("session/" in r for r in back[back_height:]):
     raise SystemExit("the chrome did not stay under the view: %r" % back)
 if both is None:
     raise SystemExit("the view never showed both exchanges")
@@ -194,7 +194,7 @@ while True:
         popup = True
         # The popup covers the transcript and the chrome.
         for r in rows:
-            if "Hello from the mock provider." in r or "fyai: session/" in r:
+            if "Hello from the mock provider." in r or "session/" in r:
                 raise SystemExit("the page shows beside the popup: %r" % r)
         if "log" not in rows[0]:
             raise SystemExit("the popup does not show the log: %r" %

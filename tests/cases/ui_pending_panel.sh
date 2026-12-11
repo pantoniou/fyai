@@ -50,7 +50,7 @@ text = "\u203a also *explain* <fy-role name=\"x\">it</fy-role>"
 line = next((i for i, r in enumerate(rows) if text in r), None)
 if line is None:
     raise SystemExit("the line is not literal: %r" % rows)
-head = next((i for i, r in enumerate(rows) if "fyai: main" in r), None)
+head = next((i for i, r in enumerate(rows) if "main · " in r), None)
 if head is None or not at < line < head:
     raise SystemExit("the order is not count, line, header: %r" % rows)
 PY
@@ -105,7 +105,7 @@ def find(text):
 
 count = find("pending (20)")
 newest = find("\u203a queued 20")
-head = find("fyai: main")
+head = find("main · ")
 if count is None or newest is None or head is None:
     raise SystemExit("count, newest line or header lost: %r" % rows)
 if not count < newest < head:

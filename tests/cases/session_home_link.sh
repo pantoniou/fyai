@@ -29,7 +29,7 @@ cd "$TEST_DIR"
 
 grep -a -q '~/sub' "$TEST_DIR/pty.out" || \
     fail "the header did not abbreviate a home reached through a link"
-grep -a -q "fyai: .*$TEST_DIR/home/sub" "$TEST_DIR/pty.out" && \
+grep -a -q " · .*$TEST_DIR/home/sub" "$TEST_DIR/pty.out" && \
     fail "the header named the canonical path"
 
 pass

@@ -23,7 +23,7 @@ pty_run "$TEST_DIR/session.out" "$FYAI_BIN" --split <<'PTY'
 rows: 40
 cols: 100
 steps:
-  - wait-screen: "fyai: session/"
+  - wait-screen: "session/"
   - wait-screen: mock-model
   - wait-screen: "temp 0.5"
   - type: First split question.

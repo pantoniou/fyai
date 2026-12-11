@@ -77,7 +77,7 @@ def held(path):
     return found
 
 rows = held(sys.argv[1])
-at = next((y for y, r in enumerate(rows) if "fyai: session/" in r), None)
+at = next((y for y, r in enumerate(rows) if "session/" in r), None)
 if at is None:
     raise SystemExit("no header row: %r" % rows)
 # The long directory is drawn on the header row alone: another row that holds

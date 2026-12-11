@@ -44,13 +44,13 @@ for i in range(0, len(data), 256):
     screen.feed(data[i:i + 256])
     frames.append(list(screen.lines()))
 frames.append(list(screen.lines()))
-headed = [f for f in frames if any("fyai: main" in l for l in f)]
+headed = [f for f in frames if any("main · " in l for l in f)]
 if not headed:
     raise SystemExit("the input pane header never drew")
 # Each frame carries the session row exactly once: a duplicated copy
 # beside it would read as a second row naming the session.
 for f in headed:
-    if sum(l.count("fyai: main") for l in f) != 1:
+    if sum(l.count("main · ") for l in f) != 1:
         raise SystemExit("the input pane header is not a single row")
 if not any("mock-model" in l for f in frames for l in f):
     raise SystemExit("the input pane status row lost the model banner")
