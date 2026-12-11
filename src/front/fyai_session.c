@@ -1797,8 +1797,8 @@ static int session_header_expand(struct fyai_ctx *ctx,
 		top_vars[i].val = coloured[i];
 	}
 	if (colour_ok)
-		colour_ok = asprintf(&coloured[12], "%s: %s · %s",
-				     attached ? "attached" : "fyai",
+		colour_ok = asprintf(&coloured[12], "%s%s · %s",
+				     attached ? "attached: " : "",
 				     coloured[10], coloured[11]) >= 0;
 	if (!colour_ok) {
 		coloured[12] = NULL;
@@ -2213,11 +2213,11 @@ int fyai_session_header_format(struct fyai_ctx *ctx, fy_generic values,
 	*topp = *bottomp = NULL;
 	attached = fy_get(values, "attached", (const char *)NULL);
 	/* The directory gives way to the rest of the location, which the
-	 * header cuts at its end: "fyai: ", the branch and " · " stay. */
+	 * header cuts at its end: the branch and " · " stay. */
 	text = attached ? attached : fy_get(values, "branch", "");
 	room = fyai_ui_header_room(ctx);
 	if (room > 0) {
-		fixed = strlen(attached ? "attached" : "fyai") + 5 +
+		fixed = (attached ? strlen("attached: ") : 0) + 3 +
 			strlen(text);
 		room -= (int)fixed;
 		/* A directory is never clipped below a few columns. */
@@ -2230,7 +2230,7 @@ int fyai_session_header_format(struct fyai_ctx *ctx, fy_generic values,
 	branch = fyai_prompt_literal(attached ? attached :
 				     fy_get(values, "branch", ""));
 	if (!directory || !branch ||
-	    asprintf(&location, "%s: %s · %s", attached ? "attached" : "fyai",
+	    asprintf(&location, "%s%s · %s", attached ? "attached: " : "",
 		     branch, directory) < 0) {
 		fyai_warning(ctx, "cannot build the prompt location");
 		free(directory);
