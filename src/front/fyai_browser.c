@@ -2049,6 +2049,7 @@ static bool browser_preview_style(struct fyai_ctx *ctx, struct fyai_cfg *cfg,
 	cfg->palette_theme = NULL;
 	cfg->palette_variant = NULL;
 	cfg->palette_ground = NULL;
+	cfg->palette_ansi = NULL;
 	/* the preview does not probe the terminal */
 	cfg->terminal_probed = true;
 	rc = fyai_config_apply(cfg, fy_mapping(gb, "display", display));

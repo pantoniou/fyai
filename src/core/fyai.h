@@ -313,6 +313,7 @@ struct fyai_cfg {
 	const char *color;		/* auto | off | on */
 	const char *theme;		/* canonical markdown theme selector */
 	const char *theme_ground;	/* display/theme_ground: theme | terminal */
+	const char *theme_ansi;		/* display/theme_ansi: off | normal | bright | auto */
 	double legibility;		/* display/legibility: min contrast, 0 off */
 	const char *theme_variant;	/* resolved dark | light */
 	const char *markdown_theme;	/* resolved libfymd4c theme name */
@@ -328,6 +329,7 @@ struct fyai_cfg {
 	const char *palette_variant;
 	bool palette_color;
 	const char *palette_ground;
+	const char *palette_ansi;
 	/* The result of fyai_terminal_probe(). The probe runs one time: a
 	 * later probe would run while the UI reads the terminal, and the UI
 	 * would take the replies. A copy of the configuration keeps the

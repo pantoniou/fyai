@@ -519,6 +519,9 @@ display:
   # Palette ground: theme fills default backgrounds of fullscreen pages;
   # terminal uses the detected terminal background.
   theme_ground: terminal
+  # Hues of a palette theme from the ANSI colours of the terminal: off keeps
+  # the hues of the theme; normal, bright or auto read the terminal palette.
+  theme_ansi: auto
   # Lowest contrast ratio (1-21) of text over a non-default cell background,
   # such as a diff; unreadable text is lightened or darkened. 0 turns it off.
   legibility: 2.5

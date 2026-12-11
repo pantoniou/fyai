@@ -748,14 +748,92 @@ const struct fypal_term *fyai_terminal_probe(struct fyai_cfg *cfg)
 	return &cfg->terminal;
 }
 
-/* Give @palette the background of the terminal as its ground, if known. */
-static void markdown_palette_terminal_ground(struct fyai_cfg *cfg,
-					     struct fypal_ctx *palette)
+/*
+ * The hue ring of a theme follows the ANSI colours of the terminal. Each hue
+ * parameter takes the slot that the ANSI spec names for it (red 1, green 2,
+ * yellow 3, blue 4, magenta 5, cyan 6, the bright one 8 higher), whatever
+ * colour a scheme puts there: a palette may be odd, and the position is what
+ * a program can rely on. @mode picks the normal slot, the bright one, or for
+ * auto the one whose lightness is nearest to the theme's. The hue of that
+ * entry replaces the parameter. Lightness and chroma stay the theme's, so the
+ * ring keeps its contrast whatever the scheme.
+ */
+void markdown_palette_terminal_ring(struct fyai_cfg *cfg,
+					   struct fypal_ctx *palette,
+					   const struct fypal_term *term,
+					   const char *mode)
+{
+	static const struct {
+		const char *param;
+		const char *lightness;	/* the parameter of the theme's lightness */
+		int ansi;
+	} ring[] = {
+		{ "hue.gold", "ring.l", 3 }, { "hue.blue", "ring.l", 4 },
+		{ "hue.violet", "ring.l", 5 }, { "hue.cyan", "ring.l", 6 },
+		{ "hue.green", "strong.l", 2 }, { "hue.coral", "strong.l", 1 },
+	};
+	enum fypal_section section;
+	struct fypal_lch lch, cand;
+	bool normal = strcmp(mode, "bright");
+	bool bright = strcmp(mode, "normal");
+	unsigned int i;
+	double hue, want, d, best;
+	int slot, idx;
+
+	section = fypal_ctx_variant(palette) == FYPAL_VARIANT_LIGHT ?
+		  FYPAL_SECTION_LIGHT : FYPAL_SECTION_DARK;
+	for (i = 0; i < sizeof(ring) / sizeof(ring[0]); i++) {
+		if (fypal_ctx_param(palette, ring[i].param, &hue))
+			continue;
+		if (fypal_ctx_param(palette, ring[i].lightness, &want))
+			want = 0.7;
+		idx = -1;
+		best = 0;
+		for (slot = ring[i].ansi; slot <= ring[i].ansi + 8; slot += 8) {
+			if ((slot == ring[i].ansi ? !normal : !bright) ||
+			    !(term->ansi_known & (1U << slot)))
+				continue;
+			cand = fypal_lab_to_lch(fypal_rgb_to_lab(term->ansi[slot]));
+			/* a grey entry has no hue to follow */
+			if (cand.C < 0.03)
+				continue;
+			d = cand.L > want ? cand.L - want : want - cand.L;
+			if (idx < 0 || d < best) {
+				idx = slot;
+				best = d;
+				lch = cand;
+			}
+		}
+		/* no entry: the hue of the theme stays */
+		if (idx < 0)
+			continue;
+		if (fypal_ctx_set_param(palette, ring[i].param, section,
+					lch.h))
+			fyai_cfg_warning(cfg, "display/theme_ansi: %s",
+					 fypal_ctx_error(palette));
+	}
+}
+
+/*
+ * Make the palette follow the terminal: the background as the ground when
+ * display/theme_ground is terminal (or @force_ground), and the ANSI colours as the hues when
+ * display/theme_ansi asks. Both need the terminal's background to be of the
+ * variant of the theme.
+ */
+static void markdown_palette_terminal(struct fyai_cfg *cfg,
+				      struct fypal_ctx *palette,
+				      bool force_ground)
 {
 	const struct fypal_term *term;
+	bool ground, ansi;
 	uint32_t rgb;
 	bool light;
 
+	ground = force_ground ||
+		 (cfg->theme_ground && !strcmp(cfg->theme_ground, "terminal"));
+	ansi = cfg->theme_ansi && strcmp(cfg->theme_ansi, "off");
+	if (!ground && !ansi)
+		return;
 	term = fyai_terminal_probe(cfg);
 	if (!(term->flags & FYPAL_TERM_BACKGROUND))
 		return;
@@ -765,16 +843,12 @@ static void markdown_palette_terminal_ground(struct fyai_cfg *cfg,
 		 (rgb & 0xff) * 114) / 1000 >= 128;
 	if (light != (fypal_ctx_variant(palette) == FYPAL_VARIANT_LIGHT))
 		return;
-	if (fypal_ctx_set_ground(palette, rgb))
+	if (ansi)
+		markdown_palette_terminal_ring(cfg, palette, term,
+					       cfg->theme_ansi);
+	if (ground && fypal_ctx_set_ground(palette, rgb))
 		fyai_cfg_warning(cfg, "display/theme_ground: %s",
 				 fypal_ctx_error(palette));
-}
-
-static void markdown_palette_ground(struct fyai_cfg *cfg,
-				    struct fypal_ctx *palette)
-{
-	if (cfg->theme_ground && !strcmp(cfg->theme_ground, "terminal"))
-		markdown_palette_terminal_ground(cfg, palette);
 }
 
 /*
@@ -822,6 +896,7 @@ static struct fypal_ctx *markdown_palette_create(struct fyai_cfg *cfg,
 						 const char *variant)
 {
 	const char *ground = cfg->theme_ground ? cfg->theme_ground : "terminal";
+	const char *ansi = cfg->theme_ansi ? cfg->theme_ansi : "off";
 	struct fymd_renderer_cfg rcfg;
 	struct fymd_renderer *r;
 	struct fypal_ctx **palettes;
@@ -836,13 +911,14 @@ static struct fypal_ctx *markdown_palette_create(struct fyai_cfg *cfg,
 	    cfg->palette_ground && !strcmp(cfg->palette_theme, name) &&
 	    !strcmp(cfg->palette_variant, variant) &&
 	    !strcmp(cfg->palette_ground, ground) &&
+	    cfg->palette_ansi && !strcmp(cfg->palette_ansi, ansi) &&
 	    cfg->palette_color == color)
 		return cfg->palettes[cfg->npalettes - 1];
 
 	palette = markdown_palette_load(cfg, name, variant, color);
 	if (!palette)
 		goto err_out;
-	markdown_palette_ground(cfg, palette);
+	markdown_palette_terminal(cfg, palette, false);
 
 	/* A libfymd4c built without libfypalette refuses the palette. */
 	markdown_renderer_cfg(cfg, &rcfg, true, variant, 0);
@@ -864,6 +940,7 @@ static struct fypal_ctx *markdown_palette_create(struct fyai_cfg *cfg,
 	cfg->palette_theme = fy_gb_intern_string(cfg->gb, name);
 	cfg->palette_variant = fy_gb_intern_string(cfg->gb, variant);
 	cfg->palette_ground = fy_gb_intern_string(cfg->gb, ground);
+	cfg->palette_ansi = fy_gb_intern_string(cfg->gb, ansi);
 	cfg->palette_color = color;
 	return palette;
 
@@ -2943,7 +3020,7 @@ int markdown_diff_render(struct fyai_cfg *cfg, const char *diff, size_t len,
 				color);
 		if (!palette)
 			goto out;
-		markdown_palette_terminal_ground(cfg, palette);
+		markdown_palette_terminal(cfg, palette, true);
 		/*
 		 * The block stands on the terminal: a bubble paints the ground
 		 * of the theme under every row and over the washes of the

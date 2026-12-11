@@ -132,6 +132,13 @@ int markdown_ground_rows(const struct fyai_cfg *cfg, uint32_t rgb,
  * length, or zero with an empty buffer when no ground applies. */
 int markdown_fullscreen_ground_sgr(const struct fyai_cfg *cfg,
 				   char *buf, size_t size);
+/* Set the hue parameters of @palette from the ANSI colours that @term reports:
+ * @mode is normal, bright or auto. Red, green, yellow, blue, magenta and cyan
+ * are read from the slots that the ANSI spec names. */
+void markdown_palette_terminal_ring(struct fyai_cfg *cfg,
+				    struct fypal_ctx *palette,
+				    const struct fypal_term *term,
+				    const char *mode);
 /* Create a renderer for @rcfg that takes the palette of @fcfg, if any. */
 struct fymd_renderer *markdown_renderer_new(const struct fyai_cfg *fcfg,
 					    const struct fymd_renderer_cfg *rcfg);

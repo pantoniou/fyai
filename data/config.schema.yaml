@@ -2178,6 +2178,21 @@ properties:
           On a fullscreen page, theme fills default cell backgrounds with
           the palette's ground colour. Explicit content backgrounds stay
           unchanged. terminal leaves the page background to the terminal.
+      theme_ansi:
+        type: string
+        enum: [off, normal, bright, auto]
+        default: auto
+        description: >-
+          Make the hue colours of a palette theme follow the ANSI colours of
+          the terminal. Each hue takes the slot that the ANSI spec names for
+          it: red, green, yellow, blue, magenta and cyan. off keeps the hues
+          of the theme. normal reads slots 1 to 6, bright reads slots 9 to
+          14, and auto reads both and keeps the entry whose lightness is
+          nearest to the theme's. Only the hue is taken; the lightness and
+          chroma of the theme stay, so the ring keeps its contrast. It
+          applies when the terminal reports its palette and a background
+          that matches the variant of the theme, and needs a libfypalette
+          that supports it.
       legibility:
         type: number
         minimum: 0
