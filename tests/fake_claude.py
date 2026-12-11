@@ -20,6 +20,7 @@ Scenario:
       "replies": [            # or the replies of the one user message
         {"blocks": [{"text": "..."},
                     {"tool": "exec_command", "input": {...}, "id": "toolu_1"}],
+         "delay": seconds,    # wait before the reply starts
          "fault": "duplicate" | "unknown" | "garbage" | "exit"}],
       "result": "error text"}]}   # end with an error result instead
 
@@ -32,6 +33,7 @@ reply, while its calls run.
 import json
 import os
 import sys
+import time
 
 SCENARIO, LOG = sys.argv[1], sys.argv[2]
 ARGV = sys.argv[3:]
@@ -95,6 +97,8 @@ def event(ev):
 def reply(peer, r, n):
     blocks = r.get("blocks", [])
     fault = r.get("fault")
+    if r.get("delay"):
+        time.sleep(r["delay"])
     event({"type": "message_start", "message": {
         "id": "msg_%d" % n, "type": "message", "role": "assistant",
         "model": "fake", "content": [],
