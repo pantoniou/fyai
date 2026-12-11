@@ -28,6 +28,7 @@ FYAI_TEST_ENTRY(pstatus, child_records, pstatus_children)
 FYAI_TEST_ENTRY(pstatus, generic_and_live_ids, pstatus_generic)
 FYAI_TEST_ENTRY(pstatus, rate_limit, pstatus_limit)
 FYAI_TEST_ENTRY(pstatus, failed_write_is_retried, pstatus_retry)
+FYAI_TEST_ENTRY(pstatus, host_writes_the_reports, pstatus_emit)
 
 static void set(struct fyai_pstatus *st, enum fyai_pstatus_state s,
 		enum fyai_pstatus_kind k, int progress, const char *msg)
@@ -370,5 +371,42 @@ int pstatus_retry(void)
 	FYAI_TCHECK(!strcmp(buf, "\033]7501;state=working:app=fyai:msg=YQ==\033\\"
 				"\033]7501;state=clear\033\\"));
 	close(fd);
+	return 0;
+}
+
+static char emitted[512];
+static size_t emitted_len;
+static int emit_rc;
+
+static int emit_cb(void *ctx, const char *buf, size_t len)
+{
+	(void)ctx;
+	if (emit_rc)
+		return emit_rc;
+	memcpy(emitted + emitted_len, buf, len);
+	emitted_len += len;
+	emitted[emitted_len] = '\0';
+	return 0;
+}
+
+/* The host writes: the reporter has no descriptor, and a failure is retried. */
+int pstatus_emit(void)
+{
+	struct fyai_pstatus_reporter *r;
+	struct fyai_pstatus st;
+
+	FYAI_TCHECK(fyai_pstatus_reporter_open_emit(FYAI_PSTATUS_OSC, NULL, NULL) == NULL);
+	r = fyai_pstatus_reporter_open_emit(FYAI_PSTATUS_OSC, emit_cb, NULL);
+	FYAI_TCHECK(r != NULL);
+	set(&st, FYAI_PSTATUS_WORKING, 0, -1, "a");
+	emit_rc = -1;
+	FYAI_TCHECK(fyai_pstatus_report(r, &st) < 0);
+	FYAI_TCHECK(emitted_len == 0);
+	emit_rc = 0;
+	FYAI_TCHECK(fyai_pstatus_report(r, &st) == 0);
+	FYAI_TCHECK(fyai_pstatus_report(r, &st) == 0);
+	fyai_pstatus_reporter_close(r);
+	FYAI_TCHECK(!strcmp(emitted, "\033]7501;state=working:app=fyai:msg=YQ==\033\\"
+				     "\033]7501;state=clear\033\\"));
 	return 0;
 }

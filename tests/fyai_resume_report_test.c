@@ -28,6 +28,7 @@ FYAI_TEST_ENTRY(resume_report, open_removes_the_token, resume_open_env)
 FYAI_TEST_ENTRY(resume_report, set_sends_once_and_clears, resume_set_clear)
 FYAI_TEST_ENTRY(resume_report, handoff_is_for_the_exec_only, resume_handoff)
 FYAI_TEST_ENTRY(resume_report, state_machine, resume_states)
+FYAI_TEST_ENTRY(resume_report, host_writes_the_reports, resume_emit)
 
 #define TOKEN "dummy-token-replace-me"
 #define T0 1795543200
@@ -351,5 +352,48 @@ int resume_states(void)
 	fyai_resume_report_close(r);
 	close(p[0]);
 	close(p[1]);
+	return 0;
+}
+
+static char emitted[FYAI_RESUME_MAX_BYTES + 1];
+static size_t emitted_len;
+static int emit_rc;
+
+static int emit_cb(void *ctx, const char *buf, size_t len)
+{
+	(void)ctx;
+	if (emit_rc || len >= sizeof(emitted))
+		return -1;
+	memcpy(emitted, buf, len);
+	emitted_len = len;
+	emitted[len] = '\0';
+	return 0;
+}
+
+/* The host writes: no descriptor is opened, and a failed write is retried. */
+int resume_emit(void)
+{
+	struct fyai_resume_report *r;
+	const char *cmd[] = { "fyai", "resume", "main" };
+	char want[FYAI_RESUME_MAX_BYTES + 1];
+
+	setenv(FYAI_RESUME_TOKEN_ENV, TOKEN, 1);
+	r = fyai_resume_report_open();
+	FYAI_TCHECK(r);
+	fyai_resume_report_enable(r);
+	fyai_resume_report_set_clock(r, fixed_clock);
+	/* With neither a host nor a descriptor nothing is sent. */
+	FYAI_TCHECK(fyai_resume_report_set(r, cmd, 3, "/tmp") < 0);
+	fyai_resume_report_set_emit(r, emit_cb, NULL);
+	emit_rc = -1;
+	FYAI_TCHECK(fyai_resume_report_set(r, cmd, 3, "/tmp") < 0);
+	FYAI_TCHECK(!emitted_len);
+	emit_rc = 0;
+	FYAI_TCHECK(!fyai_resume_report_set(r, cmd, 3, "/tmp"));
+	FYAI_TCHECK(fyai_resume_build(want, sizeof(want), getpid(), T0, TOKEN,
+				      cmd, 3, "/tmp") > 0);
+	FYAI_TCHECK(emitted_len == strlen(want) && !strcmp(emitted, want));
+	fyai_resume_report_close(r);
+	unsetenv(FYAI_RESUME_TOKEN_ENV);
 	return 0;
 }
