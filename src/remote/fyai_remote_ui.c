@@ -834,11 +834,17 @@ static int remote_ui_terms(struct fyai_remote_ui *view, fy_generic root)
 			t->shown = 0;
 		}
 		if (t && t->mirror) {
-			if (!t->dismissed &&
-			    fyai_tools_mirror_update(
+			/*
+			 * A resize does not replay the text: its first bytes
+			 * were written for the old size, and at the new one a
+			 * program that addresses the screen draws gaps. The
+			 * view was resized as the worker resized, so it keeps
+			 * what it holds and takes the bytes that follow.
+			 */
+			if (!t->dismissed)
+				(void)fyai_tools_mirror_update(
 					fyai_shell_session_find(ctx, name),
-					item))
-				t->shown = 0;
+					item);
 			if (remote_ui_term_feed(view, t))
 				return -1;
 			continue;
