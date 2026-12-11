@@ -163,6 +163,11 @@ void fyai_tools_surface_request(struct fyai_ctx *ctx, struct fytim_surface *sf,
 const char *fyai_tools_zoom(struct fyai_ctx *ctx, const char *name);
 /* Cycle focus through the prompt and live tiles. */
 bool fyai_tools_focus_next(struct fyai_ctx *ctx);
+/*
+ * Whether a sub-agent block of the transcript holds the keys. The agent draws
+ * its own input pane then, and the prompt of this session gives way to it.
+ */
+bool fyai_tools_inline_agent_focused(struct fyai_ctx *ctx);
 /* Count active user shells, model shells, and sub-agents. */
 /*
  * Write @len bytes to the program of the terminal session @name, as the keys

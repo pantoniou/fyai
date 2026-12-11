@@ -323,6 +323,8 @@ static fy_generic fyai_tool_child_serve(struct jsonrpc_conn *conn,
 		/* The parent says whether the user is at this agent. */
 		fyai_tool_child_ctx(tc)->cfg->agent_focused =
 			fy_get(params, "focused", false);
+		/* The input pane shows only while the user is at the agent. */
+		fyai_ui_prompt_enabled(fyai_tool_child_ctx(tc), fyai_tool_child_ctx(tc)->cfg->agent_focused);
 		fyai_ui_wake(fyai_tool_child_ctx(tc));
 		return fy_invalid;
 	}

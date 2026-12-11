@@ -523,7 +523,8 @@ static int fyai_focus_targets(struct fyai_ctx *ctx,
 	struct fytim_surface *tiles[FYAI_WORKPANE_TILES_MAX];
 	struct fyai_shell_session *sess;
 	struct fyai_tool_job *job;
-	uintptr_t key;
+	uintptr_t key, rkeys[FYAI_WORKPANE_TILES_MAX];
+	size_t nr, r;
 	int n = 0, ntiles, i, row, col, at;
 
 	for (sess = ctx->jobs->sessions; sess; sess = sess->next) {
@@ -540,6 +541,15 @@ static int fyai_focus_targets(struct fyai_ctx *ctx,
 		out[n].key = (uintptr_t)job;
 		out[n].sf = NULL;
 		n++;
+	}
+	if (ctx->jobs->inline_remote && n < max) {
+		nr = ctx->jobs->inline_remote->keys(
+				ctx->jobs->inline_remote_data, rkeys,
+				FYAI_WORKPANE_TILES_MAX);
+		for (r = 0; r < nr && n < max; r++, n++) {
+			out[n].key = rkeys[r];
+			out[n].sf = NULL;
+		}
 	}
 	for (i = 0; i < n; i++) {
 		key = out[i].key;
@@ -593,6 +603,38 @@ static void fyai_inline_owner(struct fyai_ctx *ctx, uintptr_t key,
 		}
 }
 
+/* Whether @key is a block that the client shows for a terminal of a worker. */
+static bool fyai_inline_is_remote(struct fyai_ctx *ctx, uintptr_t key)
+{
+	const struct fyai_inline_remote *ops = ctx->jobs->inline_remote;
+	uintptr_t keys[FYAI_WORKPANE_TILES_MAX];
+	size_t n, i;
+
+	if (!ops || !key)
+		return false;
+	n = ops->keys(ctx->jobs->inline_remote_data, keys,
+		      FYAI_WORKPANE_TILES_MAX);
+	for (i = 0; i < n; i++)
+		if (keys[i] == key)
+			return true;
+	return false;
+}
+
+bool fyai_tools_inline_agent_focused(struct fyai_ctx *ctx)
+{
+	struct fyai_shell_session *sess;
+	struct fyai_tool_job *job;
+	uintptr_t key = fyai_ui_inline_focused(ctx);
+
+	if (!key)
+		return false;
+	/* A block of a worker that the client shows is a sub-agent. */
+	if (fyai_inline_is_remote(ctx, key))
+		return true;
+	fyai_inline_owner(ctx, key, &sess, &job);
+	return job != NULL;
+}
+
 /* Draw the block of @key again, as the focus edge moved to it or from it. */
 static void fyai_inline_repaint(struct fyai_ctx *ctx, uintptr_t key)
 {
@@ -600,7 +642,10 @@ static void fyai_inline_repaint(struct fyai_ctx *ctx, uintptr_t key)
 	struct fyai_tool_job *job;
 
 	fyai_inline_owner(ctx, key, &sess, &job);
-	if (sess)
+	if (fyai_inline_is_remote(ctx, key))
+		ctx->jobs->inline_remote->repaint(
+				ctx->jobs->inline_remote_data, key);
+	else if (sess)
 		fyai_shell_session_inline_paint(sess, false);
 	else if (job)
 		fyai_agent_inline_paint(job, false, true);
@@ -620,11 +665,17 @@ static bool fyai_inline_focus(struct fyai_ctx *ctx, uintptr_t key)
 	rc = fyai_ui_inline_keys(ctx, key, fyai_inline_keys, ctx);
 	if (was && was != key) {
 		fyai_inline_owner(ctx, was, &sess, &job);
+		if (fyai_inline_is_remote(ctx, was))
+			ctx->jobs->inline_remote->focus(
+				ctx->jobs->inline_remote_data, was, false);
 		fyai_agent_focus_send(job, false);
 		fyai_inline_repaint(ctx, was);
 	}
 	if (key && !rc) {
 		fyai_inline_owner(ctx, key, &sess, &job);
+		if (fyai_inline_is_remote(ctx, key))
+			ctx->jobs->inline_remote->focus(
+				ctx->jobs->inline_remote_data, key, true);
 		fyai_agent_focus_send(job, true);
 		fyai_inline_repaint(ctx, key);
 	}
@@ -643,7 +694,14 @@ static void fyai_inline_keys(void *user, const char *data, size_t len)
 	struct fyai_shell_session *sess;
 	struct fyai_tool_job *job;
 
-	fyai_inline_owner(ctx, fyai_ui_inline_focused(ctx), &sess, &job);
+	uintptr_t key = fyai_ui_inline_focused(ctx);
+
+	if (fyai_inline_is_remote(ctx, key)) {
+		ctx->jobs->inline_remote->input(ctx->jobs->inline_remote_data,
+						key, data, len);
+		return;
+	}
+	fyai_inline_owner(ctx, key, &sess, &job);
 	if (!sess && !job) {
 		(void)fyai_inline_focus(ctx, 0);
 		(void)fyai_ui_keys_return(ctx, data, len);

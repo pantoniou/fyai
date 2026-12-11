@@ -3160,6 +3160,10 @@ static int ui_page_frame_pane(struct fyai_ui *ui, struct ui_page_frame *f)
 		st->status_row = NULL;
 		st->hint = NULL;
 	}
+	/* The keys are at a sub-agent in the transcript: its own screen shows
+	 * the input pane, so this one gives way. */
+	if (fyai_tools_inline_agent_focused(ctx))
+		st->prompt_rows = 0;
 	if (!pane || fyai_workpane_hidden(ctx->screen->workpane) || f->side) {
 		st->pane_rows = 0;
 	} else {

@@ -1028,10 +1028,15 @@ int fyai_tools_inline_view(struct fyai_ctx *ctx, uintptr_t key,
 {
 	struct fyai_buf screen = {0};
 	const char *indent = markdown_tool_output_indent(ctx->cfg);
+	char edge[256];
 	int first, last, rc;
 
 	(void)fyai_terminal_view_take_damage(view, &first, &last);
 	(void)fyai_inline_sep(ctx);
+	/* The block that holds the keys has the focus edge at its side. */
+	if (!done && fyai_ui_inline_focused(ctx) == key)
+		indent = fyai_ui_inline_margin(ctx, indent, edge,
+					       sizeof(edge));
 	rc = fyai_terminal_view_rows_sgr(view, indent, false, &screen);
 	fyai_error_check(ctx, !rc, out,
 			 "cannot draw the screen of a terminal");

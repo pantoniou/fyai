@@ -7,6 +7,10 @@
 #ifndef FYAI_JOBS_H
 #define FYAI_JOBS_H
 
+#include <stddef.h>
+#include <stdint.h>
+#include <stdbool.h>
+
 #include <stdbool.h>
 
 struct fyai_agent_bg_run;
@@ -30,6 +34,20 @@ struct jsonrpc_conn;
  * it runs. The component stands on the loop and reports into the
  * diagnostics. The owner is struct fyai_app.
  */
+/*
+ * The blocks of the transcript that a client shows for the terminals of a
+ * worker. They are no job of this process, but Ctrl-T gives them the keys
+ * like a local block: @keys lists the live ones, @input takes what is typed,
+ * @focus tells that the keys came or went, and @repaint draws a block again.
+ */
+struct fyai_inline_remote {
+	size_t (*keys)(void *data, uintptr_t *out, size_t max);
+	void (*input)(void *data, uintptr_t key, const char *bytes,
+		      size_t len);
+	void (*focus)(void *data, uintptr_t key, bool focused);
+	void (*repaint)(void *data, uintptr_t key);
+};
+
 struct fyai_jobs {
 	/* Dependencies. */
 	struct fyai_loop *loop;
@@ -56,6 +74,9 @@ struct fyai_jobs {
 	char *submit_error;
 	/* Set once a tool row has been drawn live. */
 	bool output_displayed;
+	/* The inline terminals of a worker, set by its client. */
+	const struct fyai_inline_remote *inline_remote;
+	void *inline_remote_data;
 };
 
 void fyai_jobs_init(struct fyai_jobs *jobs, struct fyai_loop *loop,

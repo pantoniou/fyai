@@ -1052,6 +1052,9 @@ bool fyai_agents_serve(struct fyai_ctx *ctx, struct jsonrpc_conn *conn,
 	*error = fy_invalid;
 	if (strcmp(method, "user/ask") && strncmp(method, "agent/", 6))
 		return false;
+	/* The parent tells an agent that the user is at it: its own method. */
+	if (!strcmp(method, "agent/focus"))
+		return false;
 	a = agents_get(ctx);
 	gb = fyai_ctx_transient_gb(ctx);
 	if (!a || !gb)

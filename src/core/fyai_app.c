@@ -384,6 +384,8 @@ void fyai_jobs_abandon(struct fyai_jobs *jobs)
 	free(jobs->patch_display);
 	jobs->patch_display = NULL;
 	jobs->stream = NULL;
+	jobs->inline_remote = NULL;
+	jobs->inline_remote_data = NULL;
 }
 
 void fyai_out_abandon(struct fyai_out *out)

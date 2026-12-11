@@ -710,6 +710,52 @@ static bool remote_ui_term_request(void *data, struct fytim_surface *sf,
 	return true;
 }
 
+/* The live blocks of the transcript that show a terminal of the worker. */
+static size_t remote_ui_inline_keys(void *data, uintptr_t *out, size_t max)
+{
+	struct fyai_remote_ui *view = data;
+	struct remote_ui_term *t;
+	size_t n = 0;
+
+	for (t = view->terms; t && n < max; t = t->next)
+		if (t->inline_block && !t->exited)
+			out[n++] = (uintptr_t)t;
+	return n;
+}
+
+static void remote_ui_inline_input(void *data, uintptr_t key,
+				   const char *bytes, size_t len)
+{
+	struct fyai_remote_ui *view = data;
+	struct remote_ui_term *t = (struct remote_ui_term *)key;
+
+	if (remote_ui_request(view, "fyai_terminal_input", fy_mapping(
+			"name", t->name, "data", fy_string_size(bytes, len))))
+		view->failed = true;
+}
+
+static void remote_ui_inline_focus(void *data, uintptr_t key, bool focused)
+{
+	struct fyai_remote_ui *view = data;
+	struct remote_ui_term *t = (struct remote_ui_term *)key;
+
+	if (remote_ui_request(view, "fyai_terminal_focus", fy_mapping(
+			"name", t->name, "focused", focused)))
+		view->failed = true;
+}
+
+static void remote_ui_inline_repaint(void *data, uintptr_t key)
+{
+	remote_ui_term_paint(data, (struct remote_ui_term *)key, false, false);
+}
+
+static const struct fyai_inline_remote remote_ui_inline_ops = {
+	.keys = remote_ui_inline_keys,
+	.input = remote_ui_inline_input,
+	.focus = remote_ui_inline_focus,
+	.repaint = remote_ui_inline_repaint,
+};
+
 static const struct fyai_uimodel_tile_ops remote_ui_tile_ops = {
 	.keys = remote_ui_term_keys,
 	.kept = remote_ui_term_kept,
@@ -1786,6 +1832,8 @@ struct fyai_remote_ui *fyai_remote_ui_open(struct fyai_ctx *ctx,
 	rc = fyai_uimodel_mirror(ctx, remote_ui_intent, view);
 	fyai_error_check(ctx, !rc, err_view, "cannot mirror the UI model");
 	fyai_uimodel_mirror_tiles(ctx, &remote_ui_tile_ops, view);
+	ctx->jobs->inline_remote = &remote_ui_inline_ops;
+	ctx->jobs->inline_remote_data = view;
 	fyai_uimodel_mirror_queries(ctx, &remote_ui_query_ops, view);
 	fyai_uistores_set_log_kept(ctx, remote_ui_log_kept, view);
 	/* A branch that is only at the worker has no configuration here. */
@@ -2130,6 +2178,8 @@ void fyai_remote_ui_close(struct fyai_remote_ui *view)
 	/* Suppress query callbacks during view teardown. */
 	fyai_cmd_complete_reset(ctx);
 	fyai_uimodel_mirror_queries(ctx, NULL, NULL);
+	ctx->jobs->inline_remote = NULL;
+	ctx->jobs->inline_remote_data = NULL;
 	while ((q = view->queries)) {
 		view->queries = q->next;
 		free(q);
