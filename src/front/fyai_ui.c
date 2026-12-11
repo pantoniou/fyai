@@ -4264,7 +4264,12 @@ int fyai_ui_cast_start(struct fyai_ctx *ctx, const char *file, char **pathp)
 		return -1;
 	}
 	ui_cast_worker(ui, true);
-	/* The recording starts on a blank screen: show it the page as it is. */
+	/*
+	 * The recording starts on a blank screen, and a frame writes only what
+	 * differs from the last one: draw the page whole, or the recording
+	 * holds the cells that changed and none of the rest.
+	 */
+	(void)fytim_redraw(ui->ft);
 	fyai_ui_repaint(ctx);
 	fyai_ui_header_refresh(ctx);
 	if (pathp)
