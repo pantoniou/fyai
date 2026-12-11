@@ -44,6 +44,7 @@ FYAI_TEST_ENTRY(markdown, role_palette, markdown_role_palette)
 FYAI_TEST_ENTRY(markdown, focus_ground, markdown_focus_ground_test)
 FYAI_TEST_ENTRY(markdown, fullscreen_ground, markdown_fullscreen_ground_test)
 FYAI_TEST_ENTRY(markdown, command_ground_theme, markdown_command_ground_theme)
+FYAI_TEST_ENTRY(markdown, theme_ansi, markdown_theme_ansi)
 FYAI_TEST_ENTRY(markdown, gutter_palette, markdown_gutter_palette)
 FYAI_TEST_ENTRY(markdown, reasoning_palette, markdown_reasoning_palette)
 FYAI_TEST_ENTRY(markdown, theme_selectors, markdown_theme_selectors_test)
@@ -692,6 +693,68 @@ int markdown_command_ground_theme(void)
 	FYAI_TCHECK(bg == 0x300a24);
 	fypal_ctx_destroy(palette);
 	return 0;
+}
+
+/* The hues of a palette theme follow the slots of the terminal's ANSI colours
+ * that the ANSI spec names, whatever colour is there: normal, bright, or the
+ * one nearest the theme's lightness. */
+int markdown_theme_ansi(void)
+{
+	struct fyai_cfg cfg = { 0 };
+	struct fypal_caps caps = {
+		.depth = FYPAL_DEPTH_TRUECOLOR,
+		.attrs = FYPAL_ATTR_ALL,
+	};
+	/* a dark purple "red" and a bright orange "bright red" */
+	const uint32_t normal = 0x802060, bright = 0xff8000;
+	struct fypal_term term = { .ansi_known = 0xffff };
+	struct fypal_ctx *palette;
+	double coral, hn, hb, gold, green, own;
+	int rc;
+
+	term.ansi[1] = normal;
+	term.ansi[9] = bright;
+	term.ansi[2] = 0x20a040;
+	term.ansi[10] = 0x20a040;
+	hn = fypal_lab_to_lch(fypal_rgb_to_lab(normal)).h;
+	hb = fypal_lab_to_lch(fypal_rgb_to_lab(bright)).h;
+
+	palette = fypal_ctx_create(&caps);
+	FYAI_TCHECK(palette != NULL);
+	if (!palette)
+		return EXIT_FAILURE;
+	rc = fypal_ctx_load_builtin(palette, "ember");
+	FYAI_TCHECK(!rc);
+	fypal_ctx_param(palette, "hue.coral", &own);
+
+	markdown_palette_terminal_ring(&cfg, palette, &term, "normal");
+	FYAI_TCHECK(!fypal_ctx_param(palette, "hue.coral", &coral));
+	FYAI_TCHECK(fabs(coral - hn) < 1e-6);
+	FYAI_TCHECK(fabs(coral - own) > 1);
+
+	markdown_palette_terminal_ring(&cfg, palette, &term, "bright");
+	fypal_ctx_param(palette, "hue.coral", &coral);
+	FYAI_TCHECK(fabs(coral - hb) < 1e-6);
+
+	/* the dark theme's strong lightness is 0.70: the bright entry is nearer */
+	markdown_palette_terminal_ring(&cfg, palette, &term, "normal");
+	markdown_palette_terminal_ring(&cfg, palette, &term, "auto");
+	fypal_ctx_param(palette, "hue.coral", &coral);
+	FYAI_TCHECK(fabs(coral - hb) < 1e-6);
+
+	/* a slot that is not reported leaves the hue of the theme */
+	fypal_ctx_param(palette, "hue.gold", &gold);
+	FYAI_TCHECK(!fypal_ctx_param(palette, "hue.green", &green));
+	term.ansi_known &= ~((1U << 3) | (1U << 11));
+	markdown_palette_terminal_ring(&cfg, palette, &term, "auto");
+	{
+		double after;
+
+		fypal_ctx_param(palette, "hue.gold", &after);
+		FYAI_TCHECK(after == gold);
+	}
+	fypal_ctx_destroy(palette);
+	return EXIT_SUCCESS;
 }
 
 int markdown_gutter_palette(void)
