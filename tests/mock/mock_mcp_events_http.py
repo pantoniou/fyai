@@ -15,6 +15,7 @@ With MCP_HTTP_NO_STREAM, a GET is refused with 405.
 
 import json
 import os
+import socketserver
 import queue
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -160,7 +161,15 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200, body, ctype="text/event-stream")
 
 
-server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+class Server(ThreadingHTTPServer):
+    def server_bind(self):
+        # HTTPServer.server_bind resolves the host name, and a slow
+        # resolver stalls the start of the test.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
+server = Server(("127.0.0.1", 0), Handler)
 server.daemon_threads = True
 with open(os.environ["MCP_HTTP_PORT"], "w") as port:
     port.write("%d\n" % server.server_address[1])
