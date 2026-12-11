@@ -1276,11 +1276,13 @@ int fyai_transcript_view_refresh(struct fyai_ctx *ctx,
 	 * waits for its stored turn, does not contain the rows of that
 	 * document or command: a client receives worker turns after presenting
 	 * them. Keep existing exchanges and live rows until the live document
-	 * ends and all pending commands are stored.
+	 * ends and all pending commands are stored, and the turns that hold
+	 * the document are stored.
 	 */
 	in_flight = head_changed && fy_is_valid(v->head) &&
 		    (fyai_uitranscript_live(ctx) ||
-		     fyai_uistores_commands_in_flight(ctx));
+		     fyai_uistores_commands_in_flight(ctx) ||
+		     fyai_uistores_stored_awaited(ctx));
 	rc = view_live_reflow(ctx, v, width);
 	fyai_error_check(ctx, !rc, out,
 			 "cannot make the live rows at the width of the view");

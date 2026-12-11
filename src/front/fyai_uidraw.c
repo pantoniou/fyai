@@ -242,6 +242,13 @@ static void uidraw_live_end(struct fyai_ctx *ctx, struct fyai_uidraw *d,
 							 text);
 		}
 	}
+	/*
+	 * The turns stored so far lack the display output of this document: a
+	 * view that drew them now would show the call without its diff for a
+	 * moment. The rows stay until the turns that hold it arrive.
+	 */
+	if (fyai_uimodel_mirrored(ctx) && !strcmp(state, "finalized"))
+		fyai_uistores_set_stored_awaited(ctx, true);
 	d->card.len = 0;
 	d->live_source = 0;
 	d->live_shown = 0;
@@ -802,6 +809,7 @@ void fyai_uidraw_restart(struct fyai_ctx *ctx)
 
 	if (d)
 		d->log_shown = 0;
+	fyai_uistores_set_stored_awaited(ctx, false);
 }
 
 void fyai_uidraw_finish(struct fyai_ctx *ctx)

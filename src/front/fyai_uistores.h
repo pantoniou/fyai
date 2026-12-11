@@ -9,6 +9,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include "fyai_event.h"
 
 struct fyai_ctx;
 struct fyai_diag;
@@ -50,6 +51,13 @@ struct fyai_uistores {
 	/* Count of mirrored commands whose stored turns have not arrived;
 	 * the transcript view keeps live rows while this count is non-zero. */
 	size_t commands_in_flight;
+	/* A live document of a mirror ended, and the stored turns that hold
+	 * its display output have not arrived. The transcript view keeps the
+	 * live rows while this is set, as it does for the count above: the
+	 * turns stored so far draw the call without what the document showed
+	 * of it, such as its diff. The wait ends at a deadline, so a turn that
+	 * is not stored cannot keep the rows for good. */
+	fyai_event_ms_t stored_awaited_since;	/* when it was set, or 0 */
 	struct fyai_uitranscript *uitranscript;	/* the live document (src/front/fyai_uitranscript.h) */
 	struct fyai_uilog *uilog;	/* the span of a command (src/front/fyai_uilog.h) */
 	struct fyai_uidraw *uidraw;	/* the renderer of the model (src/front/fyai_uidraw.h) */
@@ -87,5 +95,9 @@ void fyai_uistores_set_log_kept(struct fyai_ctx *ctx,
 				void *data);
 size_t fyai_uistores_commands_in_flight(struct fyai_ctx *ctx);
 void fyai_uistores_set_commands_in_flight(struct fyai_ctx *ctx, size_t n);
+/* The longest the live rows wait for the stored turns of a document. */
+#define FYAI_STORED_WAIT_MS 3000
+bool fyai_uistores_stored_awaited(struct fyai_ctx *ctx);
+void fyai_uistores_set_stored_awaited(struct fyai_ctx *ctx, bool awaited);
 
 #endif

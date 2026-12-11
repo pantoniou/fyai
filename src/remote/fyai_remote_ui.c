@@ -1514,6 +1514,8 @@ static int remote_ui_history(struct fyai_remote_ui *view, fy_generic response)
 	 * The stored turns replace the live rows: what the client said
 	 * since, such as that the session restarted, is shown again.
 	 */
+	/* The turns that hold the live document that ended are stored. */
+	fyai_uistores_set_stored_awaited(ctx, false);
 	fyai_ui_held_replay(ctx, true);
 	return 0;
 err:

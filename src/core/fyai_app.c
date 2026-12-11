@@ -214,6 +214,23 @@ void fyai_uistores_set_commands_in_flight(struct fyai_ctx *ctx, size_t n)
 		ctx->uistores->commands_in_flight = n;
 }
 
+bool fyai_uistores_stored_awaited(struct fyai_ctx *ctx)
+{
+	fyai_event_ms_t since;
+
+	if (!ctx)
+		return false;
+	since = ctx->uistores->stored_awaited_since;
+	return since && fyai_event_now_ms() - since < FYAI_STORED_WAIT_MS;
+}
+
+void fyai_uistores_set_stored_awaited(struct fyai_ctx *ctx, bool awaited)
+{
+	if (ctx)
+		ctx->uistores->stored_awaited_since = awaited ?
+			fyai_event_now_ms() : 0;
+}
+
 void fyai_screen_init(struct fyai_screen *screen, struct fyai_loop *loop,
 		      struct fyai_diag *diag)
 {
@@ -401,6 +418,7 @@ void fyai_uistores_abandon(struct fyai_uistores *stores)
 	stores->log_kept = NULL;
 	stores->log_data = NULL;
 	stores->commands_in_flight = 0;
+	stores->stored_awaited_since = 0;
 }
 
 void fyai_screen_abandon(struct fyai_screen *screen)
