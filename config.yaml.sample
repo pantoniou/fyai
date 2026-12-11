@@ -519,6 +519,9 @@ display:
   # Palette ground: theme fills default backgrounds of fullscreen pages;
   # terminal uses the detected terminal background.
   theme_ground: terminal
+  # Lowest contrast ratio (1-21) of text over a non-default cell background,
+  # such as a diff; unreadable text is lightened or darkened. 0 turns it off.
+  legibility: 2.5
   # Table border: theme, grid, or none.
   table_border: theme
   # Markdown separators: turn_separator separates history exchanges;

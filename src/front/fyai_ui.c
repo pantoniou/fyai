@@ -4473,6 +4473,7 @@ int fyai_ui_open(struct fyai_ctx *ctx)
 	term = fyai_terminal_probe(ctx->cfg);
 	ui->ft = fytim_create(&cfg);
 	if (!ui->ft) goto fail;
+	fytim_set_legibility(ctx->cfg->legibility);
 	/* The terminal library writes the reports: it owns the terminal. The
 	 * resume report follows the session store, and starts from what it
 	 * holds. */

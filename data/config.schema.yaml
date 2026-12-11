@@ -2178,6 +2178,19 @@ properties:
           On a fullscreen page, theme fills default cell backgrounds with
           the palette's ground colour. Explicit content backgrounds stay
           unchanged. terminal leaves the page background to the terminal.
+      legibility:
+        type: number
+        minimum: 0
+        maximum: 21
+        default: 2.5
+        description: >-
+          The lowest contrast ratio, from 1 to 21, between text and a cell
+          background that is not the terminal default, such as the red and
+          green of a diff. Text below it is moved toward white or black,
+          keeping its hue as far as it can, until it reads. A higher value
+          corrects more text; 0 turns the correction off. Terminal default
+          colours and ANSI 0-15, whose values the terminal defines, are
+          never changed.
       table_border:
         type: string
         enum: [theme, grid, none]

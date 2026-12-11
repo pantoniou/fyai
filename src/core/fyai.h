@@ -313,6 +313,7 @@ struct fyai_cfg {
 	const char *color;		/* auto | off | on */
 	const char *theme;		/* canonical markdown theme selector */
 	const char *theme_ground;	/* display/theme_ground: theme | terminal */
+	double legibility;		/* display/legibility: min contrast, 0 off */
 	const char *theme_variant;	/* resolved dark | light */
 	const char *markdown_theme;	/* resolved libfymd4c theme name */
 	/* The palette of a palette theme, or NULL. A renderer borrows it. */

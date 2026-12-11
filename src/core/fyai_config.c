@@ -829,6 +829,7 @@ static void config_apply_display_text(struct fyai_cfg *cfg, fy_generic v)
 	cfg->theme = fy_get(v, "theme", cfg->theme);
 	cfg->theme_ground = fy_gb_intern_string(cfg->gb,
 		fy_get(v, "theme_ground", cfg->theme_ground));
+	cfg->legibility = fy_get(v, "legibility", cfg->legibility);
 	/*
 	 * Intern the separators: they are read back only at render time
 	 * (well after this doc may be freed), so a raw fy_get pointer to a
@@ -3420,6 +3421,7 @@ void fyai_config_set_defaults(struct fyai_cfg *cfg)
 	cfg->color = DEFAULT_COLOR;
 	cfg->theme = DEFAULT_THEME;
 	cfg->theme_ground = "terminal";
+	cfg->legibility = 2.5;
 	cfg->theme_variant = NULL;
 	cfg->markdown_theme = NULL;
 	cfg->turn_separator = DEFAULT_TURN_SEPARATOR;
