@@ -13,6 +13,7 @@
 #endif
 
 #include <assert.h>
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <sys/syscall.h>
@@ -147,6 +148,43 @@ size_t fyai_utf8_text_len(const unsigned char *s, size_t left)
 bool fyai_char_is_blank(unsigned char c)
 {
 	return c < 0x20 || c == 0x7f || c == ' ';
+}
+
+char *fyai_path_home_link(const char *path, const char *home)
+{
+	struct dirent *de;
+	char *link, *target, *cand, *out = NULL;
+	size_t n, best = 0;
+	int rc;
+	DIR *d;
+
+	if (!path || !home || *home != '/' || !(d = opendir(home)))
+		return NULL;
+	while ((de = readdir(d))) {
+		if (de->d_name[0] == '.' ||
+		    asprintf(&link, "%s/%s", home, de->d_name) < 0)
+			continue;
+		target = de->d_type == DT_LNK || de->d_type == DT_UNKNOWN ?
+			 realpath(link, NULL) : NULL;
+		free(link);
+		if (!target)
+			continue;
+		n = strlen(target);
+		while (n > 1 && target[n - 1] == '/')
+			n--;
+		if (n > best && !strncmp(path, target, n) &&
+		    (!path[n] || path[n] == '/')) {
+			rc = asprintf(&cand, "~/%s%s", de->d_name, path + n);
+			if (rc >= 0) {
+				free(out);
+				out = cand;
+				best = n;
+			}
+		}
+		free(target);
+	}
+	closedir(d);
+	return out;
 }
 
 double fyai_monotonic_sec(void)

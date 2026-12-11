@@ -1877,6 +1877,9 @@ static char *session_display_cwd(void)
 		cwd_real = cwd ? realpath(cwd, NULL) : NULL;
 		tilde = session_home_relative(cwd_real ? cwd_real : cwd,
 					      home_real ? home_real : home);
+		if (!tilde)
+			tilde = fyai_path_home_link(cwd_real ? cwd_real : cwd,
+						    home);
 		free(home_real);
 		free(cwd_real);
 	}

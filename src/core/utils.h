@@ -100,6 +100,14 @@ size_t fyai_utf8_text_len(const unsigned char *s, size_t left);
 /* Whether the one-byte character @c is a control or a blank. */
 bool fyai_char_is_blank(unsigned char c);
 
+/*
+ * @path as "~/link/..." when a symbolic link directly in @home leads to a
+ * directory that holds it (the longest such link wins), else NULL. A project
+ * kept on another disk and linked from the home directory reads that way.
+ * The caller owns the result.
+ */
+char *fyai_path_home_link(const char *path, const char *home);
+
 /* Seconds of the monotonic clock. */
 double fyai_monotonic_sec(void);
 
