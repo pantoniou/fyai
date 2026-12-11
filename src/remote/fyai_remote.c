@@ -1994,8 +1994,8 @@ int fyai_remote_register(struct fyai_ctx *ctx, const char *branch, bool busy,
 		grown = realloc(names, len + strlen(fy_castp(&name, "")) + 2);
 		fyai_error_check(ctx, grown, out, "cannot keep the sources");
 		names = grown;
-		len += sprintf(names + len, "%s%s", len ? " " : "",
-			       fy_castp(&name, ""));
+		len += snprintf(names + len, strlen(fy_castp(&name, "")) + 2,
+				"%s%s", len ? " " : "", fy_castp(&name, ""));
 	}
 	*sourcesp = names;
 	names = NULL;

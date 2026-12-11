@@ -649,7 +649,8 @@ char *fyai_hexdump(const void *data, size_t len, size_t base)
 	o = out;
 	for (r = 0; r < rows; r++) {
 		n = len - r * 16 < 16 ? len - r * 16 : 16;
-		o += sprintf(o, "%08zx ", base + r * 16);
+		o += snprintf(o, rows * 80 + 1 - (size_t)(o - out), "%08zx ",
+			      base + r * 16);
 		for (i = 0; i < 16; i++) {
 			if (i == 8)
 				*o++ = ' ';

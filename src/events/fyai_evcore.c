@@ -527,7 +527,7 @@ static const char *evcore_render_attr(struct fyai_evcore *core,
 		return NULL;
 	for (o = out, p = json; *p; p++) {
 		if (*p == '\'' || *p == '<' || *p == '>' || *p == '&')
-			o += sprintf(o, "\\u%04x", (unsigned char)*p);
+			o += snprintf(o, 7, "\\u%04x", (unsigned char)*p);
 		else
 			*o++ = *p;
 	}

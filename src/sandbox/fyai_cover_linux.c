@@ -202,8 +202,9 @@ static char *tmpfs_list(const struct fyai_sandbox_path *paths, size_t n)
 		return NULL;
 	p = list;
 	for (i = 0; i < n; i++)
-		p += sprintf(p, fmt, paths[i].mode == FYAI_SB_RO ? 'r' : 'w',
-			     paths[i].size_bytes, paths[i].path);
+		p += snprintf(p, len - (size_t)(p - list), fmt,
+			      paths[i].mode == FYAI_SB_RO ? 'r' : 'w',
+			      paths[i].size_bytes, paths[i].path);
 	*p = '\0';
 	return list;
 }

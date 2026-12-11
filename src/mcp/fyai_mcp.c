@@ -4162,7 +4162,7 @@ char *fyai_mcp_source_config(const struct fyai_mcp *mc)
 	const struct fyai_mcp_ctx *mcp;
 	const char *p;
 	char *out = NULL, *grown;
-	size_t len = 0;
+	size_t len = 0, cap;
 
 	for (mcp = mc->conns; mcp; mcp = mcp->next) {
 		/*
@@ -4177,16 +4177,18 @@ char *fyai_mcp_source_config(const struct fyai_mcp *mc)
 				break;
 		if (*p)
 			continue;
-		grown = realloc(out, len + strlen(mcp->name) + 48);
+		cap = len + strlen(mcp->name) + 48;
+		grown = realloc(out, cap);
 		if (!grown) {
 			free(out);
 			return NULL;
 		}
 		out = grown;
 		if (!len)
-			len = sprintf(out, "{\"mcpServers\":{");
-		len += sprintf(out + len, "%s\"%s\":{\"type\":\"sdk\"}",
-			       out[len - 1] == '{' ? "" : ",", mcp->name);
+			len = snprintf(out, cap, "{\"mcpServers\":{");
+		len += snprintf(out + len, cap - len,
+				"%s\"%s\":{\"type\":\"sdk\"}",
+				out[len - 1] == '{' ? "" : ",", mcp->name);
 	}
 	if (!out)
 		return NULL;
