@@ -8,7 +8,6 @@
 #include <errno.h>
 #include <time.h>
 #include <fcntl.h>
-#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -418,7 +417,9 @@ static bool mode_has_title(enum fyai_pstatus_mode mode)
 struct fyai_pstatus_reporter {
 	enum fyai_pstatus_mode mode;
 	int fd;
-	bool own_fd;
+	/* A host that owns the terminal writes for the reporter. */
+	fyai_pstatus_emit_fn emit;
+	void *emit_ctx;
 	bool pushed;		/* the window title was saved */
 	/* The limit: a bucket that holds FYAI_PSTATUS_BURST reports. */
 	long long (*now_ms)(void);
@@ -447,6 +448,22 @@ struct fyai_pstatus_reporter *fyai_pstatus_reporter_open(enum fyai_pstatus_mode 
 	r->mode = mode;
 	r->fd = fd;
 	r->tokens = FYAI_PSTATUS_BURST;
+	return r;
+}
+
+struct fyai_pstatus_reporter *
+fyai_pstatus_reporter_open_emit(enum fyai_pstatus_mode mode,
+				fyai_pstatus_emit_fn emit, void *emit_ctx)
+{
+	struct fyai_pstatus_reporter *r;
+
+	if (!emit)
+		return NULL;
+	r = fyai_pstatus_reporter_open(mode, -1);
+	if (r) {
+		r->emit = emit;
+		r->emit_ctx = emit_ctx;
+	}
 	return r;
 }
 
@@ -487,44 +504,26 @@ static bool bucket_take(struct fyai_pstatus_reporter *r)
 	return true;
 }
 
-static int rep_fd(struct fyai_pstatus_reporter *r)
-{
-	if (r->fd < 0) {
-		r->fd = open("/dev/tty",
-			     O_WRONLY | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
-		r->own_fd = r->fd >= 0;
-	}
-	return r->fd;
-}
-
 /* Write the whole sequence or none of it; a cut-off sequence would show. */
-static int send_all(int fd, const char *buf, size_t len)
+static int send_all(struct fyai_pstatus_reporter *r, const char *buf,
+		    size_t len)
 {
-	struct pollfd pfd = { .fd = fd, .events = POLLOUT };
+	size_t off = 0;
 	ssize_t n;
 
-	if (poll(&pfd, 1, 0) != 1 || !(pfd.revents & POLLOUT))
-		return -1;
-	n = write(fd, buf, len);
-	if (n == (ssize_t)len)
-		return 0;
-	/* A partial write of a short sequence: finish it, or the title breaks. */
-	if (n > 0) {
-		size_t off = (size_t)n;
-
-		while (off < len) {
-			poll(&pfd, 1, 50);
-			n = write(fd, buf + off, len - off);
-			if (n > 0)
-				off += (size_t)n;
-			else if (n < 0 && errno != EAGAIN && errno != EINTR)
-				return -1;
-			else if (n == 0)
-				return -1;
-		}
-		return 0;
+	if (r->emit)
+		return r->emit(r->emit_ctx, buf, len);
+	/* A descriptor of a test or a pipe: a short write is a failure. */
+	while (off < len) {
+		n = write(r->fd, buf + off, len - off);
+		if (n > 0)
+			off += (size_t)n;
+		else if (n < 0 && errno == EINTR)
+			continue;
+		else
+			return -1;
 	}
-	return -1;
+	return 0;
 }
 
 static bool has_records(const struct fyai_pstatus_reporter *r)
@@ -605,7 +604,7 @@ int fyai_pstatus_report(struct fyai_pstatus_reporter *r,
 {
 	struct fyai_pstatus n = { .progress = -1 };
 	char buf[FYAI_PSTATUS_OUT_MAX + 64];
-	int fd, len, slot = -1;
+	int len, slot = -1;
 	bool taken = false;
 
 	if (!r)
@@ -615,8 +614,7 @@ int fyai_pstatus_report(struct fyai_pstatus_reporter *r,
 	fyai_pstatus_normalize(&n);
 	if (!fyai_pstatus_id_valid(n.id))
 		return -1;
-	fd = rep_fd(r);
-	if (fd < 0)
+	if (!r->emit && r->fd < 0)
 		return -1;
 	if (mode_has_osc(r->mode)) {
 		slot = rec_find(r, n.id, true);
@@ -626,7 +624,7 @@ int fyai_pstatus_report(struct fyai_pstatus_reporter *r,
 			if (!(taken = bucket_take(r)))
 				return -EAGAIN;
 			len = fyai_pstatus_build(buf, sizeof(buf), &n);
-			if (len < 0 || send_all(fd, buf, (size_t)len))
+			if (len < 0 || send_all(r, buf, (size_t)len))
 				return -1;
 			/* A clear removes the records beneath it as well. */
 			if (n.state == FYAI_PSTATUS_NONE) {
@@ -642,13 +640,13 @@ int fyai_pstatus_report(struct fyai_pstatus_reporter *r,
 		if (!taken && !bucket_take(r))
 			return -EAGAIN;
 		if (!r->pushed) {
-			if (send_all(fd, FYAI_PSTATUS_TITLE_PUSH,
-				    sizeof(FYAI_PSTATUS_TITLE_PUSH) - 1))
+			if (send_all(r, FYAI_PSTATUS_TITLE_PUSH,
+				     sizeof(FYAI_PSTATUS_TITLE_PUSH) - 1))
 				return -1;
 			r->pushed = true;
 		}
 		len = fyai_pstatus_build_title(buf, sizeof(buf), &n);
-		if (len < 0 || send_all(fd, buf, (size_t)len))
+		if (len < 0 || send_all(r, buf, (size_t)len))
 			return -1;
 		r->last_title = n;
 		r->title_sent = true;
@@ -688,17 +686,15 @@ void fyai_pstatus_reporter_close(struct fyai_pstatus_reporter *r)
 
 	if (!r)
 		return;
-	if (r->fd >= 0 && has_anything_live(r)) {
+	if ((r->emit || r->fd >= 0) && has_anything_live(r)) {
 		if (mode_has_osc(r->mode)) {
 			len = fyai_pstatus_build(buf, sizeof(buf), NULL);
 			if (len > 0)
-				(void)send_all(r->fd, buf, (size_t)len);
+				(void)send_all(r, buf, (size_t)len);
 		}
 		if (r->pushed)
-			(void)send_all(r->fd, FYAI_PSTATUS_TITLE_POP,
-					 sizeof(FYAI_PSTATUS_TITLE_POP) - 1);
+			(void)send_all(r, FYAI_PSTATUS_TITLE_POP,
+				       sizeof(FYAI_PSTATUS_TITLE_POP) - 1);
 	}
-	if (r->own_fd && r->fd >= 0)
-		close(r->fd);
 	free(r);
 }

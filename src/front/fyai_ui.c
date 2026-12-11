@@ -3817,6 +3817,14 @@ static void ui_select(struct fyai_ui *ui, const struct fytim_event *ev)
 static void ui_pstatus_model(void *data, enum fyai_ui_store store,
 			     unsigned long long seq, fy_generic root);
 
+/* The reporter writes through the terminal library, which writes it whole. */
+static int ui_pstatus_emit(void *data, const char *buf, size_t len)
+{
+	struct fyai_ui *ui = data;
+
+	return ui->ft && fytim_emit(ui->ft, buf, len) == FYTIM_OK ? 0 : -1;
+}
+
 static enum fyai_event_action ui_service_frame(struct fyai_ui *ui)
 {
 	bool painted_frame;
@@ -4442,11 +4450,7 @@ int fyai_ui_open(struct fyai_ctx *ctx)
 	/* The status follows the session and question stores. */
 	ui->pst.progress = -1;
 	mode = fyai_pstatus_mode_resolve(ctx->cfg);
-	ui->pstatus = fyai_pstatus_reporter_open(mode, -1);
-	if (mode != FYAI_PSTATUS_OFF &&
-	    fyai_uimodel_subscribe(ctx, ui_pstatus_model, ctx) == 0)
-		ui_pstatus_model(ctx, FYAI_UI_SESSION, 0,
-				 fyai_uimodel_get(ctx, FYAI_UI_SESSION));
+	ui->pstatus = fyai_pstatus_reporter_open_emit(mode, ui_pstatus_emit, ui);
 	ttyout = dup(STDOUT_FILENO);
 	if (ttyout < 0) goto fail;
 	fytim_cfg_default(&cfg);
@@ -4473,6 +4477,11 @@ int fyai_ui_open(struct fyai_ctx *ctx)
 	term = fyai_terminal_probe(ctx->cfg);
 	ui->ft = fytim_create(&cfg);
 	if (!ui->ft) goto fail;
+	/* The terminal library writes the status: it owns the terminal. */
+	if (mode != FYAI_PSTATUS_OFF &&
+	    fyai_uimodel_subscribe(ctx, ui_pstatus_model, ctx) == 0)
+		ui_pstatus_model(ctx, FYAI_UI_SESSION, 0,
+				 fyai_uimodel_get(ctx, FYAI_UI_SESSION));
 	ui_adopt_probe(ctx, ui, term);
 	/* Markdown takes the widths the terminal library measures. */
 	fymd_set_glyph_width(ui_glyph_width);
@@ -4651,6 +4660,10 @@ void fyai_ui_close(struct fyai_ctx *ctx)
 	}
 	fyai_ask_settle_all(ctx);
 	fymd_set_glyph_width(NULL);
+	/* The last report removes the records, and needs the terminal. */
+	fyai_uimodel_unsubscribe(ctx, ui_pstatus_model, ctx);
+	fyai_pstatus_reporter_close(ui->pstatus);
+	ui->pstatus = NULL;
 	fytim_destroy(ui->ft);
 	fyai_diag_trace_tap(NULL, NULL);
 	fyai_cast_close(ui->cast);
@@ -4667,8 +4680,6 @@ void fyai_ui_close(struct fyai_ctx *ctx)
 	ctx->cfg->color = ui->saved_color;
 	ctx->cfg->render_width = 0;
 	for (l = ui->head; l; l = n) { n = l->next; free(l->text); free(l); }
-	fyai_uimodel_unsubscribe(ctx, ui_pstatus_model, ctx);
-	fyai_pstatus_reporter_close(ui->pstatus);
 	free(ui);
 	fyai_uimodel_unsubscribe(ctx, ui_resume_model, ctx);
 	ctx->screen->ui = NULL;

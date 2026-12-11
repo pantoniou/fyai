@@ -133,9 +133,21 @@ enum fyai_pstatus_mode fyai_pstatus_mode_resolve(struct fyai_cfg *cfg);
 
 struct fyai_pstatus_reporter;
 
-/* A reporter for @mode on @fd, or on /dev/tty when @fd is -1. */
+/* A reporter for @mode on @fd; the caller owns @fd. */
 struct fyai_pstatus_reporter *fyai_pstatus_reporter_open(enum fyai_pstatus_mode mode,
 							 int fd);
+
+/*
+ * Write @len bytes to the terminal, whole, and return 0, or -1 when the
+ * terminal cannot be written. The host owns the terminal, and a write that it
+ * is slow to take is the business of the host, not of the reporter.
+ */
+typedef int (*fyai_pstatus_emit_fn)(void *ctx, const char *buf, size_t len);
+
+/* A reporter for @mode that writes through @emit. */
+struct fyai_pstatus_reporter *
+fyai_pstatus_reporter_open_emit(enum fyai_pstatus_mode mode,
+				fyai_pstatus_emit_fn emit, void *emit_ctx);
 /*
  * The most reports sent in a burst, and the time that gives one back. A
  * program can change its status as fast as it writes: what a terminal does
