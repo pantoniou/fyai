@@ -282,7 +282,7 @@ endif()
 # libfymermaid consume it.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/FyDeps.cmake)
 fyai_fy_dep(libfypalette ae93073d423801867bcd0e72b31f4fcf51e84d2c)
-fyai_fy_dep(libfymd4c 68480793f930ff06737b904c814c0ede484286aa)
+fyai_fy_dep(libfymd4c f7d01a653f7084ac78ecdf0825feb5cc2505aadf)
 
 if(FYAI_STATIC_DEPS AND TARGET libfyaml::fyaml_static)
     set_target_properties(libfyaml::fyaml_static PROPERTIES
