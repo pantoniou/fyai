@@ -773,7 +773,10 @@ fy_generic fyai_media_take_pending(struct fyai_ctx *ctx)
 		return fy_seq_empty;
 	pending = ctx->turn->media_pending;
 	ctx->turn->media_pending = fy_seq_empty;
-	return fy_is_sequence(pending) ? pending : fy_seq_empty;
+	if (!fy_is_sequence(pending))
+		pending = fy_seq_empty;
+	ctx->turn->media_taken = pending;
+	return pending;
 }
 
 const char *fyai_media_pending_display(struct fyai_ctx *ctx, const char *text)

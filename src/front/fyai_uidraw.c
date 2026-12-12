@@ -60,7 +60,28 @@ struct fyai_uidraw {
 	/* The text of a card that a mirror draws when its document ends: the
 	 * text of the model closes with the document. */
 	struct fyai_buf card;
+	size_t img_next;	/* the next fragment to look at for an image */
 };
+
+/* Give the images of the fragments that came to the display. */
+static void uidraw_images_take(struct fyai_ctx *ctx, struct fyai_uidraw *d,
+			       fy_generic live)
+{
+	fy_generic frags = fy_get(live, "fragments", fy_seq_empty), frag;
+	size_t n = fy_len(frags);
+
+	for (; d->img_next < n; d->img_next++) {
+		frag = fy_get(frags, d->img_next);
+		if (fy_not_equal(fy_get(frag, "kind", ""), "image"))
+			continue;
+		if (fyai_display_image_keep(ctx, fy_get(frag, "digest", ""),
+					    fy_get(frag, "media_type", ""),
+					    fy_get(frag, "width", 0LL),
+					    fy_get(frag, "height", 0LL),
+					    fy_get(frag, "data", fy_invalid)))
+			fyai_warning(ctx, "cannot keep an image of a card");
+	}
+}
 
 static struct fyai_uidraw *uidraw(struct fyai_ctx *ctx)
 {
@@ -180,6 +201,8 @@ static void uidraw_live_feed(struct fyai_ctx *ctx, struct fyai_uidraw *d,
 	end = fy_get(live, "length", (size_t)0);
 	if (end < len)
 		len = end;
+	if (fyai_uimodel_mirrored(ctx))
+		uidraw_images_take(ctx, d, live);
 	/* A fragment can come after its text. */
 	if (len <= d->live_shown) {
 		if (fyai_uimodel_mirrored(ctx))
@@ -242,6 +265,7 @@ static void uidraw_live_end(struct fyai_ctx *ctx, struct fyai_uidraw *d,
 							 text);
 		}
 	}
+	d->img_next = 0;
 	/*
 	 * The turns stored so far lack the display output of this document: a
 	 * view that drew them now would show the call without its diff for a

@@ -30,6 +30,13 @@ struct fyai_screen {
 	struct fyai_diag *diag;
 
 	struct fyai_ui *ui;
+	/*
+	 * The UI whose terminal draws images, and the images that its cards
+	 * name. A view renders on a copy of the screen with no UI, and draws
+	 * them through these.
+	 */
+	struct fyai_ui *gfx_ui;
+	struct fyai_display_images *images;
 	struct fyai_browser *browser;
 	/* The one owner of work-pane geometry, focus, and zoom. */
 	struct fyai_workpane_manager *workpane;

@@ -153,6 +153,12 @@ struct fyai_turnstate {
 	 * parts that hold their bytes.
 	 */
 	fy_generic media_pending;
+	/*
+	 * The parts that the last user message took from media_pending. The
+	 * display output of that message hands them to a mirror, which draws
+	 * them where the terminal can, and then drops them.
+	 */
+	fy_generic media_taken;
 };
 
 void fyai_turnstate_init(struct fyai_turnstate *turn, struct fyai_diag *diag);

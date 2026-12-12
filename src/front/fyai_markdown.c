@@ -1148,6 +1148,18 @@ bool markdown_reverse_pair(struct fyai_cfg *cfg, const char **on,
 	return true;
 }
 
+enum fymd_image_align markdown_image_align(const struct fyai_cfg *fcfg)
+{
+	struct fymd_renderer *r = markdown_measurer_create(fcfg, 80);
+	enum fymd_image_align align = FYMD_IMG_LEFT;
+
+	if (r) {
+		align = fymd_renderer_get_image_align(r);
+		fymd_renderer_destroy(r);
+	}
+	return align;
+}
+
 bool markdown_available(struct fyai_cfg *fcfg)
 {
 	struct fymd_renderer_cfg cfg;

@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "fyai_media.h"
 #include "fyai_output.h"
 #include "fyai_tool_meter.h"
 #include "fyai_uidraw.h"
@@ -391,6 +392,34 @@ fy_generic fyai_output_finalize(struct fyai_ctx *ctx, fy_generic turn,
 	return turn;
 }
 
+/*
+ * Give a mirror the image attachments that the user message took, with their
+ * bytes. The fragment is for the mirrored document only: the stored output
+ * keeps the reference rows, and the bytes are in the message. A terminal
+ * draws PNG only, and the mirror, which knows its terminal, converts.
+ */
+static void fyai_output_send_images(struct fyai_ctx *ctx)
+{
+	fy_generic part, fragment;
+
+	fy_foreach(part, ctx->turn->media_taken) {
+		if (!fyai_media_part_is_image(part) ||
+		    !fyai_media_part_has_bytes(part))
+			continue;
+		fragment = fy_null_filtered_mapping(
+			"kind", "image",
+			"start", 0LL,
+			"end", 0LL,
+			"digest", fy_get(part, "digest", ""),
+			"media_type", fy_get(part, "media_type", ""),
+			"width", fy_get(part, "width", 0LL),
+			"height", fy_get(part, "height", 0LL),
+			"data", fy_get(part, "data", fy_invalid));
+		fyai_uitranscript_fragment(ctx, fragment);
+	}
+	ctx->turn->media_taken = fy_seq_empty;
+}
+
 fy_generic fyai_output_record(struct fyai_ctx *ctx, fy_generic turn,
 			      enum fyai_output_tag tag, const char *markdown)
 {
@@ -400,6 +429,8 @@ fy_generic fyai_output_record(struct fyai_ctx *ctx, fy_generic turn,
 		fyai_output_abort(ctx);
 		return fy_invalid;
 	}
+	if (tag == FYAI_OUTPUT_USER)
+		fyai_output_send_images(ctx);
 	return fyai_output_finalize(ctx, turn, false);
 }
 

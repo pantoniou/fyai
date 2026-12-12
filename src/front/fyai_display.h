@@ -127,6 +127,19 @@ void fyai_render_tool_result(struct fyai_sink *sink, struct fyai_cfg *cfg,
 /* Draw @len bytes of Markdown as the body of a tool call. */
 void fyai_render_tool_markdown(struct fyai_sink *sink, struct fyai_cfg *cfg,
 			       const char *md, size_t len);
+/*
+ * Keep a copy of the bytes of an image, the string @data of type @media_type
+ * and @px_w by @px_h pixels, named by @digest. A user card that names the
+ * digest draws the image under it, where the terminal draws kitty graphics.
+ * The images of another branch are forgotten first, and the ones drawn longest
+ * ago go when the bytes pass media/image_cache_bytes. Returns 0, or -1 for
+ * bad input.
+ */
+int fyai_display_image_keep(struct fyai_ctx *ctx, const char *digest,
+			    const char *media_type, long long px_w,
+			    long long px_h, fy_generic data);
+/* Forget the images that are kept: the terminal of the UI closes. */
+void fyai_display_images_release(struct fyai_ctx *ctx);
 int fyai_render_display_output(struct fyai_ctx *ctx, const char *tag,
 			       const char *markdown);
 /* Build the title and marked body of a tool call. */

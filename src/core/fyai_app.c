@@ -99,6 +99,7 @@ void fyai_turnstate_init(struct fyai_turnstate *turn, struct fyai_diag *diag)
 	turn->structured_output = fy_invalid;
 	turn->last_token_extents = fy_invalid;
 	turn->media_pending = fy_seq_empty;
+	turn->media_taken = fy_seq_empty;
 }
 
 void fyai_jobs_init(struct fyai_jobs *jobs, struct fyai_loop *loop,
@@ -337,6 +338,7 @@ void fyai_turnstate_abandon(struct fyai_turnstate *turn)
 	 * child; the store stays open to read the bytes of the branch.
 	 */
 	turn->media_pending = fy_seq_empty;
+	turn->media_taken = fy_seq_empty;
 }
 
 void fyai_usage_abandon(struct fyai_usage *usage)
@@ -424,6 +426,8 @@ void fyai_uistores_abandon(struct fyai_uistores *stores)
 void fyai_screen_abandon(struct fyai_screen *screen)
 {
 	screen->ui = NULL;
+	screen->gfx_ui = NULL;
+	screen->images = NULL;
 	screen->workpane = NULL;
 	screen->browser = NULL;
 	screen->cmd_call = NULL;

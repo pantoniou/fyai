@@ -95,6 +95,14 @@ int fyai_ui_tty_fd(const struct fyai_ctx *ctx);
 void fyai_ui_resized(struct fyai_ctx *ctx);
 int fyai_ui_commit(struct fyai_ctx *ctx, const char *buf, size_t len);
 /*
+ * Whether the terminal draws kitty graphics, with the pixels of a cell (0 when
+ * unknown) in @cell_w and @cell_h. A view that renders for the UI can ask too.
+ */
+bool fyai_ui_gfx(const struct fyai_ctx *ctx, unsigned int *cell_w,
+		 unsigned int *cell_h);
+/* Write @buf to the terminal now, ahead of the rows that follow. */
+int fyai_ui_gfx_emit(struct fyai_ctx *ctx, const char *buf, size_t len);
+/*
  * Present @buf as the continuation of the current unit, or keep it for the
  * pane that captures. It adds no separation and records no flow: the sink
  * does both.

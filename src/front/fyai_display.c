@@ -21,6 +21,7 @@
 #include <sys/types.h>
 #include <unistd.h>
 
+#include "fyai_auth_util.h"
 #include "fyai_patch.h"
 #include "fyai_cost.h"
 #include "fyai_branch.h"
@@ -29,7 +30,10 @@
 #include "fyai_session.h"
 #include "fyai_config.h"
 #include "fyai_display.h"
+#include "fyai_screen.h"
 #include "fyai_event_fmt.h"
+#include "fyai_gfx.h"
+#include "fyai_imgconv.h"
 #include "fyai_tool_meter.h"
 #include "fyai_tool_registry.h"
 #include "fyai_markdown.h"
@@ -5346,6 +5350,24 @@ static void fyai_bubble_fence(struct fyai_ctx *ctx, const char *on,
 
 /* Draw a user card through the live or transcript path. */
 static void fyai_print_card(struct fyai_ctx *ctx, const char *line, bool live);
+struct display_image;
+/*
+ * The most images that one card draws inside its bubble. The card says where:
+ * a line of the Markdown that holds only "fyaiimgN" becomes the rows of
+ * images[N] once the card is rendered.
+ */
+#define CARD_IMAGES 8
+#define CARD_MARK "fyaiimg"
+
+struct card_images {
+	struct display_image *im[CARD_IMAGES];
+	size_t n;
+};
+
+static char *display_card_mark(struct fyai_ctx *ctx, const char *line,
+			       struct card_images *ci);
+static void display_card_place(struct fyai_ctx *ctx, struct fyai_buf *rb,
+			       const struct card_images *ci);
 
 /*
  * Draw a user card. An event, which is a line for the model in brackets, is
@@ -5370,6 +5392,8 @@ static void fyai_print_card(struct fyai_ctx *ctx, const char *line, bool live)
 	char *quoted;
 	char *escaped;
 	char *styled;
+	char *marked;
+	struct card_images ci;
 	size_t quotedlen;
 	size_t end;
 	bool fenced;
@@ -5387,7 +5411,10 @@ static void fyai_print_card(struct fyai_ctx *ctx, const char *line, bool live)
 	 * The card is UI Markdown, so the words cannot place fy-* tags of their
 	 * own; an attachment row is bold and in the ref colour.
 	 */
-	escaped = markdown_ui_escape(line);
+	/* An image that the display holds gets a line inside the bubble. */
+	marked = display_card_mark(ctx, line, &ci);
+	escaped = markdown_ui_escape(marked ? marked : line);
+	free(marked);
 	styled = escaped ? fyai_media_rows_styled(escaped) : NULL;
 	free(escaped);
 
@@ -5409,6 +5436,8 @@ static void fyai_print_card(struct fyai_ctx *ctx, const char *line, bool live)
 		return;
 	}
 	free(quoted);
+	if (ci.n)
+		display_card_place(ctx, &rb, &ci);
 
 	/* The card is one unit. Its rows continue it. */
 	flow = fyai_sink_flow(ctx->out->sink);
@@ -5449,6 +5478,525 @@ void fyai_echo_user_turn(struct fyai_ctx *ctx, const char *line)
 	 */
 	shown = fyai_media_pending_display(ctx, line);
 	fyai_print_user_turn(ctx, shown ? shown : line, true);
+}
+
+/* The most cells an image takes in the transcript. */
+#define DISPLAY_IMAGE_MAX_COLS 80
+#define DISPLAY_IMAGE_MAX_ROWS 20
+/* The boxes of an image that stay in the terminal: a resize makes one each. */
+#define DISPLAY_IMAGE_BOXES 4
+
+/*
+ * Where the PNG of an image is. FAILED is terminal: nothing converts it.
+ *
+ *   SOURCE	-draw, converter starts->	CONVERTING
+ *   SOURCE	-draw, no converter->		FAILED
+ *   CONVERTING	-converter made a PNG->		PNG
+ *   CONVERTING	-converter did not->		FAILED
+ */
+enum display_image_state {
+	DISPLAY_IMAGE_PNG,	/* @data is the PNG */
+	DISPLAY_IMAGE_SOURCE,	/* @data is another type */
+	DISPLAY_IMAGE_CONVERTING,
+	DISPLAY_IMAGE_FAILED,
+};
+
+struct display_box {
+	uint32_t id;		/* of the image in this box */
+	int cols, rows;
+	unsigned long used;	/* when it was drawn last */
+};
+
+/*
+ * An image that a card names: the owner sent its bytes with the document of
+ * the card. The card is drawn again from its stored text, which holds the
+ * digest and no bytes, so the bytes wait here by digest. The terminal keeps
+ * what it was sent, so each box of an image is sent one time.
+ */
+struct display_image {
+	struct fyai_display_images *images;
+	fy_generic digest;		/* in the builder */
+	fy_generic data;		/* in the builder */
+	enum fyai_media_type type;
+	enum display_image_state state;
+	struct fyai_imgconv_job *job;
+	long long width, height;
+	int blank_w, blank_h;		/* cell pixels, for a placeholder */
+	unsigned long used;
+	struct display_box box[DISPLAY_IMAGE_BOXES];
+	size_t nbox;
+};
+
+/*
+ * The images of the transcript of one branch of a screen. Their bytes live in
+ * an arena of their own, which is made again without the images that are
+ * dropped. A view draws on a copy of the screen that shares this object, so it
+ * changes in place and only the release frees it.
+ */
+struct fyai_display_images {
+	struct fyai_ctx *ctx;		/* of the UI, which outlives a view */
+	struct fy_generic_builder *gb;
+	fy_generic branch;		/* in the builder */
+	struct display_image **im;
+	size_t n, cap;
+	size_t bytes;			/* the bytes of each @data */
+	unsigned long clock;
+};
+
+static inline struct fyai_ctx *
+display_images_ctx(const struct fyai_display_images *images)
+{
+	return images->ctx;
+}
+
+static struct fy_generic_builder *display_images_builder(void)
+{
+	struct fy_generic_builder_cfg gcfg = {
+		.flags = FYGBCF_SCOPE_LEADER | FYGBCF_DEDUP_ENABLED,
+	};
+
+	return fy_generic_builder_create(&gcfg);
+}
+
+static size_t display_image_bytes(const struct display_image *im)
+{
+	fy_generic data = im->data;
+	fy_generic_sized_string raw = fy_castp(&data, fy_szstr_empty);
+
+	return raw.size;
+}
+
+/* Forget @im. The builder keeps its bytes until the next rebuild. */
+static void display_image_drop(struct fyai_display_images *images, size_t i)
+{
+	struct display_image *im = images->im[i];
+
+	fyai_imgconv_cancel(im->job);
+	images->bytes -= display_image_bytes(im);
+	free(im);
+	memmove(&images->im[i], &images->im[i + 1],
+		(--images->n - i) * sizeof(*images->im));
+}
+
+/*
+ * Make the builder again with the images that are left, so that the bytes of
+ * the dropped ones are free. On a failure the old builder stays.
+ */
+static void display_images_compact(struct fyai_display_images *images,
+				   const char *branch)
+{
+	struct fy_generic_builder *gb = display_images_builder();
+	fy_generic *kept, name, data;
+	fy_generic_sized_string raw;
+	size_t i;
+
+	kept = calloc(2 * images->n + 1, sizeof(*kept));
+	if (!gb || !kept)
+		goto err;
+	for (i = 0; i < images->n; i++) {
+		data = images->im[i]->data;
+		raw = fy_castp(&data, fy_szstr_empty);
+		kept[2 * i] = fy_value(gb,
+				fy_castp(&images->im[i]->digest, ""));
+		kept[2 * i + 1] = fy_value(gb, raw);
+		if (!fy_is_string(kept[2 * i]) ||
+		    !fy_is_string(kept[2 * i + 1]))
+			goto err;
+	}
+	name = fy_value(gb, branch);
+	if (!fy_is_string(name))
+		goto err;
+	for (i = 0; i < images->n; i++) {
+		images->im[i]->digest = kept[2 * i];
+		images->im[i]->data = kept[2 * i + 1];
+	}
+	images->branch = name;
+	fy_generic_builder_destroy(images->gb);
+	images->gb = gb;
+	free(kept);
+	return;
+err:
+	free(kept);
+	if (gb)
+		fy_generic_builder_destroy(gb);
+}
+
+/* The images of another branch are not in the transcript of this one. */
+static void display_images_follow(struct fyai_display_images *images)
+{
+	const char *branch = fyai_ctx_branch(display_images_ctx(images));
+
+	if (!branch)
+		branch = "";
+	if (fy_equal(images->branch, branch))
+		return;
+	while (images->n)
+		display_image_drop(images, images->n - 1);
+	display_images_compact(images, branch);
+}
+
+/* Drop the images drawn longest ago, never @keep, down to the limit. */
+static void display_images_trim(struct fyai_display_images *images,
+				const struct display_image *keep)
+{
+	long long max = display_images_ctx(images)->cfg->media_image_cache_bytes;
+	size_t i, old;
+	bool dropped = false;
+
+	while (max > 0 && images->bytes > (size_t)max && images->n > 1) {
+		old = SIZE_MAX;
+		for (i = 0; i < images->n; i++)
+			if (images->im[i] != keep &&
+			    (old == SIZE_MAX ||
+			     images->im[i]->used < images->im[old]->used))
+				old = i;
+		display_image_drop(images, old);
+		dropped = true;
+	}
+	if (dropped)
+		display_images_compact(images,
+				       fy_castp(&images->branch, ""));
+}
+
+void fyai_display_images_release(struct fyai_ctx *ctx)
+{
+	struct fyai_display_images *images = ctx->screen->images;
+
+	if (!images)
+		return;
+	while (images->n)
+		display_image_drop(images, images->n - 1);
+	fy_generic_builder_destroy(images->gb);
+	free(images->im);
+	free(images);
+	ctx->screen->images = NULL;
+}
+
+static struct fyai_display_images *display_images_get(struct fyai_ctx *ctx)
+{
+	struct fyai_display_images *images = ctx->screen->images;
+
+	if (images)
+		return images;
+	images = calloc(1, sizeof(*images));
+	if (!images)
+		return NULL;
+	images->ctx = ctx;
+	images->gb = display_images_builder();
+	if (!images->gb) {
+		free(images);
+		return NULL;
+	}
+	images->branch = fy_value(images->gb, "");
+	ctx->screen->images = images;
+	return images;
+}
+
+static struct display_image *
+display_image_find(struct fyai_display_images *images, const char *digest)
+{
+	size_t i;
+
+	for (i = 0; images && i < images->n; i++)
+		if (fy_equal(images->im[i]->digest, digest))
+			return images->im[i];
+	return NULL;
+}
+
+int fyai_display_image_keep(struct fyai_ctx *ctx, const char *digest,
+			    const char *media_type, long long px_w,
+			    long long px_h, fy_generic data)
+{
+	struct fyai_display_images *images;
+	struct display_image *im, **grown;
+	enum fyai_media_type type;
+	fy_generic_sized_string raw;
+	size_t cap;
+
+	raw = fy_castp(&data, fy_szstr_empty);
+	type = fyai_media_type_parse(media_type);
+	if (!digest || !*digest || !raw.size || px_w <= 0 || px_h <= 0 ||
+	    px_w > UINT_MAX || px_h > UINT_MAX ||
+	    type == FYAI_MEDIA_TYPE_UNKNOWN)
+		return -1;
+	images = display_images_get(ctx);
+	if (!images)
+		return -1;
+	display_images_follow(images);
+	if (display_image_find(images, digest))
+		return 0;
+	if (images->n == images->cap) {
+		cap = images->cap ? images->cap * 2 : 8;
+		grown = realloc(images->im, cap * sizeof(*grown));
+		if (!grown)
+			return -1;
+		images->im = grown;
+		images->cap = cap;
+	}
+	im = calloc(1, sizeof(*im));
+	if (!im)
+		return -1;
+	im->images = images;
+	im->digest = fy_value(images->gb, digest);
+	im->data = fy_value(images->gb, raw);
+	if (!fy_is_string(im->digest) || !fy_is_string(im->data)) {
+		free(im);
+		return -1;
+	}
+	im->type = type;
+	im->state = type == FYAI_MEDIA_TYPE_PNG ? DISPLAY_IMAGE_PNG :
+						  DISPLAY_IMAGE_SOURCE;
+	im->width = px_w;
+	im->height = px_h;
+	im->used = ++images->clock;
+	images->im[images->n++] = im;
+	images->bytes += raw.size;
+	display_images_trim(images, im);
+	return 0;
+}
+
+/* Send what @im has for @box: the PNG, or a blank that holds the box. */
+static int display_box_send(struct fyai_ctx *ctx, struct display_image *im,
+			    const struct display_box *box)
+{
+	struct fyai_buf send = {0};
+	fy_generic data = im->data;
+	fy_generic_sized_string raw = fy_castp(&data, fy_szstr_empty);
+	char *b64 = NULL;
+	int h, rc = -1;
+
+	if (im->state == DISPLAY_IMAGE_PNG) {
+		b64 = fyai_base64_encode((const unsigned char *)raw.data,
+					 raw.size);
+		if (!b64 || fyai_gfx_transmit(&send, box->id, b64, strlen(b64),
+					      box->cols, box->rows))
+			goto out;
+	} else {
+		/* One pixel for a column: the shape of the box, and small. */
+		h = (box->rows * im->blank_h + im->blank_w / 2) / im->blank_w;
+		if (fyai_gfx_transmit_blank(&send, box->id,
+					    box->cols < 2 ? 2 : box->cols,
+					    h < 2 ? 2 : h, box->cols, box->rows,
+					    im->state == DISPLAY_IMAGE_FAILED))
+			goto out;
+	}
+	rc = fyai_ui_gfx_emit(ctx, send.data, send.len);
+out:
+	free(b64);
+	fyai_buf_free(&send);
+	return rc;
+}
+
+/*
+ * A converter ended. The boxes hold a blank: the same id sent again takes its
+ * place in every cell, also in the scrollback, with nothing rendered again.
+ */
+static void display_image_converted(void *userdata, const void *png,
+				    size_t len)
+{
+	struct display_image *im = userdata;
+	struct fyai_display_images *images = im->images;
+	fy_generic_sized_string raw = { .data = png, .size = len };
+	fy_generic data = fy_invalid;
+	size_t i;
+
+	im->job = NULL;
+	if (png)
+		data = fy_value(images->gb, raw);
+	if (fy_is_string(data)) {
+		images->bytes -= display_image_bytes(im);
+		im->data = data;
+		images->bytes += len;
+		im->state = DISPLAY_IMAGE_PNG;
+	} else {
+		im->state = DISPLAY_IMAGE_FAILED;
+	}
+	for (i = 0; i < im->nbox; i++)
+		(void)display_box_send(display_images_ctx(images), im,
+				       &im->box[i]);
+	display_images_trim(images, im);
+}
+
+/*
+ * Send the box of @cols by @rows cells of @im to the terminal if it has none
+ * of it. The box drawn longest ago makes room, and the terminal frees it.
+ */
+static const struct display_box *
+display_image_box(struct fyai_ctx *ctx, struct display_image *im, int cols,
+		  int rows)
+{
+	struct fyai_buf gone = {0};
+	struct display_box box = { .cols = cols, .rows = rows }, *slot;
+	size_t i, old = 0;
+
+	box.id = fyai_gfx_id(fy_castp(&im->digest, ""), cols, rows);
+	if (!box.id)
+		return NULL;
+	box.used = ++im->images->clock;
+	for (i = 0; i < im->nbox; i++) {
+		if (im->box[i].id == box.id) {
+			im->box[i].used = box.used;
+			return &im->box[i];
+		}
+		if (im->box[i].used < im->box[old].used)
+			old = i;
+	}
+	if (display_box_send(ctx, im, &box))
+		return NULL;
+	if (im->nbox < DISPLAY_IMAGE_BOXES) {
+		slot = &im->box[im->nbox++];
+	} else {
+		slot = &im->box[old];
+		if (!fyai_gfx_delete(&gone, slot->id))
+			(void)fyai_ui_gfx_emit(ctx, gone.data, gone.len);
+		fyai_buf_free(&gone);
+	}
+	*slot = box;
+	return slot;
+}
+
+/*
+ * Draw @im for a card of @width columns: send it for the box of this width if
+ * the terminal has not got that box, and write the rows of placeholder cells.
+ * An image that needs a converter gets a blank now and its PNG when the
+ * program ends.
+ */
+static const struct display_box *
+display_image_prepare(struct fyai_ctx *ctx, struct display_image *im,
+		      int max_cols)
+{
+	struct fyai_display_images *images = im->images;
+	fy_generic data = im->data;
+	fy_generic_sized_string raw = fy_castp(&data, fy_szstr_empty);
+	unsigned int cw, ch;
+	int cols, nrows;
+
+	if (!fyai_ui_gfx(ctx, &cw, &ch))
+		return NULL;
+	if (im->state == DISPLAY_IMAGE_SOURCE) {
+		im->job = fyai_imgconv_start(display_images_ctx(images),
+					     im->type, raw.data, raw.size,
+					     display_image_converted, im);
+		im->state = im->job ? DISPLAY_IMAGE_CONVERTING :
+				      DISPLAY_IMAGE_FAILED;
+	}
+	/* With no converter the card keeps its text and no more. */
+	if (im->state == DISPLAY_IMAGE_FAILED && !im->nbox)
+		return NULL;
+	if (max_cols > DISPLAY_IMAGE_MAX_COLS)
+		max_cols = DISPLAY_IMAGE_MAX_COLS;
+	if (fyai_gfx_box((unsigned int)im->width, (unsigned int)im->height, cw,
+			 ch, max_cols, DISPLAY_IMAGE_MAX_ROWS, &cols, &nrows))
+		return NULL;
+	im->blank_w = cw ? (int)cw : 8;
+	im->blank_h = ch ? (int)ch : 16;
+	im->used = ++images->clock;
+	return display_image_box(ctx, im, cols, nrows);
+}
+
+/*
+ * Give each image that a row `fyai-media:DIGEST` of @line names, and that the
+ * display holds, a line of its own after that row. Returns the new text, or
+ * NULL when no image is drawn: the card is then rendered as it is.
+ */
+static char *display_card_mark(struct fyai_ctx *ctx, const char *line,
+			       struct card_images *ci)
+{
+	static const char hook[] = "fyai-media:";
+	struct fyai_display_images *images = ctx->screen->images;
+	struct fyai_buf out = {0};
+	struct display_image *im;
+	unsigned int cw, ch;
+	const char *p, *e, *eol, *from = line;
+	char digest[80], mark[32];
+	size_t n;
+
+	ci->n = 0;
+	if (!images || !fyai_ui_gfx(ctx, &cw, &ch))
+		return NULL;
+	display_images_follow(images);
+	for (p = line; ci->n < CARD_IMAGES && (p = strstr(p, hook)); p = eol) {
+		p += sizeof(hook) - 1;
+		e = strchr(p, ')');
+		eol = strchr(p, '\n');
+		if (!eol)
+			eol = p + strlen(p);
+		if (!e || e > eol || (n = (size_t)(e - p)) >= sizeof(digest))
+			continue;
+		memcpy(digest, p, n);
+		digest[n] = '\0';
+		im = display_image_find(images, digest);
+		if (!im)
+			continue;
+		snprintf(mark, sizeof(mark), "\n\n" CARD_MARK "%zu", ci->n);
+		if (fyai_buf_append_data(&out, from, (size_t)(eol - from)) ||
+		    fyai_buf_append(&out, mark))
+			goto err;
+		from = eol;
+		ci->im[ci->n++] = im;
+	}
+	if (!ci->n)
+		return NULL;
+	if (fyai_buf_append(&out, from) || fyai_buf_append_data(&out, "", 1))
+		goto err;
+	return out.data;
+err:
+	fyai_buf_free(&out);
+	ci->n = 0;
+	return NULL;
+}
+
+/*
+ * Replace each line of the rendered card @rb that holds a mark with the rows
+ * of its image, each after the start of the line (the rail of the bubble).
+ * The end of each row takes the ground of the bubble.
+ */
+static void display_card_place(struct fyai_ctx *ctx, struct fyai_buf *rb,
+			       const struct card_images *ci)
+{
+	struct fyai_buf out = {0}, rows = {0};
+	const struct display_box *box;
+	const char *line, *next, *mark, *end = rb->data + rb->len;
+	char *q;
+	unsigned long idx;
+	int r, lead, max_cols, pad;
+	enum fymd_image_align align = markdown_image_align(ctx->cfg);
+
+	for (line = rb->data; line < end; line = next) {
+		next = memchr(line, '\n', (size_t)(end - line));
+		next = next ? next + 1 : end;
+		mark = memmem(line, (size_t)(next - line), CARD_MARK,
+			      strlen(CARD_MARK));
+		idx = mark ? strtoul(mark + strlen(CARD_MARK), &q, 10) : 0;
+		if (!mark || idx >= ci->n) {
+			if (fyai_buf_append_data(&out, line,
+						 (size_t)(next - line)))
+				goto err;
+			continue;
+		}
+		lead = fyai_gfx_cols(line, mark);
+		max_cols = fyai_card_width(ctx) - lead;
+		box = max_cols > 0 ?
+		      display_image_prepare(ctx, ci->im[idx], max_cols) : NULL;
+		pad = box ? fyai_gfx_pad(align, max_cols, box->cols) : 0;
+		/* An image that cannot be placed leaves no row at all. */
+		for (r = 0; box && r < box->rows; r++) {
+			rows.len = 0;
+			if (fyai_buf_append_data(&out, line,
+						 (size_t)(mark - line)) ||
+			    fyai_gfx_spaces(&out, pad) ||
+			    fyai_gfx_row(&out, box->id, r, box->cols) ||
+			    fyai_buf_append(&out, "\x1b[K\x1b[0m\n"))
+				goto err;
+		}
+	}
+	fyai_buf_free(rb);
+	*rb = out;
+	fyai_buf_free(&rows);
+	return;
+err:
+	fyai_buf_free(&out);
+	fyai_buf_free(&rows);
 }
 
 int fyai_render_display_output(struct fyai_ctx *ctx, const char *tag,

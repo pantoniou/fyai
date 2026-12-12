@@ -125,6 +125,9 @@ enum ui_tool_mode {
 enum ui_popup_state { UI_POPUP_HIDDEN, UI_POPUP_COMPACT, UI_POPUP_FULL };
 
 struct fyai_ui {
+	bool gfx;		/* the terminal draws kitty graphics */
+	unsigned int cell_w;	/* pixels of a cell, 0 when unknown */
+	unsigned int cell_h;
 	struct fyai_ctx *ctx;
 	struct fytim *ft;
 	struct fyai_cast *cast;		/* --cast, or /cast: the terminal output */
@@ -4160,6 +4163,13 @@ static void ui_adopt_probe(struct fyai_ctx *ctx, struct fyai_ui *ui,
 		else
 			off |= FYTIM_CAP_SIXEL_GRAPHICS;
 	}
+	ui->gfx = (_Bool)(term->flags & FYPAL_TERM_KITTY_GRAPHICS) &&
+		  (_Bool)(term->flags & FYPAL_TERM_ANSWERED);
+	ctx->screen->gfx_ui = ui->gfx ? ui : NULL;
+	if (term->flags & FYPAL_TERM_CELL_PIXELS) {
+		ui->cell_w = term->cell_width;
+		ui->cell_h = term->cell_height;
+	}
 	rc = fytim_set_caps(ui->ft, on, off);
 	if (rc != FYTIM_OK)
 		fyai_warning(ctx, "cannot set the capabilities the terminal "
@@ -4687,6 +4697,8 @@ void fyai_ui_close(struct fyai_ctx *ctx)
 	ui->pstatus = NULL;
 	fyai_uimodel_unsubscribe(ctx, ui_resume_model, ctx);
 	fyai_resume_report_set_emit(fyai_ctx_app(ctx)->resume, NULL, NULL);
+	fyai_display_images_release(ctx);
+	ctx->screen->gfx_ui = NULL;
 	fytim_destroy(ui->ft);
 	fyai_diag_trace_tap(NULL, NULL);
 	fyai_cast_close(ui->cast);
@@ -5544,6 +5556,31 @@ void fyai_ui_resized(struct fyai_ctx *ctx)
 	ui = ctx->screen->ui;
 	ui_frame_now(ui);
 	ui_rearm(ui);
+}
+
+bool fyai_ui_gfx(const struct fyai_ctx *ctx, unsigned int *cell_w,
+		 unsigned int *cell_h)
+{
+	const struct fyai_ui *ui = ctx && ctx->screen ? ctx->screen->gfx_ui :
+				   NULL;
+
+	if (!ui)
+		return false;
+	*cell_w = ui->cell_w;
+	*cell_h = ui->cell_h;
+	return true;
+}
+
+int fyai_ui_gfx_emit(struct fyai_ctx *ctx, const char *buf, size_t len)
+{
+	struct fyai_ui *ui = ctx && ctx->screen ? ctx->screen->gfx_ui : NULL;
+
+	if (!ui || !ui->ft || fytim_emit(ui->ft, buf, len) != FYTIM_OK)
+		return -1;
+	/* The library taps what it draws, not what the host emits. */
+	if (ui->cast)
+		fyai_cast_output(ui->cast, buf, len);
+	return 0;
 }
 
 int fyai_ui_commit(struct fyai_ctx *ctx, const char *buf, size_t len)
