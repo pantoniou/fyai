@@ -63,6 +63,10 @@
 #define BG_QUERY_BEL	"\x1b]11;?\x07"
 #define SCHEME_QUERY	"\x1b[?2031$p"
 #define SCHEME_REPLY	"\x1b[?2031;2$y"	/* known, off */
+#define GFX_QUERY	"\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\"
+#define GFX_REPLY	"\x1b_Gi=31;OK\x1b\\"
+#define CELL_QUERY	"\x1b[16t"
+#define CELL_REPLY	"\x1b[6;16;8t"	/* a cell of 8 by 16 pixels */
 
 #define READ_CHUNK	65536
 #define POLL_MS		100	/* the longest wait for bytes between two checks */
@@ -177,6 +181,7 @@ struct driver {
 	const char *background;
 	bool background_starting;
 	bool scheme_reports;	/* answer the DECRQM query of mode 2031 */
+	bool graphics;		/* answer the kitty graphics and cell size queries */
 	bool emoji_narrow;
 	const char *snapshot;
 	regex_t *masks;		/* the text that a checkpoint hides */
@@ -357,7 +362,7 @@ static const unsigned char *find_text(const unsigned char *p, size_t len,
 static ssize_t term_read(struct driver *d)
 {
 	static const char *const fixed[] = { CPR_QUERY, DA1_QUERY };
-	const char *queries[5];
+	const char *queries[7];
 	unsigned char chunk[READ_CHUNK], *buf;
 	size_t nq = 0, blen, start = 0, at, best, keep = 0, k, i, qlen;
 	const char *query;
@@ -375,6 +380,10 @@ static ssize_t term_read(struct driver *d)
 	queries[nq++] = fixed[1];
 	if (d->scheme_reports)
 		queries[nq++] = SCHEME_QUERY;
+	if (d->graphics) {
+		queries[nq++] = GFX_QUERY;
+		queries[nq++] = CELL_QUERY;
+	}
 	if (d->background) {
 		queries[nq++] = BG_QUERY_ST;
 		queries[nq++] = BG_QUERY_BEL;
@@ -415,6 +424,10 @@ static ssize_t term_read(struct driver *d)
 			rc = snprintf(reply, sizeof(reply), "%s", DA1_REPLY);
 		else if (!strcmp(query, SCHEME_QUERY))
 			rc = snprintf(reply, sizeof(reply), "%s", SCHEME_REPLY);
+		else if (!strcmp(query, GFX_QUERY))
+			rc = snprintf(reply, sizeof(reply), "%s", GFX_REPLY);
+		else if (!strcmp(query, CELL_QUERY))
+			rc = snprintf(reply, sizeof(reply), "%s", CELL_REPLY);
 		else
 			rc = snprintf(reply, sizeof(reply), "\x1b]11;%s\x1b\\",
 				      d->background);
@@ -1527,7 +1540,7 @@ static int script_load(struct driver *d, const char *path)
 	static const char *const keys[] = {
 		"rows", "cols", "timeout", "wait_timeout", "ready",
 		"background", "background_while_starting", "scheme_reports",
-		"emoji_vs",
+		"graphics", "emoji_vs",
 		"snapshot", "mask", "exit", "steps",
 	};
 	fy_generic doc, key, value, steps, exit, v;
@@ -1595,6 +1608,7 @@ static int script_load(struct driver *d, const char *path)
 	d->background_starting = fy_get(doc, "background_while_starting",
 					false);
 	d->scheme_reports = fy_get(doc, "scheme_reports", false);
+	d->graphics = fy_get(doc, "graphics", false);
 	v = fy_get(doc, "emoji_vs", fy_invalid);
 	if (fy_is_valid(v)) {
 		fyai_error_check(driver_ctx(d), fy_equal(v, "narrow"), err,
