@@ -61,6 +61,33 @@ int fyai_buf_append(struct fyai_buf *buf, const char *text)
 	return fyai_buf_append_data(buf, text, strlen(text));
 }
 
+int fyai_buf_append_utf8(struct fyai_buf *buf, unsigned int cp)
+{
+	char u[4];
+	size_t n;
+
+	if (cp < 0x80) {
+		u[0] = (char)cp;
+		n = 1;
+	} else if (cp < 0x800) {
+		u[0] = (char)(0xC0 | (cp >> 6));
+		u[1] = (char)(0x80 | (cp & 0x3F));
+		n = 2;
+	} else if (cp < 0x10000) {
+		u[0] = (char)(0xE0 | (cp >> 12));
+		u[1] = (char)(0x80 | ((cp >> 6) & 0x3F));
+		u[2] = (char)(0x80 | (cp & 0x3F));
+		n = 3;
+	} else {
+		u[0] = (char)(0xF0 | (cp >> 18));
+		u[1] = (char)(0x80 | ((cp >> 12) & 0x3F));
+		u[2] = (char)(0x80 | ((cp >> 6) & 0x3F));
+		u[3] = (char)(0x80 | (cp & 0x3F));
+		n = 4;
+	}
+	return fyai_buf_append_data(buf, u, n);
+}
+
 int fyai_buf_append_line(struct fyai_buf *buf, const void *data, size_t len)
 {
 	int rc;
