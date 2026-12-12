@@ -159,12 +159,28 @@ read:
 # limits how many one message carries. clipboard_command replaces the helper
 # that /image paste finds, and must write one image to standard output;
 # clipboard_timeout_ms limits how long that helper may run. Zero removes a
-# limit.
+# limit. The terminal draws PNG only: convert makes one of a JPEG, GIF or WebP
+# for the drawing (auto, magick, convert, gm, ffmpeg, dwebp, off, or a shell
+# command that reads the image on standard input and writes a PNG to standard
+# output). convert_size is the most pixels of a side, {size} in a command, and
+# convert_timeout_ms limits how long a converter may run. converters, a list
+# of {name, program, types, command}, replaces the built-in converters of
+# data/converters.yaml. The attachment itself does not change.
+# image_cache_bytes limits the images that the UI keeps to draw a card again.
 media:
   max_bytes: 4194304
   max_per_message: 8
   clipboard_command: ""
   clipboard_timeout_ms: 5000
+  convert: auto
+  convert_size: 2048
+  convert_timeout_ms: 10000
+  # converters:
+  #   - name: rsvg
+  #     program: rsvg-convert
+  #     types: [image/svg+xml]
+  #     command: rsvg-convert -w {size} -f png
+  image_cache_bytes: 33554432
 
 # Sub-agent advisory limits, in milliseconds. timeout_ms applies when neither
 # the call nor persona sets one; max_timeout_ms caps a model-supplied limit.

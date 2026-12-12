@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: MIT
+#
+# The image converters of fyai, tried in this order by media/convert: auto.
+# A terminal draws PNG only, so an image of another type goes through an
+# external program, and fyai links no decoder. `media/converters` of the
+# configuration replaces this list.
+#
+# Each entry names the converter, the program that the probe looks for on
+# PATH, the media types that it reads, and the command. The command is run by
+# `sh -c`, reads the image on standard input, and writes a PNG to standard
+# output, with no file. {size} is media/convert_size, the most pixels of a
+# side. The first frame of an animation is the image.
+- name: magick
+  program: magick
+  types: [image/jpeg, image/gif, image/webp]
+  command: magick -[0] -auto-orient -resize '{size}x{size}>' png:-
+- name: convert
+  program: convert
+  types: [image/jpeg, image/gif, image/webp]
+  command: convert -[0] -auto-orient -resize '{size}x{size}>' png:-
+- name: gm
+  program: gm
+  types: [image/jpeg, image/gif]
+  command: gm convert -[0] -auto-orient -resize '{size}x{size}>' png:-
+- name: ffmpeg
+  program: ffmpeg
+  types: [image/jpeg, image/gif, image/webp]
+  command: >-
+    ffmpeg -v error -i pipe:0 -frames:v 1
+    -vf 'scale=min({size}\,iw):-2' -f image2pipe -c:v png -
+- name: dwebp
+  program: dwebp
+  types: [image/webp]
+  command: dwebp -o - -- -

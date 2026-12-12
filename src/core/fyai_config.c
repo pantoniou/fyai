@@ -545,6 +545,16 @@ static void config_apply_media(struct fyai_cfg *cfg, fy_generic root)
 					      cfg->media_clipboard_command : "");
 	cfg->media_clipboard_timeout_ms = fy_get(media, "clipboard_timeout_ms",
 						 cfg->media_clipboard_timeout_ms);
+	cfg->media_image_cache_bytes = fy_get(media, "image_cache_bytes",
+					      cfg->media_image_cache_bytes);
+	cfg->media_convert = fy_get(media, "convert",
+				    cfg->media_convert ? cfg->media_convert : "auto");
+	cfg->media_convert_size = fy_get(media, "convert_size",
+					 cfg->media_convert_size);
+	cfg->media_converters = fy_get(media, "converters",
+				       cfg->media_converters);
+	cfg->media_convert_timeout_ms = fy_get(media, "convert_timeout_ms",
+					       cfg->media_convert_timeout_ms);
 	cfg->catalog_update_command = fy_get(fy_get(root, "catalog_update"),
 				"command", cfg->catalog_update_command ?
 					   cfg->catalog_update_command : "");
@@ -3336,6 +3346,12 @@ void fyai_config_set_defaults(struct fyai_cfg *cfg)
 	cfg->media_max_per_message = DEFAULT_MEDIA_MAX_PER_MESSAGE;
 	cfg->media_clipboard_command = "";
 	cfg->media_clipboard_timeout_ms = DEFAULT_MEDIA_CLIPBOARD_TIMEOUT_MS;
+	cfg->media_image_cache_bytes = DEFAULT_MEDIA_IMAGE_CACHE_BYTES;
+	cfg->media_convert = "auto";
+	cfg->media_convert_size = DEFAULT_MEDIA_CONVERT_SIZE;
+	cfg->media_converters = fy_invalid;
+	cfg->canned_converters = fy_invalid;
+	cfg->media_convert_timeout_ms = DEFAULT_MEDIA_CONVERT_TIMEOUT_MS;
 	cfg->shell_max_output_tokens = DEFAULT_SHELL_MAX_OUTPUT_TOKENS;
 	cfg->shell_tty = false;
 	cfg->shell_shell = "";

@@ -405,6 +405,8 @@ fyai_embed(FYAI_EMBEDDED_CONFIG_SCHEMA embedded_config_schema.inc
 fyai_embed(FYAI_EMBEDDED_TOOLS embedded_tools.inc data/tools.yaml)
 # Embed the canned decisions: options and deciders (src/core/fyai_decider.c).
 fyai_embed(FYAI_EMBEDDED_DECISIONS embedded_decisions.inc data/decisions.yaml)
+# Embed the built-in image converters (src/core/fyai_imgconv.c).
+fyai_embed(FYAI_EMBEDDED_CONVERTERS embedded_converters.inc data/converters.yaml)
 fyai_embed(FYAI_EMBEDDED_APPARMOR embedded_apparmor.inc data/apparmor.in)
 
 # Embed the page document that the page renderer transcribes.
@@ -608,6 +610,8 @@ set(FYAI_SOURCES
     src/tools/fyai_todo.c
     src/tools/fyai_skill.c
     src/core/fyai_media.c
+    src/core/fyai_cmdjob.c
+    src/core/fyai_imgconv.c
     src/store/fyai_branch.c
     src/store/fyai_query.c
     src/store/fyai_merge.c

@@ -701,6 +701,74 @@ properties:
           Limit the time that the clipboard helper may run. A helper that
           waits for a clipboard no program fills would otherwise hold the
           scene. 0 removes the limit.
+      image_cache_bytes:
+        x-fyai-model: read
+        type: integer
+        minimum: 0
+        default: 33554432
+        description: >-
+          Limit the bytes of the images that the interactive UI keeps to draw
+          a card again. The images drawn longest ago go first, and their cards
+          then show as text. 0 removes the bound.
+      convert:
+        x-fyai-model: hidden
+        type: string
+        default: auto
+        description: >-
+          Make a PNG of a JPEG, GIF or WebP image for the terminal, which
+          draws PNG only. `auto` uses the first converter of the list that is
+          installed and reads the type, the name of a converter picks it,
+          `off` draws no image of those types, and any other value is a shell
+          command of its own that reads the image on standard input and
+          writes a PNG to standard output. The message and what the model
+          reads are not changed.
+      convert_size:
+        x-fyai-model: hidden
+        type: integer
+        minimum: 1
+        default: 2048
+        description: >-
+          The most pixels of a side of the image that a converter writes: the
+          terminal scales the image into a box of a few hundred pixels, so a
+          larger one costs time and bytes. It is `{size}` in a command.
+      converters:
+        x-fyai-model: hidden
+        type: array
+        items:
+          type: object
+          required: [name, program, types, command]
+          additionalProperties: false
+          properties:
+            name:
+              type: string
+              minLength: 1
+              description: What `media/convert` calls the converter.
+            program:
+              type: string
+              minLength: 1
+              description: The program that the probe looks for on PATH.
+            types:
+              type: array
+              items:
+                type: string
+              description: The media types that the converter reads.
+            command:
+              type: string
+              minLength: 1
+              description: >-
+                A shell command that reads the image on standard input and
+                writes a PNG to standard output. `{size}` is
+                `media/convert_size`.
+        description: >-
+          The image converters, in the order that `auto` tries them, in place
+          of the built-in list of `data/converters.yaml`.
+      convert_timeout_ms:
+        x-fyai-model: read
+        type: integer
+        minimum: 0
+        default: 10000
+        description: >-
+          Limit the time that a converter may run. 0 removes the limit.
   serve:
     x-fyai-model: read
     type: object

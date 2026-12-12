@@ -121,6 +121,10 @@ static inline fy_generic fyai_generic_or_null(fy_generic v)
 #define DEFAULT_MEDIA_MAX_PER_MESSAGE 8
 /* How long a clipboard helper may run before the read is refused. */
 #define DEFAULT_MEDIA_CLIPBOARD_TIMEOUT_MS 5000
+#define DEFAULT_MEDIA_CONVERT_TIMEOUT_MS 10000
+/* The most pixels of a side of an image that a converter writes. */
+#define DEFAULT_MEDIA_CONVERT_SIZE 2048
+#define DEFAULT_MEDIA_IMAGE_CACHE_BYTES (32LL * 1024 * 1024)
 /* The bytes/4 rule the context estimator uses, in one place. */
 #define FYAI_BYTES_PER_TOKEN 4
 /* Default rendered rows of a tool result shown in the display view. */
@@ -386,6 +390,15 @@ struct fyai_cfg {
 	/* The program that reads an image out of the clipboard, or NULL. */
 	const char *media_clipboard_command;
 	int media_clipboard_timeout_ms;
+	/* How an image that is not a PNG becomes one for the terminal. */
+	const char *media_convert;
+	int media_convert_size;
+	/* media/converters, or fy_invalid: the built-in list is in force. */
+	fy_generic media_converters;
+	fy_generic canned_converters;	/* the built-in list, parsed on use */
+	int media_convert_timeout_ms;
+	/* The bytes of the images that the display keeps; 0 = no bound. */
+	long long media_image_cache_bytes;
 	int shell_max_output_tokens;	/* default shell output cap (0 = none) */
 	int shell_hard_max_output_tokens; /* cap on a model-requested size */
 	int shell_session_timeout_ms;	/* idle limit of a named session */
