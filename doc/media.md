@@ -173,10 +173,96 @@ same restriction when it attaches the image.
 | `media/max_per_message` | 8 | Attachments of one message. |
 | `media/clipboard_command` | empty | A program that writes image bytes to standard output, in place of the detected one. |
 | `media/clipboard_timeout_ms` | 5000 | Time limit of that program. |
+| `media/convert` | `auto` | How a JPEG, GIF or WebP becomes a PNG for the terminal: `auto`, the name of a converter, `off`, or a shell command of your own that reads the image on standard input and writes a PNG to standard output. |
+| `media/convert_size` | `2048` | The most pixels of a side of the image that a converter writes (`{size}` in a command). |
+| `media/converters` | the built-in list | The converters, in place of the list of `data/converters.yaml`. |
+| `media/convert_timeout_ms` | 10000 | Time limit of the converter. |
+| `media/image_cache_bytes` | 33554432 | Bytes of images that the UI keeps to draw a card again. 0 removes the bound. |
 
 A file above the limit is refused with a cause that names the size and the
 limit. Nothing is downscaled: resampling an image needs a codec, and that is a
 decision of its own.
+
+## Drawing an image
+
+On a terminal that draws kitty graphics, the interactive UI draws an image
+attachment inside the bubble of the card of the message that was just sent,
+under its text row. It does not draw one for a resumed session, in `history`
+or `view`, or in a one-shot run: the card there keeps its text row, as it does
+on every other terminal. fyai links no decoder. The terminal decodes the PNG,
+and another type goes through an external converter first. Only the drawing
+changes: the attachment, the stored bytes and what the model reads stay as
+they were.
+
+The converter runs in the background, on the event loop of the UI, so the
+session does not wait. A grey framed placeholder holds the box while it runs.
+The PNG then takes its place under the same id, in every cell that shows it.
+When no converter makes a PNG, the placeholder is crossed out. With no
+converter at all, the card keeps its text row.
+
+The image is drawn with unicode placeholder cells (`src/front/fyai_gfx.c`), so
+it scrolls and clips like text. The owner
+of the model sends the bytes to the display with the document of the card
+(`fyai_output.c`). The display keeps them by digest in a deduplicating arena
+of its own, for the branch that is shown. A switch to another branch forgets
+them. When the bytes pass `media/image_cache_bytes`, the images drawn longest
+ago go, and their cards show as text.
+
+The theme says where the image stands in the line that is left of it:
+`image.align` is `left`, `center` or `right`. A libfymd4c theme sets it in its
+`image:` section, and a libfypalette theme as the `image.align` parameter,
+which replaces the one of the Markdown theme. The default is `left`; `ember`,
+the default theme, centres. The same alignment applies to the card and to
+`fyai render`.
+
+The box is as large as the image, within 80 columns, the width left in the
+card and 20 rows, with the ratio of the image kept. The id of an image is the
+foreground colour of its cells, and it names the image in one box
+(`fyai_gfx_id()`). A change of the window width that changes the box sends the
+image again for the new box. The rows already in the scrollback keep theirs.
+An image keeps at most four boxes in the terminal: the box drawn longest ago is
+deleted when a fifth comes.
+
+The converters are data. `data/converters.yaml` holds the built-in list, and
+`media/converters` of the configuration replaces it. Each entry has a `name`,
+a `program`, the media `types` that it reads, and a `command`. The command is
+run by `sh -c`: it reads the image on standard input and writes a PNG to
+standard output, so no file is written. `{size}` in it is `media/convert_size`.
+The converters of the built-in list:
+
+| Name | Program | Reads | Command |
+|---|---|---|---|
+| `magick` | `magick` | jpeg gif webp | `magick -[0] -auto-orient -resize '{size}x{size}>' png:-` |
+| `convert` | `convert` | jpeg gif webp | `convert -[0] -auto-orient -resize '{size}x{size}>' png:-` |
+| `gm` | `gm` | jpeg gif | `gm convert -[0] -auto-orient -resize '{size}x{size}>' png:-` |
+| `ffmpeg` | `ffmpeg` | jpeg gif webp | `ffmpeg -v error -i pipe:0 -frames:v 1 -vf 'scale=min({size}\,iw):-2' -f image2pipe -c:v png -` |
+| `dwebp` | `dwebp` | webp | `dwebp -o - -- -` |
+
+A converter for another type is an entry of `media/converters` with that media
+type in `types`, such as `rsvg-convert` for `image/svg+xml`, once the type is
+one that fyai recognises (`fyai_media_type`).
+
+The program of a converter is its probe: it is available when an executable of
+that name is on `PATH` (`fyai_imgconv_available()`). `auto` takes the first
+converter, in the order of the list, that is available and reads the type. A
+name in `media/convert` takes that converter only, and another value is a
+command of your own: it needs no entry in the list. The first frame of an
+animation is the image. The commands run as jobs of the event loop
+(`src/core/fyai_cmdjob.c`): the image goes to the standard input in the
+background, and `media/convert_timeout_ms` kills a command that runs past it.
+
+### `fyai render`
+
+`fyai render` draws the images of a document on the same terminals
+(`src/front/fyai_mdimage.c`), in the interactive UI or not. An image is drawn when it is alone on its line,
+also in a list item or a quote, and names a local file, relative to the
+directory of the document (the working directory for standard input). Nothing
+fetches: a target with a scheme stays as its text, as does an image inside
+a line of text, a table, a fenced block or a comment, a file that cannot be read, and one
+above `media/max_bytes`. A document takes at most 32 images. The output must
+be a terminal, and `display/markdown` must be on; the input can be a pipe.
+`render` runs without the arena, so it takes its settings from the
+configuration files, not from `--set`.
 
 ## The clipboard
 

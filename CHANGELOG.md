@@ -4,6 +4,21 @@
 
 ### Added
 
+- **Images in the terminal.** On a terminal that draws kitty graphics, the
+  interactive UI draws an image attachment inside the bubble of the message
+  that was just sent, as unicode placeholder cells, so it scrolls and clips
+  like text. A resumed session, `history` and one-shot runs keep the text row.
+  fyai sends a PNG as it is. A JPEG, GIF or WebP goes through an external
+  converter (`magick`, `convert`, `gm`, `ffmpeg` or `dwebp`, whichever is
+  installed) that runs in the background behind a placeholder: see
+  `media/convert`, `media/convert_size`, `media/converters`,
+  `media/convert_timeout_ms` and
+  `media/image_cache_bytes`. The attachment and what the model reads do not
+  change. The pty driver has a `graphics` key for tests. `fyai render` draws
+  the local images of a document too: an image that is alone on its line.
+  The theme says where an image stands: `image.align` is `left`, `center` or
+  `right`, and `ember` centres.
+
 - `/kill --all` stops the shell sessions, sub-agents, monitors, background
   commands, daemons and model-started event sources at once. `/kill NAME` now
   stops a monitor or background command too, and the model is told.

@@ -87,7 +87,9 @@ Read Markdown from a file, or from standard input when no file is
 given or the file is `-`, and write it with the renderer of fyai: the
 theme, the tables, the fenced code, and the `mermaid` diagrams of the
 display configuration. With `display/markdown` off, the source is
-written as it is.
+written as it is. On a terminal that draws kitty graphics, an image
+that is alone on its line and names a local file is drawn; the path is
+relative to the file. See `media/convert` for a JPEG, GIF or WebP.
 
 
 ### Arguments
