@@ -57,6 +57,14 @@ if not re.search(r"\x1b\[1m(\x1b\[[0-9;]*m)*image: PNG 1024x768", data):
     raise SystemExit("no bold row in the capture")
 EOF
 
+# No graphics in this terminal: nothing is sent and no placeholder is drawn.
+"$PYTHON" -I - "$TEST_DIR/pty.out" <<'EOF' || fail "an image was drawn without graphics"
+import sys
+data = open(sys.argv[1], "rb").read().decode("utf-8", "replace")
+if "\x1b_Ga=T" in data or "\U0010EEEE" in data:
+    raise SystemExit("graphics in the capture")
+EOF
+
 # The row is the alt text and the digest; the model got the native part.
 assert_request 0 'any(p.get("type") == "input_text" and p.get("text") == "what is this?" for p in r["body"]["input"][-1]["content"] if isinstance(p, dict))'
 assert_request 0 'any(p.get("type") == "input_image" for p in r["body"]["input"][-1]["content"] if isinstance(p, dict))'
