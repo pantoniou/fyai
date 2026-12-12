@@ -67,6 +67,11 @@ const struct fypal_term *fyai_terminal_probe(struct fyai_cfg *cfg);
 /* Where the theme puts an image in a line: image.align of the theme, or of
  * its palette. FYMD_IMG_LEFT when no renderer can be made. */
 enum fymd_image_align markdown_image_align(const struct fyai_cfg *cfg);
+/*
+ * The same for a run that only writes: the input can be a pipe, as the probe
+ * reads its replies from the controlling terminal.
+ */
+const struct fypal_term *fyai_terminal_probe_output(struct fyai_cfg *cfg);
 
 /*
  * The terminal reported a change of colour scheme, @light or dark. Record it

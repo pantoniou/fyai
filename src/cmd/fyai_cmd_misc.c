@@ -19,6 +19,7 @@
 
 #include "fyai.h"
 #include "fyai_history.h"
+#include "fyai_mdimage.h"
 #include "fyai_transport_boot.h"
 #include "fyai_cmd.h"
 #include "fyai_cmd_int.h"
@@ -751,7 +752,8 @@ int fyai_cmd_title(struct fyai_cmd_call *call, fy_generic *result)
 int fyai_cmd_render(struct fyai_cmd_call *call, fy_generic *result)
 {
 	const char *file = fyai_cmd_arg_str(call, "file");
-	char *md;
+	char *md, *dir = NULL;
+	int rc;
 
 	if (fy_str_empty(file) || !strcmp(file, "-"))
 		md = read_all_stdin();
@@ -760,10 +762,21 @@ int fyai_cmd_render(struct fyai_cmd_call *call, fy_generic *result)
 	fyai_error_check(fyai_cmd_call_ctx(call), md, err,
 			 "render: cannot read %s", fy_str_empty(file) ||
 			 !strcmp(file, "-") ? "standard input" : file);
-	*result = fy_value(call->gb, (const char *)md);
+	/* Draw the images of a document on a terminal that can. A relative
+	 * target is relative to the file. */
+	rc = 0;
+	if (call->format == FYAI_CMD_OUT_MARKDOWN) {
+		if (!fy_str_empty(file) && strrchr(file, '/'))
+			dir = strndup(file, strrchr(file, '/') - file + 1);
+		rc = fyai_mdimage_render(fyai_cmd_call_ctx(call), md, dir);
+		free(dir);
+	}
+	*result = rc ? fy_invalid : fy_value(call->gb, (const char *)md);
 	free(md);
-	fyai_error_check(fyai_cmd_call_ctx(call), fy_is_valid(*result), err,
-			 "render: cannot keep the Markdown text");
+	fyai_error_check(fyai_cmd_call_ctx(call), rc >= 0, err,
+			 "render: cannot write the document");
+	fyai_error_check(fyai_cmd_call_ctx(call), rc || fy_is_valid(*result),
+			 err, "render: cannot keep the Markdown text");
 	return 0;
 err:
 	return -1;

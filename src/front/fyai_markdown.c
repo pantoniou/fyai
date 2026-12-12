@@ -704,13 +704,16 @@ static const char *markdown_emulated_variant(void)
 	return v && (!strcmp(v, "dark") || !strcmp(v, "light")) ? v : NULL;
 }
 
-const struct fypal_term *fyai_terminal_probe(struct fyai_cfg *cfg)
+static const struct fypal_term *terminal_probe(struct fyai_cfg *cfg,
+					       bool need_input)
 {
 	struct fypal_probe *probe;
 	char buf[256], *p;
 	size_t n;
 
-	if (cfg->terminal_probed)
+	/* A probe that skipped the input can still run for the output. */
+	if (cfg->terminal_probed &&
+	    (need_input || (cfg->terminal.flags & FYPAL_TERM_PROBED)))
 		return &cfg->terminal;
 	cfg->terminal_probed = true;
 	memset(&cfg->terminal, 0, sizeof(cfg->terminal));
@@ -724,7 +727,7 @@ const struct fypal_term *fyai_terminal_probe(struct fyai_cfg *cfg)
 	 * machine gives it, and nothing answers there: the probe would wait for
 	 * its time limit.
 	 */
-	if (!isatty(STDIN_FILENO) || !isatty(STDOUT_FILENO))
+	if ((need_input && !isatty(STDIN_FILENO)) || !isatty(STDOUT_FILENO))
 		return &cfg->terminal;
 	probe = fypal_probe_create();
 	if (!probe) {
@@ -746,6 +749,16 @@ const struct fypal_term *fyai_terminal_probe(struct fyai_cfg *cfg)
 	}
 	fypal_probe_destroy(probe);
 	return &cfg->terminal;
+}
+
+const struct fypal_term *fyai_terminal_probe(struct fyai_cfg *cfg)
+{
+	return terminal_probe(cfg, true);
+}
+
+const struct fypal_term *fyai_terminal_probe_output(struct fyai_cfg *cfg)
+{
+	return terminal_probe(cfg, false);
 }
 
 /*
