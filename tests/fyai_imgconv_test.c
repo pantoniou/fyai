@@ -154,6 +154,22 @@ int imgconv_command(void)
 	cmd = fyai_imgconv_command("dwebp -o - -- -", &a);
 	expect_str("no size", cmd, "dwebp -o - -- -");
 	free(cmd);
+	cmd = fyai_imgconv_command("b {wait_ms} {source} {x}", &a);
+	expect_str("source empty", cmd, "b 2000 '' {x}");
+	free(cmd);
+	a.source = "file:///a b";
+	cmd = fyai_imgconv_command("b {source}", &a);
+	expect_str("source quoted", cmd, "b 'file:///a b'");
+	free(cmd);
+	cmd = fyai_imgconv_command("b {network}|{file_access}", &a);
+	expect_int("no network option", cmd && strstr(cmd, "host-resolver") &&
+		   cmd[strlen(cmd) - 1] == '|', 1);
+	free(cmd);
+	a.network = true;
+	a.file_access = true;
+	cmd = fyai_imgconv_command("b {network}|{file_access}", &a);
+	expect_str("open", cmd, "b |--allow-file-access-from-files");
+	free(cmd);
 	expect_int("null", fyai_imgconv_command(NULL, &a) == NULL, 1);
 	return failures;
 }

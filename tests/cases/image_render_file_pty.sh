@@ -120,6 +120,20 @@ steps:
   - wait: no converter makes an image
 PTY
 
+# A URL is refused unless media/render_network is on.
+if "$FYAI_BIN" --config "$TEST_DIR/render.yaml" render https://example.invalid/ \
+    >"$TEST_DIR/url.out" 2>&1; then
+    fail "a URL was drawn without media/render_network"
+fi
+grep -q -e "--network" "$TEST_DIR/url.out" || fail "no hint for the URL"
+
+# --network lifts the refusal: the next error is the missing terminal.
+"$FYAI_BIN" --config "$TEST_DIR/render.yaml" render --network https://example.invalid/ \
+    >"$TEST_DIR/url.out" 2>&1 || true
+if grep -q -e "--network or" "$TEST_DIR/url.out"; then
+    fail "--network did not allow the URL"
+fi
+
 # No graphics on the terminal: an error, and none of the bytes.
 pty_run "$TEST_DIR/plain.out" "$FYAI_BIN" --theme dark --config "$TEST_DIR/render.yaml" \
     render "$TEST_DIR/picture" <<'PTY'
