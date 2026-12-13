@@ -72,6 +72,54 @@ run_image "\"$FYAI_BIN\" --theme dark --config \"$TEST_DIR/convert.yaml\" render
   - wait-raw: \"_Ga=T,U=1,f=100,\""
 check "a converted file"
 
+# An SVG and a page have no size until a converter makes a PNG of them, which
+# the stand-in does. The converter is asked for the type of the document.
+printf '<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3"/>\n' \
+    >"$TEST_DIR/vector"
+printf '<!DOCTYPE html>\n<html><body><p>page</p></body></html>\n' \
+    >"$TEST_DIR/page"
+cat >"$TEST_DIR/doc.yaml" <<CONF
+display:
+  markdown: true
+media:
+  convert: "cat '$TEST_DIR/picture'"
+CONF
+for kind in vector page; do
+    run_image "\"$FYAI_BIN\" --theme dark --config \"$TEST_DIR/doc.yaml\" render \"$TEST_DIR/$kind\"" \
+        "  - wait-raw: \"_Ga=T,U=1,f=100,\""
+    check "the $kind"
+done
+
+# The real converter of the built-in list, when one is installed.
+if command -v convert >/dev/null || command -v magick >/dev/null ||
+   command -v rsvg-convert >/dev/null; then
+    run_image "\"$FYAI_BIN\" --theme dark --config \"$TEST_DIR/render.yaml\" render \"$TEST_DIR/vector\"" \
+        "  - wait-raw: \"_Ga=T,U=1,f=100,\""
+    check "a real SVG"
+fi
+
+# No converter: an error, and the source is not written.
+cat >"$TEST_DIR/off.yaml" <<CONF
+display:
+  markdown: true
+media:
+  convert: "off"
+CONF
+pty_run "$TEST_DIR/off.out" "$FYAI_BIN" --theme dark --config "$TEST_DIR/off.yaml" \
+    render "$TEST_DIR/vector" <<'PTY'
+rows: 40
+cols: 100
+graphics: true
+timeout: 30
+wait_timeout: 15
+ready: "no converter makes an image"
+exit:
+  status: 1
+  send: false
+steps:
+  - wait: no converter makes an image
+PTY
+
 # No graphics on the terminal: an error, and none of the bytes.
 pty_run "$TEST_DIR/plain.out" "$FYAI_BIN" --theme dark --config "$TEST_DIR/render.yaml" \
     render "$TEST_DIR/picture" <<'PTY'

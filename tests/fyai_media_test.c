@@ -25,6 +25,7 @@
 #include "fyai_test_diag.h"
 
 FYAI_TEST_ENTRY(media, sniff_types, media_sniff_types)
+FYAI_TEST_ENTRY(media, sniff_documents, media_sniff_documents)
 FYAI_TEST_ENTRY(media, dimensions, media_dimensions)
 FYAI_TEST_ENTRY(media, type_names, media_type_names)
 FYAI_TEST_ENTRY(media, content_parts, media_content_parts)
@@ -100,6 +101,31 @@ int media_sniff_types(void)
 	FYAI_TCHECK(rc < 0 && errno == ENOTSUP);
 	rc = fyai_media_sniff(NULL, 0, &type);
 	FYAI_TCHECK(rc < 0 && errno == ENOTSUP);
+	return 0;
+}
+
+#define SNIFF_DOC(text) fyai_media_sniff_document(text, strlen(text))
+
+/* An SVG and a page are found by their text, in any case, after blanks. */
+int media_sniff_documents(void)
+{
+	const char *svg = "image/svg+xml", *html = "text/html";
+
+	FYAI_TCHECK(!strcmp(SNIFF_DOC("<svg width=\"1\"/>"), svg));
+	FYAI_TCHECK(!strcmp(SNIFF_DOC("  \n<SVG/>"), svg));
+	FYAI_TCHECK(!strcmp(SNIFF_DOC("\xef\xbb\xbf<svg/>"), svg));
+	FYAI_TCHECK(!strcmp(SNIFF_DOC("<?xml version=\"1.0\"?>\n<!-- a -->\n<svg/>"),
+			    svg));
+	FYAI_TCHECK(!strcmp(SNIFF_DOC("<!DOCTYPE html>\n<p>x</p>"), html));
+	FYAI_TCHECK(!strcmp(SNIFF_DOC("<html><body></body></html>"), html));
+	/* XML that is not an SVG, Markdown, text and nothing are neither. */
+	FYAI_TCHECK(!SNIFF_DOC("<?xml version=\"1.0\"?><feed/>"));
+	FYAI_TCHECK(!SNIFF_DOC("# Title\n\n<svg/>"));
+	FYAI_TCHECK(!SNIFF_DOC("<p>a fragment</p>"));
+	FYAI_TCHECK(!SNIFF_DOC("hello"));
+	FYAI_TCHECK(!fyai_media_sniff_document(NULL, 0));
+	/* A raster image is not a document. */
+	FYAI_TCHECK(!fyai_media_sniff_document(png_head, sizeof(png_head)));
 	return 0;
 }
 
