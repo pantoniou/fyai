@@ -753,18 +753,36 @@ int fyai_cmd_render(struct fyai_cmd_call *call, fy_generic *result)
 {
 	const char *file = fyai_cmd_arg_str(call, "file");
 	char *md, *dir = NULL;
+	size_t len = 0;
 	int rc;
 
 	if (fy_str_empty(file) || !strcmp(file, "-"))
-		md = read_all_stdin();
-	else
-		md = read_text_file(file);
+		md = read_stdin_bytes(&len);
+	else {
+		md = read_file_bytes(file, 0, 0, &len, NULL);
+		if (!md)
+			md = read_text_file(file);	/* a pipe, say */
+	}
 	fyai_error_check(fyai_cmd_call_ctx(call), md, err,
 			 "render: cannot read %s", fy_str_empty(file) ||
 			 !strcmp(file, "-") ? "standard input" : file);
+	/* Draw an image as it is, as `kitten icat` does. */
+	if (call->format == FYAI_CMD_OUT_MARKDOWN && !fy_str_empty(file) &&
+	    strcmp(file, "-"))
+		url = fyai_mdimage_file_url(file);
+	rc = call->format == FYAI_CMD_OUT_MARKDOWN ?
+	     fyai_mdimage_show(fyai_cmd_call_ctx(call), md, len) : 0;
+	if (rc < 0) {
+		free(md);
+		return -1;
+	}
+	if (rc > 0) {
+		free(md);
+		*result = fy_invalid;
+		return 0;
+	}
 	/* Draw the images of a document on a terminal that can. A relative
 	 * target is relative to the file. */
-	rc = 0;
 	if (call->format == FYAI_CMD_OUT_MARKDOWN) {
 		if (!fy_str_empty(file) && strrchr(file, '/'))
 			dir = strndup(file, strrchr(file, '/') - file + 1);

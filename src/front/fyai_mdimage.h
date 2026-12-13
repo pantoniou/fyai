@@ -32,4 +32,12 @@ bool fyai_mdimage_line(const char *line, size_t len, size_t *prefix,
 int fyai_mdimage_render(struct fyai_ctx *ctx, const char *md,
 			const char *dir);
 
+/*
+ * Draw the image that the @len bytes at @data hold, as `kitten icat` does,
+ * through a converter when the terminal cannot draw its type. Returns 1 when
+ * it was drawn, 0 when the bytes are not an image and the caller treats them
+ * as text, -1 on an error, which is reported.
+ */
+int fyai_mdimage_show(struct fyai_ctx *ctx, const void *data, size_t len);
+
 #endif /* FYAI_MDIMAGE_H */

@@ -994,6 +994,11 @@ int raise_stack(size_t bytes, char **argv)
  * where stdin may be a non-seekable pipe). Returns NULL on error. */
 char *read_all_stdin(void)
 {
+	return read_stdin_bytes(NULL);
+}
+
+char *read_stdin_bytes(size_t *lenp)
+{
 	size_t cap = 4096, len = 0;
 	char *buf = malloc(cap);
 	char *grown;
@@ -1021,6 +1026,8 @@ char *read_all_stdin(void)
 		len += (size_t)r;
 	}
 	buf[len] = '\0';
+	if (lenp)
+		*lenp = len;
 	return buf;
 }
 

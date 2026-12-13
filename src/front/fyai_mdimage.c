@@ -4,6 +4,7 @@
  * Copyright (c) 2026 Pantelis Antoniou <pantelis.antoniou@konsulko.com>
  * SPDX-License-Identifier: MIT
  */
+#define FYAI_MODULE FYAIEM_DISPLAY
 #include "config.h"
 #include <ctype.h>
 #include <fcntl.h>
@@ -160,12 +161,36 @@ static bool mdimage_has_scheme(const char *src)
 	return i > 1 && src[i] == ':';
 }
 
+/* Take the bytes and the size of @image into @im. 0, or -1. */
+static int mdimage_fill(struct mdimage *im, struct fyai_media_image *image)
+{
+	fy_generic_sized_string raw;
+
+	raw = fy_castp(&image->data, fy_szstr_empty);
+	im->width = image->width;
+	im->height = image->height;
+	im->type = image->type;
+	memcpy(im->digest, image->digest, sizeof(im->digest));
+	if (image->type == FYAI_MEDIA_TYPE_PNG) {
+		im->b64 = fyai_base64_encode((const unsigned char *)raw.data,
+					     raw.size);
+		if (!im->b64)
+			return -1;
+	} else {
+		im->source = malloc(raw.size);
+		if (!im->source)
+			return -1;
+		memcpy(im->source, raw.data, raw.size);
+		im->source_len = raw.size;
+	}
+	return im->width && im->height ? 0 : -1;
+}
+
 /* Load the file that @src names into @im, as a PNG. 0, or -1. */
 static int mdimage_load(struct fyai_ctx *ctx, const char *dir,
 			const char *src, struct mdimage *im)
 {
 	struct fyai_media_image image = {0};
-	fy_generic_sized_string raw;
 	struct fy_generic_builder *gb;
 	char *path = NULL, *full = NULL;
 	int fd = -1, rc = -1;
@@ -190,25 +215,7 @@ static int mdimage_load(struct fyai_ctx *ctx, const char *dir,
 				  (uint64_t)ctx->cfg->media_max_bytes : 0,
 				  NULL, NULL, &image))
 		goto out;
-	raw = fy_castp(&image.data, fy_szstr_empty);
-	im->width = image.width;
-	im->height = image.height;
-	im->type = image.type;
-	memcpy(im->digest, image.digest, sizeof(im->digest));
-	if (image.type == FYAI_MEDIA_TYPE_PNG) {
-		im->b64 = fyai_base64_encode((const unsigned char *)raw.data,
-					     raw.size);
-		if (!im->b64)
-			goto out;
-	} else {
-		im->source = malloc(raw.size);
-		if (!im->source)
-			goto out;
-		memcpy(im->source, raw.data, raw.size);
-		im->source_len = raw.size;
-	}
-	if (im->width && im->height)
-		rc = 0;
+	rc = mdimage_fill(im, &image);
 out:
 	if (rc) {
 		free(im->b64);
@@ -234,6 +241,24 @@ static int mdimage_width(const struct fyai_cfg *cfg)
 	if (!ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) && ws.ws_col)
 		return ws.ws_col;
 	return MDIMAGE_MAX_COLS;
+}
+
+/*
+ * Whether the output is a terminal that draws kitty graphics; @cwp and @chp
+ * are the pixels of its cell, or 0.
+ */
+static bool mdimage_term(struct fyai_ctx *ctx, unsigned int *cwp,
+			 unsigned int *chp)
+{
+	const struct fypal_term *term;
+
+	term = fyai_terminal_probe_output(ctx->cfg);
+	if (!(term->flags & FYPAL_TERM_KITTY_GRAPHICS) ||
+	    !(term->flags & FYPAL_TERM_ANSWERED))
+		return false;
+	*cwp = term->flags & FYPAL_TERM_CELL_PIXELS ? term->cell_width : 0;
+	*chp = term->flags & FYPAL_TERM_CELL_PIXELS ? term->cell_height : 0;
+	return true;
 }
 
 /*
@@ -362,6 +387,21 @@ static void mdimage_converted(void *userdata, const void *png, size_t len)
 	fyai_buf_free(&send);
 }
 
+/*
+ * Add to @send what puts @im in the terminal: its PNG, or a blank when a
+ * converter makes the PNG, which then starts. 0, or -1.
+ */
+static int mdimage_transmit(struct fyai_ctx *ctx, struct fyai_buf *send,
+			    struct mdimage *im)
+{
+	if (im->b64)
+		return fyai_gfx_transmit(send, im->id, im->b64,
+					 strlen(im->b64), im->cols, im->rows);
+	im->job = fyai_imgconv_start(ctx, im->type, im->source,
+				     im->source_len, mdimage_converted, im);
+	return !im->job || mdimage_blank(send, im, false) ? -1 : 0;
+}
+
 /* Run the loop until no conversion is left. */
 static void mdimage_wait(struct fyai_ctx *ctx, const struct mdimage *im,
 			 size_t n)
@@ -381,7 +421,6 @@ int fyai_mdimage_render(struct fyai_ctx *ctx, const char *md,
 			const char *dir)
 {
 	struct fyai_buf src = {0}, body = {0}, send = {0};
-	const struct fypal_term *term;
 	struct mdimage im[MDIMAGE_MAX] = {0};
 	char *text = NULL, *line, *next, *end, *mark, *p;
 	unsigned long idx;
@@ -394,12 +433,8 @@ int fyai_mdimage_render(struct fyai_ctx *ctx, const char *md,
 	if (!ctx || !md || !ctx->cfg->markdown || !strstr(md, "![") ||
 	    strstr(md, MDIMAGE_MARK))
 		return 0;
-	term = fyai_terminal_probe_output(ctx->cfg);
-	if (!(term->flags & FYPAL_TERM_KITTY_GRAPHICS) ||
-	    !(term->flags & FYPAL_TERM_ANSWERED))
+	if (!mdimage_term(ctx, &cw, &ch))
 		return 0;
-	cw = term->flags & FYPAL_TERM_CELL_PIXELS ? term->cell_width : 0;
-	ch = term->flags & FYPAL_TERM_CELL_PIXELS ? term->cell_height : 0;
 
 	n = mdimage_mark(ctx, md, dir, &src, im);
 	if (!n)
@@ -465,17 +500,7 @@ int fyai_mdimage_render(struct fyai_ctx *ctx, const char *md,
 			;
 		if (j < i)
 			continue;
-		if (im[i].b64) {
-			if (fyai_gfx_transmit(&send, im[i].id, im[i].b64,
-					      strlen(im[i].b64), im[i].cols,
-					      im[i].rows))
-				goto out;
-			continue;
-		}
-		im[i].job = fyai_imgconv_start(ctx, im[i].type, im[i].source,
-					       im[i].source_len,
-					       mdimage_converted, &im[i]);
-		if (!im[i].job || mdimage_blank(&send, &im[i], false))
+		if (mdimage_transmit(ctx, &send, &im[i]))
 			goto out;
 	}
 	if (fyai_buf_append_data(&send, body.data, body.len) ||
@@ -493,6 +518,61 @@ out:
 	free(text);
 	fyai_buf_free(&src);
 	fyai_buf_free(&body);
+	fyai_buf_free(&send);
+	return rc;
+}
+
+/* The most rows of an image that fills the terminal, and its size without one. */
+#define MDIMAGE_SHOW_ROWS	24
+
+int fyai_mdimage_show(struct fyai_ctx *ctx, const void *data, size_t len)
+{
+	struct fyai_media_image image = {0};
+	struct fyai_buf send = {0};
+	struct fy_generic_builder *gb;
+	struct mdimage im = {0};
+	enum fyai_media_type type;
+	struct winsize ws;
+	unsigned int cw, ch;
+	int rc = -1, width, rows;
+
+	if (!ctx || !data || fyai_media_sniff(data, len, &type) ||
+	    !fyai_media_type_is_image(type))
+		return 0;
+	if (!mdimage_term(ctx, &cw, &ch)) {
+		fyai_error(ctx, "render: the terminal does not draw images");
+		return -1;
+	}
+	gb = fyai_ctx_transient_gb(ctx);
+	if (!gb || fyai_media_image_bytes(ctx, gb, data, len, NULL, NULL,
+					  &image) || mdimage_fill(&im, &image)) {
+		fyai_error(ctx, "render: cannot read the image");
+		goto out;
+	}
+	width = mdimage_width(ctx->cfg);
+	rows = !ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) && ws.ws_row > 1 ?
+	       ws.ws_row - 1 : MDIMAGE_SHOW_ROWS;
+	if (fyai_gfx_box(im.width, im.height, cw, ch, width, rows, &im.cols,
+			 &im.rows))
+		goto out;
+	im.pad = fyai_gfx_pad(markdown_image_align(ctx->cfg), width, im.cols);
+	im.id = fyai_gfx_id(im.digest, im.cols, im.rows);
+	im.cw = cw ? (int)cw : 8;
+	im.ch = ch ? (int)ch : 16;
+	im.ctx = ctx;
+	if (!im.id || mdimage_transmit(ctx, &send, &im) ||
+	    mdimage_rows(&send, &im, "", "") ||
+	    fyai_buf_append_data(&send, "", 1))
+		goto out;
+	if (fyai_result(ctx, "%s", send.data) < 0)
+		goto out;
+	mdimage_wait(ctx, &im, 1);
+	rc = 1;
+out:
+	fyai_imgconv_cancel(im.job);
+	free(im.source);
+	free(im.b64);
+	fyai_media_image_release(&image);
 	fyai_buf_free(&send);
 	return rc;
 }

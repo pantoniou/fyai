@@ -273,6 +273,10 @@ commands:
       written as it is. On a terminal that draws kitty graphics, an image
       that is alone on its line and names a local file is drawn; the path is
       relative to the file. See `media/convert` for a JPEG, GIF or WebP.
+      A file that is an image, found by its bytes and not its name, is drawn
+      as the whole output, scaled to the terminal, as `kitten icat` does; it
+      goes through the converter when it is not a PNG. That needs a terminal
+      that draws kitty graphics.
     surfaces: [cli]
     handler: render
     flags: [no-storage]
@@ -281,13 +285,15 @@ commands:
         text: show a file as the conversation shows an answer
       - args: render - <<< '# Title'
         text: render Markdown from standard input
+      - args: render photo.jpg
+        text: draw an image in the terminal
     arguments:
       type: object
       additionalProperties: false
       properties:
         file:
           type: string
-          description: the Markdown file (default standard input)
+          description: the Markdown file or the image (default standard input)
           x-fyai-positional: 0
           x-fyai-meta: FILE
           x-fyai-complete: file

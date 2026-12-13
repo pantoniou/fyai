@@ -209,6 +209,8 @@ int fyai_exec_self(const char *const argv[]);
 int raise_stack(size_t bytes, char **argv);
 
 char *read_all_stdin(void);
+/* The same, and *@lenp is the length: the bytes may hold NUL. */
+char *read_stdin_bytes(size_t *lenp);
 
 /* >= 0 index in set, -1 not found */
 int str_in_set(const char *v, const char *const *opts);
