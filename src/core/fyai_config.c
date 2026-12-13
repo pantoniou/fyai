@@ -555,6 +555,12 @@ static void config_apply_media(struct fyai_cfg *cfg, fy_generic root)
 				       cfg->media_converters);
 	cfg->media_convert_timeout_ms = fy_get(media, "convert_timeout_ms",
 					       cfg->media_convert_timeout_ms);
+	cfg->media_render_network = fy_get(media, "render_network",
+					   cfg->media_render_network);
+	cfg->media_render_file_access = fy_get(media, "render_file_access",
+					       cfg->media_render_file_access);
+	cfg->media_render_wait_ms = fy_get(media, "render_wait_ms",
+					   cfg->media_render_wait_ms);
 	cfg->catalog_update_command = fy_get(fy_get(root, "catalog_update"),
 				"command", cfg->catalog_update_command ?
 					   cfg->catalog_update_command : "");
@@ -3352,6 +3358,9 @@ void fyai_config_set_defaults(struct fyai_cfg *cfg)
 	cfg->media_converters = fy_invalid;
 	cfg->canned_converters = fy_invalid;
 	cfg->media_convert_timeout_ms = DEFAULT_MEDIA_CONVERT_TIMEOUT_MS;
+	cfg->media_render_network = false;
+	cfg->media_render_file_access = false;
+	cfg->media_render_wait_ms = DEFAULT_MEDIA_RENDER_WAIT_MS;
 	cfg->shell_max_output_tokens = DEFAULT_SHELL_MAX_OUTPUT_TOKENS;
 	cfg->shell_tty = false;
 	cfg->shell_shell = "";

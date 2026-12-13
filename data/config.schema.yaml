@@ -731,6 +731,32 @@ properties:
           The most pixels of a side of the image that a converter writes: the
           terminal scales the image into a box of a few hundred pixels, so a
           larger one costs time and bytes. It is `{size}` in a command.
+      render_network:
+        x-fyai-model: hidden
+        type: boolean
+        default: false
+        description: >-
+          Let `fyai render` open a URL and let a page that it draws load from
+          the network. Off, a URL is refused and the browser is told to resolve
+          no host but localhost. That is a request to the browser, not a
+          boundary: `fyai render` does not run in the sandbox, so a page runs
+          with your rights. Draw only pages that you trust.
+      render_file_access:
+        x-fyai-model: hidden
+        type: boolean
+        default: false
+        description: >-
+          Let the scripts of a page that `fyai render` draws from a file read
+          other local files, as an application that loads its modules or its
+          data over `file:` needs. The page is trusted with them.
+      render_wait_ms:
+        x-fyai-model: hidden
+        type: integer
+        minimum: 0
+        default: 3000
+        description: >-
+          How long a page that `fyai render` draws may run, in the time of the
+          page, before the picture is taken. It is `{wait_ms}` in a command.
       converters:
         x-fyai-model: hidden
         type: array

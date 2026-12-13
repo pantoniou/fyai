@@ -278,7 +278,11 @@ commands:
       goes through the converter when it is not a PNG. An SVG and an HTML
       page are drawn too, by what they hold: a converter makes the PNG
       (`rsvg-convert` or ImageMagick, and a headless Chrome or Chromium). That
-      needs a terminal that draws kitty graphics.
+      needs a terminal that draws kitty graphics. A page is opened where it
+      is, so what it names loads: a file or a directory (its `index.html`) as
+      a `file:` URL, and a URL with `--network` or `media/render_network`. `render` is not
+      sandboxed: the page runs with your rights, so draw only pages that you
+      trust.
     surfaces: [cli]
     handler: render
     flags: [no-storage]
@@ -289,6 +293,8 @@ commands:
         text: render Markdown from standard input
       - args: render photo.jpg
         text: draw an image in the terminal
+      - args: render --network https://example.com
+        text: draw a web page
       - args: render diagram.svg
         text: draw an SVG, or an HTML page, in the terminal
     arguments:
@@ -297,10 +303,14 @@ commands:
       properties:
         file:
           type: string
-          description: the Markdown file or the image (default standard input)
+          description: the Markdown file, image, page or URL (default standard input)
           x-fyai-positional: 0
           x-fyai-meta: FILE
           x-fyai-complete: file
+        network:
+          type: boolean
+          description: let a page load from the network, and open a URL
+          x-fyai-surfaces: [cli]
 
   - command: branch
     title: list, create, and manage branches

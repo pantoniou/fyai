@@ -111,26 +111,56 @@ bool fyai_imgconv_available(const struct fyai_imgconv *c)
 	return false;
 }
 
-char *fyai_imgconv_command(const char *command, unsigned int size)
+/* The option of a browser that resolves no host but the local one. */
+#define IMGCONV_NO_NETWORK \
+	"--host-resolver-rules='MAP * ~NOTFOUND , EXCLUDE localhost'"
+#define IMGCONV_FILE_ACCESS "--allow-file-access-from-files"
+
+/* Append what the placeholder @name stands for. 0, or -1 when none. */
+static int imgconv_placeholder(struct fyai_buf *b, const char *name,
+			       const struct fyai_imgconv_args *a)
+{
+	char digits[16];
+
+	if (!strcmp(name, "size") || !strcmp(name, "wait_ms")) {
+		snprintf(digits, sizeof(digits), "%u",
+			 *name == 's' ? a->size : a->wait_ms);
+		return fyai_buf_append(b, digits);
+	}
+	if (!strcmp(name, "source"))
+		return fyai_shell_quote(b, a->source ? a->source : "");
+	if (!strcmp(name, "network"))
+		return a->network ? 0 : fyai_buf_append(b, IMGCONV_NO_NETWORK);
+	if (!strcmp(name, "file_access"))
+		return a->file_access ?
+		       fyai_buf_append(b, IMGCONV_FILE_ACCESS) : 0;
+	return 1;
+}
+
+char *fyai_imgconv_command(const char *command,
+			   const struct fyai_imgconv_args *args)
 {
 	struct fyai_buf b = {0};
-	char digits[16];
-	const char *p;
+	char name[16];
+	const char *p, *end;
+	size_t n;
 	char *s;
+	int rc;
 
-	if (!command)
+	if (!command || !args)
 		return NULL;
-	snprintf(digits, sizeof(digits), "%u", size);
 	for (p = command; *p;) {
-		if (!strncmp(p, "{size}", 6)) {
-			if (fyai_buf_append(&b, digits))
-				goto err;
-			p += 6;
-		} else {
-			if (fyai_buf_append_data(&b, p, 1))
-				goto err;
-			p++;
+		end = *p == '{' ? strchr(p, '}') : NULL;
+		n = end ? (size_t)(end - p) - 1 : 0;
+		rc = 1;
+		if (end && n < sizeof(name)) {
+			memcpy(name, p + 1, n);
+			name[n] = '\0';
+			rc = imgconv_placeholder(&b, name, args);
 		}
+		if (rc < 0 || (rc > 0 && fyai_buf_append_data(&b, p, 1)))
+			goto err;
+		p += rc ? 1 : n + 2;
 	}
 	if (fyai_buf_append_data(&b, "", 1))
 		goto err;
@@ -219,10 +249,19 @@ static int imgconv_next(struct fyai_imgconv_job *job)
 }
 
 /* Add the command of @c, or @mode itself, to @job. */
-static int imgconv_add(struct fyai_imgconv_job *job, const char *command)
+static int imgconv_add(struct fyai_imgconv_job *job, const char *command,
+		       const char *source)
 {
 	struct fyai_ctx *ctx = imgconv_job_ctx(job);
-	char *s = fyai_imgconv_command(command, ctx->cfg->media_convert_size);
+	const struct fyai_cfg *cfg = ctx->cfg;
+	struct fyai_imgconv_args args = {
+		.size = (unsigned int)cfg->media_convert_size,
+		.wait_ms = (unsigned int)cfg->media_render_wait_ms,
+		.source = source,
+		.network = cfg->media_render_network,
+		.file_access = cfg->media_render_file_access,
+	};
+	char *s = fyai_imgconv_command(command, &args);
 
 	if (!s)
 		return -1;
@@ -232,6 +271,7 @@ static int imgconv_add(struct fyai_imgconv_job *job, const char *command)
 
 struct fyai_imgconv_job *fyai_imgconv_start(struct fyai_ctx *ctx,
 					    const char *type,
+					    const char *source,
 					    const void *data, size_t len,
 					    fyai_imgconv_done_fn done,
 					    void *userdata)
@@ -242,7 +282,7 @@ struct fyai_imgconv_job *fyai_imgconv_start(struct fyai_ctx *ctx,
 	const char *mode;
 	bool automatic, found;
 
-	if (!ctx || !data || !len || !done || !type)
+	if (!ctx || !done || !type || !(source || (data && len)))
 		return NULL;
 	mode = ctx->cfg->media_convert;
 	if (!mode || !*mode)
@@ -257,16 +297,17 @@ struct fyai_imgconv_job *fyai_imgconv_start(struct fyai_ctx *ctx,
 	job->done = done;
 	job->userdata = userdata;
 	job->command = calloc(fy_len(table) + 1, sizeof(*job->command));
-	job->data = malloc(len);
+	job->data = malloc(len + 1);
 	if (!job->command || !job->data)
 		goto err;
-	memcpy(job->data, data, len);
+	if (len)
+		memcpy(job->data, data, len);
 	job->len = len;
 	automatic = !strcmp(mode, "auto");
 	found = fyai_imgconv_find(table, mode, &named);
 	if (!automatic && !found) {
 		/* Not a name: a command of its own. */
-		if (imgconv_add(job, mode))
+		if (imgconv_add(job, mode, source))
 			goto err;
 	}
 	fy_foreach(entry, table) {
@@ -275,7 +316,7 @@ struct fyai_imgconv_job *fyai_imgconv_start(struct fyai_ctx *ctx,
 		    (automatic ? !fyai_imgconv_available(&c) :
 				 strcmp(c.name, named.name)))
 			continue;
-		if (imgconv_add(job, c.command))
+		if (imgconv_add(job, c.command, source))
 			goto err;
 	}
 	if (imgconv_next(job))

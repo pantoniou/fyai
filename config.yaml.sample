@@ -165,7 +165,10 @@ read:
 # output). convert_size is the most pixels of a side, {size} in a command, and
 # convert_timeout_ms limits how long a converter may run. converters, a list
 # of {name, program, types, command}, replaces the built-in converters of
-# data/converters.yaml. The attachment itself does not change.
+# data/converters.yaml. render_network lets `fyai render` open a URL and a page
+# load from the network, render_file_access lets the scripts of a page read
+# local files, and render_wait_ms is how long a page may run before its
+# picture is taken. The attachment itself does not change.
 # image_cache_bytes limits the images that the UI keeps to draw a card again.
 media:
   max_bytes: 4194304
@@ -175,6 +178,9 @@ media:
   convert: auto
   convert_size: 2048
   convert_timeout_ms: 10000
+  render_network: false
+  render_file_access: false
+  render_wait_ms: 3000
   # converters:
   #   - name: rsvg
   #     program: rsvg-convert

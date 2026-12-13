@@ -17,6 +17,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <sys/stat.h>
+
 #include "fyai.h"
 #include "fyai_history.h"
 #include "fyai_mdimage.h"
@@ -749,13 +751,39 @@ int fyai_cmd_title(struct fyai_cmd_call *call, fy_generic *result)
 	return 0;
 }
 
+/* Whether @file is an http: or https: URL. */
+static bool render_is_url(const char *file)
+{
+	return !fy_str_empty(file) && (!strncmp(file, "http://", 7) ||
+				       !strncmp(file, "https://", 8));
+}
+
 int fyai_cmd_render(struct fyai_cmd_call *call, fy_generic *result)
 {
 	const char *file = fyai_cmd_arg_str(call, "file");
-	char *md, *dir = NULL;
+	char *md, *dir = NULL, *path = NULL, *url = NULL;
+	struct fyai_ctx *ctx = fyai_cmd_call_ctx(call);
+	struct stat st;
 	size_t len = 0;
 	int rc;
 
+	if (fyai_cmd_arg_bool(call, "network"))
+		ctx->cfg->media_render_network = true;
+	/* The converter opens a URL: read no bytes here. */
+	if (render_is_url(file)) {
+		fyai_error_check(ctx, ctx->cfg->media_render_network, err,
+				 "render: a URL needs --network or media/render_network");
+		rc = call->format == FYAI_CMD_OUT_MARKDOWN ?
+		     fyai_mdimage_show(ctx, NULL, 0, file) : 0;
+		fyai_error_check(ctx, rc > 0, err,
+				 "render: cannot draw %s", file);
+		*result = fy_invalid;
+		return 0;
+	}
+	/* A directory is its index.html. */
+	if (!fy_str_empty(file) && !stat(file, &st) && S_ISDIR(st.st_mode) &&
+	    asprintf(&path, "%s/index.html", file) > 0)
+		file = path;
 	if (fy_str_empty(file) || !strcmp(file, "-"))
 		md = read_stdin_bytes(&len);
 	else {
@@ -771,15 +799,13 @@ int fyai_cmd_render(struct fyai_cmd_call *call, fy_generic *result)
 	    strcmp(file, "-"))
 		url = fyai_mdimage_file_url(file);
 	rc = call->format == FYAI_CMD_OUT_MARKDOWN ?
-	     fyai_mdimage_show(fyai_cmd_call_ctx(call), md, len) : 0;
-	if (rc < 0) {
+	     fyai_mdimage_show(ctx, md, len, url) : 0;
+	free(url);
+	if (rc != 0) {
 		free(md);
-		return -1;
-	}
-	if (rc > 0) {
-		free(md);
+		free(path);
 		*result = fy_invalid;
-		return 0;
+		return rc < 0 ? -1 : 0;
 	}
 	/* Draw the images of a document on a terminal that can. A relative
 	 * target is relative to the file. */

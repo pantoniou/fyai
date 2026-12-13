@@ -397,7 +397,7 @@ static int mdimage_transmit(struct fyai_ctx *ctx, struct fyai_buf *send,
 	if (im->b64)
 		return fyai_gfx_transmit(send, im->id, im->b64,
 					 strlen(im->b64), im->cols, im->rows);
-	im->job = fyai_imgconv_start(ctx, fyai_media_type_name(im->type),
+	im->job = fyai_imgconv_start(ctx, fyai_media_type_name(im->type), NULL,
 				     im->source, im->source_len,
 				     mdimage_converted, im);
 	return !im->job || mdimage_blank(send, im, false) ? -1 : 0;
@@ -547,13 +547,14 @@ static void mdimage_document_done(void *userdata, const void *png, size_t len)
  * it: the size of the box is the size of the PNG. 0, or -1, reported.
  */
 static int mdimage_document(struct fyai_ctx *ctx, const char *kind,
-			    const void *data, size_t len, struct fyai_buf *png)
+			    const char *source, const void *data, size_t len,
+			    struct fyai_buf *png)
 {
 	struct mdimage_document doc = {0};
 	struct fyai_event_loop *el = fyai_ctx_loop(ctx);
 	int rc = -1;
 
-	doc.job = fyai_imgconv_start(ctx, kind, data, len,
+	doc.job = fyai_imgconv_start(ctx, kind, source, data, len,
 				     mdimage_document_done, &doc);
 	if (!doc.job) {
 		fyai_error(ctx, "render: no converter makes an image of %s",
@@ -576,7 +577,8 @@ static int mdimage_document(struct fyai_ctx *ctx, const char *kind,
 	return rc;
 }
 
-int fyai_mdimage_show(struct fyai_ctx *ctx, const void *data, size_t len)
+int fyai_mdimage_show(struct fyai_ctx *ctx, const void *data, size_t len,
+		      const char *source)
 {
 	struct fyai_media_image image = {0};
 	struct fyai_buf send = {0}, png = {0};
@@ -588,10 +590,13 @@ int fyai_mdimage_show(struct fyai_ctx *ctx, const void *data, size_t len)
 	unsigned int cw, ch;
 	int rc = -1, width, rows;
 
-	if (!ctx || !data)
+	if (!ctx || (!data && !source))
 		return 0;
-	if (fyai_media_sniff(data, len, &type) ||
-	    !fyai_media_type_is_image(type)) {
+	if (!data) {
+		/* A URL: the converter opens the page itself. */
+		kind = "text/html";
+	} else if (fyai_media_sniff(data, len, &type) ||
+		   !fyai_media_type_is_image(type)) {
 		/* A vector image or a page: a converter makes the PNG. */
 		kind = fyai_media_sniff_document(data, len);
 		if (!kind)
@@ -602,7 +607,7 @@ int fyai_mdimage_show(struct fyai_ctx *ctx, const void *data, size_t len)
 		return -1;
 	}
 	if (kind) {
-		if (mdimage_document(ctx, kind, data, len, &png))
+		if (mdimage_document(ctx, kind, source, data, len, &png))
 			return -1;
 		data = png.data;
 		len = png.len;
@@ -640,4 +645,33 @@ out:
 	fyai_buf_free(&send);
 	fyai_buf_free(&png);
 	return rc;
+}
+
+char *fyai_mdimage_file_url(const char *path)
+{
+	static const char hex[] = "0123456789ABCDEF";
+	struct fyai_buf b = {0};
+	char *real = realpath(path, NULL), *url = NULL;
+	const unsigned char *p;
+	char esc[4] = "%";
+
+	if (!real || fyai_buf_append(&b, "file://"))
+		goto out;
+	for (p = (const unsigned char *)real; *p; p++) {
+		if (isalnum(*p) || strchr("-._~/", *p)) {
+			if (fyai_buf_append_data(&b, p, 1))
+				goto out;
+			continue;
+		}
+		esc[1] = hex[*p >> 4];
+		esc[2] = hex[*p & 15];
+		if (fyai_buf_append(&b, esc))
+			goto out;
+	}
+	if (!fyai_buf_append_data(&b, "", 1))
+		url = strdup(b.data);
+out:
+	fyai_buf_free(&b);
+	free(real);
+	return url;
 }

@@ -143,17 +143,18 @@ int imgconv_reads(void)
 
 int imgconv_command(void)
 {
+	struct fyai_imgconv_args a = { .size = 300, .wait_ms = 2000 };
 	char *cmd;
 
 	failures = 0;
 	cmd = fyai_imgconv_command("magick -[0] -resize '{size}x{size}>' png:-",
-				   300);
+				   &a);
 	expect_str("size", cmd, "magick -[0] -resize '300x300>' png:-");
 	free(cmd);
-	cmd = fyai_imgconv_command("dwebp -o - -- -", 300);
+	cmd = fyai_imgconv_command("dwebp -o - -- -", &a);
 	expect_str("no size", cmd, "dwebp -o - -- -");
 	free(cmd);
-	expect_int("null", fyai_imgconv_command(NULL, 1) == NULL, 1);
+	expect_int("null", fyai_imgconv_command(NULL, &a) == NULL, 1);
 	return failures;
 }
 
@@ -191,6 +192,7 @@ int imgconv_run_real(void)
 		2, 2, 0x44, 0x01, 0, 0x3b,
 	};
 	char dir[] = "fyai-imgconv-XXXXXX";
+	struct fyai_imgconv_args args = { .size = DEFAULT_MEDIA_CONVERT_SIZE };
 	struct fyai_imgconv c;
 	fy_generic table, entry;
 	unsigned char head[8];
@@ -213,7 +215,7 @@ int imgconv_run_real(void)
 		    !fyai_imgconv_reads(&c, "image/gif") ||
 		    !fyai_imgconv_available(&c))
 			continue;
-		cmd = fyai_imgconv_command(c.command, DEFAULT_MEDIA_CONVERT_SIZE);
+		cmd = fyai_imgconv_command(c.command, &args);
 		if (!cmd || asprintf(&line, "(%s) <in.gif 2>/dev/null", cmd) < 0) {
 			free(cmd);
 			failures++;

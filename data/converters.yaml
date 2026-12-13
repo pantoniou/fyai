@@ -13,8 +13,11 @@
 #
 # `fyai render` also draws a document that is not a raster image: an SVG, with
 # the type image/svg+xml, and a page, with text/html. The PNG that the
-# converter writes gives their size. The browsers load no file that the page
-# names: the page is a data: URL.
+# converter writes gives their size. {source} is where the document is, a file:
+# or http: URL, so the browser loads what the page names, or '' when it came
+# on standard input, and the browser takes it as a data: URL. {wait_ms},
+# {network} and {file_access} follow media/render_wait_ms, render_network and
+# render_file_access.
 - name: magick
   program: magick
   types: [image/jpeg, image/gif, image/webp]
@@ -53,15 +56,17 @@
   program: google-chrome
   types: [text/html]
   command: >-
+    u={source}; [ -n "$u" ] || u="data:text/html;base64,$(base64 -w0)";
     d=$(mktemp -d) && google-chrome --headless=new --disable-gpu
-    --hide-scrollbars --window-size=1280,960 --screenshot="$d/s.png"
-    "data:text/html;base64,$(base64 -w0)" >/dev/null 2>&1;
+    --hide-scrollbars --window-size=1280,960 --virtual-time-budget={wait_ms}
+    {network} {file_access} --screenshot="$d/s.png" "$u" >/dev/null 2>&1;
     cat "$d/s.png"; rm -f "$d/s.png"; rmdir "$d"
 - name: chromium
   program: chromium
   types: [text/html]
   command: >-
+    u={source}; [ -n "$u" ] || u="data:text/html;base64,$(base64 -w0)";
     d=$(mktemp -d) && chromium --headless=new --disable-gpu
-    --hide-scrollbars --window-size=1280,960 --screenshot="$d/s.png"
-    "data:text/html;base64,$(base64 -w0)" >/dev/null 2>&1;
+    --hide-scrollbars --window-size=1280,960 --virtual-time-budget={wait_ms}
+    {network} {file_access} --screenshot="$d/s.png" "$u" >/dev/null 2>&1;
     cat "$d/s.png"; rm -f "$d/s.png"; rmdir "$d"

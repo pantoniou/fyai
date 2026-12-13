@@ -124,6 +124,8 @@ static inline fy_generic fyai_generic_or_null(fy_generic v)
 #define DEFAULT_MEDIA_CONVERT_TIMEOUT_MS 10000
 /* The most pixels of a side of an image that a converter writes. */
 #define DEFAULT_MEDIA_CONVERT_SIZE 2048
+/* How long a page may run before `fyai render` takes its picture. */
+#define DEFAULT_MEDIA_RENDER_WAIT_MS 3000
 #define DEFAULT_MEDIA_IMAGE_CACHE_BYTES (32LL * 1024 * 1024)
 /* The bytes/4 rule the context estimator uses, in one place. */
 #define FYAI_BYTES_PER_TOKEN 4
@@ -397,6 +399,10 @@ struct fyai_cfg {
 	fy_generic media_converters;
 	fy_generic canned_converters;	/* the built-in list, parsed on use */
 	int media_convert_timeout_ms;
+	/* What a page drawn by `fyai render` may do. */
+	bool media_render_network;	/* load from the network */
+	bool media_render_file_access;	/* scripts read local files */
+	int media_render_wait_ms;
 	/* The bytes of the images that the display keeps; 0 = no bound. */
 	long long media_image_cache_bytes;
 	int shell_max_output_tokens;	/* default shell output cap (0 = none) */
