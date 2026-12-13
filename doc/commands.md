@@ -90,13 +90,17 @@ display configuration. With `display/markdown` off, the source is
 written as it is. On a terminal that draws kitty graphics, an image
 that is alone on its line and names a local file is drawn; the path is
 relative to the file. See `media/convert` for a JPEG, GIF or WebP.
+A file that is an image, found by its bytes and not its name, is drawn
+as the whole output, scaled to the terminal, as `kitten icat` does; it
+goes through the converter when it is not a PNG. That needs a terminal
+that draws kitty graphics.
 
 
 ### Arguments
 
 | Argument | Description |
 | --- | --- |
-| `FILE` | the Markdown file (default standard input) |
+| `FILE` | the Markdown file or the image (default standard input) |
 
 ### Options
 
@@ -114,6 +118,10 @@ show a file as the conversation shows an answer
     fyai render - <<< '# Title'
 
 render Markdown from standard input
+
+    fyai render photo.jpg
+
+draw an image in the terminal
 
 
 ## fyai branch

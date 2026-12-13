@@ -15,7 +15,9 @@
   `media/convert_timeout_ms` and
   `media/image_cache_bytes`. The attachment and what the model reads do not
   change. The pty driver has a `graphics` key for tests. `fyai render` draws
-  the local images of a document too: an image that is alone on its line.
+  the local images of a document too: an image that is alone on its line,
+  and a file that is an image, found by its bytes, is drawn as it is, as
+  `kitten icat` does.
   The theme says where an image stands: `image.align` is `left`, `center` or
   `right`, and `ember` centres.
 

@@ -264,6 +264,15 @@ be a terminal, and `display/markdown` must be on; the input can be a pipe.
 `render` runs without the arena, so it takes its settings from the
 configuration files, not from `--set`.
 
+A file that is an image is drawn as the whole output, as `kitten icat` does:
+`fyai render photo.jpg`, or `fyai render - < photo.jpg`. The bytes decide, not
+the name (`fyai_media_sniff()`). The image is scaled to the width and the
+height of the terminal, with the ratio kept and the alignment of
+`image.align`. fyai sends a PNG as it is, and another type goes through the
+converter, behind a placeholder, as for a document. On a terminal that does
+not draw kitty graphics, the command fails with an error and writes none of
+the bytes.
+
 ## The clipboard
 
 No terminal escape reads a clipboard: OSC 52 writes one and cannot read it
