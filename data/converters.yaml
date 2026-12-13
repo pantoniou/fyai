@@ -8,8 +8,13 @@
 # Each entry names the converter, the program that the probe looks for on
 # PATH, the media types that it reads, and the command. The command is run by
 # `sh -c`, reads the image on standard input, and writes a PNG to standard
-# output, with no file. {size} is media/convert_size, the most pixels of a
-# side. The first frame of an animation is the image.
+# output, with no file of fyai. {size} is media/convert_size, the most pixels
+# of a side. The first frame of an animation is the image.
+#
+# `fyai render` also draws a document that is not a raster image: an SVG, with
+# the type image/svg+xml, and a page, with text/html. The PNG that the
+# converter writes gives their size. The browsers load no file that the page
+# names: the page is a data: URL.
 - name: magick
   program: magick
   types: [image/jpeg, image/gif, image/webp]
@@ -32,3 +37,31 @@
   program: dwebp
   types: [image/webp]
   command: dwebp -o - -- -
+- name: magick-svg
+  program: magick
+  types: [image/svg+xml]
+  command: magick -background none -density 300 -[0] -resize '{size}x{size}>' png:-
+- name: convert-svg
+  program: convert
+  types: [image/svg+xml]
+  command: convert -background none -density 300 -[0] -resize '{size}x{size}>' png:-
+- name: rsvg
+  program: rsvg-convert
+  types: [image/svg+xml]
+  command: rsvg-convert -w {size}
+- name: google-chrome
+  program: google-chrome
+  types: [text/html]
+  command: >-
+    d=$(mktemp -d) && google-chrome --headless=new --disable-gpu
+    --hide-scrollbars --window-size=1280,960 --screenshot="$d/s.png"
+    "data:text/html;base64,$(base64 -w0)" >/dev/null 2>&1;
+    cat "$d/s.png"; rm -f "$d/s.png"; rmdir "$d"
+- name: chromium
+  program: chromium
+  types: [text/html]
+  command: >-
+    d=$(mktemp -d) && chromium --headless=new --disable-gpu
+    --hide-scrollbars --window-size=1280,960 --screenshot="$d/s.png"
+    "data:text/html;base64,$(base64 -w0)" >/dev/null 2>&1;
+    cat "$d/s.png"; rm -f "$d/s.png"; rmdir "$d"

@@ -523,13 +523,64 @@ out:
 	return rc;
 }
 
-/* The most rows of an image that fills the terminal, and its size without one. */
+/* The rows of an image that fills a terminal that does not say its size. */
 #define MDIMAGE_SHOW_ROWS	24
+
+/* A conversion of a document that has no size until it is a PNG. */
+struct mdimage_document {
+	struct fyai_imgconv_job *job;
+	struct fyai_buf png;
+	bool done, ok;
+};
+
+static void mdimage_document_done(void *userdata, const void *png, size_t len)
+{
+	struct mdimage_document *doc = userdata;
+
+	doc->job = NULL;
+	doc->done = true;
+	doc->ok = png && !fyai_buf_append_data(&doc->png, png, len);
+}
+
+/*
+ * Convert the document of the media type @kind to a PNG in @png, and wait for
+ * it: the size of the box is the size of the PNG. 0, or -1, reported.
+ */
+static int mdimage_document(struct fyai_ctx *ctx, const char *kind,
+			    const void *data, size_t len, struct fyai_buf *png)
+{
+	struct mdimage_document doc = {0};
+	struct fyai_event_loop *el = fyai_ctx_loop(ctx);
+	int rc = -1;
+
+	doc.job = fyai_imgconv_start(ctx, kind, data, len,
+				     mdimage_document_done, &doc);
+	if (!doc.job) {
+		fyai_error(ctx, "render: no converter makes an image of %s",
+			   kind);
+		return -1;
+	}
+	while (!doc.done && !fyai_interrupt_pending(ctx))
+		if (fyai_event_loop_step(el, -1) < 0)
+			break;
+	if (doc.ok && doc.done) {
+		*png = doc.png;
+		doc.png = (struct fyai_buf){0};
+		rc = 0;
+	} else if (doc.done) {
+		fyai_error(ctx, "render: the converter of %s made no image",
+			   kind);
+	}
+	fyai_imgconv_cancel(doc.job);
+	fyai_buf_free(&doc.png);
+	return rc;
+}
 
 int fyai_mdimage_show(struct fyai_ctx *ctx, const void *data, size_t len)
 {
 	struct fyai_media_image image = {0};
-	struct fyai_buf send = {0};
+	struct fyai_buf send = {0}, png = {0};
+	const char *kind = NULL;
 	struct fy_generic_builder *gb;
 	struct mdimage im = {0};
 	enum fyai_media_type type;
@@ -537,12 +588,24 @@ int fyai_mdimage_show(struct fyai_ctx *ctx, const void *data, size_t len)
 	unsigned int cw, ch;
 	int rc = -1, width, rows;
 
-	if (!ctx || !data || fyai_media_sniff(data, len, &type) ||
-	    !fyai_media_type_is_image(type))
+	if (!ctx || !data)
 		return 0;
+	if (fyai_media_sniff(data, len, &type) ||
+	    !fyai_media_type_is_image(type)) {
+		/* A vector image or a page: a converter makes the PNG. */
+		kind = fyai_media_sniff_document(data, len);
+		if (!kind)
+			return 0;
+	}
 	if (!mdimage_term(ctx, &cw, &ch)) {
 		fyai_error(ctx, "render: the terminal does not draw images");
 		return -1;
+	}
+	if (kind) {
+		if (mdimage_document(ctx, kind, data, len, &png))
+			return -1;
+		data = png.data;
+		len = png.len;
 	}
 	gb = fyai_ctx_transient_gb(ctx);
 	if (!gb || fyai_media_image_bytes(ctx, gb, data, len, NULL, NULL,
@@ -575,5 +638,6 @@ out:
 	free(im.b64);
 	fyai_media_image_release(&image);
 	fyai_buf_free(&send);
+	fyai_buf_free(&png);
 	return rc;
 }

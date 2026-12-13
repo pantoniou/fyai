@@ -156,6 +156,44 @@ int fyai_media_sniff(const void *data, size_t len, enum fyai_media_type *typep)
 	return -1;
 }
 
+/* Whether the @len bytes at @p start with @word, in any case. */
+static bool media_starts_with(const char *p, size_t len, const char *word)
+{
+	size_t n = strlen(word);
+
+	return len >= n && !strncasecmp(p, word, n);
+}
+
+/* The most bytes that an XML prolog and a doctype may take before <svg. */
+#define MEDIA_SNIFF_PROLOG	4096
+
+const char *fyai_media_sniff_document(const void *data, size_t len)
+{
+	const char *p = data;
+	size_t head;
+
+	if (!p)
+		return NULL;
+	if (len >= 3 && !memcmp(p, "\xef\xbb\xbf", 3)) {
+		p += 3;
+		len -= 3;
+	}
+	while (len && isspace((unsigned char)*p)) {
+		p++;
+		len--;
+	}
+	if (media_starts_with(p, len, "<svg"))
+		return "image/svg+xml";
+	if (media_starts_with(p, len, "<!doctype html") ||
+	    media_starts_with(p, len, "<html"))
+		return "text/html";
+	if (!media_starts_with(p, len, "<?xml") &&
+	    !media_starts_with(p, len, "<!doctype svg"))
+		return NULL;
+	head = len < MEDIA_SNIFF_PROLOG ? len : MEDIA_SNIFF_PROLOG;
+	return memmem(p, head, "<svg", 4) ? "image/svg+xml" : NULL;
+}
+
 /*
  * Walk the segment headers of a JPEG stream to its frame header, which holds
  * the size. A segment with no length field is skipped; a file whose frame

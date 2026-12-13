@@ -64,6 +64,14 @@ void fyai_media_image_release(struct fyai_media_image *image);
 int fyai_media_sniff(const void *data, size_t len, enum fyai_media_type *typep);
 
 /*
+ * Read the kind of a document that a converter can draw, from its leading
+ * bytes: "image/svg+xml" or "text/html", or NULL. These are not images that
+ * a model can take: fyai_media_sniff() does not know them, and only
+ * `fyai render` asks.
+ */
+const char *fyai_media_sniff_document(const void *data, size_t len);
+
+/*
  * Read the pixel size of an image from its leading bytes, which must hold its
  * header. Return 0 and set @widthp and @heightp, or -1 with errno set to
  * EINVAL when the bytes are truncated or hold no size.
