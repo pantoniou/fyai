@@ -289,9 +289,12 @@ that read them:
 | `google-chrome` | `google-chrome` | text/html | a headless screenshot of the page, 1280 by 960 |
 | `chromium` | `chromium` | text/html | the same with `chromium` |
 
-The page goes to the browser as a `data:` URL, so a file that the page names,
-such as a style sheet or an image, is not loaded, and a script runs as it
-does in a browser. Put another browser or a tool such as `wkhtmltoimage` in
+A file that the page names loads only when `render` has its location: a file
+or a directory (its `index.html`) goes as a `file:` URL, a URL needs
+`--network` or `media/render_network`, and standard input goes as a `data:` URL. A script
+runs. `fyai render` is not in the sandbox, so the page runs with your rights:
+`render_network` and `render_file_access` are requests to the browser, not
+boundaries. Draw only pages that you trust. Put another browser or a tool such as `wkhtmltoimage` in
 `media/converters`, with `text/html` in `types`.
 
 ## The clipboard

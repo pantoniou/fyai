@@ -81,7 +81,7 @@ explain the reference syntax
 
 render Markdown in the terminal
 
-**Usage:** `fyai render [FILE]`
+**Usage:** `fyai render [--network] [FILE]`
 
 Read Markdown from a file, or from standard input when no file is
 given or the file is `-`, and write it with the renderer of fyai: the
@@ -95,19 +95,24 @@ as the whole output, scaled to the terminal, as `kitten icat` does; it
 goes through the converter when it is not a PNG. An SVG and an HTML
 page are drawn too, by what they hold: a converter makes the PNG
 (`rsvg-convert` or ImageMagick, and a headless Chrome or Chromium). That
-needs a terminal that draws kitty graphics.
+needs a terminal that draws kitty graphics. A page is opened where it
+is, so what it names loads: a file or a directory (its `index.html`) as
+a `file:` URL, and a URL with `--network` or `media/render_network`. `render` is not
+sandboxed: the page runs with your rights, so draw only pages that you
+trust.
 
 
 ### Arguments
 
 | Argument | Description |
 | --- | --- |
-| `FILE` | the Markdown file or the image (default standard input) |
+| `FILE` | the Markdown file, image, page or URL (default standard input) |
 
 ### Options
 
 | Option | Description |
 | --- | --- |
+| `--network` | let a page load from the network, and open a URL |
 | `--output FORMAT` | write the result as markdown, json, or yaml; see `help output` |
 | `-h`, `--help` | show this help |
 
@@ -124,6 +129,10 @@ render Markdown from standard input
     fyai render photo.jpg
 
 draw an image in the terminal
+
+    fyai render --network https://example.com
+
+draw a web page
 
     fyai render diagram.svg
 
