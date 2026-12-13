@@ -273,6 +273,27 @@ converter, behind a placeholder, as for a document. On a terminal that does
 not draw kitty graphics, the command fails with an error and writes none of
 the bytes.
 
+An SVG and an HTML page are drawn the same way, found by their text
+(`fyai_media_sniff_document()`): `<svg`, also after an XML prolog, and
+`<!doctype html` or `<html`. They are not images that a model can take, so
+only `fyai render` knows them: an attachment is unchanged. They have no size
+until they are a PNG, so `render` waits for the converter, with no
+placeholder, and sizes the box by the PNG. The converters of the built-in list
+that read them:
+
+| Name | Program | Reads | Command |
+|---|---|---|---|
+| `magick-svg` | `magick` | image/svg+xml | `magick -background none -density 300 -[0] -resize '{size}x{size}>' png:-` |
+| `convert-svg` | `convert` | image/svg+xml | `convert -background none -density 300 -[0] -resize '{size}x{size}>' png:-` |
+| `rsvg` | `rsvg-convert` | image/svg+xml | `rsvg-convert -w {size}` |
+| `google-chrome` | `google-chrome` | text/html | a headless screenshot of the page, 1280 by 960 |
+| `chromium` | `chromium` | text/html | the same with `chromium` |
+
+The page goes to the browser as a `data:` URL, so a file that the page names,
+such as a style sheet or an image, is not loaded, and a script runs as it
+does in a browser. Put another browser or a tool such as `wkhtmltoimage` in
+`media/converters`, with `text/html` in `types`.
+
 ## The clipboard
 
 No terminal escape reads a clipboard: OSC 52 writes one and cannot read it

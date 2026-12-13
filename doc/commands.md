@@ -92,8 +92,10 @@ that is alone on its line and names a local file is drawn; the path is
 relative to the file. See `media/convert` for a JPEG, GIF or WebP.
 A file that is an image, found by its bytes and not its name, is drawn
 as the whole output, scaled to the terminal, as `kitten icat` does; it
-goes through the converter when it is not a PNG. That needs a terminal
-that draws kitty graphics.
+goes through the converter when it is not a PNG. An SVG and an HTML
+page are drawn too, by what they hold: a converter makes the PNG
+(`rsvg-convert` or ImageMagick, and a headless Chrome or Chromium). That
+needs a terminal that draws kitty graphics.
 
 
 ### Arguments
@@ -122,6 +124,10 @@ render Markdown from standard input
     fyai render photo.jpg
 
 draw an image in the terminal
+
+    fyai render diagram.svg
+
+draw an SVG, or an HTML page, in the terminal
 
 
 ## fyai branch

@@ -17,7 +17,8 @@
   change. The pty driver has a `graphics` key for tests. `fyai render` draws
   the local images of a document too: an image that is alone on its line,
   and a file that is an image, found by its bytes, is drawn as it is, as
-  `kitten icat` does.
+  `kitten icat` does. An SVG and an HTML page are drawn too, through a
+  converter (ImageMagick or `rsvg-convert`; Chrome or Chromium).
   The theme says where an image stands: `image.align` is `left`, `center` or
   `right`, and `ember` centres.
 
