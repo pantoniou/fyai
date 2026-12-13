@@ -5875,7 +5875,8 @@ display_image_prepare(struct fyai_ctx *ctx, struct display_image *im,
 		return NULL;
 	if (im->state == DISPLAY_IMAGE_SOURCE) {
 		im->job = fyai_imgconv_start(display_images_ctx(images),
-					     im->type, raw.data, raw.size,
+					     fyai_media_type_name(im->type),
+					     raw.data, raw.size,
 					     display_image_converted, im);
 		im->state = im->job ? DISPLAY_IMAGE_CONVERTING :
 				      DISPLAY_IMAGE_FAILED;

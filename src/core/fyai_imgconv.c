@@ -74,17 +74,16 @@ bool fyai_imgconv_find(fy_generic table, const char *name,
 	return false;
 }
 
-bool fyai_imgconv_reads(const struct fyai_imgconv *c,
-			enum fyai_media_type type)
+bool fyai_imgconv_reads(const struct fyai_imgconv *c, const char *type)
 {
-	const char *name = fyai_media_type_name(type), *t;
+	const char *t;
 	fy_generic v;
 
-	if (!c || !name)
+	if (!c || !type)
 		return false;
 	fy_foreach(v, c->types) {
 		t = fy_cast(v, "");
-		if (!strcmp(t, name))
+		if (!strcmp(t, type))
 			return true;
 	}
 	return false;
@@ -232,7 +231,7 @@ static int imgconv_add(struct fyai_imgconv_job *job, const char *command)
 }
 
 struct fyai_imgconv_job *fyai_imgconv_start(struct fyai_ctx *ctx,
-					    enum fyai_media_type type,
+					    const char *type,
 					    const void *data, size_t len,
 					    fyai_imgconv_done_fn done,
 					    void *userdata)
@@ -243,7 +242,7 @@ struct fyai_imgconv_job *fyai_imgconv_start(struct fyai_ctx *ctx,
 	const char *mode;
 	bool automatic, found;
 
-	if (!ctx || !data || !len || !done || !fyai_media_type_name(type))
+	if (!ctx || !data || !len || !done || !type)
 		return NULL;
 	mode = ctx->cfg->media_convert;
 	if (!mode || !*mode)

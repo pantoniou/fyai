@@ -131,13 +131,13 @@ int imgconv_reads(void)
 		return 1;
 	table = fyai_imgconv_table(&cfg);
 	expect_int("dwebp found", fyai_imgconv_find(table, "dwebp", &c), 1);
-	expect_int("dwebp webp", fyai_imgconv_reads(&c, FYAI_MEDIA_TYPE_WEBP), 1);
-	expect_int("dwebp jpeg", fyai_imgconv_reads(&c, FYAI_MEDIA_TYPE_JPEG), 0);
-	expect_int("dwebp png", fyai_imgconv_reads(&c, FYAI_MEDIA_TYPE_PNG), 0);
+	expect_int("dwebp webp", fyai_imgconv_reads(&c, "image/webp"), 1);
+	expect_int("dwebp jpeg", fyai_imgconv_reads(&c, "image/jpeg"), 0);
+	expect_int("dwebp png", fyai_imgconv_reads(&c, "image/png"), 0);
 	expect_int("magick found", fyai_imgconv_find(table, "magick", &c), 1);
-	expect_int("magick gif", fyai_imgconv_reads(&c, FYAI_MEDIA_TYPE_GIF), 1);
-	expect_int("unknown", fyai_imgconv_reads(&c, FYAI_MEDIA_TYPE_UNKNOWN), 0);
-	expect_int("null", fyai_imgconv_reads(NULL, FYAI_MEDIA_TYPE_GIF), 0);
+	expect_int("magick gif", fyai_imgconv_reads(&c, "image/gif"), 1);
+	expect_int("unknown", fyai_imgconv_reads(&c, NULL), 0);
+	expect_int("null", fyai_imgconv_reads(NULL, "image/gif"), 0);
 	return teardown();
 }
 
@@ -210,7 +210,7 @@ int imgconv_run_real(void)
 	table = fyai_imgconv_table(&cfg);
 	fy_foreach(entry, table) {
 		if (!fyai_imgconv_load(entry, &c) ||
-		    !fyai_imgconv_reads(&c, FYAI_MEDIA_TYPE_GIF) ||
+		    !fyai_imgconv_reads(&c, "image/gif") ||
 		    !fyai_imgconv_available(&c))
 			continue;
 		cmd = fyai_imgconv_command(c.command, DEFAULT_MEDIA_CONVERT_SIZE);

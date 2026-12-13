@@ -397,8 +397,9 @@ static int mdimage_transmit(struct fyai_ctx *ctx, struct fyai_buf *send,
 	if (im->b64)
 		return fyai_gfx_transmit(send, im->id, im->b64,
 					 strlen(im->b64), im->cols, im->rows);
-	im->job = fyai_imgconv_start(ctx, im->type, im->source,
-				     im->source_len, mdimage_converted, im);
+	im->job = fyai_imgconv_start(ctx, fyai_media_type_name(im->type),
+				     im->source, im->source_len,
+				     mdimage_converted, im);
 	return !im->job || mdimage_blank(send, im, false) ? -1 : 0;
 }
 
