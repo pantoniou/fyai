@@ -342,6 +342,27 @@ class Events(Base):
             s.send("message", "c", {})
         self.assertEqual(s.queued, ["a", "b"])
 
+    def test_retired_ids_leave_the_sent_set(self):
+        s = self.source()
+        s.start_attach(self.server.path, timeout=WAIT)
+        conn = self.server.wait_attached(1)
+        self.server.start(conn, credits=10)
+        for i in "abc":
+            s.send("message", i, {})
+        conn.wait_events(3)
+        self.assertEqual(s._sent, {"a", "b", "c"})
+        conn.mcp({"method": "notifications/fyai/ack", "params": {
+            "id": "a", "credits": 1}})
+        conn.mcp({"method": "notifications/fyai/rejected", "params": {
+            "id": "b", "problems": ["unknown kind"]}})
+        conn.mcp({"method": "notifications/fyai/ack", "params": {
+            "id": "c", "credits": 1, "dropped": True}})
+        end = time.monotonic() + WAIT
+        while (s.queued or s._sent) and time.monotonic() < end:
+            time.sleep(0.02)
+        self.assertEqual(s.queued, [])
+        self.assertEqual(s._sent, set())
+
 
 class Tools(Base):
     def test_close_waits_for_a_tool_that_runs(self):
