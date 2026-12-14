@@ -281,7 +281,7 @@ endif()
 # FYAI_STATIC_DEPS is on. libfypalette comes first: libfymd4c and
 # libfymermaid consume it.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/FyDeps.cmake)
-fyai_fy_dep(libfypalette 734abd860d1fee372dc359d363d88c9a5007a054)
+fyai_fy_dep(libfypalette 499ac1134a12cc55bdf311c10b7a6734c6cbfa95)
 fyai_fy_dep(libfymd4c eb56b990ed86a5ee29424a60e912ccb562d2b334)
 
 if(FYAI_STATIC_DEPS AND TARGET libfyaml::fyaml_static)
@@ -290,7 +290,7 @@ if(FYAI_STATIC_DEPS AND TARGET libfyaml::fyaml_static)
 endif()
 
 fyai_fy_dep(libfymermaid 9026f951a862c795c54f9f6710ecae4b874e2610)
-fyai_fy_dep(libfytimui fcbc281dc1fc379a30383da20cefc0f858af00c9)
+fyai_fy_dep(libfytimui 1e0ceb23515b10786a9bf01221587b663f9460ac)
 # libfyvterm: the terminal emulator behind the terminal view and the terminal
 # rendering tests.
 fyai_fy_dep(libfyvterm 9cf7480bc54b1424823b0ecc6d6f5451b394828e)
