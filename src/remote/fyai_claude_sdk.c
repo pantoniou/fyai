@@ -2770,6 +2770,57 @@ static const char *sdk_model_answer(struct sdk_server *srv, fy_generic req)
 }
 
 /*
+ * Attach client-supplied image bytes to the next user message. Accept raw
+ * binary strings in @bytes (zero-overhead image-mode connections) or base64 in
+ * @data (text-frame connections). Sniff the media type from the bytes when
+ * @media_type is omitted. Return NULL on success or an error string on
+ * failure.
+ */
+static const char *sdk_model_attach(struct sdk_server *srv, fy_generic req,
+				    fy_generic *outp)
+{
+	struct fyai_ctx *ctx = sdk_server_ctx(srv);
+	fy_generic raw = fy_get(req, "bytes", fy_invalid);
+	fy_generic_sized_string szraw = fy_castp(&raw, fy_szstr_empty);
+	const char *data = fy_get(req, "data", (const char *)NULL);
+	const char *name = fy_get(req, "name", (const char *)NULL);
+	const char *type = fy_get(req, "media_type", (const char *)NULL);
+	unsigned char *bytes = NULL;
+	const void *src;
+	size_t len = 0;
+	fy_generic pending, part;
+	int rc;
+
+	if (szraw.size) {
+		src = szraw.data;
+		len = szraw.size;
+	} else if (data && *data) {
+		bytes = fyai_base64_decode(data, &len);
+		if (!bytes || !len) {
+			free(bytes);
+			return "attachment data is not valid base64";
+		}
+		src = bytes;
+	} else {
+		return "attachment requires bytes or data";
+	}
+	rc = fyai_media_attach_bytes(ctx, src, len, type,
+				     name && *name ? name : "clipboard");
+	free(bytes);
+	if (rc)
+		return "failed to attach image";
+	pending = ctx->turn->media_pending;
+	part = fy_get_at(pending, fy_len(pending) - 1);
+	*outp = fy_mapping(fyai_ctx_transient_gb(ctx),
+		"media_type", fy_get(part, "media_type", ""),
+		"width", fy_get(part, "width", 0LL),
+		"height", fy_get(part, "height", 0LL),
+		"bytes", fy_get(part, "bytes", 0LL),
+		"count", (long long)fy_len(pending));
+	return NULL;
+}
+
+/*
  * Context for acknowledging a server-delivered supervisor/conversation message.
  */
 struct sdk_message_ack {
@@ -3868,6 +3919,12 @@ static void sdk_control(struct sdk_server *srv, fy_generic frame)
 				 (const char *)fy_get(req, "what", ""));
 		model = fyai_query(sdk_server_ctx(srv), gb, req);
 		sdk_respond(srv, id, model, NULL);
+		return;
+	}
+	if (!strcmp(subtype, "fyai_attach") && srv->model_stream) {
+		model = fy_invalid;
+		why = sdk_model_attach(srv, req, &model);
+		sdk_respond(srv, id, model, why);
 		return;
 	}
 		if (!strcmp(subtype, "fyai_answer") && srv->model_stream) {
