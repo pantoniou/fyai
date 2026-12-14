@@ -332,6 +332,7 @@ fy_generic fyai_make_user_message(struct fyai_ctx *ctx, const char *text)
 {
 	fy_generic images, content;
 
+	fyai_media_apply_slots(ctx, text);
 	images = fyai_media_take_pending(ctx);
 	if (fy_empty(images))
 		return fy_mapping(ctx->arena->gb, "role", "user", "content", text);

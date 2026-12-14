@@ -159,6 +159,12 @@ struct fyai_turnstate {
 	 * them where the terminal can, and then drops them.
 	 */
 	fy_generic media_taken;
+	/*
+	 * Sequence of {slot, digest} records binding pasted attachments to
+	 * [image SLOT] placeholders in the input line. fyai_media_apply_slots()
+	 * drops any entry whose placeholder disappears before submission.
+	 */
+	fy_generic media_slots;
 };
 
 void fyai_turnstate_init(struct fyai_turnstate *turn, struct fyai_diag *diag);

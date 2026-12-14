@@ -100,6 +100,7 @@ void fyai_turnstate_init(struct fyai_turnstate *turn, struct fyai_diag *diag)
 	turn->last_token_extents = fy_invalid;
 	turn->media_pending = fy_seq_empty;
 	turn->media_taken = fy_seq_empty;
+	turn->media_slots = fy_seq_empty;
 }
 
 void fyai_jobs_init(struct fyai_jobs *jobs, struct fyai_loop *loop,
@@ -339,6 +340,7 @@ void fyai_turnstate_abandon(struct fyai_turnstate *turn)
 	 */
 	turn->media_pending = fy_seq_empty;
 	turn->media_taken = fy_seq_empty;
+	turn->media_slots = fy_seq_empty;
 }
 
 void fyai_usage_abandon(struct fyai_usage *usage)

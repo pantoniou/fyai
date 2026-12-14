@@ -794,8 +794,65 @@ bool fyai_media_pending_any(const struct fyai_ctx *ctx)
 
 void fyai_media_pending_clear(struct fyai_ctx *ctx)
 {
-	if (ctx)
+	if (ctx) {
 		ctx->turn->media_pending = fy_seq_empty;
+		ctx->turn->media_slots = fy_seq_empty;
+	}
+}
+
+void fyai_media_pending_slot(struct fyai_ctx *ctx, int slot)
+{
+	fy_generic last;
+
+	if (!ctx || slot <= 0 || !fy_is_sequence(ctx->turn->media_pending) ||
+	    fy_empty(ctx->turn->media_pending))
+		return;
+	last = fy_get_at(ctx->turn->media_pending,
+			 fy_len(ctx->turn->media_pending) - 1);
+	ctx->turn->media_slots = fy_append(ctx->arena->gb,
+		fy_is_sequence(ctx->turn->media_slots) ?
+			ctx->turn->media_slots : fy_seq_empty,
+		fy_mapping(ctx->arena->gb, "slot", (long long)slot,
+			   "digest", fy_get(last, "digest", "")));
+}
+
+/* Return true if @text contains the [image @slot] placeholder. */
+static bool media_has_slot(const char *text, long long slot)
+{
+	char mark[48];
+
+	snprintf(mark, sizeof(mark), "[image %lld]", slot);
+	return text && strstr(text, mark);
+}
+
+void fyai_media_apply_slots(struct fyai_ctx *ctx, const char *text)
+{
+	fy_generic entry, part, kept;
+	struct fy_generic_builder *gb;
+	const char *digest, *other;
+	bool dropped;
+
+	if (!ctx || !fy_is_sequence(ctx->turn->media_slots))
+		return;
+	gb = ctx->arena->gb;
+	fy_foreach(entry, ctx->turn->media_slots) {
+		if (media_has_slot(text, fy_get(entry, "slot", 0LL)))
+			continue;
+		/* User deleted the placeholder; drop one matching pending image. */
+		digest = fy_get(entry, "digest", "");
+		kept = fy_seq_empty;
+		dropped = false;
+		fy_foreach(part, ctx->turn->media_pending) {
+			other = fy_get(part, "digest", "");
+			if (!dropped && !strcmp(digest, other)) {
+				dropped = true;
+				continue;
+			}
+			kept = fy_append(gb, kept, part);
+		}
+		ctx->turn->media_pending = kept;
+	}
+	ctx->turn->media_slots = fy_seq_empty;
 }
 
 /*
@@ -811,6 +868,7 @@ fy_generic fyai_media_take_pending(struct fyai_ctx *ctx)
 		return fy_seq_empty;
 	pending = ctx->turn->media_pending;
 	ctx->turn->media_pending = fy_seq_empty;
+	ctx->turn->media_slots = fy_seq_empty;
 	if (!fy_is_sequence(pending))
 		pending = fy_seq_empty;
 	ctx->turn->media_taken = pending;

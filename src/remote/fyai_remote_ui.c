@@ -251,7 +251,8 @@ static int remote_ui_intent(void *data, const char *subtype,
 			return -1;
 		gb = fyai_ctx_transient_gb(fyai_remote_ui_ctx(view));
 		request = fy_mapping(gb, "data", b64,
-			"name", fy_get(request, "name", "paste"));
+			"name", fy_get(request, "name", "paste"),
+			"slot", fy_get(request, "slot", 0LL));
 		free(b64);
 	}
 	return remote_ui_request(data, subtype, request);

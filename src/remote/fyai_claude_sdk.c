@@ -2809,6 +2809,7 @@ static const char *sdk_model_attach(struct sdk_server *srv, fy_generic req,
 	free(bytes);
 	if (rc)
 		return "failed to attach image";
+	fyai_media_pending_slot(ctx, (int)fy_get(req, "slot", 0LL));
 	pending = ctx->turn->media_pending;
 	part = fy_get_at(pending, fy_len(pending) - 1);
 	*outp = fy_mapping(fyai_ctx_transient_gb(ctx),

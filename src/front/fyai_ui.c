@@ -160,6 +160,7 @@ struct fyai_ui {
 	bool clip_pending;
 	fyai_event_ms_t clip_deadline_ms;	/* 0 disables timeout */
 	char *clip_name;
+	int clip_slot;			/* placeholder slot for clip_job */
 	int paste_images;		/* [image N] count for current line */
 	struct fyai_imgconv_job *clip_job;	/* active paste-fit converter */
 	bool busy;
@@ -1828,9 +1829,12 @@ static void ui_clip_fitted(void *user, const void *png, size_t len)
 		fyai_error(ctx, "clipboard image exceeds media/max_bytes and "
 			   "no converter could downscale it");
 	else if (!fyai_media_attach_bytes(ctx, png, len, NULL,
-					  name && *name ? name : "clipboard"))
+					  name && *name ? name : "clipboard")) {
+		fyai_media_pending_slot(ctx, ui->clip_slot);
 		fyai_notice(ctx, "attached downscaled clipboard image to fit "
 			    "media/max_bytes");
+	}
+	ui->clip_slot = 0;
 	free(name);
 	ui_rearm(ui);
 }
@@ -2007,7 +2011,8 @@ bad:
  * when exceeding media/max_bytes. Return 0 on success or -1 after recording a
  * diagnostic.
  */
-static int ui_paste_attach(struct fyai_ui *ui, struct ui_paste_image *img)
+static int ui_paste_attach(struct fyai_ui *ui, struct ui_paste_image *img,
+			   int slot)
 {
 	struct fyai_ctx *ctx = fyai_ui_ctx(ui);
 	struct fy_generic_builder *gb;
@@ -2020,17 +2025,23 @@ static int ui_paste_attach(struct fyai_ui *ui, struct ui_paste_image *img)
 		raw.data = img->data;
 		raw.size = img->len;
 		rc = fyai_uimodel_intent(ctx, "fyai_attach", fy_mapping(gb,
-			"bytes", raw, "name", name ? name : "paste"));
+			"bytes", raw, "name", name ? name : "paste",
+			"slot", (long long)slot));
 		if (rc)
 			fyai_error(ctx, "failed to send image to remote session");
 		return rc ? -1 : 0;
 	}
+	ui->clip_slot = slot;
 	if (ui_clip_fit(ui, img->data, img->len, &name)) {
 		img->name = name;
 		return 0;
 	}
-	return fyai_media_attach_bytes(ctx, img->data, img->len, NULL,
-				       name ? name : "paste") ? -1 : 0;
+	ui->clip_slot = 0;
+	if (fyai_media_attach_bytes(ctx, img->data, img->len, NULL,
+				    name ? name : "paste"))
+		return -1;
+	fyai_media_pending_slot(ctx, slot);
+	return 0;
 }
 
 /*
@@ -2056,7 +2067,7 @@ static char *ui_paste_filter(void *user, const char *text, size_t len)
 	if (!out)
 		goto out;
 	for (i = 0; i < n; i++) {
-		if (ui_paste_attach(ui, &img[i]))
+		if (ui_paste_attach(ui, &img[i], ui->paste_images + 1))
 			continue;
 		snprintf(item, sizeof(item), "[image %d] ", ++ui->paste_images);
 		memcpy(out + used, item, strlen(item));

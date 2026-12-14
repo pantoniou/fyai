@@ -236,6 +236,15 @@ void fyai_media_pending_clear(struct fyai_ctx *ctx);
 fy_generic fyai_media_take_pending(struct fyai_ctx *ctx);
 
 /*
+ * Bind the most recently queued attachment to placeholder [image @slot].
+ * Before sending @text, fyai_media_apply_slots() drops every slotted
+ * attachment whose placeholder no longer appears in @text. Unslotted
+ * attachments (such as /image add) always send.
+ */
+void fyai_media_pending_slot(struct fyai_ctx *ctx, int slot);
+void fyai_media_apply_slots(struct fyai_ctx *ctx, const char *text);
+
+/*
  * @text with one reference row after it for each pending attachment: what the
  * user card shows, and what the stored output records so an offline view says
 
