@@ -158,9 +158,14 @@ read:
 # image is refused with a cause and is not scaled down. max_per_message
 # limits how many one message carries. clipboard_command replaces the helper
 # that /image paste finds, and must write one image to standard output;
-# clipboard_timeout_ms limits how long that helper may run. Zero removes a
-# limit. The terminal draws PNG only: convert makes one of a JPEG, GIF or WebP
-# for the drawing (auto, magick, convert, gm, ffmpeg, dwebp, off, or a shell
+# clipboard_timeout_ms bounds how long that helper runs and how long the
+# terminal has to answer. Zero disables a limit. terminal_clipboard (auto,
+# on, off) queries the terminal first via the kitty clipboard protocol (OSC
+# 5522) before falling back to local helpers. paste_fit (auto, off) downscales
+# pasted images exceeding max_bytes to convert_size pixels on the longest side
+# using a converter. The terminal draws PNG only: convert produces a PNG from
+# JPEG, GIF, or WebP for display (auto, magick, convert, gm, ffmpeg, dwebp,
+# off, or a shell
 # command that reads the image on standard input and writes a PNG to standard
 # output). convert_size is the most pixels of a side, {size} in a command, and
 # convert_timeout_ms limits how long a converter may run. converters, a list
@@ -175,6 +180,8 @@ media:
   max_per_message: 8
   clipboard_command: ""
   clipboard_timeout_ms: 5000
+  terminal_clipboard: auto
+  paste_fit: auto
   convert: auto
   convert_size: 2048
   convert_timeout_ms: 10000

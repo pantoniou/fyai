@@ -35,6 +35,8 @@
 #include "fyai_event.h"
 #include "fyai_marker.h"
 #include "fyai_markdown.h"
+#include "fyai_media.h"
+#include "fyai_imgconv.h"
 #include "fyai_sink.h"
 #include "fyai_branch.h"
 #include "fyai_session.h"
@@ -152,6 +154,12 @@ struct fyai_ui {
 	const char *saved_color;
 	volatile bool ready;
 	bool quit;
+	/* OSC 5522 clipboard request and async downscale state. */
+	bool clip_enabled;
+	bool clip_pending;
+	fyai_event_ms_t clip_deadline_ms;	/* 0 disables timeout */
+	char *clip_name;
+	struct fyai_imgconv_job *clip_job;	/* active paste-fit converter */
 	bool busy;
 	/* The marker is an ellipsis while a line would not be taken at once. */
 	bool marker_busy;
@@ -1351,6 +1359,9 @@ static void ui_popup_append(struct fyai_ui *ui, enum fyai_error_type level,
 /* Present rendered rows to the transcript view. */
 static void ui_rearm(struct fyai_ui *ui);
 
+/* Max clipboard read size when media/paste_fit downscales oversized images. */
+#define UI_CLIP_FIT_MAX (32LL * 1024 * 1024)
+
 /* Drop the blocks that wait for their rows. */
 static void ui_blocks_leave(struct fyai_ui *ui)
 {
@@ -1779,6 +1790,153 @@ static void ui_frame_throttled(struct fyai_ui *ui)
 		ui->next_frame_ms = now;
 }
 
+static void ui_rearm(struct fyai_ui *ui);
+
+/* Upper bound on OSC 5522 clipboard reads when media/max_bytes is 0. */
+#define UI_CLIP_UNBOUNDED_MAX (64LL * 1024 * 1024)
+
+/*
+ * Return true if /image paste should query the terminal clipboard via OSC
+ * 5522. auto enables queries only when the terminal probe confirmed mode 5522,
+ * avoiding a full timeout wait on terminals that ignore the protocol (and on
+ * multiplexers, which answer the probe without advertising mode 5522). on
+ * queries any terminal unconditionally.
+ */
+static bool ui_clip_wanted(const struct fyai_cfg *cfg,
+			   const struct fypal_term *term)
+{
+	const char *mode = cfg->media_terminal_clipboard;
+
+	if (!mode || !strcmp(mode, "auto"))
+		return (term->flags & FYPAL_TERM_KITTY_CLIPBOARD) != 0 &&
+		       (term->flags & FYPAL_TERM_ANSWERED) != 0;
+	return !strcmp(mode, "on");
+}
+
+/* Attach the downscaled paste image, or report conversion failure. */
+static void ui_clip_fitted(void *user, const void *png, size_t len)
+{
+	struct fyai_ui *ui = user;
+	struct fyai_ctx *ctx = fyai_ui_ctx(ui);
+	char *name = ui->clip_name;
+
+	ui->clip_name = NULL;
+	ui->clip_job = NULL;
+	if (!png || !len)
+		fyai_error(ctx, "clipboard image exceeds media/max_bytes and "
+			   "no converter could downscale it");
+	else if (!fyai_media_attach_bytes(ctx, png, len, NULL,
+					  name && *name ? name : "clipboard"))
+		fyai_notice(ctx, "attached downscaled clipboard image to fit "
+			    "media/max_bytes");
+	free(name);
+	ui_rearm(ui);
+}
+
+/*
+ * Launch async downscaling when @len exceeds media/max_bytes. Return true on
+ * launch and take ownership of @*namep; return false to attach directly.
+ */
+static bool ui_clip_fit(struct fyai_ui *ui, const char *data, size_t len,
+			char **namep)
+{
+	struct fyai_cfg *cfg = fyai_ui_ctx(ui)->cfg;
+	const char *fit = cfg->media_paste_fit;
+
+	if (cfg->media_max_bytes <= 0 || len <= (size_t)cfg->media_max_bytes ||
+	    (fit && !strcmp(fit, "off")) || ui->clip_job)
+		return false;
+	ui->clip_name = *namep;
+	ui->clip_job = fyai_imgconv_start(fyai_ui_ctx(ui), "image/png", NULL,
+					  data, len, ui_clip_fitted, ui);
+	if (!ui->clip_job) {
+		ui->clip_name = NULL;
+		return false;	/* caller reports size error on attach */
+	}
+	*namep = NULL;
+	return true;
+}
+
+/*
+ * Complete an OSC 5522 clipboard request: attach the image, report terminal
+ * denial or overflow, or fall back to local clipboard helpers.
+ */
+static void ui_clip_finish(struct fyai_ui *ui,
+			   enum fytim_clipboard_status st, const char *data,
+			   size_t len, bool timed_out)
+{
+	struct fyai_ctx *ctx = fyai_ui_ctx(ui);
+	char *name = ui->clip_name;
+
+	ui->clip_name = NULL;
+	ui->clip_pending = false;
+	ui->clip_deadline_ms = 0;
+	if (timed_out)
+		fytim_clipboard_cancel(ui->ft);
+	if (st == FYTIM_CLIPBOARD_OK && ui_clip_fit(ui, data, len, &name))
+		goto out;
+	if (st == FYTIM_CLIPBOARD_OK &&
+	    !fyai_media_attach_bytes(ctx, data, len, NULL,
+				     name && *name ? name : "clipboard")) {
+		fyai_notice(ctx, "attached clipboard image");
+		goto out;
+	}
+	if (st == FYTIM_CLIPBOARD_OK)
+		fyai_diag_reset(fyai_ctx_diag(ctx));
+	/*
+	 * Honor user denial and terminal size limits instead of bypassing them
+	 * with local helpers.
+	 */
+	if (st == FYTIM_CLIPBOARD_DENIED) {
+		fyai_error(ctx, "terminal denied clipboard read");
+		goto out;
+	}
+	if (st == FYTIM_CLIPBOARD_TOO_BIG) {
+		fyai_error(ctx, "clipboard image exceeds media/max_bytes");
+		goto out;
+	}
+	/* Terminal has no PNG or did not reply; fall back to local helpers. */
+	if (!fyai_media_attach_clipboard(ctx))
+		fyai_notice(ctx, "attached clipboard image");
+out:
+	free(name);
+}
+
+/* Cancel an OSC 5522 request once its timeout expires. */
+static void ui_clip_check(struct fyai_ui *ui)
+{
+	if (ui->clip_pending && ui->clip_deadline_ms &&
+	    fyai_event_now_ms() >= ui->clip_deadline_ms)
+		ui_clip_finish(ui, FYTIM_CLIPBOARD_FAILED, NULL, 0, true);
+}
+
+bool fyai_ui_clipboard_image(struct fyai_ctx *ctx, const char *name)
+{
+	struct fyai_ui *ui;
+	long long max;
+	int ms;
+
+	if (!fyai_ui_active(ctx))
+		return false;
+	ui = ctx->screen->ui;
+	if (!ui->clip_enabled || ui->clip_pending)
+		return false;
+	max = ctx->cfg->media_max_bytes > 0 ? ctx->cfg->media_max_bytes :
+					      UI_CLIP_UNBOUNDED_MAX;
+	/* Allow reading above media/max_bytes so paste_fit can downscale it. */
+	if (max < UI_CLIP_FIT_MAX && ctx->cfg->media_paste_fit &&
+	    strcmp(ctx->cfg->media_paste_fit, "off"))
+		max = UI_CLIP_FIT_MAX;
+	if (fytim_clipboard_request(ui->ft, "image/png", (size_t)max) != FYTIM_OK)
+		return false;
+	ms = ctx->cfg->media_clipboard_timeout_ms;
+	ui->clip_pending = true;
+	ui->clip_deadline_ms = ms > 0 ? fyai_event_now_ms() + (unsigned int)ms : 0;
+	ui->clip_name = name && *name ? strdup(name) : NULL;
+	ui_rearm(ui);
+	return true;
+}
+
 static void ui_rearm(struct fyai_ui *ui)
 {
 	int ms = fytim_poll_timeout_ms(ui->ft);
@@ -1799,6 +1957,16 @@ static void ui_rearm(struct fyai_ui *ui)
 			frame_ms = 1;
 		if (ms < 1 || frame_ms < ms)
 			ms = (int)frame_ms;
+	}
+	/* Wake up when an in-flight OSC 5522 clipboard request expires. */
+	if (ui->clip_pending && ui->clip_deadline_ms) {
+		int left;
+
+		now = fyai_event_now_ms();
+		left = ui->clip_deadline_ms > now ?
+		       (int)(ui->clip_deadline_ms - now) : 1;
+		if (ms < 1 || left < ms)
+			ms = left;
 	}
 	/* Use the recovery interval when the UI has no deadline. */
 	if (ms < 0)
@@ -4025,6 +4193,15 @@ static void ui_event(struct fyai_ui *ui, struct fytim_event *ev)
 			fyai_ui_config_changed(fyai_ui_ctx(ui));
 		}
 		break;
+	case FYTIM_EVENT_CLIPBOARD:
+		/*
+		 * Reply to an OSC 5522 clipboard read. Late replies after a
+		 * timeout arrive with no pending request; ignore them.
+		 */
+		if (ui->clip_pending)
+			ui_clip_finish(ui, ev->clipboard, ev->text,
+				       ev->text_len, false);
+		break;
 	case FYTIM_EVENT_GLYPH_WIDTH:
 		/* A glyph is narrower than the rows made with it: make
 		 * them again, as a change of width does. */
@@ -4115,6 +4292,7 @@ static enum fyai_event_action ui_service(struct fyai_ui *ui)
 		return act;
 	while (fytim_next_event(ui->ft, &ev))
 		ui_event(ui, &ev);
+	ui_clip_check(ui);
 	ui_service_settle(ui);
 	ui_rearm(ui);
 	return FYAIEA_CONTINUE;
@@ -4498,6 +4676,9 @@ int fyai_ui_open(struct fyai_ctx *ctx)
 	term = fyai_terminal_probe(ctx->cfg);
 	/* A terminal that reports its scheme tells the UI when it changes. */
 	cfg.scheme_reports = !!(term->flags & FYPAL_TERM_THEME_REPORT);
+	/* Enable OSC 5522 clipboard reads when the probe confirms support. */
+	ui->clip_enabled = ui_clip_wanted(ctx->cfg, term);
+	cfg.clipboard_read = ui->clip_enabled;
 	ui->ft = fytim_create(&cfg);
 	if (!ui->ft) goto fail;
 	fytim_set_legibility(ctx->cfg->legibility);
@@ -4707,6 +4888,8 @@ void fyai_ui_close(struct fyai_ctx *ctx)
 	if (ui->tty_fd >= 0)
 		close(ui->tty_fd);
 	ui_tool_text_free(ui);
+	fyai_imgconv_cancel(ui->clip_job);
+	free(ui->clip_name);
 	free(ui->status_bottom);
 	free(ui->status_bottom_row);
 	free(ui->status_top);

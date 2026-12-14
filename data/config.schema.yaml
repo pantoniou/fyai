@@ -701,6 +701,31 @@ properties:
           Limit the time that the clipboard helper may run. A helper that
           waits for a clipboard no program fills would otherwise hold the
           scene. 0 removes the limit.
+      terminal_clipboard:
+        x-fyai-model: read
+        type: string
+        enum: [auto, "on", "off"]
+        default: auto
+        description: >-
+          Control whether /image paste queries the terminal clipboard via the
+          kitty clipboard protocol (OSC 5522) before running local helpers.
+          auto queries terminals that advertise mode 5522 during probing; on
+          queries any terminal and waits up to clipboard_timeout_ms for a reply;
+          off disables terminal queries. If the terminal does not reply or has
+          no image, fyai falls back to local clipboard helpers. Takes effect at
+          session start.
+      paste_fit:
+        x-fyai-model: read
+        type: string
+        enum: [auto, "off"]
+        default: auto
+        description: >-
+          Control how fyai handles pasted images larger than max_bytes. auto
+          downscales the image to convert_size pixels on the longest side using
+          the media/convert converter and attaches the result; off rejects it.
+          Only pasted images downscale; /image add attaches files unchanged, and
+          pastes within max_bytes pass through untouched. Takes effect at
+          session start.
       image_cache_bytes:
         x-fyai-model: read
         type: integer

@@ -545,6 +545,12 @@ static void config_apply_media(struct fyai_cfg *cfg, fy_generic root)
 					      cfg->media_clipboard_command : "");
 	cfg->media_clipboard_timeout_ms = fy_get(media, "clipboard_timeout_ms",
 						 cfg->media_clipboard_timeout_ms);
+	cfg->media_terminal_clipboard = fy_get(media, "terminal_clipboard",
+					      cfg->media_terminal_clipboard ?
+					      cfg->media_terminal_clipboard : "auto");
+	cfg->media_paste_fit = fy_get(media, "paste_fit",
+				      cfg->media_paste_fit ?
+				      cfg->media_paste_fit : "auto");
 	cfg->media_image_cache_bytes = fy_get(media, "image_cache_bytes",
 					      cfg->media_image_cache_bytes);
 	cfg->media_convert = fy_get(media, "convert",
@@ -3352,6 +3358,8 @@ void fyai_config_set_defaults(struct fyai_cfg *cfg)
 	cfg->media_max_per_message = DEFAULT_MEDIA_MAX_PER_MESSAGE;
 	cfg->media_clipboard_command = "";
 	cfg->media_clipboard_timeout_ms = DEFAULT_MEDIA_CLIPBOARD_TIMEOUT_MS;
+	cfg->media_terminal_clipboard = "auto";
+	cfg->media_paste_fit = "auto";
 	cfg->media_image_cache_bytes = DEFAULT_MEDIA_IMAGE_CACHE_BYTES;
 	cfg->media_convert = "auto";
 	cfg->media_convert_size = DEFAULT_MEDIA_CONVERT_SIZE;

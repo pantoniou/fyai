@@ -392,6 +392,10 @@ struct fyai_cfg {
 	/* The program that reads an image out of the clipboard, or NULL. */
 	const char *media_clipboard_command;
 	int media_clipboard_timeout_ms;
+	/* Query terminal via OSC 5522 before local helpers: auto, on, or off. */
+	const char *media_terminal_clipboard;
+	/* Downscale pasted images over media_max_bytes: auto or off. */
+	const char *media_paste_fit;
 	/* How an image that is not a PNG becomes one for the terminal. */
 	const char *media_convert;
 	int media_convert_size;

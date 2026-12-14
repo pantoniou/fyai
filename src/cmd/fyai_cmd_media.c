@@ -23,6 +23,7 @@
 #include "fyai_cmd_int.h"
 #include "fyai_config.h"
 #include "fyai_media.h"
+#include "fyai_ui.h"
 
 #define FYAI_MODULE FYAIEM_MEDIA
 
@@ -81,6 +82,14 @@ int fyai_cmd_image_paste(struct fyai_cmd_call *call, fy_generic *result)
 	const char *name = fyai_cmd_arg_str(call, "name");
 	fy_generic pending, last;
 
+	/*
+	 * When the terminal handles OSC 5522 clipboard reads, the image arrives
+	 * asynchronously as a UI event and the UI attaches it directly.
+	 */
+	if (fyai_ui_clipboard_image(ctx, name)) {
+		*result = fy_invalid;
+		return 0;
+	}
 	if (fyai_media_attach_clipboard(ctx))
 		return -1;
 	pending = ctx->turn->media_pending;

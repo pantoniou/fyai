@@ -20,19 +20,19 @@
 # render_file_access.
 - name: magick
   program: magick
-  types: [image/jpeg, image/gif, image/webp]
+  types: [image/png, image/jpeg, image/gif, image/webp]
   command: magick -[0] -auto-orient -resize '{size}x{size}>' png:-
 - name: convert
   program: convert
-  types: [image/jpeg, image/gif, image/webp]
+  types: [image/png, image/jpeg, image/gif, image/webp]
   command: convert -[0] -auto-orient -resize '{size}x{size}>' png:-
 - name: gm
   program: gm
-  types: [image/jpeg, image/gif]
+  types: [image/png, image/jpeg, image/gif]
   command: gm convert -[0] -auto-orient -resize '{size}x{size}>' png:-
 - name: ffmpeg
   program: ffmpeg
-  types: [image/jpeg, image/gif, image/webp]
+  types: [image/png, image/jpeg, image/gif, image/webp]
   command: >-
     ffmpeg -v error -i pipe:0 -frames:v 1
     -vf 'scale=min({size}\,iw):-2' -f image2pipe -c:v png -

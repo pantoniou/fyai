@@ -50,6 +50,16 @@ void fyai_ui_config_reassert(struct fyai_ctx *ctx);
 void fyai_ui_config_changed(struct fyai_ctx *ctx);
 bool fyai_ui_active(const struct fyai_ctx *ctx);
 
+/*
+ * Request a clipboard PNG from the terminal via OSC 5522 for the next message.
+ * Return true if the request starts; the UI then attaches the reply or falls
+ * back to fyai_media_attach_clipboard() on failure or timeout. Return false
+ * when no UI is active, media/terminal_clipboard disables terminal reads, or
+ * another request is already in flight so the caller can invoke local helpers
+ * synchronously.
+ */
+bool fyai_ui_clipboard_image(struct fyai_ctx *ctx, const char *name);
+
 /* Whether the terminal takes 24-bit colour. True without a display. */
 bool fyai_ui_truecolor(const struct fyai_ctx *ctx);
 char *fyai_ui_readline(struct fyai_ctx *ctx);
