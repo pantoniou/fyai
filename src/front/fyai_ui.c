@@ -37,6 +37,7 @@
 #include "fyai_markdown.h"
 #include "fyai_media.h"
 #include "fyai_imgconv.h"
+#include "fyai_paste.h"
 #include "fyai_sink.h"
 #include "fyai_branch.h"
 #include "fyai_session.h"
@@ -159,6 +160,7 @@ struct fyai_ui {
 	bool clip_pending;
 	fyai_event_ms_t clip_deadline_ms;	/* 0 disables timeout */
 	char *clip_name;
+	int paste_images;		/* [image N] count for current line */
 	struct fyai_imgconv_job *clip_job;	/* active paste-fit converter */
 	bool busy;
 	/* The marker is an ellipsis while a line would not be taken at once. */
@@ -1935,6 +1937,142 @@ bool fyai_ui_clipboard_image(struct fyai_ctx *ctx, const char *name)
 	ui->clip_name = name && *name ? strdup(name) : NULL;
 	ui_rearm(ui);
 	return true;
+}
+
+/* Maximum pasted file size accepted before downscaling. */
+#define UI_PASTE_FILE_MAX UI_CLIP_FIT_MAX
+
+struct ui_paste_image {
+	char *name;
+	void *data;
+	size_t len;
+};
+
+/*
+ * Read a pasted regular file at @path on the UI side and verify it sniffs as
+ * an image. Return true and populate @img on success. Return false without
+ * allocating if the file is missing, non-regular, oversized, or not an image,
+ * leaving the paste as plain text.
+ */
+static bool ui_paste_read(const char *path, struct ui_paste_image *img)
+{
+	enum fyai_media_type type;
+	struct stat st;
+	char *full = fyai_media_path(path);
+	const char *leaf;
+	size_t done = 0;
+	ssize_t rc;
+	char *data = NULL;
+	int fd;
+
+	if (!full)
+		return false;
+	fd = open(full, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+	free(full);
+	if (fd < 0)
+		return false;
+	if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size <= 0 ||
+	    (unsigned long long)st.st_size > UI_PASTE_FILE_MAX)
+		goto bad;
+	data = malloc((size_t)st.st_size);
+	if (!data)
+		goto bad;
+	while (done < (size_t)st.st_size) {
+		rc = read(fd, data + done, (size_t)st.st_size - done);
+		if (rc < 0 && errno == EINTR)
+			continue;
+		if (rc <= 0)
+			goto bad;
+		done += (size_t)rc;
+	}
+	close(fd);
+	if (fyai_media_sniff(data, done, &type) || !fyai_media_type_is_image(type)) {
+		free(data);
+		return false;
+	}
+	leaf = strrchr(path, '/');
+	img->name = strdup(leaf && leaf[1] ? leaf + 1 : path);
+	img->data = data;
+	img->len = done;
+	return true;
+bad:
+	close(fd);
+	free(data);
+	return false;
+}
+
+/*
+ * Attach one pasted image to the next user message. Forward bytes via
+ * fyai_attach for mirrored remote sessions, or downscale via media/paste_fit
+ * when exceeding media/max_bytes. Return 0 on success or -1 after recording a
+ * diagnostic.
+ */
+static int ui_paste_attach(struct fyai_ui *ui, struct ui_paste_image *img)
+{
+	struct fyai_ctx *ctx = fyai_ui_ctx(ui);
+	struct fy_generic_builder *gb;
+	fy_generic_sized_string raw;
+	char *name = img->name;
+	int rc;
+
+	if (fyai_uimodel_mirrored(ctx)) {
+		gb = fyai_ctx_transient_gb(ctx);
+		raw.data = img->data;
+		raw.size = img->len;
+		rc = fyai_uimodel_intent(ctx, "fyai_attach", fy_mapping(gb,
+			"bytes", raw, "name", name ? name : "paste"));
+		if (rc)
+			fyai_error(ctx, "failed to send image to remote session");
+		return rc ? -1 : 0;
+	}
+	if (ui_clip_fit(ui, img->data, img->len, &name)) {
+		img->name = name;
+		return 0;
+	}
+	return fyai_media_attach_bytes(ctx, img->data, img->len, NULL,
+				       name ? name : "paste") ? -1 : 0;
+}
+
+/*
+ * Bracketed paste filter: when every pasted word resolves to an image file,
+ * attach each image and substitute [image N] placeholders for paths the
+ * sandboxed model cannot read. Return NULL to keep non-image pastes as text.
+ */
+static char *ui_paste_filter(void *user, const char *text, size_t len)
+{
+	struct fyai_ui *ui = user;
+	struct ui_paste_image img[FYAI_PASTE_PATHS_MAX] = { { 0 } };
+	char **paths;
+	size_t n, i, used = 0, cap;
+	char *out = NULL, item[40];
+
+	if (!len || fyai_paste_paths(text, len, &paths, &n))
+		return NULL;
+	for (i = 0; i < n; i++)
+		if (!ui_paste_read(paths[i], &img[i]))
+			goto out;
+	cap = n * sizeof(item) + 1;
+	out = calloc(1, cap);
+	if (!out)
+		goto out;
+	for (i = 0; i < n; i++) {
+		if (ui_paste_attach(ui, &img[i]))
+			continue;
+		snprintf(item, sizeof(item), "[image %d] ", ++ui->paste_images);
+		memcpy(out + used, item, strlen(item));
+		used += strlen(item);
+	}
+	if (!used) {
+		free(out);
+		out = NULL;
+	}
+out:
+	for (i = 0; i < n; i++) {
+		free(img[i].name);
+		free(img[i].data);
+	}
+	fyai_paste_paths_free(paths, n);
+	return out;
 }
 
 static void ui_rearm(struct fyai_ui *ui)
@@ -4048,6 +4186,8 @@ static enum fyai_event_action ui_service_frame(struct fyai_ui *ui)
 /* A line the user typed: a command, a reply to a picker, or a queued turn. */
 static void ui_event_line(struct fyai_ui *ui, const struct fytim_event *ev)
 {
+	/* Reset [image N] placeholder numbering for the next input line. */
+	ui->paste_images = 0;
 	/*
 	 * A submitted line is typed input too. No frame has to show it first,
 	 * so the next frame cannot tell by the input that the user typed.
@@ -4681,6 +4821,7 @@ int fyai_ui_open(struct fyai_ctx *ctx)
 	cfg.clipboard_read = ui->clip_enabled;
 	ui->ft = fytim_create(&cfg);
 	if (!ui->ft) goto fail;
+	fytim_set_paste_filter(ui->ft, ui_paste_filter, ui);
 	fytim_set_legibility(ctx->cfg->legibility);
 	/* The terminal library writes the reports: it owns the terminal. The
 	 * resume report follows the session store, and starts from what it

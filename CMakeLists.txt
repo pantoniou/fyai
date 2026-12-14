@@ -623,6 +623,7 @@ set(FYAI_SOURCES
     src/front/fyai_marker.c
     src/front/fyai_gfx.c
     src/front/fyai_mdimage.c
+    src/front/fyai_paste.c
     src/front/fyai_ui.c
     src/front/fyai_workpane.c
     src/front/fyai_page.c

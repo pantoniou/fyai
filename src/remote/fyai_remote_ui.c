@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "fyai.h"
+#include "fyai_auth_util.h"
 #include "fyai_branch.h"
 #include "fyai_workpane.h"
 #include "fyai_terminal_view.h"
@@ -230,6 +231,29 @@ static fy_generic remote_ui_init_fields(struct fyai_ctx *ctx)
 static int remote_ui_intent(void *data, const char *subtype,
 			    fy_generic request)
 {
+	struct fyai_remote_ui *view = data;
+	fy_generic raw;
+	fy_generic_sized_string bytes;
+	struct fy_generic_builder *gb;
+	char *b64;
+
+	/*
+	 * Send raw binary strings on image-mode connections; base64-encode on
+	 * text-frame connections that cannot carry arbitrary bytes.
+	 */
+	raw = fy_get(request, "bytes", fy_invalid);
+	if (!strcmp(subtype, "fyai_attach") && fy_is_valid(raw) &&
+	    !jsonrpc_conn_image(view->conn)) {
+		bytes = fy_castp(&raw, fy_szstr_empty);
+		b64 = fyai_base64_encode((const unsigned char *)bytes.data,
+					 bytes.size);
+		if (!b64)
+			return -1;
+		gb = fyai_ctx_transient_gb(fyai_remote_ui_ctx(view));
+		request = fy_mapping(gb, "data", b64,
+			"name", fy_get(request, "name", "paste"));
+		free(b64);
+	}
 	return remote_ui_request(data, subtype, request);
 }
 
