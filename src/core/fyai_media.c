@@ -1474,7 +1474,8 @@ static const struct media_clipboard_cmd {
  * wrote nothing reports why, so the caller can name each attempt.
  */
 static int media_clipboard_try(struct fyai_ctx *ctx, const char *command,
-			       const char *what, char *why, size_t whysz)
+			       const char *what, char *why, size_t whysz,
+			       fyai_media_bytes_fn sink, void *user)
 {
 	static const char *const env_keep[] = {
 		"DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "XAUTHORITY", NULL,
@@ -1502,8 +1503,7 @@ static int media_clipboard_try(struct fyai_ctx *ctx, const char *command,
 		snprintf(why, whysz, "%s wrote nothing", what);
 		goto out;
 	}
-	rc = fyai_media_attach_bytes(ctx, result.stdout_data, len, NULL,
-				     "clipboard");
+	rc = sink(ctx, result.stdout_data, len, user);
 	if (rc)
 		snprintf(why, whysz, "%s did not write an image", what);
 out:
@@ -1515,7 +1515,20 @@ out:
  * A configured clipboard command replaces helper detection. Otherwise, try
  * each helper available for the display and report the cause of each failure.
  */
+static int media_clipboard_attach(struct fyai_ctx *ctx, const void *data,
+				  size_t len, void *user)
+{
+	(void)user;
+	return fyai_media_attach_bytes(ctx, data, len, NULL, "clipboard");
+}
+
 int fyai_media_attach_clipboard(struct fyai_ctx *ctx)
+{
+	return fyai_media_read_clipboard(ctx, media_clipboard_attach, NULL);
+}
+
+int fyai_media_read_clipboard(struct fyai_ctx *ctx, fyai_media_bytes_fn sink,
+			      void *user)
 {
 	const struct media_clipboard_cmd *cmd;
 	char attempts[512] = "";
@@ -1528,7 +1541,7 @@ int fyai_media_attach_clipboard(struct fyai_ctx *ctx)
 	env = ctx->cfg->media_clipboard_command;
 	if (env && *env)
 		return media_clipboard_try(ctx, env, "the clipboard command",
-					   why, sizeof(why)) ?
+					   why, sizeof(why), sink, user) ?
 		       fyai_error(ctx, "%s", why), -1 : 0;
 
 	for (cmd = media_clipboard_cmds;
@@ -1542,7 +1555,8 @@ int fyai_media_attach_clipboard(struct fyai_ctx *ctx)
 		if (rc < 0)
 			break;
 		why[0] = '\0';
-		rc = media_clipboard_try(ctx, line, cmd->prog, why, sizeof(why));
+		rc = media_clipboard_try(ctx, line, cmd->prog, why, sizeof(why),
+					 sink, user);
 		free(line);
 		line = NULL;
 		if (!rc)

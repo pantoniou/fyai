@@ -160,7 +160,10 @@ struct fyai_ui {
 	bool clip_pending;
 	fyai_event_ms_t clip_deadline_ms;	/* 0 disables timeout */
 	char *clip_name;
+	char *clip_req_name;		/* attachment name for in-flight request */
 	int clip_slot;			/* placeholder slot for clip_job */
+	int clip_req_slot;		/* 0 for /image paste; >0 for [image N] */
+	bool image_paste_wanted;	/* empty paste queued clipboard read */
 	int paste_images;		/* [image N] count for current line */
 	struct fyai_imgconv_job *clip_job;	/* active paste-fit converter */
 	bool busy;
@@ -1816,6 +1819,35 @@ static bool ui_clip_wanted(const struct fyai_cfg *cfg,
 	return !strcmp(mode, "on");
 }
 
+/*
+ * Attach @len bytes at @data as @name for the next user message, binding it to
+ * [image @slot] when @slot > 0. Forward bytes via fyai_attach on mirrored
+ * remote sessions because the worker cannot read client-local sources. Return
+ * 0 on success or -1 after recording a diagnostic.
+ */
+static int ui_attach_bytes(struct fyai_ui *ui, const void *data, size_t len,
+			   const char *name, int slot)
+{
+	struct fyai_ctx *ctx = fyai_ui_ctx(ui);
+	fy_generic_sized_string raw;
+	int rc;
+
+	if (fyai_uimodel_mirrored(ctx)) {
+		raw.data = data;
+		raw.size = len;
+		rc = fyai_uimodel_intent(ctx, "fyai_attach", fy_mapping(
+			fyai_ctx_transient_gb(ctx), "bytes", raw,
+			"name", name ? name : "paste", "slot", (long long)slot));
+		if (rc)
+			fyai_error(ctx, "failed to send image to remote session");
+		return rc ? -1 : 0;
+	}
+	if (fyai_media_attach_bytes(ctx, data, len, NULL, name ? name : "paste"))
+		return -1;
+	fyai_media_pending_slot(ctx, slot);
+	return 0;
+}
+
 /* Attach the downscaled paste image, or report conversion failure. */
 static void ui_clip_fitted(void *user, const void *png, size_t len)
 {
@@ -1826,16 +1858,15 @@ static void ui_clip_fitted(void *user, const void *png, size_t len)
 	ui->clip_name = NULL;
 	ui->clip_job = NULL;
 	if (!png || !len)
-		fyai_error(ctx, "clipboard image exceeds media/max_bytes and "
-			   "no converter could downscale it");
-	else if (!fyai_media_attach_bytes(ctx, png, len, NULL,
-					  name && *name ? name : "clipboard")) {
-		fyai_media_pending_slot(ctx, ui->clip_slot);
-		fyai_notice(ctx, "attached downscaled clipboard image to fit "
+		fyai_error(ctx, "image exceeds media/max_bytes and no "
+			   "converter could downscale it");
+	else if (!ui_attach_bytes(ui, png, len, name && *name ? name : "paste",
+				  ui->clip_slot))
+		fyai_notice(ctx, "attached downscaled image to fit "
 			    "media/max_bytes");
-	}
 	ui->clip_slot = 0;
 	free(name);
+	fyai_ui_diag_drain(ctx, "image");
 	ui_rearm(ui);
 }
 
@@ -1864,6 +1895,78 @@ static bool ui_clip_fit(struct fyai_ui *ui, const char *data, size_t len,
 }
 
 /*
+ * Attach an image to slot @slot (0 for unslotted /image paste), downscaling
+ * first when @len exceeds media/max_bytes. @name is borrowed. Return 0 on
+ * success or -1 after recording a diagnostic.
+ */
+static int ui_image_attach(struct fyai_ui *ui, const void *data, size_t len,
+			   const char *name, int slot)
+{
+	char *own;
+
+	ui->clip_slot = slot;
+	own = name ? strdup(name) : NULL;
+	if (ui_clip_fit(ui, data, len, &own)) {
+		free(own);
+		return 0;
+	}
+	free(own);
+	ui->clip_slot = 0;
+	return ui_attach_bytes(ui, data, len, name, slot);
+}
+
+/* Insert the [image @slot] placeholder at the input cursor. */
+static void ui_image_placeholder(struct fyai_ui *ui, int slot)
+{
+	char mark[32];
+
+	ui->paste_images = slot;
+	snprintf(mark, sizeof(mark), "[image %d] ", slot);
+	(void)fytim_input_insert(ui->ft, mark);
+	ui->frame_pending = true;
+}
+
+/* Accept helper output if it sniffs as an image; otherwise try next helper. */
+static int ui_clip_sink(struct fyai_ctx *ctx, const void *data, size_t len,
+			void *user)
+{
+	struct fyai_ui *ui = user;
+	enum fyai_media_type type;
+
+	(void)ctx;
+	if (fyai_media_sniff(data, len, &type) || !fyai_media_type_is_image(type))
+		return -1;
+	return ui_image_attach(ui, data, len,
+			       ui->clip_req_name ? ui->clip_req_name : "clipboard",
+			       ui->clip_req_slot);
+}
+
+/*
+ * Read the clipboard via local helpers. When @slot > 0, bind the attachment to
+ * [image @slot] and insert the placeholder; otherwise report a notice.
+ */
+static void ui_clip_helpers(struct fyai_ui *ui, const char *name, int slot)
+{
+	struct fyai_ctx *ctx = fyai_ui_ctx(ui);
+	char *prev_name = ui->clip_req_name;
+	int prev_slot = ui->clip_req_slot;
+
+	ui->clip_req_name = name && *name ? strdup(name) : NULL;
+	ui->clip_req_slot = slot;
+	if (!fyai_media_read_clipboard(ctx, ui_clip_sink, ui)) {
+		if (slot > 0)
+			ui_image_placeholder(ui, slot);
+		else
+			fyai_notice(ctx, "attached clipboard image");
+	} else {
+		fyai_ui_diag_drain(ctx, "image");
+	}
+	free(ui->clip_req_name);
+	ui->clip_req_name = prev_name;
+	ui->clip_req_slot = prev_slot;
+}
+
+/*
  * Complete an OSC 5522 clipboard request: attach the image, report terminal
  * denial or overflow, or fall back to local clipboard helpers.
  */
@@ -1872,38 +1975,42 @@ static void ui_clip_finish(struct fyai_ui *ui,
 			   size_t len, bool timed_out)
 {
 	struct fyai_ctx *ctx = fyai_ui_ctx(ui);
-	char *name = ui->clip_name;
+	char *name = ui->clip_req_name;
+	int slot = ui->clip_req_slot;
 
-	ui->clip_name = NULL;
+	ui->clip_req_name = NULL;
+	ui->clip_req_slot = 0;
 	ui->clip_pending = false;
 	ui->clip_deadline_ms = 0;
 	if (timed_out)
 		fytim_clipboard_cancel(ui->ft);
-	if (st == FYTIM_CLIPBOARD_OK && ui_clip_fit(ui, data, len, &name))
-		goto out;
-	if (st == FYTIM_CLIPBOARD_OK &&
-	    !fyai_media_attach_bytes(ctx, data, len, NULL,
-				     name && *name ? name : "clipboard")) {
-		fyai_notice(ctx, "attached clipboard image");
-		goto out;
-	}
-	if (st == FYTIM_CLIPBOARD_OK)
+	if (st == FYTIM_CLIPBOARD_OK) {
+		if (!ui_image_attach(ui, data, len,
+				     name && *name ? name : "clipboard", slot)) {
+			if (slot > 0)
+				ui_image_placeholder(ui, slot);
+			else
+				fyai_notice(ctx, "attached clipboard image");
+			goto out;
+		}
 		fyai_diag_reset(fyai_ctx_diag(ctx));
+	}
 	/*
 	 * Honor user denial and terminal size limits instead of bypassing them
 	 * with local helpers.
 	 */
 	if (st == FYTIM_CLIPBOARD_DENIED) {
 		fyai_error(ctx, "terminal denied clipboard read");
+		fyai_ui_diag_drain(ctx, "image");
 		goto out;
 	}
 	if (st == FYTIM_CLIPBOARD_TOO_BIG) {
 		fyai_error(ctx, "clipboard image exceeds media/max_bytes");
+		fyai_ui_diag_drain(ctx, "image");
 		goto out;
 	}
 	/* Terminal has no PNG or did not reply; fall back to local helpers. */
-	if (!fyai_media_attach_clipboard(ctx))
-		fyai_notice(ctx, "attached clipboard image");
+	ui_clip_helpers(ui, name, slot);
 out:
 	free(name);
 }
@@ -1916,15 +2023,16 @@ static void ui_clip_check(struct fyai_ui *ui)
 		ui_clip_finish(ui, FYTIM_CLIPBOARD_FAILED, NULL, 0, true);
 }
 
-bool fyai_ui_clipboard_image(struct fyai_ctx *ctx, const char *name)
+/*
+ * Send an OSC 5522 clipboard PNG request. Return false if terminal clipboard
+ * reads are disabled or another request is already in flight.
+ */
+static bool ui_clip_request(struct fyai_ui *ui, const char *name, int slot)
 {
-	struct fyai_ui *ui;
+	struct fyai_ctx *ctx = fyai_ui_ctx(ui);
 	long long max;
 	int ms;
 
-	if (!fyai_ui_active(ctx))
-		return false;
-	ui = ctx->screen->ui;
 	if (!ui->clip_enabled || ui->clip_pending)
 		return false;
 	max = ctx->cfg->media_max_bytes > 0 ? ctx->cfg->media_max_bytes :
@@ -1938,9 +2046,37 @@ bool fyai_ui_clipboard_image(struct fyai_ctx *ctx, const char *name)
 	ms = ctx->cfg->media_clipboard_timeout_ms;
 	ui->clip_pending = true;
 	ui->clip_deadline_ms = ms > 0 ? fyai_event_now_ms() + (unsigned int)ms : 0;
-	ui->clip_name = name && *name ? strdup(name) : NULL;
+	free(ui->clip_req_name);
+	ui->clip_req_name = name && *name ? strdup(name) : NULL;
+	ui->clip_req_slot = slot;
 	ui_rearm(ui);
 	return true;
+}
+
+/*
+ * Attach the clipboard image and insert [image N] at the cursor (invoked by
+ * fyai.image.paste or an empty bracketed paste). Query the terminal via OSC
+ * 5522 when supported; otherwise run local clipboard helpers immediately.
+ */
+static void ui_image_paste(struct fyai_ui *ui)
+{
+	int slot = ui->paste_images + 1;
+
+	if (ui->clip_pending)
+		return;
+	if (!ui_clip_request(ui, "clipboard", slot))
+		ui_clip_helpers(ui, "clipboard", slot);
+}
+
+bool fyai_ui_clipboard_image(struct fyai_ctx *ctx, const char *name)
+{
+	struct fyai_ui *ui;
+
+	if (!fyai_ui_active(ctx))
+		return false;
+	ui = ctx->screen->ui;
+	/* /image paste attaches unslotted (slot 0) with no placeholder. */
+	return ui_clip_request(ui, name, 0);
 }
 
 /* Maximum pasted file size accepted before downscaling. */
@@ -2006,45 +2142,6 @@ bad:
 }
 
 /*
- * Attach one pasted image to the next user message. Forward bytes via
- * fyai_attach for mirrored remote sessions, or downscale via media/paste_fit
- * when exceeding media/max_bytes. Return 0 on success or -1 after recording a
- * diagnostic.
- */
-static int ui_paste_attach(struct fyai_ui *ui, struct ui_paste_image *img,
-			   int slot)
-{
-	struct fyai_ctx *ctx = fyai_ui_ctx(ui);
-	struct fy_generic_builder *gb;
-	fy_generic_sized_string raw;
-	char *name = img->name;
-	int rc;
-
-	if (fyai_uimodel_mirrored(ctx)) {
-		gb = fyai_ctx_transient_gb(ctx);
-		raw.data = img->data;
-		raw.size = img->len;
-		rc = fyai_uimodel_intent(ctx, "fyai_attach", fy_mapping(gb,
-			"bytes", raw, "name", name ? name : "paste",
-			"slot", (long long)slot));
-		if (rc)
-			fyai_error(ctx, "failed to send image to remote session");
-		return rc ? -1 : 0;
-	}
-	ui->clip_slot = slot;
-	if (ui_clip_fit(ui, img->data, img->len, &name)) {
-		img->name = name;
-		return 0;
-	}
-	ui->clip_slot = 0;
-	if (fyai_media_attach_bytes(ctx, img->data, img->len, NULL,
-				    name ? name : "paste"))
-		return -1;
-	fyai_media_pending_slot(ctx, slot);
-	return 0;
-}
-
-/*
  * Bracketed paste filter: when every pasted word resolves to an image file,
  * attach each image and substitute [image N] placeholders for paths the
  * sandboxed model cannot read. Return NULL to keep non-image pastes as text.
@@ -2057,7 +2154,16 @@ static char *ui_paste_filter(void *user, const char *text, size_t len)
 	size_t n, i, used = 0, cap;
 	char *out = NULL, item[40];
 
-	if (!len || fyai_paste_paths(text, len, &paths, &n))
+	/*
+	 * An empty bracketed paste signals a non-text clipboard (often an
+	 * image). Defer the clipboard read until after fytim_next_event()
+	 * because the filter callback cannot re-enter libfytimui.
+	 */
+	if (!len) {
+		ui->image_paste_wanted = true;
+		return strdup("");
+	}
+	if (fyai_paste_paths(text, len, &paths, &n))
 		return NULL;
 	for (i = 0; i < n; i++)
 		if (!ui_paste_read(paths[i], &img[i]))
@@ -2067,7 +2173,8 @@ static char *ui_paste_filter(void *user, const char *text, size_t len)
 	if (!out)
 		goto out;
 	for (i = 0; i < n; i++) {
-		if (ui_paste_attach(ui, &img[i], ui->paste_images + 1))
+		if (ui_image_attach(ui, img[i].data, img[i].len, img[i].name,
+				    ui->paste_images + 1))
 			continue;
 		snprintf(item, sizeof(item), "[image %d] ", ++ui->paste_images);
 		memcpy(out + used, item, strlen(item));
@@ -2905,6 +3012,8 @@ static void ui_page_action(struct fyai_ui *ui, const char *id)
 #define UI_ACT_MESSAGES "fyai.messages.toggle"
 /* The action of a key that starts or stops the recording of the screen. */
 #define UI_ACT_CAST "fyai.cast.toggle"
+/* Attach clipboard image via display/keys; unbound by default. */
+#define UI_ACT_IMAGE_PASTE "fyai.image.paste"
 
 /* The key of the recording: stop it when it runs, start it when it does not. */
 static void ui_cast_toggle(struct fyai_ui *ui)
@@ -2948,6 +3057,12 @@ static void ui_page_key(struct fyai_ui *ui, const struct fytim_event *ev)
 	if (ev->text && ev->text_len == strlen(UI_ACT_CAST) &&
 	    !strncmp(ev->text, UI_ACT_CAST, ev->text_len)) {
 		ui_cast_toggle(ui);
+		return;
+	}
+
+	if (ev->text && ev->text_len == strlen(UI_ACT_IMAGE_PASTE) &&
+	    !strncmp(ev->text, UI_ACT_IMAGE_PASTE, ev->text_len)) {
+		ui_image_paste(ui);
 		return;
 	}
 
@@ -4444,6 +4559,10 @@ static enum fyai_event_action ui_service(struct fyai_ui *ui)
 	while (fytim_next_event(ui->ft, &ev))
 		ui_event(ui, &ev);
 	ui_clip_check(ui);
+	if (ui->image_paste_wanted) {
+		ui->image_paste_wanted = false;
+		ui_image_paste(ui);
+	}
 	ui_service_settle(ui);
 	ui_rearm(ui);
 	return FYAIEA_CONTINUE;
@@ -5042,6 +5161,7 @@ void fyai_ui_close(struct fyai_ctx *ctx)
 	ui_tool_text_free(ui);
 	fyai_imgconv_cancel(ui->clip_job);
 	free(ui->clip_name);
+	free(ui->clip_req_name);
 	free(ui->status_bottom);
 	free(ui->status_bottom_row);
 	free(ui->status_top);
@@ -5653,7 +5773,8 @@ static bool ui_key_action_known(const char *action)
 	if (!*action)
 		return true;
 	if (!strcmp(action, UI_ACT_FOCUS_PROMPT) ||
-	    !strcmp(action, UI_ACT_MESSAGES) || !strcmp(action, UI_ACT_CAST))
+	    !strcmp(action, UI_ACT_MESSAGES) || !strcmp(action, UI_ACT_CAST) ||
+	    !strcmp(action, UI_ACT_IMAGE_PASTE))
 		return true;
 	for (i = 0; (name = fytim_action_name(i)); i++)
 		if (!strcmp(name, action))

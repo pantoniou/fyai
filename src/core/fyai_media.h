@@ -310,4 +310,20 @@ int fyai_media_take_mentions(struct fyai_ctx *ctx, char *line);
  */
 int fyai_media_attach_clipboard(struct fyai_ctx *ctx);
 
+/*
+ * Callback receiving raw bytes from a clipboard helper. Return 0 to accept the
+ * image, or -1 to continue to the next helper.
+ */
+typedef int (*fyai_media_bytes_fn)(struct fyai_ctx *ctx, const void *data,
+				   size_t len, void *user);
+
+/*
+ * Run local clipboard helpers like fyai_media_attach_clipboard(), delivering
+ * the first accepted image to @sink instead of attaching it directly (for
+ * remote sessions that forward bytes via fyai_attach). Return 0 on success or
+ * -1 after recording each helper's failure.
+ */
+int fyai_media_read_clipboard(struct fyai_ctx *ctx, fyai_media_bytes_fn sink,
+			      void *user);
+
 #endif
