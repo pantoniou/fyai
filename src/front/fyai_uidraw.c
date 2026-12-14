@@ -236,6 +236,32 @@ static void uidraw_live_feed(struct fyai_ctx *ctx, struct fyai_uidraw *d,
 		uidraw_results(ctx, d, live, len, text);
 }
 
+/*
+ * Whether the card @text of @len bytes is the card of an echoed line. The
+ * stored card is the line, and after a blank row the attachment rows that the
+ * echo did not know. Take that line and the older ones, which no card follows.
+ */
+static bool uidraw_echo_take(struct fyai_uidraw *d, const char *text,
+			     size_t len)
+{
+	size_t i, n, k;
+
+	for (i = 0; i < d->nechoed; i++) {
+		n = strlen(d->echoed[i]);
+		if (n > len || memcmp(d->echoed[i], text, n) ||
+		    (n < len && strncmp(text + n, "\n\n", len - n < 2 ?
+					len - n : 2)))
+			continue;
+		for (k = 0; k <= i; k++)
+			free(d->echoed[k]);
+		memmove(d->echoed, d->echoed + i + 1,
+			(d->nechoed - i - 1) * sizeof(*d->echoed));
+		d->nechoed -= i + 1;
+		return true;
+	}
+	return false;
+}
+
 /* The live document ended as @state says: finalized, aborted or discarded. */
 static void uidraw_live_end(struct fyai_ctx *ctx, struct fyai_uidraw *d,
 			    const char *state)
@@ -255,12 +281,9 @@ static void uidraw_live_end(struct fyai_ctx *ctx, struct fyai_uidraw *d,
 	    strcmp(state, "discarded")) {
 		text = d->card.data ? d->card.data : "";
 		len = d->card.len;
-		if (!strcmp(d->live_tag, "user") && d->nechoed &&
-		    strlen(d->echoed[0]) == len &&
-		    !memcmp(d->echoed[0], text, len)) {
-			free(d->echoed[0]);
-			memmove(d->echoed, d->echoed + 1,
-				--d->nechoed * sizeof(*d->echoed));
+		if (!strcmp(d->live_tag, "user") &&
+		    uidraw_echo_take(d, text, len)) {
+			/* The echo is drawn already. */
 		} else {
 			(void)fyai_render_display_output(ctx, d->live_tag,
 							 text);
