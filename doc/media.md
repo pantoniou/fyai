@@ -172,7 +172,9 @@ same restriction when it attaches the image.
 | `media/max_bytes` | 4194304 | Bytes of one attachment. A text file is also bounded by 256 KiB: the smaller of the two applies. |
 | `media/max_per_message` | 8 | Attachments of one message. |
 | `media/clipboard_command` | empty | A program that writes image bytes to standard output, in place of the detected one. |
-| `media/clipboard_timeout_ms` | 5000 | Time limit of that program. |
+| `media/clipboard_timeout_ms` | 5000 | Time limit for that program and for OSC 5522 terminal clipboard replies. |
+| `media/terminal_clipboard` | `auto` | Query the terminal via kitty OSC 5522 before local helpers: `auto`, `on`, or `off`. |
+| `media/paste_fit` | `auto` | Downscale pasted images exceeding `media/max_bytes`: `auto` or `off`. |
 | `media/convert` | `auto` | How a JPEG, GIF or WebP becomes a PNG for the terminal: `auto`, the name of a converter, `off`, or a shell command of your own that reads the image on standard input and writes a PNG to standard output. |
 | `media/convert_size` | `2048` | The most pixels of a side of the image that a converter writes (`{size}` in a command). |
 | `media/converters` | the built-in list | The converters, in place of the list of `data/converters.yaml`. |
@@ -317,8 +319,25 @@ boundaries. Draw only pages that you trust. Put another browser or a tool such a
 
 ## The clipboard
 
-No terminal escape reads a clipboard: OSC 52 writes one and cannot read it
-back. An image therefore comes from a local helper, run in a child:
+OSC 52 writes a clipboard without reading it back, whereas the kitty clipboard
+protocol (OSC 5522) supports reads. When `media/terminal_clipboard` is `auto`
+(enabled only when the terminal probe confirms DECRQM mode 5522) or `on` (query
+any terminal), `/image paste` requests `image/png` from the terminal first.
+Because the terminal may prompt the user for permission, the UI handles the
+reply asynchronously and attaches the image when it arrives. User denial stops
+the paste; timeouts (`media/clipboard_timeout_ms`) or clipboards without a PNG
+fall back to local helpers. The terminal reader caps incoming bytes at the
+request limit.
+
+When `media/paste_fit` is `auto`, `fyai` downscales pasted images larger than
+`media/max_bytes` to `media/convert_size` pixels on the longest side using the
+`media/convert` converter, and attaches the output if it fits. Downscaling
+applies only to pastes; `/image add` and pastes within `media/max_bytes` pass
+through unchanged. Without a working converter, or if the result still exceeds
+the limit, `fyai` rejects the paste and reports the cause.
+
+When terminal clipboard reads are unavailable or return no image, `fyai` runs a
+local clipboard helper in a sanitized child process:
 
 - Wayland: `wl-paste --type image/png` (then the other types),
 - X11: `xclip -selection clipboard -t image/png -o`, else `xsel`,
@@ -338,8 +357,26 @@ published, not while it runs: the capture buffers what the program writes. A
 clipboard holds an image the user put there, so this is a bound on what is
 stored rather than a bound on the memory of the read.
 
-A pasted path is the second route. A terminal that offers an image on paste
-usually inserts a path, and `/image add PATH` is the explicit way to take it.
+Pasted file paths provide a second route. Terminals, upload clients (such as
+rex), and file drops paste shell-quoted paths (`Screenshot\ from\ 2026.png`,
+quoted strings, or `file:` URIs). When every word in a bracketed paste resolves
+to an image file, the UI reads each file locally, attaches its bytes, and
+replaces the paths with `[image N]` placeholders. Because a sandboxed session
+or remote worker may not reach client-local paths, the model never sees those
+paths; remote clients send the bytes via `fyai_attach`. Any paste containing a
+non-path word or a non-image file stays plain text. Use `/image add PATH` to
+attach a file explicitly.
+
+An empty bracketed paste—which some terminals emit when the clipboard holds no
+text—attaches the clipboard image and inserts `[image N]` at the cursor,
+querying the terminal first when the probe confirmed OSC 5522 support and
+falling back to local helpers otherwise. Binding a key to `fyai.image.paste`
+under `display/keys` (`prompt: {Ctrl-v: fyai.image.paste}`) triggers the same
+action; `fyai` binds no key by default.
+
+The `[image N]` placeholder lives as ordinary text in the prompt line. Before
+sending a message, `fyai` drops any pasted attachment whose placeholder no
+longer appears in the line. Unslotted attachments from `/image add` always send.
 
 ## The transcript
 
@@ -384,6 +421,6 @@ remains the authoritative number.
   alt text; the image itself is not fetched.
 - It does not give a model a tool that attaches an image. The routes are the
   ones the user takes.
-- It does not write a clipboard, and it does not read one through the
-  terminal.
-- It does not downscale, convert, or re-encode anything.
+- It does not write a clipboard.
+- It does not downscale, convert, or re-encode attachments, except oversized
+  pasted images when `media/paste_fit` is enabled.

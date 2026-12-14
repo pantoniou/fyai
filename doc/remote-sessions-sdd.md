@@ -676,6 +676,20 @@ model of the worker (`doc/ui-model.md`), which the worker streams to it:
   worker, which a client uses to drop its replica when a worker restarts.
 - `fyai_answer {qid, replies: [{selected, other}]}` answers a set of the
   questions store; the worker settles it.
+- `fyai_attach {bytes | data, name, media_type, slot}` attaches an image to the
+  next user message. The client reads files that a sandboxed worker cannot
+  reach, sending image bytes instead of local paths. `bytes` carries a raw
+  binary string over image-mode connections (section 5.2.1) with constant
+  overhead and no encoding; `data` carries base64 over text-frame connections
+  (WebSockets, `FYAI_REMOTE_NO_IMAGE`, or peers of different byte order).
+  Clients send `bytes` when `jsonrpc_conn_image()` reports image mode. `name`
+  and `media_type` are optional; the worker sniffs the media type from the
+  bytes when omitted. When `slot` is non-zero, it binds the attachment to
+  `[image SLOT]` so the worker drops it if the submitted prompt no longer
+  contains that placeholder. The response returns `media_type`, `width`,
+  `height`, `bytes`, and the pending attachment `count`. The worker rejects
+  non-image payloads, invalid base64, and images exceeding `media/max_bytes`
+  with an error. The 16 MiB transport frame limit bounds the request.
 
 The worker sends the `state` store first: the stored display configuration of
 the branch. The client has no arena; it starts from that configuration, as a
