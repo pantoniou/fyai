@@ -96,7 +96,14 @@ try:
     got = ok['response']
     assert (got['media_type'], got['width'], got['height'], got['bytes'],
             got['count']) == ('image/png', 1024, 768, len(png), 1), got
-    send({'type': 'user', 'message': {'role': 'user', 'content': 'what is this?'}})
+    # Attach two slotted images ([image 1], [image 2]) and keep only slot 2.
+    def sized(width):
+        return base64.b64encode(png[:16] + width.to_bytes(4, 'big') + png[20:]).decode()
+    one = request('one', data=sized(2048), name='one', slot=1)
+    two = request('two', data=sized(4096), name='two', slot=2)
+    assert one['subtype'] == 'success' and two['subtype'] == 'success', (one, two)
+    assert two['response']['count'] == 3, two
+    send({'type': 'user', 'message': {'role': 'user', 'content': 'what is this? [image 2]'}})
     while True:
         f = receive(client.stdout)
         if f['type'] == 'result':
@@ -111,5 +118,5 @@ finally:
     log.close()
 PY
 mock_stop 1
-assert_request 0 'any(p.get("type") == "image_url" and p["image_url"]["url"].startswith("data:image/png;base64,iVBORw0KGgo") for m in r["body"]["messages"] if isinstance(m.get("content"), list) for p in m["content"] if isinstance(p, dict))'
+assert_request 0 'sorted(int.from_bytes(__import__("base64").b64decode(p["image_url"]["url"].split(",", 1)[1])[16:20], "big") for m in r["body"]["messages"] if isinstance(m.get("content"), list) for p in m["content"] if isinstance(p, dict) and p.get("type") == "image_url") == [1024, 4096]'
 pass
