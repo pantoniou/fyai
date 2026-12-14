@@ -4678,18 +4678,31 @@ static void ui_cast_worker(struct fyai_ui *ui, bool on)
 static int ui_cast_start(struct fyai_ui *ui, const char *path, int cols, int rows)
 {
 	struct fyai_ctx *ctx = fyai_ui_ctx(ui);
+	const struct fypal_term *term;
+	char rgb[9];
 	fy_generic props;
 
 	/* What the program knew at the start, for the reader of the recording. A plain
 	 * asciicast has nothing of ours: the header member and the trace markers stay out. */
 	props = fy_invalid;
-	if (!ctx->cfg->cast_compat)
+	if (!ctx->cfg->cast_compat) {
 		props = fy_mapping("version", VERSION, "pid", (long long)getpid(),
 				   "branch", fyai_ctx_branch(ctx),
 				   "model", ctx->cfg->model ? ctx->cfg->model : "",
 				   "sandbox_profile", ctx->cfg->sandbox_profile ?
 					ctx->cfg->sandbox_profile : "none",
 				   "sandbox_scope", ctx->cfg->sandbox_scope);
+		/* The colours of the terminal, which the cells do not hold. */
+		term = &ctx->cfg->terminal;
+		if (term->flags & FYPAL_TERM_BACKGROUND) {
+			snprintf(rgb, sizeof(rgb), "#%06x", term->background);
+			props = fy_assoc(props, "background", rgb);
+		}
+		if (term->flags & FYPAL_TERM_FOREGROUND) {
+			snprintf(rgb, sizeof(rgb), "#%06x", term->foreground);
+			props = fy_assoc(props, "foreground", rgb);
+		}
+	}
 	ui->cast = fyai_cast_open(ctx, path, cols, rows, "fyai", props);
 	if (!ui->cast)
 		return -1;
