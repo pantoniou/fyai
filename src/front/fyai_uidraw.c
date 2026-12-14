@@ -78,7 +78,8 @@ static void uidraw_images_take(struct fyai_ctx *ctx, struct fyai_uidraw *d,
 					    fy_get(frag, "media_type", ""),
 					    fy_get(frag, "width", 0LL),
 					    fy_get(frag, "height", 0LL),
-					    fy_get(frag, "data", fy_invalid)))
+					    fy_get(frag, "data", fy_invalid),
+					    fy_get(frag, "target", "")))
 			fyai_warning(ctx, "cannot keep an image of a card");
 	}
 }

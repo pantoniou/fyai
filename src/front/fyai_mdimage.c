@@ -8,6 +8,7 @@
 #include "config.h"
 #include <ctype.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -24,6 +25,7 @@
 #include "fyai_gfx.h"
 #include "fyai_imgconv.h"
 #include "fyai_markdown.h"
+#include "fyai_sandbox_backend.h"
 #include "fyai_mdimage.h"
 #include "fyai_media.h"
 #include "fyai_sink.h"
@@ -43,6 +45,9 @@ struct mdimage {
 	int pad;		/* blanks before the image, for its alignment */
 	bool quoted;		/* its line is in a quote */
 	bool found;		/* the render holds its marker */
+	size_t start, end;	/* source byte range, including trailing newline */
+	char *target;		/* path as written in the Markdown line */
+	fy_generic raw;		/* file bytes in the transient builder */
 	/* Set while the image is not a PNG yet. */
 	enum fyai_media_type type;
 	void *source;		/* its bytes, to convert */
@@ -170,6 +175,7 @@ static int mdimage_fill(struct mdimage *im, struct fyai_media_image *image)
 	im->width = image->width;
 	im->height = image->height;
 	im->type = image->type;
+	im->raw = image->data;
 	memcpy(im->digest, image->digest, sizeof(im->digest));
 	if (image->type == FYAI_MEDIA_TYPE_PNG) {
 		im->b64 = fyai_base64_encode((const unsigned char *)raw.data,
@@ -186,9 +192,31 @@ static int mdimage_fill(struct mdimage *im, struct fyai_media_image *image)
 	return im->width && im->height ? 0 : -1;
 }
 
-/* Load the file that @src names into @im, as a PNG. 0, or -1. */
+/*
+ * Return true if @file resolves inside the current working directory after
+ * following symlinks. Confines model-chosen paths to the project tree.
+ */
+static bool mdimage_in_cwd(const char *file)
+{
+	char cwd[PATH_MAX], *real, *root = NULL;
+	bool ok = false;
+
+	real = realpath(file, NULL);
+	if (real && getcwd(cwd, sizeof(cwd)))
+		root = realpath(cwd, NULL);
+	if (real && root)
+		ok = fyai_sandbox_path_within(real, root);
+	free(real);
+	free(root);
+	return ok;
+}
+
+/*
+ * Load the image at @src into @im. When @confine is true, reject paths that
+ * resolve outside the working directory. Return 0 on success or -1 on failure.
+ */
 static int mdimage_load(struct fyai_ctx *ctx, const char *dir,
-			const char *src, struct mdimage *im)
+			const char *src, struct mdimage *im, bool confine)
 {
 	struct fyai_media_image image = {0};
 	struct fy_generic_builder *gb;
@@ -207,6 +235,8 @@ static int mdimage_load(struct fyai_ctx *ctx, const char *dir,
 			goto out;
 		}
 	}
+	if (confine && !mdimage_in_cwd(full ? full : path))
+		goto out;
 	fd = open(full ? full : path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
 	if (fd < 0)
 		goto out;
@@ -267,7 +297,7 @@ static bool mdimage_term(struct fyai_ctx *ctx, unsigned int *cwp,
  */
 static size_t mdimage_mark(struct fyai_ctx *ctx, const char *md,
 			   const char *dir, struct fyai_buf *src,
-			   struct mdimage *im)
+			   struct mdimage *im, bool confine)
 {
 	const char *line, *next, *p;
 	char mark[32], fence = 0, *target;
@@ -298,14 +328,16 @@ static size_t mdimage_mark(struct fyai_ctx *ctx, const char *md,
 			   /* four blanks outside a list make a code block */
 			   (indent < 4 || list) &&
 			   fyai_mdimage_line(line, len, &prefix, &target)) {
-			if (!mdimage_load(ctx, dir, target, &im[n])) {
+			if (!mdimage_load(ctx, dir, target, &im[n], confine)) {
+				im[n].start = (size_t)(line - md);
+				im[n].end = (size_t)(next - md);
 				im[n].quoted = memchr(line, '>', prefix);
 				snprintf(mark, sizeof(mark),
 					 MDIMAGE_MARK "%zuq", n);
 				fyai_buf_append_data(src, line, prefix);
 				fyai_buf_append(src, mark);
 				fyai_buf_append(src, "\n");
-				free(target);
+				im[n].target = target;
 				n++;
 				continue;
 			}
@@ -437,7 +469,7 @@ int fyai_mdimage_render(struct fyai_ctx *ctx, const char *md,
 	if (!mdimage_term(ctx, &cw, &ch))
 		return 0;
 
-	n = mdimage_mark(ctx, md, dir, &src, im);
+	n = mdimage_mark(ctx, md, dir, &src, im, false);
 	if (!n)
 		goto out;
 	mf = open_memstream(&text, &textlen);
@@ -515,6 +547,7 @@ out:
 		fyai_imgconv_cancel(im[i].job);
 		free(im[i].source);
 		free(im[i].b64);
+		free(im[i].target);
 	}
 	free(text);
 	fyai_buf_free(&src);
@@ -674,4 +707,46 @@ out:
 	fyai_buf_free(&b);
 	free(real);
 	return url;
+}
+
+size_t fyai_mdimage_refs(struct fyai_ctx *ctx, const char *md,
+			 struct fyai_mdimage_ref *refs, size_t max)
+{
+	struct fyai_buf src = {0};
+	struct mdimage im[MDIMAGE_MAX] = {0};
+	size_t n, i;
+
+	if (!ctx || !md || !refs || !strstr(md, "!["))
+		return 0;
+	n = mdimage_mark(ctx, md, NULL, &src, im, true);
+	for (i = 0; i < MDIMAGE_MAX; i++) {
+		if (i < n && i < max) {
+			refs[i].start = im[i].start;
+			refs[i].end = im[i].end;
+			refs[i].type = im[i].type;
+			refs[i].width = im[i].width;
+			refs[i].height = im[i].height;
+			memcpy(refs[i].digest, im[i].digest,
+			       sizeof(refs[i].digest));
+			refs[i].data = im[i].raw;
+			refs[i].target = im[i].target;
+			im[i].target = NULL;
+		}
+		fyai_imgconv_cancel(im[i].job);
+		free(im[i].source);
+		free(im[i].b64);
+		free(im[i].target);
+	}
+	fyai_buf_free(&src);
+	return n < max ? n : max;
+}
+
+void fyai_mdimage_refs_free(struct fyai_mdimage_ref *refs, size_t n)
+{
+	size_t i;
+
+	for (i = 0; refs && i < n; i++) {
+		free(refs[i].target);
+		refs[i].target = NULL;
+	}
 }

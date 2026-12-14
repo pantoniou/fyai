@@ -39,6 +39,7 @@
 #include "fyai_markdown.h"
 #include "fyai_media.h"
 #include "fyai_output.h"
+#include "fyai_mdimage.h"
 #include "fyai_provider.h"
 #include "fyai_sink.h"
 #include "fyai_storage.h"
@@ -3575,10 +3576,15 @@ static bool fyai_display_outputs_complete(struct fyai_ctx *ctx,
 	return false;
 }
 
+static int display_markdown_images(struct fyai_ctx *ctx, const char *md,
+				   size_t len);
+static size_t display_images_extra_rows(struct fyai_ctx *ctx, const char *md,
+					size_t len);
+
+static bool display_image_has(struct fyai_ctx *ctx, const char *digest);
 static int fyai_display_markdown_range(struct fyai_ctx *ctx, const char *md,
 				       size_t start, size_t end)
 {
-	char *slice;
 	size_t i;
 	int rc;
 
@@ -3590,10 +3596,7 @@ static int fyai_display_markdown_range(struct fyai_ctx *ctx, const char *md,
 			break;
 	if (i == end)
 		return 0;
-	slice = strndup(md + start, end - start);
-	fyai_error_check(ctx, slice, out, "could not copy display Markdown");
-	rc = fyai_sink_markdown(ctx->out->sink, FYAI_SINK_TRANSCRIPT, slice);
-	free(slice);
+	rc = display_markdown_images(ctx, md + start, end - start);
 	fyai_error_check(ctx, !rc, out, "could not render display Markdown");
 	return 0;
 out:
@@ -3767,6 +3770,36 @@ static enum fyai_flow_unit fragment_unit(fy_generic kind)
 	return FYAI_FLOW_PROSE;
 }
 
+/*
+ * Re-read the image file named by stored fragment @frag (target and digest,
+ * no bytes) and cache it only if the current BLAKE3 digest still matches
+ * the stored digest.
+ */
+static void display_image_locate(struct fyai_ctx *ctx, fy_generic frag,
+				 const char *md, size_t len)
+{
+	struct fyai_mdimage_ref ref[1];
+	const char *digest = fy_get(frag, "digest", "");
+	unsigned int cw, ch;
+	char *line;
+	size_t n;
+
+	if (!*digest || !fyai_ui_gfx(ctx, &cw, &ch) ||
+	    display_image_has(ctx, digest))
+		return;
+	line = strndup(md, len);
+	if (!line)
+		return;
+	n = fyai_mdimage_refs(ctx, line, ref, 1);
+	if (n && !strcmp(ref[0].digest, digest))
+		(void)fyai_display_image_keep(ctx, digest,
+					      fyai_media_type_name(ref[0].type),
+					      ref[0].width, ref[0].height,
+					      ref[0].data, ref[0].target);
+	fyai_mdimage_refs_free(ref, n);
+	free(line);
+}
+
 static int fyai_fragment_walk(struct fyai_ctx *ctx, fy_generic output,
 			      fy_generic results, size_t *result_pos,
 			      const struct fyai_fragment_ops *ops, void *user)
@@ -3834,6 +3867,9 @@ static int fyai_fragment_walk(struct fyai_ctx *ctx, fy_generic output,
 			fyai_tool_meter_parse(fy_get(fragment, "meter"),
 					      &f.meter);
 		}
+		if (f.unit == FYAI_FLOW_PROSE &&
+		    fy_equal(fy_get(fragment, "kind"), "image"))
+			display_image_locate(ctx, fragment, f.md, f.len);
 		rc = ops->unit(user, &f);
 		if (rc)
 			return rc;
@@ -4622,7 +4658,8 @@ static int measure_walk_gap(void *user, const char *md, size_t len,
 		w->rows += fyai_flow_sep_rows(&sep);
 		fyai_flow_emitted(&w->flow, FYAI_FLOW_PROSE, true);
 	}
-	w->rows += measure_rows(w->m, md, len);
+	w->rows += measure_rows(w->m, md, len) +
+		   display_images_extra_rows(measure_walk_ctx(w), md, len);
 	return 0;
 }
 
@@ -4630,7 +4667,8 @@ static int measure_walk_whole(void *user, const char *md, size_t len)
 {
 	struct measure_walk *w = user;
 
-	w->rows = measure_rows(w->m, md, len);
+	w->rows = measure_rows(w->m, md, len) +
+		  display_images_extra_rows(measure_walk_ctx(w), md, len);
 	return 0;
 }
 
@@ -5522,6 +5560,7 @@ struct display_image {
 	struct fyai_imgconv_job *job;
 	long long width, height;
 	int blank_w, blank_h;		/* cell pixels, for a placeholder */
+	char *target;			/* answer-referenced path, or NULL */
 	unsigned long used;
 	struct display_box box[DISPLAY_IMAGE_BOXES];
 	size_t nbox;
@@ -5566,6 +5605,20 @@ static size_t display_image_bytes(const struct display_image *im)
 	return raw.size;
 }
 
+/* Record the most recent answer-referenced path for @im. */
+static void display_image_name(struct display_image *im, const char *target)
+{
+	char *copy;
+
+	if (!target || !*target)
+		return;
+	copy = strdup(target);
+	if (!copy)
+		return;
+	free(im->target);
+	im->target = copy;
+}
+
 /* Forget @im. The builder keeps its bytes until the next rebuild. */
 static void display_image_drop(struct fyai_display_images *images, size_t i)
 {
@@ -5573,6 +5626,7 @@ static void display_image_drop(struct fyai_display_images *images, size_t i)
 
 	fyai_imgconv_cancel(im->job);
 	images->bytes -= display_image_bytes(im);
+	free(im->target);
 	free(im);
 	memmove(&images->im[i], &images->im[i + 1],
 		(--images->n - i) * sizeof(*images->im));
@@ -5705,7 +5759,7 @@ display_image_find(struct fyai_display_images *images, const char *digest)
 
 int fyai_display_image_keep(struct fyai_ctx *ctx, const char *digest,
 			    const char *media_type, long long px_w,
-			    long long px_h, fy_generic data)
+			    long long px_h, fy_generic data, const char *target)
 {
 	struct fyai_display_images *images;
 	struct display_image *im, **grown;
@@ -5723,8 +5777,11 @@ int fyai_display_image_keep(struct fyai_ctx *ctx, const char *digest,
 	if (!images)
 		return -1;
 	display_images_follow(images);
-	if (display_image_find(images, digest))
+	im = display_image_find(images, digest);
+	if (im) {
+		display_image_name(im, target);
 		return 0;
+	}
 	if (images->n == images->cap) {
 		cap = images->cap ? images->cap * 2 : 8;
 		grown = realloc(images->im, cap * sizeof(*grown));
@@ -5743,6 +5800,7 @@ int fyai_display_image_keep(struct fyai_ctx *ctx, const char *digest,
 		free(im);
 		return -1;
 	}
+	display_image_name(im, target);
 	im->type = type;
 	im->state = type == FYAI_MEDIA_TYPE_PNG ? DISPLAY_IMAGE_PNG :
 						  DISPLAY_IMAGE_SOURCE;
@@ -5893,6 +5951,162 @@ display_image_prepare(struct fyai_ctx *ctx, struct display_image *im,
 	im->blank_h = ch ? (int)ch : 16;
 	im->used = ++images->clock;
 	return display_image_box(ctx, im, cols, nrows);
+}
+
+/* Return true if the display cache already holds @digest. */
+static bool display_image_has(struct fyai_ctx *ctx, const char *digest)
+{
+	return display_image_find(ctx->screen->images, digest) != NULL;
+}
+
+/* Return the newest cached image matching answer target @target, or NULL. */
+static struct display_image *display_image_named(struct fyai_ctx *ctx,
+						 const char *target)
+{
+	struct fyai_display_images *images = ctx->screen->images;
+	unsigned int cw, ch;
+	size_t i;
+
+	if (!images || !fyai_ui_gfx(ctx, &cw, &ch))
+		return NULL;
+	display_images_follow(images);
+	for (i = images->n; i-- > 0;)
+		if (images->im[i]->target && !strcmp(images->im[i]->target,
+						     target))
+			return images->im[i];
+	return NULL;
+}
+
+/*
+ * Return the cached image for a standalone Markdown image line (@line, @len),
+ * or NULL if the line does not reference a cached answer image.
+ */
+static struct display_image *display_line_image(struct fyai_ctx *ctx,
+						const char *line, size_t len)
+{
+	struct display_image *im = NULL;
+	size_t prefix;
+	char *target;
+
+	if (!ctx->screen->images || !fyai_mdimage_line(line, len, &prefix,
+						       &target))
+		return NULL;
+	im = display_image_named(ctx, target);
+	free(target);
+	return im;
+}
+
+/* Return the terminal row height for @im, or 0 if it cannot render. */
+static int display_image_rows(struct fyai_ctx *ctx, struct display_image *im)
+{
+	unsigned int cw, ch;
+	int cols, rows, max_cols = fyai_card_width(ctx);
+
+	if (!fyai_ui_gfx(ctx, &cw, &ch) || im->state == DISPLAY_IMAGE_FAILED)
+		return 0;
+	if (max_cols > DISPLAY_IMAGE_MAX_COLS)
+		max_cols = DISPLAY_IMAGE_MAX_COLS;
+	if (fyai_gfx_box((unsigned int)im->width, (unsigned int)im->height, cw,
+			 ch, max_cols, DISPLAY_IMAGE_MAX_ROWS, &cols, &rows))
+		return 0;
+	return rows;
+}
+
+/*
+ * Emit kitty placeholder rows for @im into the transcript. Return 1 on
+ * success, or 0 to leave the Markdown line as text.
+ */
+static int display_image_draw(struct fyai_ctx *ctx, struct display_image *im)
+{
+	const struct display_box *box;
+	struct fyai_buf out = {0};
+	int r, pad, max_cols = fyai_card_width(ctx), rc = 0;
+
+	box = display_image_prepare(ctx, im, max_cols);
+	if (!box)
+		return 0;
+	if (max_cols > DISPLAY_IMAGE_MAX_COLS)
+		max_cols = DISPLAY_IMAGE_MAX_COLS;
+	pad = fyai_gfx_pad(markdown_image_align(ctx->cfg), max_cols, box->cols);
+	for (r = 0; r < box->rows; r++)
+		if (fyai_gfx_spaces(&out, pad) ||
+		    fyai_gfx_row(&out, box->id, r, box->cols) ||
+		    fyai_buf_append(&out, "\x1b[0m\n"))
+			goto out;
+	(void)fyai_sink_unit(ctx->out->sink, FYAI_SINK_TRANSCRIPT,
+			     FYAI_FLOW_PROSE);
+	rc = !fyai_sink_write(ctx->out->sink, FYAI_SINK_TRANSCRIPT, out.data,
+			      out.len);
+out:
+	fyai_buf_free(&out);
+	return rc;
+}
+
+/*
+ * Render @md through the transcript sink, replacing each standalone line that
+ * references a cached image with its kitty placeholder rows.
+ */
+static int display_markdown_images(struct fyai_ctx *ctx, const char *md,
+				   size_t len)
+{
+	struct display_image *im;
+	const char *line, *next, *bang, *run = md, *end = md + len;
+	char *slice;
+	int rc;
+
+	for (line = md; line < end; line = next) {
+		next = memchr(line, '\n', (size_t)(end - line));
+		next = next ? next + 1 : end;
+		bang = memchr(line, '!', (size_t)(next - line));
+		im = bang && bang + 1 < next && bang[1] == '[' ?
+		     display_line_image(ctx, line, (size_t)(next - line)) : NULL;
+		if (!im || display_image_rows(ctx, im) <= 0)
+			continue;
+		slice = strndup(run, (size_t)(line - run));
+		fyai_error_check(ctx, slice, out,
+				 "could not copy display Markdown");
+		rc = *slice ? fyai_sink_markdown(ctx->out->sink,
+						 FYAI_SINK_TRANSCRIPT, slice) : 0;
+		free(slice);
+		if (rc)
+			return rc;
+		if (display_image_draw(ctx, im))
+			run = next;
+		else
+			run = line;
+	}
+	if (run >= end)
+		return 0;
+	slice = strndup(run, (size_t)(end - run));
+	fyai_error_check(ctx, slice, out, "could not copy display Markdown");
+	rc = fyai_sink_markdown(ctx->out->sink, FYAI_SINK_TRANSCRIPT, slice);
+	free(slice);
+	return rc;
+out:
+	return -1;
+}
+
+/*
+ * Return the extra terminal rows that rendered images in @md add beyond their
+ * single-line Markdown source.
+ */
+static size_t display_images_extra_rows(struct fyai_ctx *ctx, const char *md,
+					size_t len)
+{
+	struct display_image *im;
+	const char *line, *next, *end = md + len;
+	size_t extra = 0;
+	int rows;
+
+	for (line = md; line < end; line = next) {
+		next = memchr(line, '\n', (size_t)(end - line));
+		next = next ? next + 1 : end;
+		im = display_line_image(ctx, line, (size_t)(next - line));
+		rows = im ? display_image_rows(ctx, im) : 0;
+		if (rows > 1)
+			extra += (size_t)rows - 1;
+	}
+	return extra;
 }
 
 /*
@@ -6056,6 +6270,6 @@ int fyai_render_display_output(struct fyai_ctx *ctx, const char *tag,
 		return 0;
 	}
 	(void)fyai_sink_unit(ctx->out->sink, FYAI_SINK_TRANSCRIPT, FYAI_FLOW_PROSE);
-	(void)fyai_sink_markdown(ctx->out->sink, FYAI_SINK_TRANSCRIPT, markdown);
+	(void)display_markdown_images(ctx, markdown, strlen(markdown));
 	return 0;
 }

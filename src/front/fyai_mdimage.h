@@ -10,6 +10,10 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+#include <libfyaml/libfyaml-generic.h>
+
+#include "fyai_media.h"
+
 struct fyai_ctx;
 
 /*
@@ -47,5 +51,27 @@ int fyai_mdimage_show(struct fyai_ctx *ctx, const void *data, size_t len,
 
 /* The file: URL of @path, made absolute and escaped. Malloc'd, or NULL. */
 char *fyai_mdimage_file_url(const char *path);
+
+/* Local image referenced on a standalone Markdown line, with its raw bytes. */
+struct fyai_mdimage_ref {
+	size_t start, end;	/* source byte range, including trailing newline */
+	enum fyai_media_type type;
+	unsigned int width, height;
+	char digest[FYAI_MEDIA_DIGEST_SIZE];
+	fy_generic data;	/* raw bytes in ctx->transient->gb */
+	char *target;		/* path as written in the Markdown line; heap-owned */
+};
+
+/*
+ * Scan assistant Markdown @md for up to @max standalone image lines that
+ * resolve to image files inside the working directory. Skip paths outside the
+ * working directory, remote URIs, and non-image files so they remain plain
+ * text. Return the number of entries written to @refs.
+ */
+size_t fyai_mdimage_refs(struct fyai_ctx *ctx, const char *md,
+			 struct fyai_mdimage_ref *refs, size_t max);
+
+/* Free heap-allocated target strings in the first @n entries of @refs. */
+void fyai_mdimage_refs_free(struct fyai_mdimage_ref *refs, size_t n);
 
 #endif /* FYAI_MDIMAGE_H */

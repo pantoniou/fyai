@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "fyai_mdimage.h"
 #include "fyai_media.h"
 #include "fyai_output.h"
 #include "fyai_tool_meter.h"
@@ -364,6 +365,83 @@ int fyai_output_resume(struct fyai_ctx *ctx)
 	return 0;
 }
 
+/*
+ * Build a display fragment for @ref. Persisted fragments store only the
+ * target path and BLAKE3 digest so replay can verify the file without storing
+ * bytes the model never sees. Set @bytes to include raw data for live UI
+ * mirrors.
+ */
+static fy_generic fyai_output_image_fragment(struct fy_generic_builder *gb,
+					     const struct fyai_mdimage_ref *ref,
+					     bool bytes)
+{
+	fy_generic f;
+
+	f = fy_mapping(gb, "kind", "image",
+		       "start", (long long)ref->start,
+		       "end", (long long)ref->end,
+		       "digest", ref->digest,
+		       "target", ref->target,
+		       "media_type", fyai_media_type_name(ref->type),
+		       "width", (long long)ref->width,
+		       "height", (long long)ref->height);
+	return bytes ? fy_assoc(gb, f, "data", ref->data) : f;
+}
+
+/* Maximum inline images rendered per assistant answer. */
+#define OUTPUT_IMAGES 8
+
+/* Return true if @ref overlaps any existing entry in @fragments. */
+static bool output_range_taken(fy_generic fragments,
+			       const struct fyai_mdimage_ref *ref)
+{
+	fy_generic f;
+
+	fy_foreach(f, fragments)
+		if (ref->start < fy_get(f, "end", (size_t)0) &&
+		    fy_get(f, "start", (size_t)0) < ref->end)
+			return true;
+	return false;
+}
+
+/*
+ * Merge standalone local image fragments into @output in source order without
+ * raw bytes, and publish copies with bytes to live UI mirrors.
+ */
+static void fyai_output_images(struct fyai_ctx *ctx,
+			       struct fyai_display_output *output)
+{
+	struct fyai_mdimage_ref refs[OUTPUT_IMAGES];
+	struct fy_generic_builder *gb = ctx->transient->gb;
+	fy_generic merged = fy_seq_empty, f;
+	size_t n, i, next = 0;
+
+	if (output->tag != FYAI_OUTPUT_ASSISTANT || !ctx->cfg->markdown ||
+	    !output->markdown.data)
+		return;
+	n = fyai_mdimage_refs(ctx, output->markdown.data, refs, OUTPUT_IMAGES);
+	fy_foreach(f, output->fragments) {
+		for (; next < n && refs[next].start <= fy_get(f, "start", (size_t)0);
+		     next++)
+			if (!output_range_taken(output->fragments, &refs[next]))
+				merged = fy_append(gb, merged,
+					fyai_output_image_fragment(gb, &refs[next], false));
+		merged = fy_append(gb, merged, f);
+	}
+	for (; next < n; next++)
+		if (!output_range_taken(output->fragments, &refs[next]))
+			merged = fy_append(gb, merged,
+				fyai_output_image_fragment(gb, &refs[next], false));
+	if (fy_is_valid(merged)) {
+		for (i = 0; i < n; i++)
+			if (!output_range_taken(output->fragments, &refs[i]))
+				fyai_uitranscript_fragment(ctx,
+					fyai_output_image_fragment(gb, &refs[i], true));
+		output->fragments = merged;
+	}
+	fyai_mdimage_refs_free(refs, n);
+}
+
 fy_generic fyai_output_finalize(struct fyai_ctx *ctx, fy_generic turn,
 				bool aborted)
 {
@@ -379,6 +457,8 @@ fy_generic fyai_output_finalize(struct fyai_ctx *ctx, fy_generic turn,
 	}
 	output = ctx->out->display_output;
 	(void)fyai_output_reasoning_finish(ctx);
+	if (!aborted)
+		fyai_output_images(ctx, output);
 	fyai_uitranscript_end(ctx, state);
 	output->ended = true;
 	record = fy_mapping(

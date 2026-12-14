@@ -128,16 +128,16 @@ void fyai_render_tool_result(struct fyai_sink *sink, struct fyai_cfg *cfg,
 void fyai_render_tool_markdown(struct fyai_sink *sink, struct fyai_cfg *cfg,
 			       const char *md, size_t len);
 /*
- * Keep a copy of the bytes of an image, the string @data of type @media_type
- * and @px_w by @px_h pixels, named by @digest. A user card that names the
- * digest draws the image under it, where the terminal draws kitty graphics.
- * The images of another branch are forgotten first, and the ones drawn longest
- * ago go when the bytes pass media/image_cache_bytes. Returns 0, or -1 for
- * bad input.
+ * Cache image bytes @data of type @media_type (@px_w x @px_h) under @digest.
+ * User cards render the image by @digest; standalone assistant lines matching
+ * @target (or NULL if unused) render it in place when the terminal supports
+ * kitty graphics. Evict images from other branches first, then least recently
+ * drawn entries, to stay within media/image_cache_bytes. Return 0 on success
+ * or -1 on invalid input.
  */
 int fyai_display_image_keep(struct fyai_ctx *ctx, const char *digest,
 			    const char *media_type, long long px_w,
-			    long long px_h, fy_generic data);
+			    long long px_h, fy_generic data, const char *target);
 /* Forget the images that are kept: the terminal of the UI closes. */
 void fyai_display_images_release(struct fyai_ctx *ctx);
 int fyai_render_display_output(struct fyai_ctx *ctx, const char *tag,
