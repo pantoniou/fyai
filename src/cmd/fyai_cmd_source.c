@@ -60,6 +60,7 @@ struct source_lines {
 	struct fyai_buf out;		/* the output of the command, unread */
 	long long consumed;		/* offset of the start of @out */
 	long long skip;			/* the output before this is served */
+	bool discarding;		/* inside an oversized JSON line */
 	long long saved;		/* the cursor in the cursor file */
 	unsigned long long credits;
 	bool offered;			/* the client speaks fyai/events */
@@ -269,18 +270,45 @@ static void source_line(struct source_lines *s, const char *line, size_t len,
 static void source_drain(struct source_lines *s, bool eof)
 {
 	char *nl;
-	size_t len, end, used = 0;
+	size_t len, end, avail, win, used = 0;
 
-	while (s->credits && used < s->out.len) {
-		nl = memchr(s->out.data + used, '\n', s->out.len - used);
+	/*
+	 * Count payload bytes excluding the trailing newline. Decide overflow
+	 * only after buffering SOURCE_LINE_MAX + 1 bytes so read chunk sizes
+	 * do not change event IDs or cursors.
+	 */
+	while (used < s->out.len) {
+		avail = s->out.len - used;
+		if (s->discarding) {
+			nl = memchr(s->out.data + used, '\n', avail);
+			len = nl ? (size_t)(nl - (s->out.data + used)) + 1 : avail;
+			if (nl)
+				s->discarding = false;
+			s->consumed += (long long)len;
+			used += len;
+			continue;
+		}
+		if (!s->credits)
+			break;
+		win = avail < SOURCE_LINE_MAX + 1 ? avail : SOURCE_LINE_MAX + 1;
+		nl = memchr(s->out.data + used, '\n', win);
 		if (nl) {
 			len = (size_t)(nl - (s->out.data + used));
 			end = 1;
-		} else if (s->out.len - used >= SOURCE_LINE_MAX) {
+		} else if (avail > SOURCE_LINE_MAX) {
+			if (s->json) {
+				if (s->consumed >= s->skip)
+					fyai_warning(source_lines_ctx(s),
+						"source: skipping line at %lld "
+						"(exceeds %d bytes)", s->consumed,
+						SOURCE_LINE_MAX);
+				s->discarding = true;
+				continue;
+			}
 			len = SOURCE_LINE_MAX;
 			end = 0;
 		} else if (eof) {
-			len = s->out.len - used;
+			len = avail;
 			end = 0;
 		} else {
 			break;
@@ -302,8 +330,11 @@ static void source_drain(struct source_lines *s, bool eof)
 /* Whether the buffered output holds a line that waits for credit. */
 static bool source_line_waits(const struct source_lines *s)
 {
-	return s->out.len && (memchr(s->out.data, '\n', s->out.len) ||
-			      s->out.len >= SOURCE_LINE_MAX);
+	size_t win = s->out.len < SOURCE_LINE_MAX + 1 ? s->out.len :
+						       SOURCE_LINE_MAX + 1;
+
+	return s->out.len && (memchr(s->out.data, '\n', win) ||
+			      s->out.len > SOURCE_LINE_MAX);
 }
 
 static fy_generic source_initialize(struct source_lines *s, fy_generic params)
