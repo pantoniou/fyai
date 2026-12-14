@@ -2013,6 +2013,9 @@ The file holds the bytes of the UI, a resize event when the window changes, and 
 
 The header has a member `fyai` with what the program knew at the start: the
 version, the process, the branch, the model, the sandbox profile and the scope.
+It also holds the `background` and `foreground` colours of the terminal, as
+`#RRGGBB`, when the terminal told them. A renderer needs them to draw the cells
+that have no colour of their own.
 The markers say what the program did while the screen changed: `turn`, at the
 start of each turn and at each interrupt, and the records of the trace
 (`$FYAI_TRACE`), such as `model: request`, `turn: end`, `tool: shell start`,
