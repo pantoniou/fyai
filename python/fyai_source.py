@@ -249,6 +249,7 @@ class Source:
 
     def _forget(self, ident):
         with self._lock:
+            self._sent.discard(ident)
             return self._pending.pop(ident, None) is not None
 
     def _resume(self, info):
@@ -265,6 +266,7 @@ class Source:
                         break
             for ident in done:
                 del self._pending[ident]
+                self._sent.discard(ident)
         if self.on_resume:
             self.on_resume(info, done)
 
