@@ -8,8 +8,10 @@ state over the whole capture, as a terminal does, and checks each cell that is
 written. A search for the bytes of a colour does not: a later frame can write
 the same cells with the colour lost.
 """
+import os
 import re
 import sys
+import unicodedata
 
 PLACEHOLDER = "\U0010EEEE"
 TOKEN = re.compile(
@@ -20,6 +22,22 @@ TOKEN = re.compile(
     r"|\x1b\[[?<>=0-9;:$]*[ -/]*[@-~]"		# other CSI
     r"|\x1b[@-_]"
     r"|" + PLACEHOLDER)
+
+
+def diacritics():
+    """Load valid kitty row/column diacritic code points from source."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(here, "..", "src", "front",
+                           "fyai_gfx_diacritics.h")) as f:
+        return [int(v, 16) for v in re.findall(r"0x([0-9A-Fa-f]{4,})", f.read())]
+
+
+def marks_of(data, at):
+    """Return combining mark code points immediately following index @at."""
+    end = at
+    while end < len(data) and unicodedata.category(data[end]) in ("Mn", "Me"):
+        end += 1
+    return [ord(c) for c in data[at:end]]
 
 
 def apply_sgr(params, fg):
@@ -46,6 +64,7 @@ def apply_sgr(params, fg):
 def scan(data):
     """The images sent, as id to (cols, rows), and the cells by id."""
     images, cells, fg = {}, {}, None
+    marks = diacritics()
     for m in TOKEN.finditer(data):
         if m.group(1) is not None:
             fg = apply_sgr(m.group(1), fg)
@@ -61,6 +80,12 @@ def scan(data):
             if ident not in images:
                 raise SystemExit("a cell names image %d, never sent" % ident)
             cells[ident] = cells.get(ident, 0) + 1
+            # Each placeholder cell must carry U+10EEEE followed directly by
+            # two valid row/column diacritics in a single grapheme cluster.
+            got = marks_of(data, m.end())
+            if len(got) != 2 or got[0] not in marks or got[1] not in marks:
+                raise SystemExit("image %d cell has invalid diacritics %r" %
+                                 (ident, [hex(v) for v in got]))
     return images, cells
 
 
