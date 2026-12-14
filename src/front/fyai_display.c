@@ -3771,6 +3771,38 @@ static enum fyai_flow_unit fragment_unit(fy_generic kind)
 }
 
 /*
+ * Whether images can be drawn: in the UI, or on a plain terminal that draws
+ * kitty graphics (the CLI). @cw and @ch are the pixels of a cell, or 0.
+ */
+static bool display_gfx(struct fyai_ctx *ctx, unsigned int *cw,
+			unsigned int *ch)
+{
+	const struct fypal_term *term;
+
+	if (fyai_ui_gfx(ctx, cw, ch))
+		return true;
+	if (!ctx->tty->stdout_tty || (ctx->screen && ctx->screen->ui))
+		return false;
+	term = fyai_terminal_probe_output(ctx->cfg);
+	if (!(term->flags & FYPAL_TERM_KITTY_GRAPHICS) ||
+	    !(term->flags & FYPAL_TERM_ANSWERED))
+		return false;
+	*cw = term->flags & FYPAL_TERM_CELL_PIXELS ? term->cell_width : 0;
+	*ch = term->flags & FYPAL_TERM_CELL_PIXELS ? term->cell_height : 0;
+	return true;
+}
+
+/* Send graphics bytes: to the terminal of the UI, or in the transcript. */
+static int display_gfx_emit(struct fyai_ctx *ctx, const char *buf, size_t len)
+{
+	unsigned int cw, ch;
+
+	if (fyai_ui_gfx(ctx, &cw, &ch))
+		return fyai_ui_gfx_emit(ctx, buf, len);
+	return fyai_sink_write(ctx->out->sink, FYAI_SINK_TRANSCRIPT, buf, len);
+}
+
+/*
  * Re-read the image file named by stored fragment @frag (target and digest,
  * no bytes) and cache it only if the current BLAKE3 digest still matches
  * the stored digest.
@@ -3784,7 +3816,7 @@ static void display_image_locate(struct fyai_ctx *ctx, fy_generic frag,
 	char *line;
 	size_t n;
 
-	if (!*digest || !fyai_ui_gfx(ctx, &cw, &ch) ||
+	if (!*digest || !display_gfx(ctx, &cw, &ch) ||
 	    display_image_has(ctx, digest))
 		return;
 	line = strndup(md, len);
@@ -4078,6 +4110,39 @@ static void fyai_display_command_output(struct fyai_ctx *ctx,
 		(void)fyai_sink_write(ctx->out->sink, FYAI_SINK_TRANSCRIPT, "\n", 1);
 }
 
+/*
+ * Give the display the image attachments that the stored messages of turns
+ * [@lo, @hi) carry, so the cards of their user outputs can draw them.
+ */
+static void fyai_display_stored_images(struct fyai_ctx *ctx,
+				       const struct fyai_turn_stack *stack,
+				       size_t lo, size_t hi)
+{
+	fy_generic msg, part, content;
+	unsigned int cw, ch;
+	size_t i;
+
+	if (!display_gfx(ctx, &cw, &ch))
+		return;
+	for (i = lo; i < hi; i++)
+		fy_foreach(msg, fy_get(stack->items[i], "messages", fy_seq_empty)) {
+			content = fy_get(msg, "content", fy_seq_empty);
+			if (!fy_is_sequence(content))
+				continue;
+			fy_foreach(part, content) {
+				if (!fyai_media_part_has_bytes(part))
+					continue;
+				(void)fyai_display_image_keep(ctx,
+					fy_get(part, "digest", ""),
+					fy_get(part, "media_type", ""),
+					fy_get(part, "width", 0LL),
+					fy_get(part, "height", 0LL),
+					fy_get(part, "data", fy_invalid),
+					"");
+			}
+		}
+}
+
 static int fyai_display_stored_outputs(struct fyai_ctx *ctx,
 				       const struct fyai_turn_stack *stack,
 				       size_t lo, size_t hi, bool *emitted_io)
@@ -4092,6 +4157,7 @@ static int fyai_display_stored_outputs(struct fyai_ctx *ctx,
 	bool emitted = *emitted_io;
 
 	tool_results = fyai_tool_results(ctx, stack, lo, hi);
+	fyai_display_stored_images(ctx, stack, lo, hi);
 
 	for (i = lo; i < hi; i++) {
 		outputs = fy_get(stack->items[i], "display_outputs", fy_seq_empty);
@@ -4523,6 +4589,9 @@ int fyai_display_view(struct fyai_ctx *ctx)
 err_out:
 	cfg->tool_detail = saved_tool_detail;
 	fyai_turn_stack_cleanup(&stack);
+	/* Only the UI outlives a view; a batch run frees its image cache. */
+	if (ctx->screen && !ctx->screen->ui)
+		fyai_display_images_release(ctx);
 	if (tgb)
 		fy_generic_builder_destroy(tgb);
 	return rc;
@@ -5838,7 +5907,7 @@ static int display_box_send(struct fyai_ctx *ctx, struct display_image *im,
 					    im->state == DISPLAY_IMAGE_FAILED))
 			goto out;
 	}
-	rc = fyai_ui_gfx_emit(ctx, send.data, send.len);
+	rc = display_gfx_emit(ctx, send.data, send.len);
 out:
 	free(b64);
 	fyai_buf_free(&send);
@@ -5906,7 +5975,7 @@ display_image_box(struct fyai_ctx *ctx, struct display_image *im, int cols,
 	} else {
 		slot = &im->box[old];
 		if (!fyai_gfx_delete(&gone, slot->id))
-			(void)fyai_ui_gfx_emit(ctx, gone.data, gone.len);
+			(void)display_gfx_emit(ctx, gone.data, gone.len);
 		fyai_buf_free(&gone);
 	}
 	*slot = box;
@@ -5929,7 +5998,7 @@ display_image_prepare(struct fyai_ctx *ctx, struct display_image *im,
 	unsigned int cw, ch;
 	int cols, nrows;
 
-	if (!fyai_ui_gfx(ctx, &cw, &ch))
+	if (!display_gfx(ctx, &cw, &ch))
 		return NULL;
 	if (im->state == DISPLAY_IMAGE_SOURCE) {
 		im->job = fyai_imgconv_start(display_images_ctx(images),
@@ -5967,7 +6036,7 @@ static struct display_image *display_image_named(struct fyai_ctx *ctx,
 	unsigned int cw, ch;
 	size_t i;
 
-	if (!images || !fyai_ui_gfx(ctx, &cw, &ch))
+	if (!images || !display_gfx(ctx, &cw, &ch))
 		return NULL;
 	display_images_follow(images);
 	for (i = images->n; i-- > 0;)
@@ -6002,7 +6071,7 @@ static int display_image_rows(struct fyai_ctx *ctx, struct display_image *im)
 	unsigned int cw, ch;
 	int cols, rows, max_cols = fyai_card_width(ctx);
 
-	if (!fyai_ui_gfx(ctx, &cw, &ch) || im->state == DISPLAY_IMAGE_FAILED)
+	if (!display_gfx(ctx, &cw, &ch) || im->state == DISPLAY_IMAGE_FAILED)
 		return 0;
 	if (max_cols > DISPLAY_IMAGE_MAX_COLS)
 		max_cols = DISPLAY_IMAGE_MAX_COLS;
@@ -6127,7 +6196,7 @@ static char *display_card_mark(struct fyai_ctx *ctx, const char *line,
 	size_t n;
 
 	ci->n = 0;
-	if (!images || !fyai_ui_gfx(ctx, &cw, &ch))
+	if (!images || !display_gfx(ctx, &cw, &ch))
 		return NULL;
 	display_images_follow(images);
 	for (p = line; ci->n < CARD_IMAGES && (p = strstr(p, hook)); p = eol) {
