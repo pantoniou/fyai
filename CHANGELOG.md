@@ -22,6 +22,11 @@
   The theme says where an image stands: `image.align` is `left`, `center` or
   `right`, and `ember` centres.
 
+- Render standalone local images referenced in assistant answers when they
+  resolve inside the working directory. Persisted answers record only the
+  target path and BLAKE3 digest, so session replay renders the file only if
+  its contents still match.
+
 - `/kill --all` stops the shell sessions, sub-agents, monitors, background
   commands, daemons and model-started event sources at once. `/kill NAME` now
   stops a monitor or background command too, and the model is told.

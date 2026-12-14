@@ -251,6 +251,24 @@ animation is the image. The commands run as jobs of the event loop
 (`src/core/fyai_cmdjob.c`): the image goes to the standard input in the
 background, and `media/convert_timeout_ms` kills a command that runs past it.
 
+### Images in an answer
+
+On terminals that support kitty graphics, the transcript renders standalone
+Markdown image lines in assistant answers when the target resolves inside the
+working directory (`src/front/fyai_mdimage.c`, `fyai_mdimage_refs()`). Because
+the model supplies the path, `fyai` leaves paths outside the working directory,
+URIs with a scheme, and non-image files as plain text. Each answer renders at
+most eight images.
+
+These images serve display only: the model never receives their bytes, and the
+stored answer omits raw data. When an answer completes, the session owner reads
+each file and records an `image` fragment containing the target path, BLAKE3
+digest, media type, and dimensions. Live UI mirrors receive the same fragment
+with image bytes attached. Interactive replay re-reads each file and renders it
+only when its current digest matches the stored digest; missing or modified
+files remain plain text. Non-PNG images run through the configured converter,
+matching attachment rendering.
+
 ### `fyai render`
 
 `fyai render` draws the images of a document on the same terminals
