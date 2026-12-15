@@ -4884,7 +4884,10 @@ commands:
         description: |
           Answer the first question that the live session NAME waits on: the
           number of an option, from 1, or any other text. A set of several
-          questions is answered in the session.
+          questions needs its answers in the session. `--request ID` answers the
+          question ID (`question.id` of `fleet list`) and no other: when that
+          question is no longer open, because another client answered it,
+          the command refuses the answer.
         surfaces: [cli, session]
         handler: session_answer
         flags: [no-storage]
@@ -4903,6 +4906,11 @@ commands:
               x-fyai-positional: 0
               x-fyai-meta: NAME
               x-fyai-complete: fleet-session
+            request:
+              type: string
+              minLength: 1
+              description: answer only the question ID, as `fleet list` names it
+              x-fyai-meta: ID
             answer:
               type: string
               minLength: 1
@@ -5416,6 +5424,34 @@ commands:
               description: the session that /root goes back to
               x-fyai-long: return
               x-fyai-meta: NAME
+      - command: watch
+        title: follow the fleet as a stream of events
+        description: |
+          Write the state of the fleet as it changes, one event per line, for a
+          program to follow (`--output json` writes each as one JSON object).
+          The first event, `snapshot`, holds every session as `fleet list` has
+          it. Then each change is one event: `member.added` and
+          `member.removed` when a session appears or goes, `member.restarted`
+          when its worker is a new one, `state` when its state changes, and
+          `question.opened` and `question.closed` when a question that it
+          waits on opens or closes. Each event has `seq`, which counts from 1
+          with no gap, and `time`; one about a session has `project`, `branch`
+          and `name`. The servers of the projects send each change as it
+          happens; the stream reads a project with no server again every
+          few seconds.
+          The stream ends at an interrupt or after `--count` events.
+        surfaces: [cli]
+        handler: fleet_watch
+        flags: [no-storage]
+        arguments:
+          type: object
+          additionalProperties: false
+          properties:
+            count:
+              type: integer
+              minimum: 1
+              description: end after this many events
+              x-fyai-meta: N
       - command: search
         title: find sessions and tasks by their words
         description: |

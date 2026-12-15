@@ -274,6 +274,9 @@ struct remote_client {
 	struct fyai_event_source *input;
 	/* Disable request timeout while waiting for a full session turn. */
 	bool unbounded;
+	/* A subscriber: the answer and each later frame go here. */
+	fyai_remote_frame_fn frames;
+	void *frames_data;
 };
 
 /* The context that this object stands on. */
@@ -334,9 +337,17 @@ static void remote_output(struct jsonrpc_conn *conn, fy_generic frame,
 				    fy_equal(feature, jsonrpc_image_feature()) &&
 				    fy_equal(fy_get(response, "request_id", ""), "hello"))
 					(void)jsonrpc_conn_set_image(conn);
+			if (client->frames)
+				client->frames(client->frames_data,
+					       client->answer);
 		} else
 			client->refusal = fy_gb_intern_string(client->gb,
 				fy_get(response, "error", "the endpoint refused the request"));
+		return;
+	}
+	if (client->frames) {
+		if (client->phase == REMOTE_ANSWERED)
+			client->frames(client->frames_data, frame);
 		return;
 	}
 	if (client->view) {
@@ -2075,15 +2086,18 @@ err:
 	return -1;
 }
 
-int fyai_remote_supervise(struct fyai_ctx *ctx, const char *dir,
-			  const char *branch, const char *subtype,
-			  fy_generic fields)
+int fyai_remote_supervise_answer(struct fyai_ctx *ctx, const char *dir,
+				 const char *branch, const char *subtype,
+				 fy_generic fields, struct fy_generic_builder *keep,
+				 fy_generic *answerp)
 {
 	struct fy_generic_builder *gb = fy_generic_builder_create(NULL);
 	struct remote_client client = { .ctx = ctx, .gb = gb, .fd = -1, .ssh = -1 };
 	fy_generic request;
 	int rc = -1;
 
+	if (answerp)
+		*answerp = fy_invalid;
 	fyai_error_check(ctx, gb, out, "cannot allocate a request builder");
 	rc = remote_session_open_at(&client, dir, "supervise");
 	if (rc)
@@ -2094,11 +2108,21 @@ int fyai_remote_supervise(struct fyai_ctx *ctx, const char *dir,
 	/* `wait` blocks until turn publish, so disable the RPC timeout. */
 	client.unbounded = fy_get(request, "wait", false);
 	rc = remote_request(&client, "supervise", request);
+	if (!rc && answerp && keep && fy_is_valid(client.answer))
+		*answerp = fy_gb_internalize(keep, client.answer);
 out:
 	remote_client_close(&client);
 	if (gb)
 		fy_generic_builder_destroy(gb);
 	return rc ? -1 : 0;
+}
+
+int fyai_remote_supervise(struct fyai_ctx *ctx, const char *dir,
+			  const char *branch, const char *subtype,
+			  fy_generic fields)
+{
+	return fyai_remote_supervise_answer(ctx, dir, branch, subtype, fields,
+					    NULL, NULL);
 }
 
 int fyai_remote_supervisor_open(struct fyai_ctx *ctx, const char *dir,
@@ -2131,6 +2155,118 @@ out:
 	if (gb)
 		fy_generic_builder_destroy(gb);
 	return rc ? -1 : 0;
+}
+
+struct fyai_remote_subscription {
+	struct remote_client client;
+	/* The frames of the requests: a key each time, so it is reset. */
+	struct fy_generic_builder *send_gb;
+	unsigned long long requests;
+	bool closed;
+};
+
+static void remote_subscription_closed(void *data)
+{
+	struct fyai_remote_subscription *sub = data;
+
+	if (sub->closed)
+		return;
+	sub->closed = true;
+	if (sub->client.frames)
+		sub->client.frames(sub->client.frames_data, fy_invalid);
+}
+
+/*
+ * Open a connection to the server of the project @dir, send @request, and
+ * keep the connection: its answer and each later frame go to @fn.
+ */
+static struct fyai_remote_subscription *
+remote_subscribe(struct fyai_ctx *ctx, const char *dir, fy_generic request,
+		 fyai_remote_frame_fn fn, void *data)
+{
+	struct fyai_remote_subscription *sub;
+	int rc;
+
+	sub = calloc(1, sizeof(*sub));
+	fyai_error_check(ctx, sub, err, "cannot keep a subscription");
+	sub->client.ctx = ctx;
+	sub->client.fd = -1;
+	sub->client.ssh = -1;
+	sub->client.gb = fy_generic_builder_create(NULL);
+	fyai_error_check(ctx, sub->client.gb, err_free,
+			 "cannot allocate a request builder");
+	rc = remote_session_open_at(&sub->client, dir, "supervise");
+	if (rc)
+		goto err_free;
+	jsonrpc_conn_on_close(sub->client.peer, remote_subscription_closed, sub);
+	sub->client.frames = fn;
+	sub->client.frames_data = data;
+	if (remote_request(&sub->client, "supervise",
+			   fy_gb_internalize(sub->client.gb, request)))
+		goto err_free;
+	return sub;
+err_free:
+	/* The caller hears of the failure from the return, not from @fn. */
+	fyai_remote_subscription_close(sub);
+err:
+	return NULL;
+}
+
+struct fyai_remote_subscription *
+fyai_remote_fleet_subscribe(struct fyai_ctx *ctx, const char *dir,
+			    fyai_remote_frame_fn fn, void *data)
+{
+	return remote_subscribe(ctx, dir, fy_mapping(fyai_ctx_transient_gb(ctx),
+				"subtype", "fyai_fleet_subscribe"), fn, data);
+}
+
+struct fyai_remote_subscription *
+fyai_remote_watch_open(struct fyai_ctx *ctx, const char *dir,
+		       const char *branch, fyai_remote_frame_fn fn, void *data)
+{
+	return remote_subscribe(ctx, dir, fy_mapping(fyai_ctx_transient_gb(ctx),
+				"subtype", "fyai_session_attach",
+				"branch", branch, "watch", true), fn, data);
+}
+
+int fyai_remote_subscription_send(struct fyai_remote_subscription *sub,
+				  const char *subtype, fy_generic fields,
+				  char *id, size_t size)
+{
+	struct fy_generic_builder *gb;
+	fy_generic request;
+
+	if (!sub || sub->closed || !sub->client.peer)
+		return -1;
+	if (!sub->send_gb)
+		sub->send_gb = fy_generic_builder_create(NULL);
+	else
+		fy_generic_builder_reset(sub->send_gb);
+	gb = sub->send_gb;
+	if (!gb)
+		return -1;
+	request = fy_is_mapping(fields) ? fields : fy_map_empty;
+	request = fy_assoc(gb, request, "subtype", subtype);
+	if (id && size)
+		snprintf(id, size, "sub-%llu", sub->requests + 1);
+	return fyai_remote_send(sub->client.peer, fy_mapping(gb,
+		"type", "control_request",
+		"request_id", fy_stringf(gb, "sub-%llu", ++sub->requests),
+		"request", request));
+}
+
+void fyai_remote_subscription_close(struct fyai_remote_subscription *sub)
+{
+	if (!sub)
+		return;
+	sub->client.frames = NULL;
+	sub->closed = true;
+	remote_client_close(&sub->client);
+	if (sub->client.gb)
+		fy_generic_builder_destroy(sub->client.gb);
+	if (sub->send_gb)
+		fy_generic_builder_destroy(sub->send_gb);
+	free(sub);
 }
 
 int fyai_remote_start(struct fyai_ctx *ctx, const char *dir, const char *branch,

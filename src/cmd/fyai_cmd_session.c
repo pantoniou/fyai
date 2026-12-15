@@ -328,8 +328,13 @@ int fyai_cmd_session_halt(struct fyai_cmd_call *call, fy_generic *result)
 
 int fyai_cmd_session_answer(struct fyai_cmd_call *call, fy_generic *result)
 {
-	return session_supervise(call, "fyai_session_answer", fy_mapping(call->gb,
-		"answer", fyai_cmd_arg_str(call, "answer")), result);
+	const char *request = fyai_cmd_arg_str(call, "request");
+	fy_generic fields = fy_mapping(call->gb,
+		"answer", fyai_cmd_arg_str(call, "answer"));
+
+	if (request)
+		fields = fy_assoc(call->gb, fields, "request", request);
+	return session_supervise(call, "fyai_session_answer", fields, result);
 }
 
 /* Adopt a live user-started session into this root session's fleet. */

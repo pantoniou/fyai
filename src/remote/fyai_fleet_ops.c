@@ -253,6 +253,12 @@ static fy_generic fleet_list_row(struct fy_generic_builder *gb, fy_generic name,
 				 "state", fyai_remote_live_state(live),
 				 "attached", fy_get(live, "attached", false),
 				 "pid", fy_get(live, "pid", 0LL));
+		if (fy_is_mapping(fy_get(live, "question", fy_invalid)))
+			out = fy_assoc(gb, out, "question",
+				       fy_get(live, "question", fy_invalid));
+		if (fy_is_int(fy_get(live, "generation", fy_invalid)))
+			out = fy_assoc(gb, out, "generation",
+				       fy_get(live, "generation", 0LL));
 	} else {
 		state = !fy_is_valid(owner) ? "stored" :
 			fyai_pending_owner_alive(owner) ? "running" : "lost";

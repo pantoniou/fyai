@@ -329,6 +329,10 @@ struct sdk_server {
 	bool has_next;
 	bool reported_waiting;		/* last reported waiting state */
 	bool reported_busy;		/* last reported turn-in-flight state */
+	/* The qid of the open question last reported, or "", and when it
+	 * opened (seconds since the epoch). */
+	char reported_qid[32];
+	long long question_since;
 	/* The client reads the UI model: its stores and texts go as frames. */
 	bool model_wanted, model_stream;
 	unsigned long long epoch;	/* the incarnation of the model stream */
@@ -946,34 +950,89 @@ int fyai_cmd_claude_sdk_prepare(struct fyai_cfg *cfg, fy_generic args)
  */
 static void sdk_reg_send(struct sdk_server *srv, fy_generic frame);
 
+/*
+ * The open question at the head of the queue, as a supervisor sees it:
+ * {id, text, header, options, count, since}, or fy_invalid with none open.
+ * The id is PID:QID, so a worker that starts again does not reuse it; a
+ * supervisor names it to answer that question and no other. @options are
+ * the labels of the first question; @count is the number of questions of
+ * the set, which a supervisor answers only when it is one.
+ */
+static fy_generic sdk_question(struct sdk_server *srv,
+			       struct fy_generic_builder *gb)
+{
+	fy_generic open, item, questions, question, option, labels = fy_seq_empty;
+	const char *qid;
+
+	open = fy_get(fyai_uimodel_get(sdk_server_ctx(srv), FYAI_UI_QUESTIONS),
+		      "open", fy_seq_empty);
+	if (!gb || fy_empty(open))
+		return fy_invalid;
+	item = fy_get_at(open, 0);
+	qid = fy_get(item, "qid", "");
+	questions = fy_get(item, "questions", fy_seq_empty);
+	question = fy_get_at(questions, 0);
+	fy_foreach(option, fy_get(question, "options", fy_seq_empty))
+		labels = fy_append(gb, labels, fy_get(option, "label", ""));
+	return fy_mapping(gb,
+		"id", fy_stringf(gb, "%ld:%s", (long)getpid(), qid),
+		"text", fy_get(question, "question", ""),
+		"header", fy_get(question, "header", ""),
+		"options", labels,
+		"count", (long long)fy_len(questions),
+		"since", srv->question_since);
+}
+
+/* The qid of the open question at the head of the queue, or "". */
+static const char *sdk_question_qid(struct sdk_server *srv)
+{
+	fy_generic open;
+
+	open = fy_get(fyai_uimodel_get(sdk_server_ctx(srv), FYAI_UI_QUESTIONS),
+		      "open", fy_seq_empty);
+	return fy_empty(open) ? "" : fy_get(fy_get_at(open, 0), "qid", "");
+}
+
 static void sdk_report_branch(struct sdk_server *srv)
 {
-	const char *branch = fyai_ctx_branch(sdk_server_ctx(srv));
-	fy_generic frame;
+	struct fyai_ctx *ctx = sdk_server_ctx(srv);
+	const char *branch = fyai_ctx_branch(ctx);
+	struct fy_generic_builder *gb;
+	const char *qid;
+	fy_generic frame, question;
 	bool waiting;
 	char *copy;
 	int rc;
 
 	if (!srv->remote_worker)
 		return;
-	waiting = !fy_empty(fy_get(fyai_uimodel_get(sdk_server_ctx(srv),
-						    FYAI_UI_QUESTIONS), "open",
-				   fy_seq_empty));
+	qid = sdk_question_qid(srv);
+	waiting = *qid != '\0';
 	if (srv->reported_branch && !strcmp(srv->reported_branch, branch) &&
-	    srv->reported_waiting == waiting && srv->reported_busy == srv->busy)
+	    srv->reported_waiting == waiting && srv->reported_busy == srv->busy &&
+	    !strcmp(srv->reported_qid, qid))
 		return;
+	if (strcmp(srv->reported_qid, qid))
+		srv->question_since = waiting ? (long long)time(NULL) : 0;
+	gb = fyai_ctx_transient_gb(ctx);
+	fyai_error_check(ctx, gb, err,
+			 "claude-sdk: cannot make the report of the worker");
 	copy = strdup(branch);
-	fyai_error_check(sdk_server_ctx(srv), copy, err,
+	fyai_error_check(ctx, copy, err,
 			 "claude-sdk: cannot keep the worker branch");
-	frame = fy_mapping("type", "fyai_worker", "branch", branch,
+	frame = fy_mapping(gb, "type", "fyai_worker", "branch", branch,
 			   "waiting", waiting, "busy", srv->busy);
+	question = sdk_question(srv, gb);
+	if (fy_is_valid(question))
+		frame = fy_assoc(gb, frame, "question", question);
 	rc = jsonrpc_conn_send_frame(srv->conn, frame);
 	sdk_reg_send(srv, frame);
 	free(srv->reported_branch);
 	srv->reported_branch = copy;
 	srv->reported_waiting = waiting;
 	srv->reported_busy = srv->busy;
-	fyai_error_check(sdk_server_ctx(srv), !rc, err,
+	snprintf(srv->reported_qid, sizeof(srv->reported_qid), "%s", qid);
+	fyai_error_check(ctx, !rc, err,
 			 "claude-sdk: cannot report the worker branch");
 	return;
 err:
@@ -3640,21 +3699,37 @@ static const char *sdk_supervise_lineage(struct sdk_server *srv, fy_generic req)
 }
 
 /*
- * Settle the first open single-question prompt from a supervisor using a
- * 1-based option index or free-text answer. Rejects multi-question batches.
+ * Settle an open single-question prompt from a supervisor using a 1-based
+ * option index or free-text answer: the one that `request` names (PID:QID,
+ * as sdk_question() gives it), or the first open one without it. Refuse a
+ * request that names a question that is no longer open, so that an answer
+ * for a question that another client answered settles nothing else. Rejects
+ * multi-question batches.
  */
 static const char *sdk_supervise_answer(struct sdk_server *srv, fy_generic req)
 {
 	struct fyai_ask_reply reply;
-	fy_generic open, item, question, options, qid;
+	fy_generic open, item = fy_invalid, it, question, options, qid;
 	const char *answer = fy_get(req, "answer", ""), *p;
+	const char *request = fy_get(req, "request", "");
+	char pid[32];
 	long long n = 0;
+	size_t len;
 
 	open = fy_get(fyai_uimodel_get(sdk_server_ctx(srv), FYAI_UI_QUESTIONS),
 		      "open", fy_seq_empty);
-	if (fy_empty(open))
+	if (*request) {
+		len = (size_t)snprintf(pid, sizeof(pid), "%ld:", (long)getpid());
+		fy_foreach(it, open)
+			if (!strncmp(request, pid, len) &&
+			    !strcmp(request + len, fy_get(it, "qid", "")))
+				item = it;
+		if (fy_is_invalid(item))
+			return "that question is no longer open";
+	} else if (fy_empty(open))
 		return "no question waits for an answer";
-	item = fy_get_at(open, 0);
+	else
+		item = fy_get_at(open, 0);
 	if (fy_len(fy_get(item, "questions", fy_seq_empty)) != 1)
 		return "the question is a set of several; answer it in the session";
 	if (fy_str_empty(answer))
@@ -5571,13 +5646,19 @@ static void sdk_register(struct sdk_server *srv)
 static void sdk_reg_promote(struct sdk_server *srv)
 {
 	struct fyai_ctx *ctx = sdk_server_ctx(srv);
+	struct fy_generic_builder *gb = fyai_ctx_transient_gb(ctx);
 	struct jsonrpc_conn *conn = srv->reg;
+	fy_generic frame, question;
 	int rc;
 
-	rc = jsonrpc_conn_send_frame(conn, fy_mapping(fyai_ctx_transient_gb(ctx),
-		"type", "fyai_worker", "branch", fyai_ctx_branch(ctx),
+	frame = fy_mapping(gb, "type", "fyai_worker", "branch", fyai_ctx_branch(ctx),
 		"waiting", srv->reported_waiting, "busy", srv->busy,
-		"driven", false, "keep", (_Bool)!srv->busy));
+		"driven", false, "keep", (_Bool)!srv->busy);
+	/* The server keeps the question that the frame names, or none. */
+	question = srv->reported_waiting ? sdk_question(srv, gb) : fy_invalid;
+	if (fy_is_valid(question))
+		frame = fy_assoc(gb, frame, "question", question);
+	rc = jsonrpc_conn_send_frame(conn, frame);
 	if (rc) {
 		fyai_warning(ctx, "fleet: the server did not take the session");
 		srv->reg_lost = true;

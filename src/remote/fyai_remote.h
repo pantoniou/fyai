@@ -92,6 +92,44 @@ int fyai_remote_supervise(struct fyai_ctx *ctx, const char *dir,
 			  const char *branch, const char *subtype,
 			  fy_generic fields);
 /*
+ * fyai_remote_supervise() that also gives the answer of the worker: a copy
+ * in @gb in *@answerp, or fy_invalid when it has none.
+ */
+int fyai_remote_supervise_answer(struct fyai_ctx *ctx, const char *dir,
+				 const char *branch, const char *subtype,
+				 fy_generic fields, struct fy_generic_builder *gb,
+				 fy_generic *answerp);
+/*
+ * Subscribe to the live sessions of the server of the project @dir. @fn gets
+ * the answer, {server, seq, sessions}, before the call returns, then a frame
+ * {type: fyai, subtype: fleet_sessions, server, seq, sessions} each time a
+ * session changes, and fy_invalid once when the server closes the
+ * connection. A value is valid during the call. The subscription keeps the
+ * connection that asked, so it loses no frame that came with the answer.
+ */
+struct fyai_remote_subscription;
+typedef void (*fyai_remote_frame_fn)(void *data, fy_generic frame);
+struct fyai_remote_subscription *
+fyai_remote_fleet_subscribe(struct fyai_ctx *ctx, const char *dir,
+			    fyai_remote_frame_fn fn, void *data);
+/*
+ * Watch the live session on @branch of the project @dir as a watcher of the
+ * fyai protocol: @fn gets every frame that a watcher gets, and the requests
+ * that fyai_remote_subscription_send() sends go to its worker. The client
+ * asks for the UI model with an `initialize` of its own.
+ */
+struct fyai_remote_subscription *
+fyai_remote_watch_open(struct fyai_ctx *ctx, const char *dir,
+		       const char *branch, fyai_remote_frame_fn fn, void *data);
+/*
+ * Send the control request @subtype with @fields; its answer goes to @fn,
+ * and writes its request id to @id (@size bytes) when @id is not NULL.
+ */
+int fyai_remote_subscription_send(struct fyai_remote_subscription *sub,
+				  const char *subtype, fy_generic fields,
+				  char *id, size_t size);
+void fyai_remote_subscription_close(struct fyai_remote_subscription *sub);
+/*
  * Open a persistent supervisor connection to the live session on @branch in
  * @dir (doc/fyai-fleet-sdd.md, section 7). *@fdp receives fyai session_state
  * frames on each transition, *@imagep indicates image support, and *@statep

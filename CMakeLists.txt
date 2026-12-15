@@ -584,6 +584,7 @@ set(FYAI_SOURCES
     src/front/fyai_tool_intake.c
     src/remote/fyai_remote.c
     src/remote/fyai_fleet_ops.c
+    src/remote/fyai_fleet_stream.c
     src/remote/fyai_fleet_watch.c
     src/remote/fyai_agents_source.c
     src/remote/fyai_source_listen.c
@@ -736,6 +737,7 @@ set(FYAI_SOURCES
     src/cmd/fyai_cmd_mcp.c
     src/cmd/fyai_cmd_event.c
     src/cmd/fyai_cmd_session.c
+    src/cmd/fyai_cmd_fleet_watch.c
     src/cmd/fyai_cmd_media.c
     src/cmd/fyai_cmd_skill.c
     src/cmd/fyai_cmd_page.c

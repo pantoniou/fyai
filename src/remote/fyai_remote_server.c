@@ -103,6 +103,11 @@ struct fyai_remote_peer {
 	 * (doc/fyai-fleet-sdd.md, section 7).
 	 */
 	bool states;
+	/*
+	 * Fleet subscriber: receives a `fleet_sessions` frame with every live
+	 * session whenever one changes (remote_fleet_publish()).
+	 */
+	bool fleet;
 	bool drain;			/* close peer once output flushes */
 	/*
 	 * Attached event source identity: source name and owning root branch
@@ -172,6 +177,17 @@ struct fyai_remote_session {
 	unsigned due;
 	/* Worker reported an open prompt waiting for user input. */
 	bool waiting;
+	/*
+	 * The open question that the worker reported with @waiting: {id, text,
+	 * header, options, count, since}, held in @question_gb, or fy_invalid.
+	 * @question_sent is the id last sent to persistent supervisors.
+	 */
+	struct fy_generic_builder *question_gb;
+	fy_generic question;
+	char *question_sent;
+	/* The number of the worker among those this server started or
+	 * adopted: a session that starts again gets a new one. */
+	unsigned long generation;
 	/* Keep worker alive after turns complete (parked session). */
 	bool keep;
 	/* Externally spawned worker adopted on socket; tied to fd. */
@@ -268,6 +284,11 @@ struct fyai_remote_server {
 	bool once, started;
 	fyai_event_ms_t once_until;
 	bool dirty;			/* `.live` record needs rewrite */
+	unsigned long generation;	/* the last generation of a session */
+	/* The sessions last sent to fleet subscribers, as JSON, and the
+	 * number of that frame. */
+	char *fleet_sent;
+	unsigned long fleet_seq;
 	/*
 	 * `serve/idle_ms`: idle timeout before reaping settled parked workers
 	 * (0 disables reaping).
@@ -414,27 +435,86 @@ err:
 	peer->failed = true;
 }
 
+/* The id of the question that @session reported, or "" with none open. */
+static const char *remote_question_id(const struct fyai_remote_session *session)
+{
+	return fy_is_valid(session->question) ?
+	       fy_get(session->question, "id", "") : "";
+}
+
+/*
+ * Keep @question ({id, ...} from the worker, or fy_invalid) as the open
+ * question of @session. The record of the server changes only when the id
+ * does: a worker repeats its question in each report.
+ */
+static void remote_question_set(struct fyai_remote_session *session,
+				fy_generic question)
+{
+	struct fy_generic_builder *gb = NULL;
+	const char *id;
+
+	if (!fy_is_mapping(question) ||
+	    fy_str_empty(fy_get(question, "id", "")))
+		question = fy_invalid;
+	id = fy_is_valid(question) ? fy_get(question, "id", "") : "";
+	if (!strcmp(remote_question_id(session), id))
+		return;
+	if (fy_is_valid(question)) {
+		gb = fy_generic_builder_create(NULL);
+		question = gb ? fy_gb_internalize(gb, question) : fy_invalid;
+		if (fy_is_invalid(question)) {
+			remote_log(session->server,
+				   "cannot keep the question of a session");
+			if (gb)
+				fy_generic_builder_destroy(gb);
+			gb = NULL;
+		}
+	}
+	if (session->question_gb)
+		fy_generic_builder_destroy(session->question_gb);
+	session->question_gb = gb;
+	session->question = question;
+	session->server->dirty = true;
+}
+
 /*
  * Broadcast @state ("running", "waiting", "idle", or "ended") to persistent
  * supervisors of @session. Deduplicates repeated states unless @last (turn
- * reply text) is valid.
+ * reply text) is valid or the open question changed. A `waiting` state
+ * carries the open question.
  */
 static void remote_states(struct fyai_remote_session *session, const char *state,
 			  fy_generic last)
 {
 	struct fy_generic_builder *gb = fyai_ctx_transient_gb(fyai_cmd_call_ctx(session->server->call));
 	struct fyai_remote_peer *watcher;
+	const char *qid;
 	fy_generic frame;
+	char *copy;
 
+	qid = strcmp(state, "waiting") ? "" : remote_question_id(session);
 	if (fy_is_invalid(last) && session->state_sent &&
-	    !strcmp(session->state_sent, state))
+	    !strcmp(session->state_sent, state) &&
+	    !strcmp(session->question_sent ? session->question_sent : "", qid))
 		return;
+	copy = strdup(qid);
+	if (!copy || !gb) {
+		free(copy);
+		remote_log(session->server,
+			   "cannot make the state of a session for supervisors");
+		return;
+	}
 	session->state_sent = state;
+	free(session->question_sent);
+	session->question_sent = copy;
 	frame = fy_mapping(gb, "type", "fyai", "subtype", "session_state",
 			   "branch", session->branch ? session->branch : "",
-			   "state", state);
+			   "state", state,
+			   "generation", (long long)session->generation);
 	if (fy_is_valid(last))
 		frame = fy_assoc(gb, frame, "last", last);
+	if (*qid)
+		frame = fy_assoc(gb, frame, "question", session->question);
 	if (session->crashed && !strcmp(state, "ended"))
 		frame = fy_assoc(gb, frame, "crashed", true);
 	for (watcher = session->watchers; watcher; watcher = watcher->wnext)
@@ -616,6 +696,10 @@ static void remote_worker_frame(struct jsonrpc_conn *conn, fy_generic frame,
 			session->waiting = !session->waiting;
 			session->server->dirty = true;
 		}
+		/* The question names itself; a frame with none clears it. */
+		remote_question_set(session, session->waiting ?
+				    fy_get(frame, "question", fy_invalid) :
+				    fy_invalid);
 		session->busy = fy_get(frame, "busy", session->busy);
 		remote_worker_driven(session, frame);
 		/* Idle transitions emit with reply on `result` frames. */
@@ -874,6 +958,8 @@ static int remote_spawn_worker(struct fyai_remote_server *server,
 		goto out;
 	session = calloc(1, sizeof(*session));
 	fyai_error_check(ctx, session, out, "cannot allocate a session worker");
+	session->question = fy_invalid;
+	session->generation = ++server->generation;
 	fy_foreach(word, words) {
 		args[n] = (char *)word;
 		n++;
@@ -2770,10 +2856,115 @@ static size_t remote_watchers(const struct fyai_remote_session *session)
 }
 
 /*
+ * The row of @session that the `.live` record and fleet subscribers get:
+ * {branch, pid, generation, busy, waiting, attached, question?}.
+ */
+static fy_generic remote_row_question(struct fy_generic_builder *gb,
+				      fy_generic row,
+				      const struct fyai_remote_session *session);
+
+static fy_generic remote_session_row(struct fy_generic_builder *gb,
+				     const struct fyai_remote_session *session)
+{
+	return remote_row_question(gb, fy_mapping(gb,
+		"branch", session->branch,
+		"pid", (long long)session->pid,
+		"generation", (long long)session->generation,
+		"busy", (_Bool)(session->due > 0),
+		"waiting", session->waiting,
+		"attached", (_Bool)(session->peer || session->driven)), session);
+}
+
+/* @row with the open question of @session as `question`, when one is open. */
+static fy_generic remote_row_question(struct fy_generic_builder *gb,
+				      fy_generic row,
+				      const struct fyai_remote_session *session)
+{
+	if (!session->waiting || fy_is_invalid(session->question))
+		return row;
+	return fy_assoc(gb, row, "question", session->question);
+}
+
+/*
  * Atomically rewrite the `.live` JSON record with this server's PID and live
  * sessions. Advisory snapshot read by pickers/fleet listing without opening a
  * socket connection.
  */
+static void remote_record(struct fyai_remote_server *server);
+
+/*
+ * Send fleet subscribers the live sessions of this server when they changed
+ * since the last frame: {type: fyai, subtype: fleet_sessions, server, seq,
+ * sessions}. Each frame is whole, so a subscriber that misses one loses
+ * nothing; @seq counts the frames of this server process (@server, its pid).
+ */
+static void remote_fleet_publish(struct fyai_remote_server *server)
+{
+	struct fy_generic_builder *gb;
+	struct fyai_remote_session *session;
+	struct fyai_remote_peer *peer;
+	fy_generic sessions = fy_seq_empty, frame;
+	const char *text;
+	char *copy;
+
+	for (peer = server->peers; peer; peer = peer->next)
+		if (peer->fleet && !peer->failed)
+			break;
+	if (!peer)
+		return;
+	gb = fyai_ctx_transient_gb(fyai_cmd_call_ctx(server->call));
+	if (!gb)
+		return;
+	for (session = server->sessions; session; session = session->next)
+		if (!session->exited && session->branch)
+			sessions = fy_append(gb, sessions,
+					     remote_session_row(gb, session));
+	text = emit_json_string(gb, sessions);
+	if (!text || (server->fleet_sent && !strcmp(server->fleet_sent, text)))
+		return;
+	copy = strdup(text);
+	if (!copy)
+		return;
+	free(server->fleet_sent);
+	server->fleet_sent = copy;
+	server->fleet_seq++;
+	frame = fy_mapping(gb, "type", "fyai", "subtype", "fleet_sessions",
+			   "server", (long long)getpid(),
+			   "seq", (long long)server->fleet_seq,
+			   "sessions", sessions);
+	for (peer = server->peers; peer; peer = peer->next)
+		if (peer->fleet)
+			remote_peer_send(peer, frame);
+}
+
+/*
+ * fyai_fleet_subscribe: make @peer a fleet subscriber. The answer holds the
+ * sessions now, and the frames that follow hold them again on each change.
+ */
+static void remote_fleet_subscribe(struct fyai_remote_peer *peer, fy_generic id)
+{
+	struct fyai_remote_server *server = peer->server;
+	struct fy_generic_builder *gb = fyai_ctx_transient_gb(fyai_cmd_call_ctx(server->call));
+	struct fyai_remote_session *session;
+	fy_generic sessions = fy_seq_empty;
+
+	if (peer->session || peer->fleet) {
+		remote_reply(peer, id, "the client has a session", fy_invalid);
+		return;
+	}
+	for (session = server->sessions; session; session = session->next)
+		if (!session->exited && session->branch)
+			sessions = fy_append(gb, sessions,
+					     remote_session_row(gb, session));
+	peer->fleet = true;
+	/* The next change goes out: the answer is the snapshot. */
+	free(server->fleet_sent);
+	server->fleet_sent = NULL;
+	remote_log(server, "client %lu: subscribes to the sessions", peer->id);
+	remote_reply(peer, id, NULL, fy_mapping(gb, "server", (long long)getpid(),
+			"seq", (long long)server->fleet_seq, "sessions", sessions));
+}
+
 static void remote_record(struct fyai_remote_server *server)
 {
 	struct fy_generic_builder *gb;
@@ -2789,14 +2980,12 @@ static void remote_record(struct fyai_remote_server *server)
 	if (!server->record)
 		return;
 	gb = fyai_ctx_transient_gb(fyai_cmd_call_ctx(server->call));
-	for (session = server->sessions; session; session = session->next)
-		if (!session->exited && session->branch)
-			sessions = fy_append(gb, sessions, fy_mapping(gb,
-				"branch", session->branch,
-				"pid", (long long)session->pid,
-				"busy", (_Bool)(session->due > 0),
-				"waiting", session->waiting,
-				"attached", (_Bool)(session->peer || session->driven)));
+	for (session = server->sessions; session; session = session->next) {
+		if (session->exited || !session->branch)
+			continue;
+		sessions = fy_append(gb, sessions,
+				     remote_session_row(gb, session));
+	}
 	text = emit_json_string(gb, fy_mapping(gb, "pid", (long long)getpid(),
 					       "sessions", sessions));
 	path = strdup(server->record);
@@ -2972,14 +3161,16 @@ static fy_generic remote_status(struct fyai_remote_server *server)
 				"root", project->root, "pid", (long long)project->pid));
 	for (session = server->sessions; session; session = session->next)
 		if (!session->exited)
-			sessions = fy_append(gb, sessions, fy_mapping(gb,
+			sessions = fy_append(gb, sessions, remote_row_question(gb,
+			    fy_mapping(gb,
 				"pid", (long long)session->pid,
 				"branch", session->branch ? session->branch : "",
+				"generation", (long long)session->generation,
 				"attached", (_Bool)(session->peer || session->driven),
 				"local", session->driven,
 				"busy", (_Bool)(session->due > 0),
 				"waiting", session->waiting,
-				"watchers", (long long)remote_watchers(session)));
+				"watchers", (long long)remote_watchers(session)), session));
 	value = fy_mapping(gb, "pid", (long long)getpid());
 	if (server->path)
 		value = fy_assoc(gb, value, "socket", server->path);
@@ -3209,6 +3400,8 @@ static void remote_adopt(struct fyai_remote_peer *peer, fy_generic id,
 		remote_reply(peer, id, "cannot keep the session", fy_invalid);
 		return;
 	}
+	session->question = fy_invalid;
+	session->generation = ++server->generation;
 	session->branch = fyai_ctx_keep_str(ctx, branch);
 	if (!session->branch) {
 		free(session);
@@ -3289,7 +3482,8 @@ static void remote_supervise(struct fyai_remote_peer *peer, fy_generic id,
 	}
 	else if (!strcmp(subtype, "fyai_session_answer"))
 		order = fy_mapping(gb, "subtype", "fyai_supervise_answer",
-				   "answer", fy_get(request, "answer", ""));
+				   "answer", fy_get(request, "answer", ""),
+				   "request", fy_get(request, "request", ""));
 	else if (!strcmp(subtype, "fyai_session_lineage"))
 		order = fy_mapping(gb, "subtype", "fyai_fleet_lineage",
 				   "parent", fy_get(request, "parent", ""),
@@ -3462,6 +3656,14 @@ static void remote_admit_frame(struct jsonrpc_conn *conn, fy_generic frame,
 			remote_session_close(peer, id, request);
 		return;
 	}
+	if (!strcmp(subtype, "fyai_fleet_subscribe")) {
+		if (!remote_needs_hello(peer, id, subtype))
+			remote_fleet_subscribe(peer, id);
+		return;
+	}
+	/* A subscriber only reads. */
+	if (peer->fleet)
+		return;
 	if (!strcmp(subtype, "fyai_session_send") ||
 	    !strcmp(subtype, "fyai_session_interrupt") ||
 	    !strcmp(subtype, "fyai_session_lineage") ||
@@ -3864,6 +4066,9 @@ static void remote_session_free(struct fyai_remote_session *session)
 	remote_deliveries_fail(session);
 	remote_relay_drop(session);
 	free(session->conv_owner);
+	free(session->question_sent);
+	if (session->question_gb)
+		fy_generic_builder_destroy(session->question_gb);
 	jsonrpc_conn_destroy(session->worker);
 	if (session->fd >= 0)
 		close(session->fd);
@@ -4356,6 +4561,7 @@ int fyai_cmd_remote_serve(struct fyai_cmd_call *call, fy_generic *result)
 		wait = remote_idle_check(&server);
 		if (server.dirty)
 			remote_record(&server);
+		remote_fleet_publish(&server);
 		if (remote_once_done(&server)) {
 			remote_log(&server, server.started ?
 				   "the sessions ended their turns" :
@@ -4411,6 +4617,7 @@ out:
 	memset(server.http_token, 0, sizeof(server.http_token));
 	if (server.frame_gb)
 		fy_generic_builder_destroy(server.frame_gb);
+	free(server.fleet_sent);
 	free(server.path);
 	free(server.base);
 	free(server.root);
