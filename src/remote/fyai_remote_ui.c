@@ -2,6 +2,7 @@
 #ifdef HAVE_CONFIG_H
 #include "config.h"
 #endif
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -31,6 +32,8 @@
 #include "fyai_uidraw.h"
 #include "fyai_uilog.h"
 #include "fyai_storage.h"
+#include "fyai_host.h"
+#include "fyai_term_host.h"
 #include "fyai_uimodel.h"
 #include "utils.h"
 
@@ -58,6 +61,8 @@ struct remote_ui_term {
 	size_t shown;
 	int rows, cols;
 	bool mirror;			/* a mirror session, found by its name */
+	bool external;			/* shown in a pane of the terminal host */
+	char *pane;			/* the id of that pane, which /zoom focuses */
 	bool agent;			/* the terminal of a sub-agent */
 	bool exited;
 	bool dismissed;			/* closed here; the worker drops it */
@@ -155,6 +160,10 @@ struct fyai_remote_ui {
 	bool initialized, busy, failed;
 	bool input;			/* worker command reading stdin lines */
 	bool watch;			/* reads a session that another client drives */
+	/* The terminal manager that shows terminals of the worker, from
+	 * display/terminal_host, decided at the first terminal. */
+	enum fyai_term_host host;
+	bool host_known;
 	/* The view of an agent that the worker shows here: its document, which
 	 * the client draws at its own size and scrolls, and the draft that the
 	 * prompt held while the keys are the agent's. */
@@ -302,6 +311,7 @@ static void remote_ui_term_free(struct fyai_ctx *ctx, struct remote_ui_term *t)
 	}
 	fyai_terminal_view_destroy(t->view);
 	free(t->title);
+	free(t->pane);
 	free(t);
 }
 
@@ -814,6 +824,121 @@ static bool remote_ui_term_waits(fy_generic items, fy_generic item)
 	return false;
 }
 
+/* The host that shows the terminals of the worker: tiles, or a pane host. */
+static enum fyai_term_host remote_ui_host(struct fyai_remote_ui *view)
+{
+	const char *name = fyai_remote_ui_ctx(view)->cfg->terminal_host;
+
+	if (view->host_known)
+		return view->host;
+	view->host_known = true;
+	if (name && !strcmp(name, "auto"))
+		view->host = fyai_term_host_detect();
+	else if (!name || fyai_term_host_parse(name, &view->host) ||
+		 !fyai_term_host_external(view->host))
+		view->host = FYAI_TERM_HOST_TILES;
+	if (!fyai_term_host_external(view->host))
+		view->host = FYAI_TERM_HOST_TILES;
+	return view->host;
+}
+
+/*
+ * Show the terminal @t of @item in a pane of the terminal host, which runs
+ * `fyai -b BRANCH session terminal NAME` in this directory. Returns 1 when it
+ * opened, 0 when this client shows the terminal, as with no host or when the
+ * host failed.
+ */
+static int remote_ui_term_external(struct fyai_remote_ui *view,
+				   struct remote_ui_term *t, fy_generic item)
+{
+	struct fyai_ctx *ctx = fyai_remote_ui_ctx(view);
+	enum fyai_term_host host = remote_ui_host(view);
+	bool user = fy_equal(fy_get(item, "kind", fy_invalid), "user-shell");
+	char exe[PATH_MAX], cwd[PATH_MAX], *pane = NULL;
+	const char *argv[8];
+	ssize_t n;
+
+	if (!fyai_term_host_external(host) || view->watch || t->btw ||
+	    fy_get(item, "exited", false))
+		return 0;
+	n = fyai_host_executable(exe, sizeof(exe) - 1);
+	if (n <= 0 || !getcwd(cwd, sizeof(cwd)))
+		return 0;
+	/* The pane reaches the session through a server of the project: start
+	 * one when none runs; the worker registers with it as it appears. */
+	if (!fyai_remote_session_live(ctx, fyai_ctx_branch(ctx)) &&
+	    fyai_remote_serve_ensure(ctx, NULL)) {
+		fyai_diag_reset(fyai_ctx_diag(ctx));
+		fyai_warning(ctx, "no server of this project could start; %s "
+			     "shows here", t->name);
+		return 0;
+	}
+	exe[n] = '\0';
+	argv[0] = exe;
+	argv[1] = "-b";
+	argv[2] = fyai_ctx_branch(ctx);
+	argv[3] = "session";
+	argv[4] = "terminal";
+	argv[5] = t->name;
+	argv[6] = NULL;
+	/* A command of the user takes the keys, as its tile takes them. */
+	if (fyai_term_host_open(host, argv, fy_sprintfa("fyai %s", t->name), cwd,
+				NULL, false, user, &pane)) {
+		fyai_warning(ctx, "%s could not open a pane for %s; it shows here",
+			     fyai_term_host_name(host), t->name);
+		return 0;
+	}
+	/* A notice of the client, as the other notices of this view: the turn
+	 * writes over a status, and the user must find the pane later. */
+	fyai_ui_pane_begin(ctx);
+	(void)fyai_sink_printf(ctx->out->sink, FYAI_SINK_NOTICE,
+			       "%s runs in %s pane %s\n", t->name,
+			       fyai_term_host_name(host), pane);
+	fyai_ui_pane_end(ctx, "remote", false, true);
+	t->pane = pane;
+	t->external = true;
+	return 1;
+}
+
+/*
+ * `/zoom NAME` for a terminal that a pane of the terminal host shows: the
+ * host focuses that pane, as a zoom brings a tile forward. Returns 1 when
+ * @line was such a zoom, else 0, and the worker takes the line.
+ */
+static int remote_ui_zoom_external(struct fyai_remote_ui *view,
+				   const char *line)
+{
+	struct fyai_ctx *ctx = fyai_remote_ui_ctx(view);
+	struct remote_ui_term *t;
+	const char *name;
+	size_t len;
+
+	if (strncmp(line, "/zoom ", 6))
+		return 0;
+	name = line + 6;
+	name += strspn(name, " \t");
+	len = strcspn(name, " \t");
+	if (!len || name[len + strspn(name + len, " \t")])
+		return 0;
+	for (t = view->terms; t; t = t->next)
+		if (t->external && t->pane && !t->dismissed &&
+		    strlen(t->name) == len && !strncmp(t->name, name, len))
+			break;
+	if (!t)
+		return 0;
+	fyai_ui_pane_begin(ctx);
+	if (fyai_term_host_focus(view->host, t->pane))
+		fyai_warning(ctx, "%s could not focus pane %s of %s",
+			     fyai_term_host_name(view->host), t->pane, t->name);
+	else
+		(void)fyai_sink_printf(ctx->out->sink, FYAI_SINK_NOTICE,
+				       "zoom: %s pane %s of %s\n",
+				       fyai_term_host_name(view->host), t->pane,
+				       t->name);
+	fyai_ui_pane_end(ctx, "remote", false, true);
+	return 1;
+}
+
 static int remote_ui_terms(struct fyai_remote_ui *view, fy_generic root)
 {
 	struct fyai_ctx *ctx = fyai_remote_ui_ctx(view);
@@ -822,6 +947,7 @@ static int remote_ui_terms(struct fyai_remote_ui *view, fy_generic root)
 	const char *name, *title;
 	size_t i;
 	bool found, first;
+	int rc;
 
 	/* Skip user-shell tiles already exited before this client attached. */
 	first = !view->terms_seen && fy_len(items);
@@ -857,6 +983,18 @@ static int remote_ui_terms(struct fyai_remote_ui *view, fy_generic root)
 		if (t && t->mirror && t->source != fy_get(term, "source", 0LL)) {
 			t->source = fy_get(term, "source", 0LL);
 			t->shown = 0;
+		}
+		/* The pane of the host shows it. This client keeps no ended
+		 * command of the user for a tile that it does not have. */
+		if (t && t->external) {
+			if (!t->dismissed && fy_get(item, "exited", false)) {
+				t->dismissed = true;
+				if (fy_get(item, "keep", false) &&
+				    remote_ui_request(view, "fyai_terminal_dismiss",
+						      fy_mapping("name", name)))
+					return -1;
+			}
+			continue;
 		}
 		if (t && t->mirror) {
 			/*
@@ -910,6 +1048,9 @@ static int remote_ui_terms(struct fyai_remote_ui *view, fy_generic root)
 			view->terms = t;
 			fyai_error_check(ctx, t->name, err, "cannot keep a terminal");
 			if (!t->agent) {
+				rc = remote_ui_term_external(view, t, item);
+				if (rc)
+					continue;
 				t->mirror = true;
 				if (!fyai_tools_mirror_open(ctx, item,
 						&remote_ui_mirror_ops, view) ||
@@ -2160,6 +2301,11 @@ int fyai_remote_ui_step(struct fyai_remote_ui *view)
 			free(line);
 			if (rc)
 				return -1;
+			continue;
+		}
+		/* A terminal in a pane of the host: the host focuses it. */
+		if (remote_ui_zoom_external(view, line)) {
+			free(line);
 			continue;
 		}
 		/* A command of the view runs here; the others run in the

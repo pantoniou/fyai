@@ -135,6 +135,11 @@ struct sdk_hook {
 struct sdk_server;
 struct sdk_pending;
 
+static void sdk_register(struct sdk_server *srv);
+
+/* How often a host with no directory watch looks for a server, in ms. */
+#define SDK_REG_POLL_MS	500
+
 /* Outbound routing target for a frame from a registered worker. */
 enum sdk_route {
 	SDK_ROUTE_BOTH,		/* client and server (watchers) */
@@ -315,6 +320,8 @@ struct sdk_server {
 	 */
 	struct fyai_event_source *watch_src;
 	int watch_fd;
+	/* Host without a directory watch: ask again for a server on a timer. */
+	struct fyai_event_source *reg_timer;
 	bool reg_retry;
 	bool promote;			/* /background: promote reg channel */
 	enum sdk_route snapshot_route;	/* routing for in-flight snapshot */
@@ -5494,6 +5501,19 @@ static enum fyai_event_action sdk_watch_event(const struct fyai_event *ev)
 	return FYAIEA_CONTINUE;
 }
 
+/*
+ * A host with no directory watch cannot hear a server start: look for one
+ * while the worker has no registration, also while a turn is in flight.
+ */
+static enum fyai_event_action sdk_reg_poll_cb(const struct fyai_event *ev)
+{
+	struct sdk_server *srv = ev->userdata;
+
+	if (!srv->at_server && !srv->reg)
+		sdk_register(srv);
+	return FYAIEA_CONTINUE;
+}
+
 static void sdk_watch_stop(struct sdk_server *srv)
 {
 	fyai_event_source_remove(srv->watch_src);
@@ -5501,10 +5521,15 @@ static void sdk_watch_stop(struct sdk_server *srv)
 	if (srv->watch_fd >= 0)
 		close(srv->watch_fd);
 	srv->watch_fd = -1;
+	fyai_event_source_remove(srv->reg_timer);
+	srv->reg_timer = NULL;
 	srv->reg_retry = false;
 }
 
-/* Start watching socket directories for server startup if supported. */
+/*
+ * Start watching socket directories for server startup if supported, else
+ * look again on a timer.
+ */
 static void sdk_watch_start(struct sdk_server *srv)
 {
 	struct fyai_ctx *ctx = sdk_server_ctx(srv);
@@ -5513,8 +5538,13 @@ static void sdk_watch_start(struct sdk_server *srv)
 	if (srv->watch_fd >= 0 || srv->at_server)
 		return;
 	srv->watch_fd = fyai_host_dir_watch_open();
-	if (srv->watch_fd < 0)
+	if (srv->watch_fd < 0) {
+		if (!srv->reg_timer)
+			(void)fyai_event_add_timer(fyai_ctx_loop(ctx),
+					SDK_REG_POLL_MS, SDK_REG_POLL_MS,
+					sdk_reg_poll_cb, srv, &srv->reg_timer);
 		return;
+	}
 	sdk_watch_paths(srv);
 	rc = fyai_event_add_fd(fyai_ctx_loop(ctx), srv->watch_fd, FYAIEV_READ,
 			       sdk_watch_event, srv, &srv->watch_src);

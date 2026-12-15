@@ -999,6 +999,8 @@ static void config_apply_display_work(struct fyai_cfg *cfg, fy_generic v)
 	cfg->work_cap = apply_bool(v, "work_cap", cfg->work_cap);
 	cfg->tile_frame = fy_gb_intern_string(cfg->gb,
 		fy_get(v, "tile_frame", cfg->tile_frame));
+	cfg->terminal_host = fy_gb_intern_string(cfg->gb,
+		fy_get(v, "terminal_host", cfg->terminal_host));
 	cfg->tile_sep = fy_gb_intern_string(cfg->gb,
 		fy_get(v, "tile_sep", cfg->tile_sep));
 	cfg->work_controls = fy_gb_intern_string(cfg->gb,
@@ -3428,6 +3430,7 @@ void fyai_config_set_defaults(struct fyai_cfg *cfg)
 	cfg->work_frame = DEFAULT_WORK_FRAME;
 	cfg->work_cap = DEFAULT_WORK_CAP;
 	cfg->tile_frame = DEFAULT_TILE_FRAME;
+	cfg->terminal_host = "tiles";
 	cfg->tile_sep = DEFAULT_TILE_SEP;
 	cfg->work_controls = DEFAULT_WORK_CONTROLS;
 	cfg->page_path = "";

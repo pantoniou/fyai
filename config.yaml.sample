@@ -719,6 +719,9 @@ display:
   # work_cap replaces the upper frame with pane and tile status.
   work_frame: none
   tile_frame: none
+  # What shows the terminal of !cmd and of a shell of the model: tiles,
+  # auto, rex or tmux (panes of the terminal manager that runs fyai).
+  terminal_host: tiles
   tile_sep: " ┃ "
   session_margin: "  "
   work_cap: false

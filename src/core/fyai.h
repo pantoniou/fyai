@@ -451,6 +451,9 @@ struct fyai_cfg {
 	const char *work_frame;		/* chrome around the pane */
 	bool work_cap;			/* the cap row above the pane */
 	const char *tile_frame;		/* chrome under a tile's title row */
+	/* display/terminal_host: what shows the terminal of a bang or of a
+	 * shell of the model: tiles, auto, rex or tmux. */
+	const char *terminal_host;
 	const char *tile_sep;		/* rule between adjacent columns */
 	const char *work_controls;	/* none | zoom | full */
 	const char *page_path;		/* display/page: a page document file */

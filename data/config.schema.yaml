@@ -2365,6 +2365,18 @@ properties:
           tiles it holds, how many are shown, how many the layout hid, and the
           keys that move between them. It takes the place of work_frame above
           the pane, and it needs UI Markdown to draw its rule to the edge.
+      terminal_host:
+        type: string
+        enum: [tiles, auto, rex, tmux]
+        default: tiles
+        description: >-
+          Set what shows the terminal of a bang command (`!cmd`) and of a
+          shell session of the model: tiles of the work pane, or panes of the
+          terminal manager that runs fyai (rex, tmux; auto takes the one that
+          runs it, else tiles). A pane runs `fyai session terminal NAME`: the
+          program stays in the session, and closing the pane closes it. A
+          session that runs in the terminal process (FYAI_NO_SPLIT) keeps
+          tiles.
       tile_frame:
         type: string
         default: none
