@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: MIT */
 #include <errno.h>
 #include <fcntl.h>
+#include <signal.h>
+#include <stdio.h>
 #include <string.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -17,6 +19,7 @@ FYAI_TEST_ENTRY(utils, path_beneath, utils_path_beneath)
 FYAI_TEST_ENTRY(utils, hexdump_rows, utils_hexdump_rows)
 FYAI_TEST_ENTRY(utils, hex_decode, utils_hex_decode)
 FYAI_TEST_ENTRY(utils, file_bytes, utils_file_bytes)
+FYAI_TEST_ENTRY(utils, kill_group_guard, utils_kill_group_guard)
 
 int utils_wire_text_utf8(void)
 {
@@ -153,5 +156,36 @@ int utils_file_bytes(void)
 	FYAI_TCHECK(data && !len && full == 4);
 	free(data);
 	unlink(path);
+	return 0;
+}
+
+/*
+ * A group kill of pid 1 or less is kill(-1): every process of the user. The
+ * refused calls send signal 0, so a guard that let one through still harms
+ * nothing. A real group gets the signal.
+ */
+int utils_kill_group_guard(void)
+{
+	static const pid_t bad[] = { 1, 0, -1, -1234 };
+	pid_t child;
+	size_t i;
+	int status;
+
+	for (i = 0; i < sizeof(bad) / sizeof(*bad); i++) {
+		errno = 0;
+		FYAI_TCHECK(fyai_kill_group(bad[i], 0) == -1 && errno == EINVAL);
+	}
+	child = fork();
+	FYAI_TCHECK(child >= 0);
+	if (!child) {
+		(void)setpgid(0, 0);
+		pause();
+		_exit(0);
+	}
+	(void)setpgid(child, child);
+	FYAI_TCHECK(!fyai_kill_group(child, SIGKILL));
+	FYAI_TCHECK(waitpid(child, &status, 0) == child);
+	FYAI_TCHECK(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
+	printf("ok - fyai_kill_group() refuses a pid of 1 or less\n");
 	return 0;
 }
