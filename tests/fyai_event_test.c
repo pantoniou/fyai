@@ -67,6 +67,7 @@ FYAI_TEST_ENTRY(event, child_terminate_polite, event_child_terminate_polite)
 FYAI_TEST_ENTRY(event, child_terminate_sigterm, event_child_terminate_sigterm)
 FYAI_TEST_ENTRY(event, child_terminate_sigkill, event_child_terminate_sigkill)
 FYAI_TEST_ENTRY(event, child_terminate_concurrent, event_child_terminate_concurrent)
+FYAI_TEST_ENTRY(event, child_terminate_remove_early, event_child_terminate_remove_early)
 FYAI_TEST_ENTRY(event, signal, event_signal)
 FYAI_TEST_ENTRY(event, signal_nested_teardown, event_signal_nested_teardown)
 FYAI_TEST_ENTRY(event, interrupt_watchdog_acked, event_interrupt_watchdog_acked)
@@ -1054,6 +1055,43 @@ static void test_child_terminate_concurrent(void)
 
 	fyai_event_loop_destroy(el);
 	printf("ok - concurrent child termination in one loop\n");
+}
+
+static void test_child_terminate_remove_early(void)
+{
+	struct fyai_event_loop *el;
+	struct fyai_event_source *child = NULL;
+	int status = 0;
+	pid_t pid;
+	int rc;
+
+	pid = fork();
+	FYAI_TCHECK(pid >= 0);
+	if (!pid) {
+		for (;;)
+			pause();
+		_exit(0);
+	}
+
+	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	FYAI_TCHECK(el);
+	rc = fyai_event_add_child_terminate(el, pid, 30, 30, NULL, NULL, &child);
+	FYAI_TCHECK(!rc);
+	FYAI_TCHECK(child);
+
+	/* Removing the child must retire its escalation timer too. */
+	fyai_event_source_remove(child);
+	FYAI_TCHECK(fyai_event_loop_source_count(el) == 0);
+
+	/* Run past the grace deadline; a stale timer would touch the freed child. */
+	fyai_event_loop_step(el, 100);
+
+	kill(pid, SIGKILL);
+	rc = waitpid(pid, &status, 0);
+	FYAI_TCHECK(rc == pid);
+
+	fyai_event_loop_destroy(el);
+	printf("ok - child terminate, source removed early\n");
 }
 
 static enum fyai_event_action cb_signal(const struct fyai_event *ev)
@@ -2376,6 +2414,21 @@ int event_child_terminate_concurrent(void)
 	FYAI_TCHECK(!rc);
 
 	test_child_terminate_concurrent();
+
+	fyai_diag_drain(test_cfg.diag);
+	fyai_test_diag_cleanup(&test_cfg);
+	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	return 0;
+}
+
+int event_child_terminate_remove_early(void)
+{
+	int rc;
+
+	rc = fyai_test_diag_setup(&test_cfg);
+	FYAI_TCHECK(!rc);
+
+	test_child_terminate_remove_early();
 
 	fyai_diag_drain(test_cfg.diag);
 	fyai_test_diag_cleanup(&test_cfg);
