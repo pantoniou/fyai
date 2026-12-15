@@ -757,12 +757,21 @@ static void fyai_event_reap_removed(struct fyai_event_loop *el)
 
 void fyai_event_source_remove(struct fyai_event_source *src)
 {
+	struct fyai_event_source *timer;
 	struct fyai_event_loop *el;
 
 	if (!src || src->removed)
 		return;
 
 	el = src->loop;
+
+	/* The escalation timer points at its child source. Remove the timer
+	 * first, so that it cannot fire into the freed child source. */
+	if (src->kind == FYAIEK_CHILD && src->term.active && src->term.timer) {
+		timer = src->term.timer;
+		src->term.timer = NULL;
+		fyai_event_source_remove(timer);
+	}
 
 	/* Withdraw from the kernel now, always. */
 	fyai_event_backend_disarm(src);
