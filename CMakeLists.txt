@@ -738,6 +738,7 @@ set(FYAI_SOURCES
     src/cmd/fyai_cmd_event.c
     src/cmd/fyai_cmd_session.c
     src/cmd/fyai_cmd_fleet_watch.c
+    src/cmd/fyai_cmd_session_terminal.c
     src/cmd/fyai_cmd_media.c
     src/cmd/fyai_cmd_skill.c
     src/cmd/fyai_cmd_page.c

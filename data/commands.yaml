@@ -4918,6 +4918,40 @@ commands:
               x-fyai-positional: 1
               x-fyai-rest: true
               x-fyai-meta: ANSWER
+      - command: terminal
+        title: show a terminal session of a live session in this terminal
+        description: |
+          Show the terminal session NAME (as `list shells` names it, such as
+          `bang-1` or `split-2`) of the live session that `--in` names
+          (PROJECT:BRANCH, or BRANCH of this project), or of the branch that
+          `-b` names, in this terminal. The program goes on running where it
+          runs, under the worker of the session, with its sandbox, and the
+          session stores its output as before. This terminal shows its
+          screen and gives it the keys that the user types here and its
+          size. A hangup or SIGTERM, as when
+          the pane that shows it closes, closes the program. It ends when the
+          program ends, with the status of the program. A terminal manager
+          runs it in its panes (doc/fyai-terminal-host-plan.md).
+        surfaces: [cli]
+        handler: session_terminal
+        flags: [no-storage]
+        arguments:
+          type: object
+          required: [name]
+          additionalProperties: false
+          properties:
+            name:
+              type: string
+              minLength: 1
+              description: the terminal session
+              x-fyai-positional: 0
+              x-fyai-meta: NAME
+            in:
+              type: string
+              minLength: 1
+              description: the live session, as PROJECT:BRANCH or BRANCH
+              x-fyai-meta: SESSION
+              x-fyai-complete: fleet-session
       - command: adopt
         title: make a live session a member of this root session
         description: |

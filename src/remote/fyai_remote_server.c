@@ -2292,8 +2292,9 @@ static int remote_reply(struct fyai_remote_peer *peer, fy_generic id,
 
 /*
  * A frame of a watcher: it may ask the worker for the model of the UI and for
- * stored turns, and nothing else. Its IDs get the prefix that routes the
- * answer.
+ * stored turns, send a message, and drive a terminal session of the worker
+ * (`session terminal`: its keys, its size, its close), and nothing else. Its
+ * IDs get the prefix that routes the answer.
  */
 static void remote_watch_request(struct fyai_remote_peer *peer, fy_generic frame,
 				 fy_generic id, const char *subtype)
@@ -2310,7 +2311,10 @@ static void remote_watch_request(struct fyai_remote_peer *peer, fy_generic frame
 	}
 	send = !strcmp(subtype, "fyai_session_send");
 	if (strcmp(subtype, "initialize") && strcmp(subtype, "fyai_sync") &&
-	    strcmp(subtype, "fyai_query") && !send) {
+	    strcmp(subtype, "fyai_query") &&
+	    strcmp(subtype, "fyai_terminal_input") &&
+	    strcmp(subtype, "fyai_terminal_size") &&
+	    strcmp(subtype, "fyai_terminal_close") && !send) {
 		remote_reply(peer, id, "a watcher only reads", fy_invalid);
 		return;
 	}
