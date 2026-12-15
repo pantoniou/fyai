@@ -2006,20 +2006,28 @@ err:
 static int fyai_tools_bang_start(struct fyai_ctx *ctx, const char *command,
 				 const char *prefix, const char *what,
 				 fy_generic env_keep, const char *title,
-				 int rows, int cols)
+				 int rows, int cols, bool focus,
+				 const char **namep)
 {
 	struct fyai_shell_session *sess;
+
+	if (namep)
+		*namep = NULL;
 
 	if (fyai_tools_user_start(ctx, command, prefix, what, env_keep, false,
 				  title, rows, cols, &sess))
 		return -1;
-	if (sess)
+	/* A tile that stays for the user to read takes the keys, here and at
+	 * a client of the session; a pane of `fleet top` does neither. */
+	if (sess && focus)
 		sess->keep_tile = true;
 	/* Titled tiles host nested fyai instances; auto-close on clean exit. */
 	if (sess && title)
 		sess->close_on_ok = true;
-	if (sess && sess->surface)
+	if (focus && sess && sess->surface)
 		(void)fyai_tools_focus(ctx, sess->surface);
+	if (namep && sess)
+		*namep = sess->name;
 	return 0;
 }
 
@@ -2027,11 +2035,17 @@ int fyai_tools_bang(struct fyai_ctx *ctx, const char *command, int rows,
 		    int cols)
 {
 	return fyai_tools_bang_start(ctx, command, "bang", "bang shell",
-				     fy_invalid, NULL, rows, cols);
+				     fy_invalid, NULL, rows, cols, true, NULL);
 }
 
 int fyai_tools_split(struct fyai_ctx *ctx, const char *command,
 		     const char *title)
+{
+	return fyai_tools_split_tile(ctx, command, title, true, NULL);
+}
+
+int fyai_tools_split_tile(struct fyai_ctx *ctx, const char *command,
+			  const char *title, bool focus, const char **namep)
 {
 	struct fy_generic_builder *gb = fyai_ctx_transient_gb(ctx);
 	const char *ref = ctx->cfg->api_key_ref;
@@ -2047,7 +2061,53 @@ int fyai_tools_split(struct fyai_ctx *ctx, const char *command,
 	if (gb && env)
 		keep = fy_sequence(gb, env);
 	return fyai_tools_bang_start(ctx, command, "split", "split",
-				     keep, title, 0, 0);
+				     keep, title, 0, 0, focus, namep);
+}
+
+/* The live split tile named @name, or NULL. */
+static struct fyai_shell_session *fyai_tools_split_find(struct fyai_ctx *ctx,
+							const char *name)
+{
+	struct fyai_shell_session *sess = fyai_shell_session_find(ctx, name);
+
+	if (!sess || sess->exited || !sess->user_owned ||
+	    strncmp(sess->name, "split-", 6))
+		return NULL;
+	return sess;
+}
+
+fy_generic fyai_tools_split_names(struct fyai_ctx *ctx,
+				  struct fy_generic_builder *gb)
+{
+	struct fyai_shell_session *sess;
+	fy_generic names = fy_seq_empty;
+
+	if (!ctx || !gb)
+		return names;
+	for (sess = ctx->jobs->sessions; sess; sess = sess->next)
+		if (fyai_tools_split_find(ctx, sess->name) == sess)
+			names = fy_append(gb, names, fy_value(gb, sess->name));
+	return names;
+}
+
+int fyai_tools_split_close(struct fyai_ctx *ctx, const char *name)
+{
+	struct fyai_shell_session *sess = fyai_tools_split_find(ctx, name);
+
+	if (!sess)
+		return -1;
+	sess->close_on_exit = true;
+	fyai_shell_session_close(sess, false);
+	return 0;
+}
+
+int fyai_tools_split_focus(struct fyai_ctx *ctx, const char *name)
+{
+	struct fyai_shell_session *sess = fyai_tools_split_find(ctx, name);
+
+	if (!sess || !sess->surface)
+		return -1;
+	return fyai_tools_focus(ctx, sess->surface) ? 0 : -1;
 }
 
 static void fyai_tools_probe_input(void *data, const char *name,

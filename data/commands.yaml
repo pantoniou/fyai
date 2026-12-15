@@ -5458,6 +5458,105 @@ commands:
               description: the session that /root goes back to
               x-fyai-long: return
               x-fyai-meta: NAME
+      - command: pane
+        title: show a session of the fleet in a pane
+        description: |
+          Show the session NAME of the fleet (PROJECT:BRANCH, or BRANCH of this
+          project) in this terminal, as a pane of `fleet top` does. With
+          `--view full`, the default, join it as `fleet attach` does. With
+          `--view compact`, watch it: it must be live, and a watch starts
+          nothing and drives nothing. With `--view question`, show the question
+          that it waits on and send each line typed as its answer, naming the
+          question, so a line typed after another client answered it settles
+          nothing; the view reads the fleet each second and ends at the end
+          of the input.
+        surfaces: [cli]
+        handler: fleet_pane
+        flags: [no-storage]
+        render:
+          message:
+            - "joining {name}"
+            - "watching {name}{?watch}"
+            - "the question pane of {name} ended{?question}"
+        arguments:
+          type: object
+          required: [name]
+          additionalProperties: false
+          properties:
+            name:
+              type: string
+              minLength: 1
+              description: the session, as PROJECT:BRANCH or BRANCH
+              x-fyai-positional: 0
+              x-fyai-meta: NAME
+              x-fyai-complete: fleet-session
+            view:
+              type: string
+              enum: [full, compact, question]
+              description: what the pane shows (full, compact or question)
+              x-fyai-meta: VIEW
+      - command: top
+        title: watch the fleet and answer it from one overview
+        description: |
+          Show every session of the fleet, those that wait on a question
+          first, the longest waiting first, with what each waits on or does.
+          From the overview, answer a question (`a`), send a message (`m`),
+          interrupt (`I`), and open panes: join (`Enter`), watch (`c`) or
+          show the question (`o`) of a session; `n` selects the next session
+          that waits and gives its pane the keys. A host opens the panes:
+          `rex` makes blocks beside the overview in Rex, `tiles` makes tiles
+          of the fyai session that runs the overview (`/fleet top` in a
+          session), and `none` runs one pane at a time in the terminal of
+          the overview and comes back when it ends. `auto` takes `tiles` with
+          `--tiles`, `rex` inside Rex, and `none` otherwise.
+
+          With a host that opens panes, the overview opens one for each
+          session that waits (a question pane) or runs (a watch), up to
+          `--max-panes` (`fleet/top/max_panes`, 4), and closes it some
+          seconds after the session stops needing it. It never moves the keys
+          by itself. A pane that the user closes stays closed while its
+          session does what it did; a pane opened by a key, or pinned (`p`),
+          stays until the user closes it (`x`). `A` turns the automatic panes
+          on and off. Opening the overview starts no session; only joining
+          a stored or lost session starts it. The automatic panes close with
+          the overview.
+        surfaces: [cli, session]
+        handler: fleet_top
+        flags: [no-storage]
+        while_busy: run
+        render:
+          message:
+            - "fleet top ended (host {host})"
+            - "fleet top: the overview runs in a tile of {name}{?name}"
+        arguments:
+          type: object
+          additionalProperties: false
+          properties:
+            host:
+              type: string
+              enum: [auto, rex, tmux, tiles, none]
+              description: what opens the panes
+              x-fyai-meta: HOST
+              x-fyai-surfaces: [cli]
+            tiles:
+              type: string
+              minLength: 1
+              description: the session whose tiles are the panes, as PROJECT:BRANCH
+              x-fyai-meta: NAME
+              x-fyai-surfaces: [cli]
+            max_panes:
+              type: integer
+              minimum: 0
+              maximum: 16
+              description: the most panes that the overview opens by itself
+              x-fyai-long: max-panes
+              x-fyai-meta: N
+              x-fyai-surfaces: [cli]
+            auto:
+              type: boolean
+              description: open and close panes by themselves (--no-auto turns it off)
+              x-fyai-negate: true
+              x-fyai-surfaces: [cli]
       - command: watch
         title: follow the fleet as a stream of events
         description: |

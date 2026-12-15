@@ -871,6 +871,45 @@ properties:
             description: >-
               The names of the directories that the scan does not go into, as
               shell patterns.
+      top:
+        type: object
+        additionalProperties: false
+        description: >-
+          The overview of `fleet top`: what opens its panes, and the panes
+          that it opens by itself.
+        properties:
+          host:
+            type: string
+            enum: [auto, rex, tmux, tiles, none]
+            default: auto
+            description: >-
+              What opens the panes: blocks of Rex, tiles of the fyai session
+              that runs the overview, or none, one pane at a time in the
+              terminal of the overview. auto takes tiles in a session, rex
+              inside Rex, and none otherwise.
+          auto:
+            type: boolean
+            default: true
+            description: >-
+              Open a pane for each session that waits or runs, and close it
+              when the session no longer needs it.
+          max_panes:
+            type: integer
+            minimum: 0
+            maximum: 16
+            default: 4
+            description: >-
+              The most panes that the overview keeps open, the panes that the
+              user opened included.
+          hold_ms:
+            type: integer
+            minimum: 0
+            maximum: 3600000
+            default: 5000
+            description: >-
+              How long a pane that the overview opened by itself stays after
+              its session stops waiting or running, so that a short pause
+              does not close it.
       root:
         type: boolean
         default: false

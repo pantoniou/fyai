@@ -3443,7 +3443,7 @@ static void remote_adopt(struct fyai_remote_peer *peer, fy_generic id,
 
 /*
  * Forward a one-shot supervisor control request (fyai_session_send,
- * _interrupt, _answer, or _lineage) to @branch's worker using the watcher ID
+ * _interrupt, _answer, _lineage, or _tile) to @branch's worker using the watcher ID
  * prefix (doc/fyai-fleet-sdd.md, section 7). Attaches @peer as a quiet watcher
  * so only its control_response is routed back.
  */
@@ -3488,6 +3488,12 @@ static void remote_supervise(struct fyai_remote_peer *peer, fy_generic id,
 		order = fy_mapping(gb, "subtype", "fyai_supervise_answer",
 				   "answer", fy_get(request, "answer", ""),
 				   "request", fy_get(request, "request", ""));
+	else if (!strcmp(subtype, "fyai_session_tile"))
+		order = fy_mapping(gb, "subtype", "fyai_fleet_tile",
+				   "action", fy_get(request, "action", ""),
+				   "name", fy_get(request, "name", ""),
+				   "view", fy_get(request, "view", "full"),
+				   "tile", fy_get(request, "tile", ""));
 	else if (!strcmp(subtype, "fyai_session_lineage"))
 		order = fy_mapping(gb, "subtype", "fyai_fleet_lineage",
 				   "parent", fy_get(request, "parent", ""),
@@ -3671,6 +3677,7 @@ static void remote_admit_frame(struct jsonrpc_conn *conn, fy_generic frame,
 	if (!strcmp(subtype, "fyai_session_send") ||
 	    !strcmp(subtype, "fyai_session_interrupt") ||
 	    !strcmp(subtype, "fyai_session_lineage") ||
+	    !strcmp(subtype, "fyai_session_tile") ||
 	    !strcmp(subtype, "fyai_session_answer")) {
 		if (!remote_needs_hello(peer, id, subtype))
 			remote_supervise(peer, id, subtype, request);

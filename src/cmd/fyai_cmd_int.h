@@ -213,6 +213,8 @@ int fyai_cmd_history_search(struct fyai_cmd_call *call, fy_generic *result);
 int fyai_cmd_fleet_jump(struct fyai_cmd_call *call, fy_generic *result);
 int fyai_cmd_fleet_root(struct fyai_cmd_call *call, fy_generic *result);
 int fyai_cmd_fleet_attach(struct fyai_cmd_call *call, fy_generic *result);
+int fyai_cmd_fleet_pane(struct fyai_cmd_call *call, fy_generic *result);
+int fyai_cmd_fleet_top(struct fyai_cmd_call *call, fy_generic *result);
 int fyai_cmd_fleet_watch(struct fyai_cmd_call *call, fy_generic *result);
 int fyai_cmd_fleet_read(struct fyai_cmd_call *call, fy_generic *result);
 int fyai_cmd_session_send(struct fyai_cmd_call *call, fy_generic *result);

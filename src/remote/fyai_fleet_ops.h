@@ -136,11 +136,56 @@ const char *fyai_fleet_jump_name(struct fyai_ctx *ctx,
 
 /*
  * Exec this process into a client for session @name (starting it if not live),
- * using watch mode when another client is already attached. @ret sets the
+ * using watch mode when another client is already attached, or always with
+ * @watch_only, which refuses a session that is not live. @ret sets the
  * `/root` return target (doc/fyai-fleet-sdd.md, section 11). Sets *@watchp.
  */
 int fyai_fleet_attach(struct fyai_ctx *ctx, const char *name, const char *ret,
-		      bool *watchp);
+		      bool watch_only, bool *watchp);
+
+/* The title of a tile that shows a session for `fleet top`: PREFIX NAME. */
+#define FYAI_FLEET_TILE_PREFIX	"fleet "
+
+/*
+ * Launch fyai with @args (a quoted command line after the program) in a
+ * work-pane split tile titled @title, which gets the keys with @focus; the
+ * name of its terminal session (split-N) is in *@namep when known. Runs
+ * unsandboxed because the shell sandbox blocks access to the server socket;
+ * passes the terminal theme variant via FYAI_TERMINAL_VARIANT.
+ */
+int fyai_fleet_tile(struct fyai_ctx *ctx, const char *args, const char *title,
+		    bool focus, const char **namep);
+
+/*
+ * Do the tile request @request of `fleet top` in this session: `open`
+ * {name, view} opens a tile titled FYAI_FLEET_TILE_PREFIX NAME that runs
+ * `fleet pane --view VIEW -- NAME` and does not take the keys, and answers
+ * {tile}, the name of its terminal session; `close` and `focus` {tile} close
+ * it or give it the keys; `list` answers {tiles}, the names of the live
+ * split tiles. The answer is in @gb; *@errp says why it failed.
+ */
+fy_generic fyai_fleet_tile_request(struct fyai_ctx *ctx,
+				   struct fy_generic_builder *gb,
+				   fy_generic request, const char **errp);
+
+/*
+ * The row of `fleet list` for the session @name (BRANCH or PROJECT:BRANCH)
+ * in *@rowp, or fy_invalid when the fleet has none. -1 when the list of the
+ * fleet fails.
+ */
+int fyai_fleet_row(struct fyai_ctx *ctx, struct fy_generic_builder *gb,
+		   const char *name, fy_generic *rowp);
+
+/*
+ * Send the supervisor request @subtype with @fields to the live session
+ * @name, as fyai_fleet_supervise() does for a session that runs, and give
+ * the answer of its worker in @gb in *@answerp (fy_invalid with none). It
+ * starts no stored session.
+ */
+int fyai_fleet_supervise_answer(struct fyai_ctx *ctx, const char *name,
+				const char *subtype, fy_generic fields,
+				struct fy_generic_builder *gb,
+				fy_generic *answerp);
 
 /* Forward a supervisor control request to live session @name. */
 int fyai_fleet_supervise(struct fyai_ctx *ctx, const char *name,

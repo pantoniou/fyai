@@ -27,6 +27,7 @@
 #include "fyai_pending.h"
 #include "fyai_remote.h"
 #include "fyai_storage.h"
+#include "fyai_tools.h"
 #include "utils.h"
 
 #define FYAI_MODULE FYAIEM_REMOTE
@@ -1242,8 +1243,111 @@ const char *fyai_fleet_jump_name(struct fyai_ctx *ctx,
 	return project ? project : full;
 }
 
+int fyai_fleet_tile(struct fyai_ctx *ctx, const char *args, const char *title,
+		    bool focus, const char **namep)
+{
+	struct fyai_buf line = { 0 };
+	char exe[PATH_MAX];
+	ssize_t n;
+	int rc = -1;
+
+	n = fyai_host_executable(exe, sizeof(exe) - 1);
+	fyai_error_check(ctx, n > 0, out, "fleet: cannot find the program of fyai");
+	exe[n] = '\0';
+	/* Pass theme variant so the nested client skips terminal probing. */
+	rc = fyai_buf_append(&line, ctx->cfg->theme_variant &&
+			     !strcmp(ctx->cfg->theme_variant, "light") ?
+			     "FYAI_TERMINAL_VARIANT=light " :
+			     "FYAI_TERMINAL_VARIANT=dark ") ||
+	     fyai_shell_quote(&line, exe) ||
+	     fyai_buf_append(&line, " ") || fyai_buf_append(&line, args);
+	fyai_error_check(ctx, !rc, out, "fleet: cannot make the command of a tile");
+	rc = fyai_tools_split_tile(ctx, line.data, title, focus, namep);
+out:
+	free(line.data);
+	return rc ? -1 : 0;
+}
+
+/* The views of a pane of `fleet pane`. */
+static bool fleet_pane_view_valid(const char *view)
+{
+	return view && (!strcmp(view, "full") || !strcmp(view, "compact") ||
+			!strcmp(view, "question"));
+}
+
+fy_generic fyai_fleet_tile_request(struct fyai_ctx *ctx,
+				   struct fy_generic_builder *gb,
+				   fy_generic request, const char **errp)
+{
+	const char *action = fy_get(request, "action", "");
+	const char *name = fy_get(request, "name", "");
+	const char *view = fy_get(request, "view", "full");
+	const char *tile = fy_get(request, "tile", "");
+	struct fyai_buf args = { 0 };
+	const char *title, *started = NULL;
+	int rc;
+
+	*errp = NULL;
+	if (!strcmp(action, "list"))
+		return fy_mapping(gb, "tiles", fyai_tools_split_names(ctx, gb));
+	if (!strcmp(action, "close") || !strcmp(action, "focus")) {
+		rc = !strcmp(action, "close") ? fyai_tools_split_close(ctx, tile) :
+		     fyai_tools_split_focus(ctx, tile);
+		if (rc)
+			*errp = "no live tile has that name";
+		return fy_mapping(gb, "tile", tile);
+	}
+	if (strcmp(action, "open")) {
+		*errp = "the action of a tile is open, close, focus or list";
+		return fy_invalid;
+	}
+	if (fy_str_empty(name) || strlen(name) > 2 * FYAI_BRANCH_NAME_MAX + 1) {
+		*errp = "a tile of the fleet needs the name of a session";
+		return fy_invalid;
+	}
+	if (!fleet_pane_view_valid(view)) {
+		*errp = "the view of a pane is full, compact or question";
+		return fy_invalid;
+	}
+	if (!ctx->turn->background) {
+		*errp = "this session does not run at a worker";
+		return fy_invalid;
+	}
+	title = fy_gb_intern_string(gb, fy_sprintfa("%s%s",
+					FYAI_FLEET_TILE_PREFIX, name));
+	/* The worker makes the command: the request names only a session
+	 * and a view, never a program. */
+	rc = !title || fyai_buf_append(&args, "fleet pane --view ") ||
+	     fyai_buf_append(&args, view) || fyai_buf_append(&args, " -- ") ||
+	     fyai_shell_quote(&args, name);
+	/* A pane does not take the keys: `fleet top` moves them on a key. */
+	if (!rc)
+		rc = fyai_fleet_tile(ctx, args.data, title, false, &started);
+	free(args.data);
+	if (rc || !started) {
+		fyai_diag_reset(fyai_ctx_diag(ctx));
+		*errp = "the tile could not start";
+		return fy_invalid;
+	}
+	return fy_mapping(gb, "tile", fy_value(gb, started));
+}
+
+int fyai_fleet_row(struct fyai_ctx *ctx, struct fy_generic_builder *gb,
+		   const char *name, fy_generic *rowp)
+{
+	const char *full;
+	fy_generic rows;
+
+	*rowp = fy_invalid;
+	full = fyai_fleet_name_full(ctx, gb, name);
+	if (!full || fyai_fleet_rows_list(ctx, gb, &rows))
+		return -1;
+	*rowp = fleet_row_find(rows, full);
+	return 0;
+}
+
 int fyai_fleet_attach(struct fyai_ctx *ctx, const char *name, const char *ret,
-		      bool *watchp)
+		      bool watch_only, bool *watchp)
 {
 	struct fyai_cfg *cfg = ctx->cfg;
 	struct fy_generic_builder *gb = fyai_ctx_transient_gb(ctx);
@@ -1262,10 +1366,16 @@ int fyai_fleet_attach(struct fyai_ctx *ctx, const char *name, const char *ret,
 	fyai_error_check(ctx, fy_is_valid(row), out, "fleet: no session '%s'", full);
 	state = fy_get(row, "state", fy_invalid);
 	attached = fy_get(row, "attached", false);
+	/* A watch looks at a live session; it starts nothing. */
+	fyai_error_check(ctx, !watch_only ||
+			 fy_any_equal(state, "idle", "running", "waiting"), out,
+			 "fleet: '%s' is %s; a watch does not start it", full,
+			 fy_castp(&state, "?"));
 	/* Start a worker on the project server if the session is not live. */
 	if (fy_any_equal(state, "stored", "lost") && fyai_fleet_revive(ctx, full))
 		goto out;
-	*watchp = fy_any_equal(state, "idle", "running", "waiting") && attached;
+	*watchp = watch_only ||
+		  (fy_any_equal(state, "idle", "running", "waiting") && attached);
 	free(cfg->attach_branch);
 	free(cfg->attach_dir);
 	free(cfg->attach_return);
@@ -1354,6 +1464,24 @@ int fyai_fleet_supervise(struct fyai_ctx *ctx, const char *name,
 			     "session does not hear of it", name);
 	if (!rc)
 		rc = fyai_remote_supervise(ctx, dir, branch, subtype, fields);
+	free(dir);
+	return rc;
+}
+
+int fyai_fleet_supervise_answer(struct fyai_ctx *ctx, const char *name,
+				const char *subtype, fy_generic fields,
+				struct fy_generic_builder *gb,
+				fy_generic *answerp)
+{
+	const char *branch;
+	char *dir = NULL;
+	int rc;
+
+	*answerp = fy_invalid;
+	if (fleet_name(ctx, name, &dir, &branch))
+		return -1;
+	rc = fyai_remote_supervise_answer(ctx, dir, branch, subtype, fields, gb,
+					  answerp);
 	free(dir);
 	return rc;
 }

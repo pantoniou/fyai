@@ -228,6 +228,21 @@ int fyai_tools_bang(struct fyai_ctx *ctx, const char *command, int rows,
 int fyai_tools_split(struct fyai_ctx *ctx, const char *command,
 		     const char *title);
 /*
+ * fyai_tools_split() that, only with @focus, gives the tile the keys and
+ * keeps it after its program ends, for the user to read. The name of its
+ * terminal session (split-N), which the calls below take, goes to *@namep
+ * when fyai knows it.
+ */
+int fyai_tools_split_tile(struct fyai_ctx *ctx, const char *command,
+			  const char *title, bool focus, const char **namep);
+/* The names of the live split tiles, as a sequence in @gb. */
+fy_generic fyai_tools_split_names(struct fyai_ctx *ctx,
+				  struct fy_generic_builder *gb);
+/* Close the live split tile @name. -1 when none is. */
+int fyai_tools_split_close(struct fyai_ctx *ctx, const char *name);
+/* Give the live split tile @name the keys. -1 when none is. */
+int fyai_tools_split_focus(struct fyai_ctx *ctx, const char *name);
+/*
  * The size that the tile of a bang of @command gets now, in *@rowsp and
  * *@colsp, or 0 when the display has no layout: the client of a remote
  * session starts the program of the worker at that size, as a local tile

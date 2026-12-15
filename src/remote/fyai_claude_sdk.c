@@ -4038,6 +4038,13 @@ static void sdk_control(struct sdk_server *srv, fy_generic frame)
 		sdk_respond(srv, id, fy_invalid, sdk_supervise_answer(srv, req));
 		return;
 	}
+	if (!strcmp(subtype, "fyai_fleet_tile")) {
+		why = NULL;
+		model = fyai_fleet_tile_request(sdk_server_ctx(srv), gb, req,
+						&why);
+		sdk_respond(srv, id, why ? fy_invalid : model, why);
+		return;
+	}
 		if (!strcmp(subtype, "interrupt")) {
 		if (srv->busy) {
 			sdk_queued_drop(srv);

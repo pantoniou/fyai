@@ -353,36 +353,16 @@ int fyai_cmd_session_adopt(struct fyai_cmd_call *call, fy_generic *result)
 	return 0;
 }
 
-/*
- * Launch fyai with @args in a work-pane split tile titled @title. Runs
- * unsandboxed because the shell sandbox blocks access to the server socket.
- * Propagates the current terminal theme variant via FYAI_TERMINAL_VARIANT.
- */
+/* Launch fyai with @args in a work-pane split tile titled @title. */
 static int fleet_tile(struct fyai_cmd_call *call, const char *cmd,
 		      const char *args, const char *title)
 {
 	struct fyai_ctx *ctx = fyai_cmd_call_ctx(call);
-	struct fyai_buf line = { 0 };
-	char exe[PATH_MAX];
-	ssize_t n;
-	int rc = -1;
+	int rc;
 
-	n = fyai_host_executable(exe, sizeof(exe) - 1);
-	fyai_error_check(ctx, n > 0, out,
-			 "%s: cannot find the program of fyai", cmd);
-	exe[n] = '\0';
-	/* Pass theme variant so the nested client skips terminal probing. */
-	rc = fyai_buf_append(&line, ctx->cfg->theme_variant &&
-			     !strcmp(ctx->cfg->theme_variant, "light") ?
-			     "FYAI_TERMINAL_VARIANT=light " :
-			     "FYAI_TERMINAL_VARIANT=dark ") ||
-	     fyai_shell_quote(&line, exe) ||
-	     fyai_buf_append(&line, " ") || fyai_buf_append(&line, args);
-	fyai_error_check(ctx, !rc, out, "%s: cannot make the command", cmd);
-	rc = fyai_tools_split(ctx, line.data, title);
+	rc = fyai_fleet_tile(ctx, args, title, true, NULL);
 	fyai_error_check(ctx, !rc, out, "%s: the tile could not start", cmd);
 out:
-	free(line.data);
 	return rc ? -1 : 0;
 }
 
@@ -493,7 +473,7 @@ int fyai_cmd_fleet_attach(struct fyai_cmd_call *call, fy_generic *result)
 	bool watch = false;
 
 	if (fyai_fleet_attach(fyai_cmd_call_ctx(call), name,
-			      fyai_cmd_arg_str(call, "return"), &watch))
+			      fyai_cmd_arg_str(call, "return"), false, &watch))
 		return -1;
 	*result = fy_mapping(call->gb, "name", name, "watch", watch);
 	return 0;

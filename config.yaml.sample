@@ -218,6 +218,14 @@ fleet:
   approve: start
   # The most members that a root session supervises at once (0: no limit).
   max_live: 8
+  # The overview of fleet top: what opens its panes (auto, rex, tiles or
+  # none), whether it opens and closes panes by itself, how many, and how long
+  # a pane stays after its session stops waiting or running.
+  top:
+    host: auto
+    auto: true
+    max_panes: 4
+    hold_ms: 5000
   # Route the changes of the members that a root session supervises, as
   # events of the source fleet: with none, a member is trusted as the owner
   # and every change reaches the model.
