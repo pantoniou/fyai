@@ -67,6 +67,11 @@
   across history syncs, and a reply that a restart split is no longer lost.
 - The command of a monitor or a shell call stops when fyai is killed, instead
   of running on with nothing to take its output or enforce its time limit.
+- fyai no longer signals the process group of pid 1 or less. Such a call
+  signals every process of the user and can end the desktop session.
+- A server takes the pid of an adopted worker from its socket. A worker in a
+  PID namespace of its own named itself by a pid that is another process on
+  the host, which the server then signalled at idle and close.
 
 ## 0.5.3 - 2026-12-07
 
