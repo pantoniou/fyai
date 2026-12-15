@@ -39,11 +39,14 @@ shell_with() {
 		run_fyai --config "$TEST_DIR/dev.yaml" tool shell '{"command": "'"$2"'"}'
 }
 
-# A new arena stores the profiles of the sample, so the configuration lists them.
+# A new arena stores the profiles and the layers of the sample, so the configuration
+# lists them. The dev profile takes its ports from the registries layer.
 mkdir fresh
-(cd fresh && "$FYAI_BIN" init >/dev/null 2>&1 && "$FYAI_BIN" -k test-key config get sandbox_profiles/dev/network \
+(cd fresh && "$FYAI_BIN" init >/dev/null 2>&1 && "$FYAI_BIN" -k test-key config get sandbox_profiles/dev/layers \
 	>"$TEST_DIR/profile.out" 2>&1) || fail 'no fresh arena'
-grep -q 9418 "$TEST_DIR/profile.out" || fail 'the dev profile is not in the stored configuration'
+grep -q registries "$TEST_DIR/profile.out" || fail 'the dev profile is not in the stored configuration'
+(cd fresh && "$FYAI_BIN" -k test-key config get sandbox_layers/registries/network >"$TEST_DIR/profile.out" 2>&1)
+grep -q 9418 "$TEST_DIR/profile.out" || fail 'the registries layer is not in the stored configuration'
 (cd fresh && "$FYAI_BIN" -k test-key config get sandbox_profiles/lockdown/view >"$TEST_DIR/profile.out" 2>&1)
 grep -q true "$TEST_DIR/profile.out" || fail 'the lockdown profile is not in the stored configuration'
 
