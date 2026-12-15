@@ -4,6 +4,39 @@
 
 ### Added
 
+- **`fleet top`, an overview of the fleet.** `fyai fleet top` lists every
+  session of the fleet, those that wait on a question first, and answers,
+  messages and interrupts them from one screen. It opens panes through a
+  host: blocks of Rex (`rex`), tiles of the session that runs it (`tiles`,
+  `/fleet top`), or the terminal of the overview (`none`). With `rex` or
+  `tiles` it opens a question pane for each session that waits and a watch for
+  each that runs, up to `fleet/top/max_panes`, and never moves the keys by
+  itself. `fleet pane --view full|compact|question NAME` is what a pane runs.
+  `fleet list` gives the open question of a waiting session (`question`: id,
+  text, options, since), and `session answer --request ID` answers that
+  question only, so an answer typed after another client answered settles
+  nothing.
+
+- **`fleet watch`, the fleet as a stream of events.** `fyai fleet watch
+  --output json` writes a snapshot of every session, then one event per
+  change: `member.added`, `member.removed`, `member.restarted`, `state`,
+  `question.opened` and `question.closed`. A `seq` with no gaps numbers the
+  events. Each project server pushes its live sessions to subscribers
+  (`fyai_fleet_subscribe`), so a change arrives at once. `fleet top` follows
+  the same stream. Live rows and `fleet list` carry `generation`, which
+  changes with each new worker.
+
+- **`session terminal`.** `fyai session terminal NAME` shows a terminal
+  session of a live session (a bang command, a shell of the model) in another
+  terminal, such as a pane of tmux or Rex. The program keeps running under the
+  session with its sandbox and its record, and the keys typed there reach it.
+  Closing that terminal closes the program. A watcher of a session can now
+  send the keys, the size and the close of its terminals.
+
+- **contrib/rex/.** Rex actions open the overview (`fyai_top`) and jump to the
+  next question (`fyai_next_question`). There are also a script that opens a
+  fleet window and one that labels the overview with its waiting count.
+
 - **Images in the terminal.** On a terminal that draws kitty graphics, the
   interactive UI draws an image attachment inside the bubble of the message
   that was just sent, as unicode placeholder cells, so it scrolls and clips

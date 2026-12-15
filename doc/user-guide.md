@@ -2221,7 +2221,7 @@ While a turn runs, the prompt mark is an ellipsis instead of the usual arrow. A 
 | `/continue` | Run the model on the current branch head with no new message |
 | `/background`, `/detach` | Hand the session off to a server and leave the terminal |
 | `/session [list\|kill\|send\|interrupt\|answer\|adopt\|new\|push\|pull]` | Manage live sessions, isolation presets, and session views |
-| `/fleet [list\|scan\|start\|create\|search\|read\|tasks\|task\|panel\|kill]` | Inspect and control fleet projects and sessions |
+| `/fleet [list\|scan\|start\|create\|search\|read\|tasks\|task\|panel\|top\|kill]` | Inspect and control fleet projects and sessions; `top` opens the overview in a tile |
 | `/jump [--split] NAME` | Switch the terminal to another fleet session (or open it in a tile) |
 | `/split [NAME]` | Open a second session on this branch, or watch a fleet session, in a tile |
 | `/root` | Return to the session you jumped from with `/jump` |
@@ -2653,8 +2653,15 @@ fyai fleet start fyai "Fix the build"    # starts fyai:fleet/fix-the-build
 fyai session send fyai:fleet/fix-the-build Also run the tests.
 fyai session interrupt fyai:fleet/fix-the-build
 fyai session answer fyai:fleet/fix-the-build 2   # option 2, or a text
+fyai session answer --request 4711:q3 fyai:fleet/fix-the-build 2
 fyai session kill fyai:fleet/fix-the-build
 ```
+
+A session that waits on a question shows it in `fleet list` as `question`:
+its `id` (the worker process and the question, `PID:QID`), its `text`, the
+labels of its `options`, the `count` of questions in the set, and `since`, when
+it opened. `session answer --request ID` answers that question and no other:
+when another client answered it first, the answer is refused.
 
 Messages are delivered to the model as `[message 'user']` events (use `--from`
 to set another sender name). Sessions started with `fleet start` run headless
@@ -2686,6 +2693,99 @@ of the work pane while keeping the current session active. `/split` with no
 argument opens an independent second session on the current branch in a tile;
 both sessions stay on the same branch until both commit, at which point the
 second forks onto a new `session/` branch.
+
+### The overview: `fleet top`
+
+`fyai fleet top` shows every session of the fleet on one screen, those that
+wait on a question first and the one that waits longest at the top, with the
+question or what each session does. From it:
+
+| Key | Action |
+| --- | --- |
+| `j`/`k`, arrows | Select a session |
+| `n` | Select the next session that waits, and give its pane the keys |
+| `a` | Answer the question of the selected session |
+| `m` | Send a message to it |
+| `I` | Interrupt it |
+| `Enter` | Join it (`fleet attach`) in a pane |
+| `c` | Watch it in a pane |
+| `o` | Show its question in a pane |
+| `p` | Pin its pane, so it stays |
+| `x` | Close its pane |
+| `A` | Turn the automatic panes on or off |
+| `f`, `/` | Filter by state (all, attention, live) or by text |
+| `q`, Escape | Quit |
+
+A pane runs `fyai fleet pane --view VIEW NAME`: `full` joins the session,
+`compact` watches it without driving it, and `question` shows its open
+question and sends each typed line as the answer. A host opens the panes:
+
+- `rex`: blocks of [Rex](https://www.superlogical.com/rex/docs) beside the
+  overview, the first to its right and the next ones below it. `auto` takes it
+  when the overview runs in a Rex terminal (`REX_BLOCK` is set).
+- `tiles`: tiles of the fyai session that runs the overview. `/fleet top` in a
+  session opens the overview in a tile with this host.
+- `none`: one pane at a time in the terminal of the overview, which comes back
+  when the pane ends. Panes do not open by themselves.
+
+With `rex` or `tiles`, the overview opens a question pane for each session that
+waits and a watch for each that runs, up to `fleet/top/max_panes` (4), and
+closes it `fleet/top/hold_ms` (5000) after the session stops needing it. It
+never moves the keys by itself. A pane that you close stays closed while its
+session does what it did; a pane that a key opened, or that you pinned, stays
+until you close it. The automatic panes close with the overview. Opening the
+overview starts no session; only joining a `stored` or `lost` one starts it.
+
+```sh
+fyai fleet top                       # host auto
+fyai fleet top --host none --no-auto # one pane at a time, by keys only
+fyai config set fleet/top/max_panes 6
+```
+
+### A terminal of a session in another terminal
+
+`fyai session terminal NAME` shows the terminal session NAME of a live
+session, such as a bang command (`bang-1`) or a shell that the model started,
+in the terminal that runs it: a pane of tmux or Rex, or a second window.
+`--in PROJECT:BRANCH` (or `-b BRANCH`) names the session.
+
+```sh
+fyai -b main session terminal bang-1
+fyai session terminal build --in libs:fleet/fix-the-build
+```
+
+The program keeps running under the session, with its sandbox, and its
+output is stored as before. The terminal shows its screen, and the keys typed
+in it go to the program. Closing the terminal (a hangup or SIGTERM) closes
+the program, as closing its tile does. The command ends when the program
+ends, with its status.
+
+### Following the fleet: `fleet watch`
+
+`fyai fleet watch` writes the state of the fleet as it changes, one event per
+line. With `--output json`, each line is a JSON object, for a program to
+follow:
+
+```sh
+fyai fleet watch --output json
+{"seq": 1, "time": ..., "event": "snapshot", "sessions": [...]}
+{"seq": 2, ..., "event": "state", "name": ".:main", "state": "waiting", "from": "running", ...}
+{"seq": 3, ..., "event": "question.opened", "name": ".:main", "question": {"id": "4045454:q1", ...}}
+```
+
+The first event is a `snapshot` of every session, as `fleet list` shows it.
+Each later event names one change:
+
+- `member.added` and `member.removed`;
+- `member.restarted` when a new worker runs the session;
+- `state`;
+- `question.opened` and `question.closed`, with the question id that
+  `session answer --request` takes.
+
+`seq` counts up from 1 with no gaps. Servers send their changes as they happen.
+A project with no server is read again every few seconds. The stream ends at
+Ctrl-C or after `--count N` events. contrib/rex/fleet-label.lua is an example
+consumer.
 
 ### Supervision, tasks, and policy
 

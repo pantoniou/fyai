@@ -3884,7 +3884,7 @@ attach the image in shot.png in the home directory
 
 set the isolation of this session and move work between it and the project
 
-**Usage:** `fyai session {answer|interrupt|kill|list|send} ...`
+**Usage:** `fyai session {answer|interrupt|kill|list|send|terminal} ...`
 
 The isolation of the session. With no subcommand, show the state.
 `sandbox` shows and changes the sandbox of the tools. A session that runs in a view moves work between
@@ -3901,6 +3901,7 @@ its view and the project: `push` writes its changes into the project, and
 | `kill` | end a live session |
 | `list`, `ps` | list the live sessions of the project |
 | `send` | send a message to a session |
+| `terminal` | show a terminal session of a live session in this terminal |
 
 With no command, `status` runs.
 
@@ -4016,11 +4017,14 @@ the session. A session with no turn is not changed.
 
 answer the question of a live session
 
-**Usage:** `fyai session answer NAME ANSWER...`
+**Usage:** `fyai session answer [--request ID] NAME ANSWER...`
 
 Answer the first question that the live session NAME waits on: the
 number of an option, from 1, or any other text. A set of several
-questions is answered in the session.
+questions needs its answers in the session. `--request ID` answers the
+question ID (`question.id` of `fleet list`) and no other: when that
+question is no longer open, because another client answered it,
+the command refuses the answer.
 
 
 ### Arguments
@@ -4034,6 +4038,40 @@ questions is answered in the session.
 
 | Option | Description |
 | --- | --- |
+| `--request ID` | answer only the question ID, as `fleet list` names it |
+| `--output FORMAT` | write the result as markdown, json, or yaml; see `help output` |
+| `-h`, `--help` | show this help |
+
+## fyai session terminal
+
+show a terminal session of a live session in this terminal
+
+**Usage:** `fyai session terminal [--in SESSION] NAME`
+
+Show the terminal session NAME (as `list shells` names it, such as
+`bang-1` or `split-2`) of the live session that `--in` names
+(PROJECT:BRANCH, or BRANCH of this project), or of the branch that
+`-b` names, in this terminal. The program goes on running where it
+runs, under the worker of the session, with its sandbox, and the
+session stores its output as before. This terminal shows its
+screen and gives it the keys that the user types here and its
+size. A hangup or SIGTERM, as when
+the pane that shows it closes, closes the program. It ends when the
+program ends, with the status of the program. A terminal manager
+runs it in its panes (doc/fyai-terminal-host-plan.md).
+
+
+### Arguments
+
+| Argument | Description |
+| --- | --- |
+| `NAME` | the terminal session |
+
+### Options
+
+| Option | Description |
+| --- | --- |
+| `--in SESSION` | the live session, as PROJECT:BRANCH or BRANCH |
 | `--output FORMAT` | write the result as markdown, json, or yaml; see `help output` |
 | `-h`, `--help` | show this help |
 
@@ -4041,7 +4079,7 @@ questions is answered in the session.
 
 the projects and sessions under the root project
 
-**Usage:** `fyai fleet {attach|create|kill|list|read|scan|search|start|tasks} ...`
+**Usage:** `fyai fleet {attach|create|kill|list|pane|read|scan|search|start|tasks|top|watch} ...`
 
 The fleet of the root project: the topmost project above this one, and
 every project below it. A project is a directory whose `.fyai` holds an
@@ -4059,11 +4097,14 @@ sets the scan: `fyai config set fleet/scan/depth 2` there.
 | `create` | make a project below the root, and start a session in it |
 | `kill` | end every live session of the fleet |
 | `list` | list every session under the root |
+| `pane` | show a session of the fleet in a pane |
 | `read` | read the last turns of a session of the fleet |
 | `scan` | list the projects under the root |
 | `search` | find sessions and tasks by their words |
 | `start` | start a session of a project with a task |
 | `tasks` | list the tasks of the root sessions |
+| `top` | watch the fleet and answer it from one overview |
+| `watch` | follow the fleet as a stream of events |
 
 With no command, `list` runs.
 
@@ -4219,6 +4260,107 @@ session that another client drives is watched. With `--return`,
 | Option | Description |
 | --- | --- |
 | `--return NAME` | the session that /root goes back to |
+| `--output FORMAT` | write the result as markdown, json, or yaml; see `help output` |
+| `-h`, `--help` | show this help |
+
+## fyai fleet pane
+
+show a session of the fleet in a pane
+
+**Usage:** `fyai fleet pane [--view VIEW] NAME`
+
+Show the session NAME of the fleet (PROJECT:BRANCH, or BRANCH of this
+project) in this terminal, as a pane of `fleet top` does. With
+`--view full`, the default, join it as `fleet attach` does. With
+`--view compact`, watch it: it must be live, and a watch starts
+nothing and drives nothing. With `--view question`, show the question
+that it waits on and send each line typed as its answer, naming the
+question, so a line typed after another client answered it settles
+nothing; the view reads the fleet each second and ends at the end
+of the input.
+
+
+### Arguments
+
+| Argument | Description |
+| --- | --- |
+| `NAME` | the session, as PROJECT:BRANCH or BRANCH |
+
+### Options
+
+| Option | Description |
+| --- | --- |
+| `--view VIEW` | what the pane shows (full, compact or question) (full, compact, question) |
+| `--output FORMAT` | write the result as markdown, json, or yaml; see `help output` |
+| `-h`, `--help` | show this help |
+
+## fyai fleet top
+
+watch the fleet and answer it from one overview
+
+**Usage:** `fyai fleet top [--host HOST] [--tiles NAME] [--max-panes N] [--auto]`
+
+Show every session of the fleet, those that wait on a question
+first, the longest waiting first, with what each waits on or does.
+From the overview, answer a question (`a`), send a message (`m`),
+interrupt (`I`), and open panes: join (`Enter`), watch (`c`) or
+show the question (`o`) of a session; `n` selects the next session
+that waits and gives its pane the keys. A host opens the panes:
+`rex` makes blocks beside the overview in Rex, `tiles` makes tiles
+of the fyai session that runs the overview (`/fleet top` in a
+session), and `none` runs one pane at a time in the terminal of
+the overview and comes back when it ends. `auto` takes `tiles` with
+`--tiles`, `rex` inside Rex, and `none` otherwise.
+
+With a host that opens panes, the overview opens one for each
+session that waits (a question pane) or runs (a watch), up to
+`--max-panes` (`fleet/top/max_panes`, 4), and closes it some
+seconds after the session stops needing it. It never moves the keys
+by itself. A pane that the user closes stays closed while its
+session does what it did; a pane opened by a key, or pinned (`p`),
+stays until the user closes it (`x`). `A` turns the automatic panes
+on and off. Opening the overview starts no session; only joining
+a stored or lost session starts it. The automatic panes close with
+the overview.
+
+
+### Options
+
+| Option | Description |
+| --- | --- |
+| `--host HOST` | what opens the panes (auto, rex, tmux, tiles, none) |
+| `--tiles NAME` | the session whose tiles are the panes, as PROJECT:BRANCH |
+| `--max-panes N` | the most panes that the overview opens by itself |
+| `--auto` | open and close panes by themselves (--no-auto turns it off) |
+| `--output FORMAT` | write the result as markdown, json, or yaml; see `help output` |
+| `-h`, `--help` | show this help |
+
+## fyai fleet watch
+
+follow the fleet as a stream of events
+
+**Usage:** `fyai fleet watch [--count N]`
+
+Write the state of the fleet as it changes, one event per line, for a
+program to follow (`--output json` writes each as one JSON object).
+The first event, `snapshot`, holds every session as `fleet list` has
+it. Then each change is one event: `member.added` and
+`member.removed` when a session appears or goes, `member.restarted`
+when its worker is a new one, `state` when its state changes, and
+`question.opened` and `question.closed` when a question that it
+waits on opens or closes. Each event has `seq`, which counts from 1
+with no gap, and `time`; one about a session has `project`, `branch`
+and `name`. The servers of the projects send each change as it
+happens; the stream reads a project with no server again every
+few seconds.
+The stream ends at an interrupt or after `--count` events.
+
+
+### Options
+
+| Option | Description |
+| --- | --- |
+| `--count N` | end after this many events |
 | `--output FORMAT` | write the result as markdown, json, or yaml; see `help output` |
 | `-h`, `--help` | show this help |
 
@@ -8296,11 +8438,14 @@ the session. A session with no turn is not changed.
 
 answer the question of a live session
 
-**Usage:** `/session answer NAME ANSWER...`
+**Usage:** `/session answer [--request ID] NAME ANSWER...`
 
 Answer the first question that the live session NAME waits on: the
 number of an option, from 1, or any other text. A set of several
-questions is answered in the session.
+questions needs its answers in the session. `--request ID` answers the
+question ID (`question.id` of `fleet list`) and no other: when that
+question is no longer open, because another client answered it,
+the command refuses the answer.
 
 
 ### Arguments
@@ -8314,6 +8459,7 @@ questions is answered in the session.
 
 | Option | Description |
 | --- | --- |
+| `--request ID` | answer only the question ID, as `fleet list` names it |
 | `-h`, `--help` | show this help |
 
 ## /session adopt
@@ -8610,7 +8756,7 @@ consists of stay.
 
 the projects and sessions under the root project
 
-**Usage:** `/fleet {create|kill|list|panel|read|scan|search|start|task|tasks} ...`
+**Usage:** `/fleet {create|kill|list|panel|read|scan|search|start|task|tasks|top} ...`
 
 The fleet of the root project: the topmost project above this one, and
 every project below it. A project is a directory whose `.fyai` holds an
@@ -8634,6 +8780,7 @@ sets the scan: `fyai config set fleet/scan/depth 2` there.
 | `start` | start a session of a project with a task |
 | `task` | mark a task of this root session |
 | `tasks` | list the tasks of the root sessions |
+| `top` | watch the fleet and answer it from one overview |
 
 With no command, `list` runs.
 
@@ -8782,6 +8929,42 @@ of the task. In a session of the root, the model calls it with the
 | --- | --- |
 | `--branch BRANCH` | the branch of the session |
 | `--default-config` | store the sample configuration, not the one of this project |
+| `-h`, `--help` | show this help |
+
+## /fleet top
+
+watch the fleet and answer it from one overview
+
+**Usage:** `/fleet top`
+
+Show every session of the fleet, those that wait on a question
+first, the longest waiting first, with what each waits on or does.
+From the overview, answer a question (`a`), send a message (`m`),
+interrupt (`I`), and open panes: join (`Enter`), watch (`c`) or
+show the question (`o`) of a session; `n` selects the next session
+that waits and gives its pane the keys. A host opens the panes:
+`rex` makes blocks beside the overview in Rex, `tiles` makes tiles
+of the fyai session that runs the overview (`/fleet top` in a
+session), and `none` runs one pane at a time in the terminal of
+the overview and comes back when it ends. `auto` takes `tiles` with
+`--tiles`, `rex` inside Rex, and `none` otherwise.
+
+With a host that opens panes, the overview opens one for each
+session that waits (a question pane) or runs (a watch), up to
+`--max-panes` (`fleet/top/max_panes`, 4), and closes it some
+seconds after the session stops needing it. It never moves the keys
+by itself. A pane that the user closes stays closed while its
+session does what it did; a pane opened by a key, or pinned (`p`),
+stays until the user closes it (`x`). `A` turns the automatic panes
+on and off. Opening the overview starts no session; only joining
+a stored or lost session starts it. The automatic panes close with
+the overview.
+
+
+### Options
+
+| Option | Description |
+| --- | --- |
 | `-h`, `--help` | show this help |
 
 ## /fleet search

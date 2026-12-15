@@ -299,6 +299,13 @@ Race handling during shutdown:
 
 `fleet list` merges the stored and live layers into one row per session with
 `project` (relative to the root), `branch`, `state`, `attached`, and `pid`.
+A `waiting` row also has `question`, the question at the head of the queue of
+the worker: `{id, text, header, options, count, since}`. `id` is `PID:QID`,
+the worker process and its question, so a worker that starts again does not
+reuse an id; `options` are the labels of the first question, `count` the
+number of questions of the set, and `since` when it opened (seconds since the
+epoch). The worker reports it with its `fyai_worker` frame, and the server
+keeps it in its `.live` record and in `serve status`.
 Sessions reported by a server use the server's live state (`idle`, `running`,
 `waiting`); all others use the stored-layer states from section 6.1. Live
 sessions with no published exchange yet are included directly from the server
@@ -314,7 +321,8 @@ hello capability and target the project's server:
 | --- | --- | --- |
 | `fyai_session_send {branch, text, from, start, wait}` | `fyai_message` | Delivers `[message 'FROM']` with `text` as the body. Starts a new turn if idle, or queues for the next model round if busy. With `start`, a stored session that no process runs starts parked first. With `wait`, the answer comes when the session has published the turn that holds the message. |
 | `fyai_session_interrupt {branch}` | `interrupt` | Interrupts the active turn (equivalent to pressing Escape). |
-| `fyai_session_answer {branch, answer}` | `fyai_supervise_answer` | Resolves the first open question using a 1-based option index or free-form text. Multi-question batches are rejected. |
+| `fyai_session_answer {branch, answer, request}` | `fyai_supervise_answer` | Resolves the first open question, or the one that `request` names (`PID:QID`, as `fleet list` gives it), using a 1-based option index or free-form text. A `request` that names a question no longer open is refused, so an answer typed after another client answered settles nothing. Multi-question batches are rejected. |
+| `fyai_session_tile {branch, action, name, view, tile}` | `fyai_fleet_tile` | Opens, closes, focuses or lists the panes of `fleet top` as tiles of the session (section 11.2). |
 | `fyai_session_close {branch, force}` | `SIGTERM` or `SIGKILL` | Terminates the worker (`session kill`). |
 
 A send with `start` or `wait` goes the way of an event of a conversation
@@ -351,8 +359,9 @@ Supervisors never acquire the driver role and never inject raw keystrokes.
 Persistent supervisor attachments (`fyai_session_attach {branch, supervise:
 true}`) are described in section 10; instead of UI frames, they receive
 `fyai_session_state` updates (`{branch, state: idle|running|waiting|ended,
-head, question, last}`), where `last` is the final assistant text of a
-completed turn.
+question, last}`), where `last` is the final assistant text of a completed
+turn and `question`, with `waiting`, is the open question as `fleet list`
+gives it; a new question sends the state again.
 
 ## 8. Commands
 
@@ -649,6 +658,80 @@ store on every member state change, and the split client mirrors that store
 just like the todo list. Layout (`data/page.yaml`, page `fleet`, state `fleet`)
 places the panel immediately below the todo list and hides it if vertical space
 is insufficient.
+
+### 11.2 Overview and panes
+
+`fleet top` is an overview of the whole fleet on a terminal of its own, for a
+supervisor of many sessions: which waits on a decision, which runs, which
+failed (doc/fyai-fleet-top-plan.md). It follows the fleet stream (section
+11.3) and orders the sessions by what wants a person: `waiting` (the oldest question
+first), `lost`, `running`, `idle`, `stored`. It answers (with the question id),
+messages and interrupts through the supervisor protocol, never by keystrokes.
+
+A pane is a terminal that runs `fleet pane --view VIEW NAME`: `full` joins as
+`fleet attach` does, `compact` watches (a live session only; it starts
+nothing), and `question` shows the open question and sends each typed line as
+the answer that names it. A host opens the panes:
+
+- `rex` runs `rex run --split=right|below --focus=false --label "fyai NAME"
+  --json -b ANCHOR -- fyai fleet pane ...`, keeps the block id that it prints,
+  and uses `rex block close`, `rex block focus` and `rex block ls --json`. The
+  first pane goes right of the overview (`REX_BLOCK`), each next below the
+  last.
+- `tiles` asks the session that runs the overview (`/fleet top` opens it in a
+  tile with `--tiles SELF`) with `fyai_session_tile`. The worker makes the
+  command from the session name and the view, so a request names no program;
+  the tile does not take the keys, and its id is its terminal session
+  (`split-N`).
+- `none` runs one pane at a time in the terminal of the overview.
+
+The policy opens a `question` pane for each `waiting` session and a `compact`
+pane for each `running` one, up to `fleet/top/max_panes`, and closes it
+`fleet/top/hold_ms` after the session stops needing it; a session that starts
+waiting gets its question pane at once. Pinned panes and panes that a key
+opened are the user's. A pane that the user closed is not opened again while
+its session does what it did (the same question, or the same state). The
+policy's panes close with the overview. A pane ends on a hangup or SIGTERM,
+which a close of its tile or block sends.
+
+### 11.3 Fleet stream
+
+A client that follows the fleet subscribes to the server of each project with
+live sessions: `fyai_fleet_subscribe` on the supervise channel, after hello.
+The answer is `{server, seq, sessions}`. The server then sends
+`{type: fyai, subtype: fleet_sessions, server, seq, sessions}` whenever the
+rows of its live sessions change. Each frame holds every live session, as
+`remote.sock.live` does: `{branch, pid, generation, busy, waiting, attached,
+question?}`. A lost frame loses nothing, so the server needs no replay. A
+subscriber only reads. Any other request on its connection is ignored.
+
+`generation` counts the worker starts of a server. A new worker on a branch
+gets a new number, and `fleet list` passes it on. The subscription keeps the
+connection that asked for it (`fyai_remote_fleet_subscribe`). A frame that
+arrives in the same read as the answer goes to the subscriber, not to the
+request.
+
+`fleet watch` (`src/remote/fyai_fleet_stream.c`) merges these frames into the
+rows of `fleet list`. It reads `fleet list` again when a server closes, when a
+server reports a branch the list lacks, when a listed live session disappears,
+and every 5 seconds for projects without a server. It compares each view with
+the previous one by `PROJECT:BRANCH` and gives the difference as events,
+numbered by the stream itself with no gaps:
+
+| Event | When | Fields |
+| --- | --- | --- |
+| `snapshot` | first | `sessions` |
+| `member.added` | a session appears | `session` |
+| `member.removed` | a session goes | |
+| `member.restarted` | its `generation` changes | `generation`, `session` |
+| `state` | its state changes | `state`, `from`, `session` |
+| `question.opened` | a question id appears | `question` |
+| `question.closed` | that id goes | `id` |
+
+Each event has `seq`, `time` and `event`. An event about one session also has
+`project`, `branch` and `name`. A consumer that loses events starts again and
+gets a new snapshot. `fleet top` uses the same stream, so a change redraws the
+overview at once.
 
 ## 12. Shared working tree
 
