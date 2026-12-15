@@ -1235,7 +1235,7 @@ void fyai_shell_session_close(struct fyai_shell_session *sess, bool force)
 	(void)jsonrpc_notify(sess->job->conn, "shell/close",
 			     fy_mapping("force", force));
 	if (force && sess->job->pid > 0)
-		(void)kill(-sess->job->pid, SIGKILL);
+		(void)fyai_kill_group(sess->job->pid, SIGKILL);
 }
 
 static void fyai_shell_session_destroy(struct fyai_shell_session *sess)
@@ -1316,7 +1316,7 @@ static void fyai_shell_session_release_one(struct fyai_shell_session *sess,
 		job->session = NULL;
 		sess->job = NULL;
 		if (!job->reaped && job->pid > 0)
-			(void)kill(-job->pid, force ? SIGKILL : SIGTERM);
+			(void)fyai_kill_group(job->pid, force ? SIGKILL : SIGTERM);
 		fyai_tool_job_discard(job);
 	}
 	fyai_shell_session_destroy(sess);

@@ -1638,7 +1638,7 @@ void fyai_tool_job_cancel(struct fyai_tool_job *job)
 		(void)fyai_event_add_child(el, job->pid, fyai_tool_job_child,
 					   job, &job->csrc);
 	}
-	rc = kill(-job->pid, SIGTERM);
+	rc = fyai_kill_group(job->pid, SIGTERM);
 	if (rc && errno == ESRCH)
 		(void)kill(job->pid, SIGTERM);
 }

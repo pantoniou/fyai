@@ -3469,7 +3469,7 @@ static enum fyai_event_action mcp_source_restart(const struct fyai_event *ev)
 	/* The process ended, or it closed its output and is told to end. */
 	if (mcp->pid > 0 && el &&
 	    fyai_event_child_terminate_group(el, mcp->pid, 1000, 500, NULL)) {
-		kill(-mcp->pid, SIGKILL);
+		fyai_kill_group(mcp->pid, SIGKILL);
 		while (waitpid(mcp->pid, &status, 0) < 0 && errno == EINTR)
 			;
 	}
@@ -5048,7 +5048,7 @@ static void mcp_teardown_begin(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp)
 	 * nonblocking. Kill now and make one final attempt to register a plain
 	 * child source whose only job is reaping.
 	 */
-	(void)kill(-mcp->pid, SIGKILL);
+	(void)fyai_kill_group(mcp->pid, SIGKILL);
 	if (!fyai_event_add_child(el, mcp->pid, mcp_term_complete,
 					mcp, &mcp->term_src)) {
 		mcp->term_done = false;
@@ -5093,7 +5093,7 @@ static void mcp_stdio_stop(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp)
 	assert(el);
 	if (fyai_event_child_terminate_group(el, mcp->pid, 1000, 500, NULL)) {
 		/* Termination failed; reap the child directly. */
-		kill(-mcp->pid, SIGKILL);
+		fyai_kill_group(mcp->pid, SIGKILL);
 		while (waitpid(mcp->pid, &status, 0) < 0 && errno == EINTR)
 			;
 	}

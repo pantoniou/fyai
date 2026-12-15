@@ -607,7 +607,7 @@ int fyai_cmd_source_lines(struct fyai_cmd_call *call, fy_generic *result)
 	(void)signal(SIGPIPE, SIG_IGN);
 	rc = source_lines_run(&s);
 	if (s.pid > 0) {
-		(void)kill(-s.pid, SIGTERM);
+		(void)fyai_kill_group(s.pid, SIGTERM);
 		while (waitpid(s.pid, &status, 0) < 0 && errno == EINTR)
 			;
 	}

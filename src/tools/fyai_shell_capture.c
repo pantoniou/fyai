@@ -231,7 +231,7 @@ static enum fyai_event_action shell_capture_signal(const struct fyai_event *ev)
 static void shell_capture_signal_group(struct shell_capture_job *job, int sig)
 {
 	if (job->isolated_pgrp) {
-		if (!kill(-job->pid, sig))
+		if (!fyai_kill_group(job->pid, sig))
 			return;
 		if (errno != ESRCH)
 			return;

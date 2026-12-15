@@ -154,7 +154,7 @@ static enum fyai_event_action selfjob_readable(const struct fyai_event *ev)
 			return FYAIEA_CONTINUE;
 		/* Too much, or no memory: what was kept is the output. */
 		if (job->pid > 0)
-			(void)kill(-job->pid, SIGKILL);
+			(void)fyai_kill_group(job->pid, SIGKILL);
 	}
 	selfjob_eof(job);
 	selfjob_settle(job);
@@ -180,7 +180,7 @@ static enum fyai_event_action selfjob_expired(const struct fyai_event *ev)
 	job->timer = NULL;		/* a one-shot timer retires itself */
 	job->timed_out = true;
 	if (job->pid > 0)
-		(void)kill(-job->pid, SIGKILL);
+		(void)fyai_kill_group(job->pid, SIGKILL);
 	return FYAIEA_CONTINUE;
 }
 
@@ -244,7 +244,7 @@ struct fyai_selfjob *fyai_selfjob_start(struct fyai_ctx *ctx,
 	return job;
 
 err_child:
-	(void)kill(-job->pid, SIGKILL);
+	(void)fyai_kill_group(job->pid, SIGKILL);
 	if (job->child_src) {
 		fyai_event_source_remove(job->child_src);
 		job->child_src = NULL;
@@ -279,7 +279,7 @@ void fyai_selfjob_cancel(struct fyai_selfjob *job)
 			fyai_event_source_remove(job->child_src);
 			job->child_src = NULL;
 		}
-		(void)kill(-job->pid, SIGKILL);
+		(void)fyai_kill_group(job->pid, SIGKILL);
 		while (waitpid(job->pid, &status, 0) < 0 && errno == EINTR)
 			;
 	}

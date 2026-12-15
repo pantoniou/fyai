@@ -843,6 +843,13 @@ static void view_holder_init(int hold)
 		break;
 	}
 	/* The owner is gone: stop the processes, then end them. */
+	/*
+	 * kill(-1) reaches every process that this one may signal. Only the init
+	 * of a PID namespace of its own may send it: anywhere else it is every
+	 * process of the user, the desktop with them.
+	 */
+	if (getpid() != 1)
+		_exit(127);
 	(void)kill(-1, SIGTERM);
 	for (left = view_holder_grace_ms; left > 0; left -= 20) {
 		if (!view_holder_children())

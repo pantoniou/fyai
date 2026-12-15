@@ -123,7 +123,7 @@ static enum fyai_event_action tty_kill(const struct fyai_event *ev)
 {
 	struct tty_run *r = ev->userdata;
 
-	(void)kill(-r->pid, SIGKILL);
+	(void)fyai_kill_group(r->pid, SIGKILL);
 	return FYAIEA_CONTINUE;
 }
 
@@ -140,8 +140,8 @@ static void tty_cancel(struct tty_run *r)
 	if (r->cancelling || r->reaped)
 		return;
 	r->cancelling = true;
-	(void)kill(-r->pid, SIGHUP);
-	(void)kill(-r->pid, SIGTERM);
+	(void)fyai_kill_group(r->pid, SIGHUP);
+	(void)fyai_kill_group(r->pid, SIGTERM);
 
 	el = fyai_ctx_loop(tty_run_ctx(r));
 	if (el && !r->killer)
@@ -510,7 +510,7 @@ int fyai_terminal_session_run(struct fyai_ctx *ctx, const char *command,
 	return rc;
 
 fail_child:
-	(void)kill(-pid, SIGKILL);
+	(void)fyai_kill_group(pid, SIGKILL);
 	tty_sources_remove(&r);
 	(void)waitpid(pid, NULL, 0);
 	if (r.master >= 0)
@@ -719,7 +719,7 @@ static enum fyai_event_action relay_kill(const struct fyai_event *ev)
 {
 	struct fyai_terminal_relay *rl = ev->userdata;
 
-	(void)kill(-rl->pid, SIGKILL);
+	(void)fyai_kill_group(rl->pid, SIGKILL);
 	return FYAIEA_CONTINUE;
 }
 
@@ -807,7 +807,7 @@ fyai_terminal_relay_start(struct fyai_ctx *ctx, struct jsonrpc_conn *conn,
 	return rl;
 
 fail_child:
-	(void)kill(-rl->pid, SIGKILL);
+	(void)fyai_kill_group(rl->pid, SIGKILL);
 	(void)waitpid(rl->pid, NULL, 0);
 fail:
 	if (rl->fdsrc)
@@ -871,7 +871,7 @@ void fyai_terminal_relay_close(struct fyai_terminal_relay *rl, bool force)
 	if (!rl || rl->reaped || rl->done)
 		return;
 	if (force) {
-		(void)kill(-rl->pid, SIGKILL);
+		(void)fyai_kill_group(rl->pid, SIGKILL);
 		return;
 	}
 	if (rl->closing)
@@ -879,10 +879,10 @@ void fyai_terminal_relay_close(struct fyai_terminal_relay *rl, bool force)
 	rl->closing = true;
 	/* The session ends, so its terminal hangs up. An interactive shell
 	 * ignores SIGTERM and answers only the hangup. */
-	(void)kill(-rl->pid, SIGHUP);
-	(void)kill(-rl->pid, SIGTERM);
+	(void)fyai_kill_group(rl->pid, SIGHUP);
+	(void)fyai_kill_group(rl->pid, SIGTERM);
 	/* Resume a stopped job so it can process termination signals. */
-	(void)kill(-rl->pid, SIGCONT);
+	(void)fyai_kill_group(rl->pid, SIGCONT);
 
 	el = fyai_ctx_loop(fyai_terminal_relay_ctx(rl));
 	if (el && !rl->killer)
@@ -905,7 +905,7 @@ void fyai_terminal_relay_destroy(struct fyai_terminal_relay *rl)
 	if (!rl)
 		return;
 	if (!rl->reaped && rl->pid > 0) {
-		(void)kill(-rl->pid, SIGKILL);
+		(void)fyai_kill_group(rl->pid, SIGKILL);
 		while (waitpid(rl->pid, NULL, 0) < 0 && errno == EINTR)
 			;
 	}

@@ -1659,7 +1659,7 @@ static enum fyai_event_action view_terminated(const struct fyai_event *event)
 	struct view_wait *wait = event->userdata;
 
 	wait->cancelled = event->signo;
-	kill(-wait->child, SIGKILL);
+	fyai_kill_group(wait->child, SIGKILL);
 	return FYAIEA_CONTINUE;
 }
 
@@ -1684,7 +1684,7 @@ static int view_wait_child(struct fyai_ctx *ctx, pid_t child, int *status, int *
 			fyai_event_interrupt_ack(ctx->loop);
 			if (!wait.cancelled)
 				wait.cancelled = SIGINT;
-			kill(-child, SIGKILL);
+			fyai_kill_group(child, SIGKILL);
 		}
 		rc = fyai_event_loop_step(loop, -1);
 		if (rc < 0)
@@ -1698,7 +1698,7 @@ out:
 	if (wait.child_source)
 		fyai_event_source_remove(wait.child_source);
 	if (!wait.done) {
-		kill(-child, SIGKILL);
+		fyai_kill_group(child, SIGKILL);
 		do {
 			waited = waitpid(child, &wait.status, 0);
 		} while (waited < 0 && errno == EINTR);

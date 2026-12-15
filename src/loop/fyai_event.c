@@ -1129,7 +1129,7 @@ static void fyai_event_term_enter(struct fyai_event_source *child)
 		if (stage_sig[t->stage]) {
 			/* Signal the group, or use the PID before group creation. */
 			if (!t->group ||
-			    (kill(-child->pid, stage_sig[t->stage]) &&
+			    (fyai_kill_group(child->pid, stage_sig[t->stage]) &&
 			     errno == ESRCH))
 				kill(child->pid, stage_sig[t->stage]);
 		}
@@ -1164,7 +1164,7 @@ static enum fyai_event_action fyai_event_term_exited(const struct fyai_event *ev
 
 	/* Stop all remaining processes in the child group. */
 	if (t->group)
-		kill(-ev->src->pid, SIGKILL);
+		fyai_kill_group(ev->src->pid, SIGKILL);
 
 	/* The ladder is over; retire the timer before the child source goes. */
 	fyai_event_source_remove(t->timer);

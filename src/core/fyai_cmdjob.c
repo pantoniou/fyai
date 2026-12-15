@@ -64,7 +64,7 @@ static void cmdjob_exec(struct fyai_ctx *ctx, const char *command, int in_fd,
 static void cmdjob_kill(struct fyai_cmdjob *job)
 {
 	if (job->pid > 0)
-		(void)kill(-job->pid, SIGKILL);
+		(void)fyai_kill_group(job->pid, SIGKILL);
 }
 
 static void cmdjob_close_in(struct fyai_cmdjob *job)

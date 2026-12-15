@@ -226,8 +226,8 @@ static void term_cancel(struct fyai_term *t)
 	if (t->cancelling || t->reaped)
 		return;
 	t->cancelling = true;
-	(void)kill(-t->pid, SIGHUP);
-	(void)kill(-t->pid, SIGTERM);
+	(void)fyai_kill_group(t->pid, SIGHUP);
+	(void)fyai_kill_group(t->pid, SIGTERM);
 
 	el = fyai_ctx_loop(fyai_term_ctx(t));
 	if (el && !t->killer)
@@ -235,14 +235,14 @@ static void term_cancel(struct fyai_term *t)
 					   term_kill, t, &t->killer);
 	if (t->killer)
 		return;
-	(void)kill(-t->pid, SIGKILL);
+	(void)fyai_kill_group(t->pid, SIGKILL);
 }
 
 static enum fyai_event_action term_kill(const struct fyai_event *ev)
 {
 	struct fyai_term *t = ev->userdata;
 
-	(void)kill(-t->pid, SIGKILL);
+	(void)fyai_kill_group(t->pid, SIGKILL);
 	return FYAIEA_CONTINUE;
 }
 
@@ -520,7 +520,7 @@ int fyai_term_verb(struct fyai_ctx *ctx)
 	}
 	if (!t.reaped) {
 		/* Ensure that the program cannot outlive this invocation. */
-		(void)kill(-t.pid, SIGKILL);
+		(void)fyai_kill_group(t.pid, SIGKILL);
 		(void)waitpid(t.pid, &t.status, 0);
 		t.reaped = true;
 	}

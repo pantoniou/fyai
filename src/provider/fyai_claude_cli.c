@@ -708,7 +708,7 @@ static void ccli_free(struct fyai_claude_cli *cli, bool sync)
 		    fyai_event_add_child_terminate_group(el, cli->pid,
 				CCLI_GRACE_MS, CCLI_TERM_MS, ccli_reaped, NULL,
 				NULL))) {
-			kill(-cli->pid, SIGKILL);
+			fyai_kill_group(cli->pid, SIGKILL);
 			while (waitpid(cli->pid, &status, 0) < 0 &&
 			       errno == EINTR)
 				;
