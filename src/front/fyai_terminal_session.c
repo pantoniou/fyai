@@ -24,6 +24,7 @@
 #include <termios.h>
 #include <unistd.h>
 
+#include "fyai_buf.h"
 #include "fyai_host.h"
 #include "fyai.h"
 #include "fyai_event.h"
@@ -613,7 +614,18 @@ struct fyai_terminal_relay {
 	struct fyai_event_source *fdsrc;
 	struct fyai_event_source *childsrc;
 	struct fyai_event_source *killer;
+	/*
+	 * The input that the program did not take yet. A paste is larger than
+	 * the queue of a terminal, and the program reads it while it draws:
+	 * keep the rest here and write it when @input is writable.
+	 */
+	struct fyai_buf pending;
+	struct fyai_event_source *insrc;	/* the write watch of a pipe */
+	bool writing;			/* the watch of @input waits to write */
 };
+
+/* The most input that a relay keeps for a program that does not read. */
+#define FYAI_RELAY_PENDING_MAX	(16u << 20)
 
 /* The context that this object stands on. */
 static inline struct fyai_ctx *fyai_terminal_relay_ctx(const struct fyai_terminal_relay *o)
@@ -686,6 +698,12 @@ static void relay_drain_output(struct fyai_terminal_relay *rl)
 		if (rl->fdsrc) {
 			fyai_event_source_remove(rl->fdsrc);
 			rl->fdsrc = NULL;
+			/* On a terminal, the write watch went with it, and
+			 * nobody reads the input any more. */
+			if (rl->input == rl->master) {
+				fyai_buf_free(&rl->pending);
+				rl->writing = false;
+			}
 		}
 		if (rl->reaped)
 			relay_finish(rl);
@@ -693,9 +711,86 @@ static void relay_drain_output(struct fyai_terminal_relay *rl)
 	}
 }
 
+static enum fyai_event_action relay_input_ready(const struct fyai_event *ev);
+
+/*
+ * Watch @input for room to write when @on, else stop. A terminal has one
+ * descriptor, which the read watch has, so that watch takes FYAIEV_WRITE too;
+ * a pipe gets a watch of its own.
+ */
+static int relay_watch_input(struct fyai_terminal_relay *rl, bool on)
+{
+	struct fyai_event_loop *el;
+	int rc = 0;
+
+	if (rl->writing == on)
+		return 0;
+	if (rl->input == rl->master) {
+		if (!rl->fdsrc)
+			return -1;
+		rc = fyai_event_fd_modify(rl->fdsrc, on ?
+					  FYAIEV_READ | FYAIEV_WRITE :
+					  FYAIEV_READ);
+	} else if (on) {
+		el = fyai_ctx_loop(fyai_terminal_relay_ctx(rl));
+		rc = el ? fyai_event_add_fd(el, rl->input, FYAIEV_WRITE,
+					    relay_input_ready, rl,
+					    &rl->insrc) : -1;
+	} else if (rl->insrc) {
+		fyai_event_source_remove(rl->insrc);
+		rl->insrc = NULL;
+	}
+	if (!rc)
+		rl->writing = on;
+	return rc;
+}
+
+/*
+ * Write the pending input until the program stops taking it, and watch for
+ * room when bytes stay. Returns -1 when the input is gone: the pending bytes
+ * go with it.
+ */
+static int relay_flush(struct fyai_terminal_relay *rl)
+{
+	size_t left;
+	ssize_t n;
+
+	while ((left = fyai_buf_pending(&rl->pending))) {
+		n = write(rl->input, rl->pending.data + rl->pending.off, left);
+		if (n > 0) {
+			fyai_buf_consume(&rl->pending, (size_t)n);
+			continue;
+		}
+		if (n < 0 && errno == EINTR)
+			continue;
+		if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) &&
+		    !relay_watch_input(rl, true))
+			return 0;
+		break;
+	}
+	if (fyai_buf_pending(&rl->pending)) {
+		fyai_buf_free(&rl->pending);
+		(void)relay_watch_input(rl, false);
+		return -1;
+	}
+	(void)relay_watch_input(rl, false);
+	return 0;
+}
+
+static enum fyai_event_action relay_input_ready(const struct fyai_event *ev)
+{
+	(void)relay_flush(ev->userdata);
+	return FYAIEA_CONTINUE;
+}
+
 static enum fyai_event_action relay_read(const struct fyai_event *ev)
 {
-	relay_drain_output(ev->userdata);
+	struct fyai_terminal_relay *rl = ev->userdata;
+
+	if (ev->events & FYAIEV_WRITE)
+		(void)relay_flush(rl);
+	if (ev->events & ~FYAIEV_WRITE)
+		relay_drain_output(rl);
 	return FYAIEA_CONTINUE;
 }
 
@@ -828,7 +923,9 @@ int fyai_terminal_relay_write(struct fyai_terminal_relay *rl, const char *data,
 	if (!rl || rl->input < 0 || !data)
 		return -1;
 
-	/* Input is a keystroke or a line; a short write is retried at once. */
+	/* Bytes that wait go first, so the input stays in order. */
+	if (fyai_buf_pending(&rl->pending))
+		goto queue;
 	while (done < len) {
 		n = write(rl->input, data + done, len - done);
 		if (n > 0) {
@@ -837,9 +934,17 @@ int fyai_terminal_relay_write(struct fyai_terminal_relay *rl, const char *data,
 		}
 		if (n < 0 && errno == EINTR)
 			continue;
+		if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
+			goto queue;
 		return -1;
 	}
 	return 0;
+queue:
+	/* The program reads slower than the user pastes: keep the rest. */
+	if (fyai_buf_pending(&rl->pending) + len - done > FYAI_RELAY_PENDING_MAX ||
+	    fyai_buf_append_data(&rl->pending, data + done, len - done))
+		return -1;
+	return relay_flush(rl);
 }
 
 void fyai_terminal_relay_resize(struct fyai_terminal_relay *rl, int rows,
@@ -911,10 +1016,13 @@ void fyai_terminal_relay_destroy(struct fyai_terminal_relay *rl)
 	}
 	if (rl->killer)
 		fyai_event_source_remove(rl->killer);
+	if (rl->insrc)
+		fyai_event_source_remove(rl->insrc);
 	if (rl->fdsrc)
 		fyai_event_source_remove(rl->fdsrc);
 	if (rl->childsrc)
 		fyai_event_source_remove(rl->childsrc);
 	relay_fds_close(rl);
+	fyai_buf_free(&rl->pending);
 	free(rl);
 }
