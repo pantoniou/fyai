@@ -3161,12 +3161,38 @@ static void remote_adopt(struct fyai_remote_peer *peer, fy_generic id,
 	struct fyai_remote_session *session;
 	const char *branch = fy_get(request, "branch", (const char *)NULL);
 	long long pid = fy_get(request, "pid", 0LL);
+	pid_t cred;
 	fy_generic reply;
+	int rc;
 
 	if (!branch || !fyai_branch_name_ref_valid(branch) || pid <= 0 ||
 	    peer->session || server->base) {
 		remote_reply(peer, id, "the worker names no branch or process",
 			     fy_invalid);
+		return;
+	}
+	/*
+	 * The server signals this process, so it must be the pid of the worker in
+	 * the namespace of the server. A worker in a PID namespace of its own, as a
+	 * session in a view or a cover is, names itself by a number that means
+	 * another process here (1 or 3, say). The socket says who the peer is, in
+	 * the namespace of the server; a host that cannot say keeps the number.
+	 */
+	rc = fyai_host_peer_pid(peer->fd, &cred);
+	if (!rc) {
+		if (cred != (pid_t)pid)
+			remote_log(server, "client %lu: the worker names itself %lld; it "
+				   "is %ld here", peer->id, pid, (long)cred);
+		pid = cred;
+	} else if (rc != -ENOSYS) {
+		remote_log(server, "client %lu: refused: the process of the worker is "
+			   "not known here", peer->id);
+		remote_reply(peer, id, "the process of the worker is not known to "
+			     "the server", fy_invalid);
+		return;
+	}
+	if (pid <= 1) {
+		remote_reply(peer, id, "the worker names no process", fy_invalid);
 		return;
 	}
 	for (session = server->sessions; session; session = session->next)
