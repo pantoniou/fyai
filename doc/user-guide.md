@@ -2760,6 +2760,30 @@ in it go to the program. Closing the terminal (a hangup or SIGTERM) closes
 the program, as closing its tile does. The command ends when the program
 ends, with its status.
 
+#### Terminals in panes of tmux or Rex: `display/terminal_host`
+
+`display/terminal_host` tells the session to open these panes by itself.
+With `tmux` or `rex`, a bang command (`!cmd`) and a terminal session of the
+model open a pane of the terminal manager beside the session, which runs
+`fyai session terminal NAME`, instead of a tile. `auto` takes tmux when
+`TMUX` is set, Rex when `REX_BLOCK` is set, else tiles. `tiles`, the default,
+keeps the tiles.
+
+```sh
+fyai config set display/terminal_host tmux
+```
+
+- The transcript names the pane: `bang-1 runs in tmux pane %3`.
+- A bang command takes the keys, as its tile does. A terminal of the model
+  opens without them.
+- `/zoom NAME` focuses the pane.
+- Closing the pane closes the program. A program that ends closes its pane.
+- The pane reaches the session through the server of the project. When none
+  runs, the session starts one that ends with the session.
+- When the pane cannot open, the terminal shows in a tile, with a warning.
+  A session in the terminal process (`FYAI_NO_SPLIT`) keeps tiles, and so do
+  the terminals of sub-agents.
+
 ### Following the fleet: `fleet watch`
 
 `fyai fleet watch` writes the state of the fleet as it changes, one event per

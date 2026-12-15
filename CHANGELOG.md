@@ -33,6 +33,14 @@
   Closing that terminal closes the program. A watcher of a session can now
   send the keys, the size and the close of its terminals.
 
+- **Terminals in panes of tmux or Rex.** With `display/terminal_host` set to
+  `tmux`, `rex` or `auto`, a bang command and a terminal session of the model
+  open a pane of the terminal manager that runs `fyai session terminal NAME`,
+  instead of a tile. The transcript names the pane, `/zoom NAME` focuses it,
+  and closing it closes the program. A session that no server runs starts one
+  for the pane. `fleet top --host` takes `tmux` too. The default, `tiles`,
+  does not change.
+
 - **contrib/rex/.** Rex actions open the overview (`fyai_top`) and jump to the
   next question (`fyai_next_question`). There are also a script that opens a
   fleet window and one that labels the overview with its waiting count.
