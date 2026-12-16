@@ -83,6 +83,8 @@ struct fyai_sandbox_path {
 	const char *path;
 	enum fyai_sandbox_mode mode;
 	unsigned long long size_bytes; /* tmpfs only; zero selects the default */
+	/* In a tmpfs list: a host path to bind back over the tmpfs above it. */
+	bool reveal;
 };
 
 /* Map a config mode name to an enum; reject unknown names. */
@@ -103,6 +105,10 @@ int fyai_sandbox_mode_parse(const char *name, enum fyai_sandbox_mode *modep);
  * carries credentials.
  */
 int fyai_env_sanitize(const char *const *keep);
+
+struct fyai_ctx;
+/* fyai_env_sanitize(), which also keeps the variables that the sandbox of @ctx names. */
+int fyai_env_sanitize_policy(struct fyai_ctx *ctx, const char *const *keep);
 
 /* Longest environment variable name fyai_env_sanitize() can remove. */
 #define FYAI_ENV_NAME_MAX 256

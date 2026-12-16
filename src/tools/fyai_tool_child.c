@@ -534,7 +534,7 @@ static void fyai_tool_child_dispatch(struct fyai_ctx *ctx, struct fyai_tool_chil
 	fyai_tool_env_keep(fyai_tool_call_args(ctx, tc->args),
 			   env_keep);
 	if (!fy_equal(fyai_tool_call_name(ctx, tc->args), "agent") &&
-	    fyai_env_sanitize(env_keep))
+	    fyai_env_sanitize_policy(ctx, env_keep))
 		fyai_error(ctx,
 			   "could not remove every credential from the tool environment");
 	/*

@@ -1451,6 +1451,22 @@ properties:
             and then opens `.` needs it, as the package scripts of a build do.
             It shows the names in a denied directory that is not hidden by a
             cover.
+        reveal:
+          type: array
+          description: >-
+            Show host paths that the profile would hide, read-only. A path below a
+            private tmpfs is bound back over it. A path below a denied directory
+            makes that directory a private tmpfs that holds only what is revealed.
+            `$NAME` is the path in the variable NAME. A path that does not exist is
+            left out. It adds to the reveals of the profile that this one extends.
+            Linux only.
+          items: {type: string}
+        env:
+          type: array
+          description: >-
+            Keep these variables in the environment of the tools. It adds to those
+            of the profile that this one extends.
+          items: {type: string}
         expose:
           type: array
           description: >-
@@ -1668,6 +1684,14 @@ properties:
         list_root:
           type: boolean
           description: Set whether a tool may open and list the directories of the file system.
+        reveal:
+          type: array
+          description: Add host paths to show, as a profile names them.
+          items: {type: string}
+        env:
+          type: array
+          description: Add variables to keep, as a profile names them.
+          items: {type: string}
         expose:
           type: array
           description: Add exposures, as a profile names them.

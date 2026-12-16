@@ -191,7 +191,7 @@ static char *tmpfs_list(const struct fyai_sandbox_path *paths, size_t n)
 	const char *fmt = "%c%llu:%s\n";
 
 	for (i = 0; i < n; i++) {
-		count = snprintf(NULL, 0, fmt, paths[i].mode == FYAI_SB_RO ? 'r' : 'w',
+		count = snprintf(NULL, 0, fmt, paths[i].reveal ? 'v' : paths[i].mode == FYAI_SB_RO ? 'r' : 'w',
 				 paths[i].size_bytes, paths[i].path);
 		if (count < 0 || (size_t)count > SIZE_MAX - len)
 			return NULL;
@@ -203,7 +203,7 @@ static char *tmpfs_list(const struct fyai_sandbox_path *paths, size_t n)
 	p = list;
 	for (i = 0; i < n; i++)
 		p += snprintf(p, len - (size_t)(p - list), fmt,
-			      paths[i].mode == FYAI_SB_RO ? 'r' : 'w',
+			      paths[i].reveal ? 'v' : paths[i].mode == FYAI_SB_RO ? 'r' : 'w',
 			      paths[i].size_bytes, paths[i].path);
 	*p = '\0';
 	return list;
@@ -429,6 +429,7 @@ static int holder_argv(const char *bwrap, const char *const *paths, size_t n,
 	char *file_cover[] = { "--ro-bind", "/dev/null", NULL };
 	char *tmpfs_args[] = { "--size", NULL, "--perms", NULL, "--tmpfs", NULL };
 	char *readonly_args[] = { "--remount-ro", NULL };
+	char *reveal_args[] = { "--ro-bind", NULL, NULL };
 	/* One decimal digit per bit is a safe bound, plus the terminator. */
 	typedef char size_text[sizeof(unsigned long long) * CHAR_BIT + 1];
 	char **argv, **next;
@@ -474,6 +475,12 @@ static int holder_argv(const char *bwrap, const char *const *paths, size_t n,
 		}
 	}
 	for (i = 0; i < tmpfs_n; i++) {
+		if (tmpfs[i].reveal) {
+			reveal_args[1] = reveal_args[2] = (char *)tmpfs[i].path;
+			memcpy(next, reveal_args, sizeof(reveal_args));
+			next += sizeof(reveal_args) / sizeof(*next);
+			continue;
+		}
 		snprintf(sizes[i], sizeof(sizes[i]), "%llu",
 			 tmpfs[i].size_bytes ? tmpfs[i].size_bytes : FYAI_TMPFS_SIZE);
 		tmpfs_args[1] = sizes[i];

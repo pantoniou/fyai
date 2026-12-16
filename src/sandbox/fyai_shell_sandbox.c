@@ -127,6 +127,36 @@ char *fyai_sandbox_resolve_path(const char *base, const char *p)
 	return asprintf(&out, "%s/%s", base, p) < 0 ? NULL : out;
 }
 
+/* True when the denied @path is a tmpfs of @sp, which shows only what is revealed. */
+static bool shell_sandbox_deny_is_tmpfs(const struct fyai_sandbox_spec *sp, const char *path)
+{
+	char *real = realpath(path, NULL);
+	bool found = false;
+	size_t i;
+
+	for (i = 0; real && !found && i < sp->tmpfs_n; i++)
+		found = !sp->tmpfs[i].reveal && !strcmp(real, sp->tmpfs[i].path);
+	free(real);
+	return found;
+}
+
+int fyai_env_sanitize_policy(struct fyai_ctx *ctx, const char *const *keep)
+{
+	const char *names[64];
+	fy_generic env, e;
+	size_t n = 0, max = sizeof(names) / sizeof(*names) - 1;
+
+	for (; keep && *keep && n < max; keep++)
+		names[n++] = *keep;
+	env = ctx->cfg->enable_sandbox ? fy_get(ctx->cfg->sandbox, "env", fy_invalid) : fy_invalid;
+	fy_foreach(e, env) {
+		if (n < max && fy_is_string(e))
+			names[n++] = fy_gb_intern_string(ctx->cfg->gb, fy_castp(&e, ""));
+	}
+	names[n] = NULL;
+	return fyai_env_sanitize(names);
+}
+
 /*
  * Build the tool sandbox spec from cfg->sandbox, or return NULL when disabled.
  * Confinement is scoped to the project root (or cwd when none is found), with
@@ -206,7 +236,7 @@ int fyai_shell_sandbox_build(struct fyai_ctx *ctx,
 		resolved = fyai_sandbox_resolve_path(sb->root, ps);
 		fyai_error_check(ctx, resolved, err_out,
 				 "sandbox: could not resolve deny path '%s'", ps);
-		if (access(resolved, F_OK)) {
+		if (access(resolved, F_OK) || shell_sandbox_deny_is_tmpfs(sp, resolved)) {
 			free(resolved);
 			continue;
 		}

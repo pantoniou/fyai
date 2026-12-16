@@ -29,6 +29,7 @@
 #include "fyai.h"
 #include "fyai_sandbox.h"
 #include "fyai_sandbox_profile.h"
+#include "fyai_tools.h"
 #include "fyai_yaml_flags.h"
 
 /* FYAI_EMBEDDED_CONFIG[]: config.yaml.sample, which holds the built-in profiles. */
@@ -181,6 +182,9 @@ static fy_generic overlay(struct fyai_cfg *cfg, fy_generic base, fy_generic over
 	fy_generic home = fy_get(over, "home", fy_invalid);
 	fy_generic mounts = fy_get(over, "mounts", fy_invalid);
 	fy_generic expose = fy_get(base, "expose", fy_invalid);
+	static const char *const added[] = { "reveal", "env" };
+	fy_generic list;
+	size_t i;
 
 	if (!fy_is_sequence(deny))
 		deny = fy_get(base, "deny", fy_invalid);
@@ -227,6 +231,13 @@ static fy_generic overlay(struct fyai_cfg *cfg, fy_generic base, fy_generic over
 		mounts = fy_get(base, "mounts", fy_invalid);
 	if (fy_is_sequence(mounts))
 		out = fy_assoc(cfg->gb, out, fy_value(cfg->gb, "mounts"), mounts);
+	for (i = 0; i < sizeof(added) / sizeof(*added); i++) {
+		list = fy_get(base, added[i], fy_seq_empty);
+		fy_foreach(e, fy_get(over, added[i], fy_invalid))
+			list = fy_append(cfg->gb, list, e);
+		if (fy_len(list))
+			out = fy_assoc(cfg->gb, out, fy_value(cfg->gb, added[i]), list);
+	}
 	/* The names of the layers that the profile it extends applied. */
 	if (fy_is_sequence(fy_get(base, "layers", fy_invalid)))
 		out = fy_assoc(cfg->gb, out, fy_value(cfg->gb, "layers"),
@@ -309,6 +320,77 @@ void fyai_sandbox_tmpfs_free(struct fyai_sandbox_path *paths, size_t n)
 	free(paths);
 }
 
+/* The resolved path of a `reveal` entry, or NULL. `$NAME` is the value of a variable. */
+static char *reveal_resolve(const char *entry)
+{
+	char *given, *path;
+
+	if (entry[0] == '$') {
+		entry = getenv(entry + 1);
+		if (!entry || entry[0] != '/')
+			return NULL;
+	}
+	given = fyai_sandbox_resolve_path(NULL, entry);
+	if (!given || given[0] != '/') {
+		free(given);
+		return NULL;
+	}
+	path = realpath(given, NULL);
+	free(given);
+	return path;
+}
+
+/*
+ * Add the reveals of @policy to @paths, after its tmpfs entries. A reveal below
+ * a tmpfs is bound back over it. A reveal below a denied directory makes that
+ * directory a tmpfs, which holds only what is revealed. Any other reveal is
+ * visible already, and one that does not exist is left out.
+ */
+static int reveal_paths(fy_generic policy, struct fyai_sandbox_path *paths, size_t *np)
+{
+	fy_generic e, d;
+	char *path, *given, *dir;
+	struct stat st;
+	size_t i, n = *np;
+	int rc = 0;
+
+	fy_foreach(e, fy_get(policy, "reveal", fy_invalid)) {
+		path = reveal_resolve(fy_castp(&e, ""));
+		if (!path)
+			continue;
+		for (i = 0; i < n; i++)
+			if (fyai_path_beneath(path, paths[i].path))
+				break;
+		if (i < n && (paths[i].reveal || paths[i].mode == FYAI_SB_RO ||
+			      !strcmp(path, paths[i].path))) {
+			free(path);
+			continue;
+		}
+		if (i == n) {
+			dir = NULL;
+			fy_foreach(d, fy_get(policy, "deny", fy_invalid)) {
+				given = fyai_sandbox_resolve_path(NULL, fy_castp(&d, ""));
+				dir = given && given[0] == '/' ? realpath(given, NULL) : NULL;
+				free(given);
+				if (dir && strcmp(path, dir) && fyai_path_beneath(path, dir) &&
+				    !stat(dir, &st) && S_ISDIR(st.st_mode))
+					break;
+				free(dir);
+				dir = NULL;
+			}
+			if (!dir) {
+				free(path);
+				continue;
+			}
+			paths[n++] = (struct fyai_sandbox_path){ .path = dir, .mode = FYAI_SB_RW };
+		}
+		paths[n++] = (struct fyai_sandbox_path){ .path = path, .mode = FYAI_SB_RO,
+							 .reveal = true };
+	}
+	*np = n;
+	return rc;
+}
+
 int fyai_sandbox_tmpfs_paths(fy_generic policy, struct fyai_sandbox_path **pathsp, size_t *np)
 {
 	fy_generic mounts = fy_get(policy, "mounts", fy_invalid), e, target;
@@ -324,7 +406,9 @@ int fyai_sandbox_tmpfs_paths(fy_generic policy, struct fyai_sandbox_path **paths
 	*np = 0;
 	if (!fyai_sandbox_has_tmpfs(policy))
 		return 0;
-	paths = calloc(fy_len(mounts), sizeof(*paths));
+	/* A reveal can add itself and the tmpfs of a denied directory. */
+	paths = calloc(fy_len(mounts) + 2 * fy_len(fy_get(policy, "reveal", fy_seq_empty)),
+		       sizeof(*paths));
 	if (!paths)
 		return -1;
 	fy_foreach(e, mounts) {
@@ -367,6 +451,8 @@ int fyai_sandbox_tmpfs_paths(fy_generic policy, struct fyai_sandbox_path **paths
 		}
 		path = NULL;
 	}
+	if (reveal_paths(policy, paths, &n))
+		goto err_out;
 	*pathsp = paths;
 	*np = n;
 	return 0;
@@ -550,6 +636,7 @@ static fy_generic layer_apply(struct fyai_cfg *cfg, fy_generic state, fy_generic
 			      const char *lname, bool *ok)
 {
 	static const char *const profile_only[] = { "extends", "home", "layers" };
+	static const char *const added[] = { "reveal", "env" };
 	fy_generic deny = fy_get(state, "deny", fy_seq_empty);
 	fy_generic allow = fy_get(state, "allow", fy_seq_empty);
 	fy_generic mounts = fy_get(state, "mounts", fy_invalid);
@@ -609,6 +696,13 @@ static fy_generic layer_apply(struct fyai_cfg *cfg, fy_generic state, fy_generic
 	}
 	if (fy_len(expose))
 		state = fy_assoc(cfg->gb, state, fy_value(cfg->gb, "expose"), expose);
+	for (i = 0; i < sizeof(added) / sizeof(*added); i++) {
+		v = fy_get(state, added[i], fy_seq_empty);
+		fy_foreach(e, fy_get(layer, added[i], fy_invalid))
+			v = fy_append(cfg->gb, v, e);
+		if (fy_len(v))
+			state = fy_assoc(cfg->gb, state, fy_value(cfg->gb, added[i]), v);
+	}
 	v = fy_get(layer, "view", fy_invalid);
 	if (fy_is_bool(v))
 		state = fy_assoc(cfg->gb, state, fy_value(cfg->gb, "view"), v);
@@ -750,6 +844,16 @@ fy_generic fyai_sandbox_profile_policy(struct fyai_cfg *cfg, fy_generic root,
 	if (fy_is_sequence(fy_get(policy, "expose", fy_invalid)))
 		out = fy_assoc(cfg->gb, out, fy_value(cfg->gb, "expose"),
 			       fy_get(policy, "expose", fy_invalid));
+	e = fy_get(policy, "reveal", fy_invalid);
+	if (fy_len(e)) {
+		e = expand_list(cfg, e, false, name, &ok);
+		if (!ok)
+			return fy_invalid;
+		out = fy_assoc(cfg->gb, out, fy_value(cfg->gb, "reveal"), e);
+	}
+	e = fy_get(policy, "env", fy_invalid);
+	if (fy_len(e))
+		out = fy_assoc(cfg->gb, out, fy_value(cfg->gb, "env"), e);
 	mounts = expand_mounts(cfg, fy_get(policy, "mounts", fy_invalid), name, &ok);
 	if (!ok)
 		return fy_invalid;

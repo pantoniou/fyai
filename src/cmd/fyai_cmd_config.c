@@ -864,7 +864,7 @@ static int sandbox_enter_run(struct fyai_ctx *ctx, char *const *argv)
 		signal(SIGQUIT, SIG_DFL);
 		/* The event loop belongs to the parent; the program never gets it. */
 		fyai_ctx_loop_abandon(ctx);
-		if (fyai_env_sanitize(NULL) || fyai_tools_confine(ctx))
+		if (fyai_env_sanitize_policy(ctx, NULL) || fyai_tools_confine(ctx))
 			_exit(FYAI_SHELL_EXIT_SANDBOX);
 		fyai_close_fds_from(3);
 		execvp(argv[0], argv);

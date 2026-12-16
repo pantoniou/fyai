@@ -435,7 +435,8 @@ static int linux_apply(const struct fyai_sandbox_spec *spec)
 	tmpdir = getenv("TMPDIR");
 	if (tmpdir && access(tmpdir, F_OK) && errno == ENOENT)
 		for (i = 0; i < spec->tmpfs_n; i++) {
-			if (!fyai_sandbox_path_within(tmpdir, spec->tmpfs[i].path))
+			if (spec->tmpfs[i].reveal ||
+			    !fyai_sandbox_path_within(tmpdir, spec->tmpfs[i].path))
 				continue;
 			if (setenv("TMPDIR", "/tmp", 1))
 				return -1;

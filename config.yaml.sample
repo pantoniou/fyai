@@ -354,6 +354,9 @@ sandbox_layer: []
 #              `bind_drop` remove them, and `only` and `bind_only` set the list.
 #              A protocol that is not restricted stays so unless `only` restricts it.
 #   mounts, expose: add to the lists.
+#   reveal:    host paths to show, read-only, through a private tmpfs or a denied
+#              directory; `$NAME` is the path in a variable.
+#   env:       variables that the tools keep.
 #   view, list_root: set.
 # A layer may not name `extends`, `home` or `layers`.
 sandbox_layers:
@@ -362,6 +365,7 @@ sandbox_layers:
     mounts:
       - { kind: tmpfs, target: /var/run, if_exists: true }
       - { kind: tmpfs, target: /run }
+    reveal: [/etc/resolv.conf]   # Often a link into /run; DNS needs it.
   scratch:
     description: private /tmp, /var/tmp and /dev/shm
     mounts:
@@ -409,9 +413,14 @@ sandbox_layers:
       tcp: { only: [] }
       udp: { only: [] }
   ssh:
-    description: TCP to port 22, for git over ssh; the keys stay denied
+    description: ssh and git over ssh through your agent; a tool can sign with any loaded key
     network:
       tcp: { ports: [22] }
+    env: [SSH_AUTH_SOCK]
+    reveal: [$SSH_AUTH_SOCK, ~/.ssh/known_hosts]   # The private keys stay hidden.
+    mounts:
+      # ssh refuses included files of root, which a user namespace shows as nobody.
+      - { kind: tmpfs, target: /etc/ssh/ssh_config.d, mode: ro, if_exists: true }
 # The profiles. This sample is the source of `dev`, `lockdown` and `docker`: an arena that
 # has none of them uses these, and one that stores them uses its own. A profile
 # has a description, `extends` (the profile it starts from), `layers`, `deny`, `allow`,

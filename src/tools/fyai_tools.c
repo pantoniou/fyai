@@ -3011,7 +3011,7 @@ int fyai_run_tool_verb(struct fyai_ctx *ctx)
 	 * needed. The shell tool still forks internally to capture output and
 	 * inherits this confinement.
 	 */
-	rc = fyai_env_sanitize(NULL);
+	rc = fyai_env_sanitize_policy(ctx, NULL);
 	fyai_error_check(ctx, !rc, out,
 			 "tool: could not remove every credential from the environment");
 	rc = fyai_tool_apply_sandbox(ctx);

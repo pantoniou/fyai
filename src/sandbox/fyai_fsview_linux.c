@@ -496,8 +496,43 @@ static int view_hide_one(const char *path)
 	return mount(NULL, path, NULL, MS_REMOUNT | MS_BIND | MS_RDONLY | flags, NULL);
 }
 
+/* Bind the host path that @fd holds back to @path, read-only, in the tmpfs above it. */
+static int view_reveal_one(int fd, const char *path)
+{
+	struct mount_attr attr = { .attr_set = MOUNT_ATTR_RDONLY };
+	char source[64], dir[PATH_MAX];
+	struct stat st;
+	char *slash;
+	int target;
+
+	if (fstat(fd, &st) || strlen(path) >= sizeof(dir))
+		return -1;
+	strcpy(dir, path);
+	slash = strrchr(dir, '/');
+	if (slash && slash != dir) {
+		*slash = '\0';
+		if (fyai_mkdir_p(dir))
+			return -1;
+	}
+	if (S_ISDIR(st.st_mode)) {
+		if (mkdir(path, 0700) && errno != EEXIST)
+			return -1;
+	} else {
+		target = open(path, O_RDONLY | O_CREAT | O_CLOEXEC, 0600);
+		if (target < 0)
+			return -1;
+		close(target);
+	}
+	snprintf(source, sizeof(source), "/proc/self/fd/%d", fd);
+	if (mount(source, path, NULL, MS_BIND | MS_REC, NULL))
+		return -1;
+	return syscall(SYS_mount_setattr, AT_FDCWD, path, AT_RECURSIVE, &attr, sizeof(attr));
+}
+
 static int view_mount_tmpfs(const struct fyai_sandbox_path *paths, size_t n, const char *scratch)
 {
+	int fd[n ? n : 1];
+	int rc = 0;
 	char cwd[PATH_MAX];
 	char options[64];
 	unsigned long long size;
@@ -509,7 +544,15 @@ static int view_mount_tmpfs(const struct fyai_sandbox_path *paths, size_t n, con
 		return 0;
 	if (!scratch && !getcwd(cwd, sizeof(cwd)))
 		return -1;
+	/* Hold what is revealed before a tmpfs hides it. */
 	for (i = 0; i < n; i++) {
+		fd[i] = paths[i].reveal ? open(paths[i].path, O_PATH | O_CLOEXEC) : -1;
+		if (paths[i].reveal && fd[i] < 0)
+			rc = -1;
+	}
+	for (i = 0; !rc && i < n; i++) {
+		if (paths[i].reveal)
+			continue;
 		readonly = paths[i].mode == FYAI_SB_RO;
 		flags = MS_NOSUID | MS_NODEV | MS_NOEXEC | (readonly ? MS_RDONLY : 0);
 		size = paths[i].size_bytes;
@@ -518,8 +561,17 @@ static int view_mount_tmpfs(const struct fyai_sandbox_path *paths, size_t n, con
 				FYAI_VIEW_SCRATCH_SIZE : FYAI_TMPFS_SIZE;
 		snprintf(options, sizeof(options), "mode=%s,size=%llu", readonly ? "0555" : "1777", size);
 		if (mount("fyai-private-tmpfs", paths[i].path, "tmpfs", flags, options))
-			return -1;
+			rc = -1;
 	}
+	for (i = 0; i < n; i++) {
+		if (fd[i] < 0)
+			continue;
+		if (!rc)
+			rc = view_reveal_one(fd[i], paths[i].path);
+		close(fd[i]);
+	}
+	if (rc)
+		return -1;
 	/* Do not retain a working directory below a covered mount. */
 	return scratch ? 0 : chdir(cwd);
 }
@@ -562,6 +614,8 @@ static bool linux_tmpfs_ready(const struct fyai_sandbox_path *paths, size_t n, b
 	size_t i;
 
 	for (i = 0; i < n; i++) {
+		if (paths[i].reveal)
+			continue;
 		/* Later calls can share a mount that already contains runtime files. */
 		if (statx(AT_FDCWD, paths[i].path, 0, STATX_MNT_ID, &sx) ||
 		    !(sx.stx_attributes & STATX_ATTR_MOUNT_ROOT) ||
