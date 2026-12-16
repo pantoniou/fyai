@@ -20,6 +20,7 @@
 #include <dirent.h>
 
 #include "fyai_host_backend.h"
+#include "fyai_host.h"
 #include "fyai.h"
 #include "fyai_cover.h"
 #include "fyai_event.h"
@@ -102,39 +103,21 @@ static unsigned long long orphan_start(pid_t pid, char *state)
 /* Append the pids that the children files of the threads of @pid name. */
 static size_t orphan_children_of(pid_t pid, pid_t *out, size_t max)
 {
-	char path[320], buf[1024];
+	char path[320];
 	struct dirent *de;
 	size_t n = 0;
 	DIR *dir;
-	ssize_t got;
-	char *p, *end;
-	long v;
-	int fd;
 
 	snprintf(path, sizeof(path), "/proc/%d/task", (int)pid);
 	dir = opendir(path);
 	if (!dir)
 		return 0;
-	while ((de = readdir(dir))) {
+	while (n < max && (de = readdir(dir))) {
 		if (de->d_name[0] < '0' || de->d_name[0] > '9')
 			continue;
 		snprintf(path, sizeof(path), "/proc/%d/task/%s/children",
 			 (int)pid, de->d_name);
-		fd = open(path, O_RDONLY | O_CLOEXEC);
-		if (fd < 0)
-			continue;
-		got = read(fd, buf, sizeof(buf) - 1);
-		close(fd);
-		if (got <= 0)
-			continue;
-		buf[got] = '\0';
-		for (p = buf; *p && n < max; p = end) {
-			v = strtol(p, &end, 10);
-			if (end == p)
-				break;
-			if (v > 0)
-				out[n++] = (pid_t)v;
-		}
+		n += fyai_host_children_read(path, out + n, max - n);
 	}
 	closedir(dir);
 	return n;

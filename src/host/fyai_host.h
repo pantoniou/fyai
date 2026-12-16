@@ -20,6 +20,11 @@ int fyai_host_close_range(unsigned int from, unsigned int to);
 bool fyai_host_process_reads_stdin(pid_t pid);
 size_t fyai_host_process_children(pid_t pid, pid_t *out, size_t max);
 /*
+ * Read at most @max pids from the procfs children file @path into @out, and
+ * return how many. Linux only.
+ */
+size_t fyai_host_children_read(const char *path, pid_t *out, size_t max);
+/*
  * Read an opaque start timestamp for @pid that distinguishes PID reuse within
  * the same boot. Stores result in @start and returns 0, -ESRCH if @pid does
  * not exist, or -ENOTSUP if unsupported.
