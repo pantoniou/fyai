@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 #include "config.h"
+#include <stdio.h>
+#include <stdarg.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -59,6 +61,27 @@ int fyai_buf_append_data(struct fyai_buf *buf, const void *data, size_t len)
 int fyai_buf_append(struct fyai_buf *buf, const char *text)
 {
 	return fyai_buf_append_data(buf, text, strlen(text));
+}
+
+int fyai_buf_appendf(struct fyai_buf *buf, const char *fmt, ...)
+{
+	va_list ap;
+	char *at;
+	int n;
+
+	va_start(ap, fmt);
+	n = vsnprintf(NULL, 0, fmt, ap);
+	va_end(ap);
+	if (n < 0)
+		return -1;
+	/* fyai_buf_extend() keeps room for the NUL that vsnprintf() writes. */
+	at = fyai_buf_extend(buf, n);
+	if (!at)
+		return -1;
+	va_start(ap, fmt);
+	vsnprintf(at, (size_t)n + 1, fmt, ap);
+	va_end(ap);
+	return 0;
 }
 
 int fyai_buf_append_utf8(struct fyai_buf *buf, unsigned int cp)

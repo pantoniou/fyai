@@ -22,6 +22,8 @@ struct fyai_buf {
 int fyai_buf_reserve(struct fyai_buf *buf, size_t need);
 int fyai_buf_append(struct fyai_buf *buf, const char *text);
 int fyai_buf_append_data(struct fyai_buf *buf, const void *data, size_t len);
+__attribute__((format(printf, 2, 3)))
+int fyai_buf_appendf(struct fyai_buf *buf, const char *fmt, ...);
 /* Append the code point @cp as UTF-8. */
 int fyai_buf_append_utf8(struct fyai_buf *buf, unsigned int cp);
 /* Append @len bytes and a newline. */
