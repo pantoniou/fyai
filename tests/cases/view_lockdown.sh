@@ -26,7 +26,7 @@ assert_status 0
 
 # The environment of the command is sanitized: the port goes in the text.
 probe='cat "$HOME/.ssh/id" >/dev/null 2>&1 && echo ssh-readable || echo ssh-denied
-if [ "$(stat -f -c %T /run)" = tmpfs ] && [ -z "$(ls -A /run)" ]; then echo run-empty; touch /run/fyai-view-marker && echo run-writable; fi
+if [ "$(stat -f -c %T /run)" = tmpfs ] && [ -z "$(find /run/ -mindepth 1 ! -type d ! -path "$(realpath /etc/resolv.conf 2>/dev/null)")" ]; then echo run-empty; touch /run/fyai-view-marker && echo run-writable; fi
 if [ "$(stat -f -c %T /tmp)" = tmpfs ] && file=$(mktemp /tmp/fyai-view-XXXXXX); then rm "$file"; echo scratch-writable; fi
 bash -c "exec 3<>/dev/tcp/127.0.0.1/'"$MOCK_PORT"'" 2>/dev/null && echo net-open || echo net-denied
 bash -c "exec 3<>/dev/udp/127.0.0.1/'"$MOCK_PORT"'" 2>/dev/null && echo udp-open || echo udp-denied

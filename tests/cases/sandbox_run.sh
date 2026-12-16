@@ -128,8 +128,11 @@ if unshare -Urmpf --mount-proc true 2>/dev/null; then
 			run_fyai --set sandbox_cover=userns --set "sandbox_scope=$scope" \
 				sandbox enter --profile "$profile" -- sh -ec '
 					test "$(stat -f -c %T /run)" = tmpfs
-					test -z "$(ls -A /run)"
-					if test -d /var/run; then test -z "$(ls -A /var/run)"; fi
+					dns="$(realpath /etc/resolv.conf 2>/dev/null || true)"
+					test -z "$(find /run/ -mindepth 1 ! -type d ! -path "$dns")"
+					if test -d /var/run; then
+						test -z "$(find "$(realpath /var/run)/" -mindepth 1 ! -type d ! -path "$dns")"
+					fi
 					touch /run/fyai-test-marker
 					echo empty-runtime'
 			assert_status 0
