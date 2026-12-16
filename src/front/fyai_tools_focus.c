@@ -94,7 +94,8 @@ static void fyai_tile_owner(struct fyai_ctx *ctx, struct fytim_surface *sf,
 		*jobp = owner;
 }
 
-static void fyai_tools_zoom_write(struct fyai_shell_session *sess,
+static void fyai_tools_zoom_write(struct fyai_ctx *ctx,
+				  struct fyai_shell_session *sess,
 				  struct fyai_tool_job *job, const char *data,
 				  size_t len);
 
@@ -150,8 +151,11 @@ static void fyai_tools_zoom_keys(void *user, const char *data, size_t len)
 	struct fyai_ctx *ctx = user;
 	struct fyai_shell_session *sess;
 	struct fyai_tool_job *job;
+	bool paste;
 	int delta;
 
+	/* A paste is text for the program: no key of fyai is in it. */
+	paste = fyai_ui_keys_paste(ctx, NULL, NULL);
 	if (fyai_agents_keys(ctx, data, len))
 		return;
 	if (fyai_browser_surface(ctx, fyai_workpane_focused(ctx->screen->workpane))) {
@@ -166,7 +170,12 @@ static void fyai_tools_zoom_keys(void *user, const char *data, size_t len)
 			&job);
 	if (!sess && !job) {
 		/* Return focus after the program exits. */
-		fyai_tools_unzoom(ctx);
+		if (len)
+			fyai_tools_unzoom(ctx);
+		return;
+	}
+	if (paste) {
+		fyai_tools_zoom_write(ctx, sess, job, data, len);
 		return;
 	}
 	if (job && job->btw_panel && len == 1 && data[0] == FYAI_KEY_ESC) {
@@ -192,7 +201,7 @@ static void fyai_tools_zoom_keys(void *user, const char *data, size_t len)
 			return;
 		}
 	}
-	fyai_tools_zoom_write(sess, job, data, len);
+	fyai_tools_zoom_write(ctx, sess, job, data, len);
 }
 
 /* Route a surface control request to its owner. */
@@ -245,13 +254,28 @@ void fyai_tools_surface_request(struct fyai_ctx *ctx, struct fytim_surface *sf,
 	}
 }
 
-/* Send @len bytes to the terminal owner. */
-static void fyai_tools_zoom_write(struct fyai_shell_session *sess,
+/*
+ * Send @len bytes to the terminal owner. The view wraps a paste in the
+ * markers of bracketed paste when the program asked for them. The markers go
+ * on the path of the bytes, thus they keep their order.
+ */
+static void fyai_tools_zoom_write(struct fyai_ctx *ctx,
+				  struct fyai_shell_session *sess,
 				  struct fyai_tool_job *job, const char *data,
 				  size_t len)
 {
 	struct fyai_terminal_view *view = sess ? sess->view : job ? job->view :
 					  NULL;
+	fyai_terminal_reply_fn write_fn;
+	void *write_data;
+	bool start, end, paste;
+
+	paste = fyai_ui_keys_paste(ctx, &start, &end);
+	write_fn = sess ? fyai_shell_session_reply :
+		   job && job->pty >= 0 ? fyai_agent_view_reply : NULL;
+	write_data = sess ? (void *)sess : (void *)job;
+	if (paste && start)
+		fyai_terminal_view_paste(view, true, write_fn, write_data);
 
 	/* Input returns the view to the live screen. */
 	if (view && !(job && job->btw_panel) &&
@@ -259,10 +283,12 @@ static void fyai_tools_zoom_write(struct fyai_shell_session *sess,
 	    (sess ? sess->surface : job->surface))
 		(void)fyai_ui_surface_publish(sess ? sess->surface :
 					      job->surface, view);
-	if (sess)
+	if (len && sess)
 		fyai_shell_session_reply(data, len, sess);
-	else if (job && job->pty >= 0)
+	else if (len && job && job->pty >= 0)
 		fyai_agent_view_reply(data, len, job);
+	if (paste && end)
+		fyai_terminal_view_paste(view, false, write_fn, write_data);
 }
 
 int fyai_tools_session_input(struct fyai_ctx *ctx, const char *name,
@@ -280,7 +306,7 @@ int fyai_tools_session_input(struct fyai_ctx *ctx, const char *name,
 				break;
 		if (!job)
 			return -1;
-		fyai_tools_zoom_write(NULL, job, data, len);
+		fyai_tools_zoom_write(ctx, NULL, job, data, len);
 		return 0;
 	}
 	/* A finished command of the user takes Escape or q to leave. */
@@ -291,7 +317,7 @@ int fyai_tools_session_input(struct fyai_ctx *ctx, const char *name,
 	}
 	if (sess->exited || !sess->job)
 		return -1;
-	fyai_tools_zoom_write(sess, NULL, data, len);
+	fyai_tools_zoom_write(ctx, sess, NULL, data, len);
 	return 0;
 }
 
@@ -697,17 +723,20 @@ static void fyai_inline_keys(void *user, const char *data, size_t len)
 	uintptr_t key = fyai_ui_inline_focused(ctx);
 
 	if (fyai_inline_is_remote(ctx, key)) {
-		ctx->jobs->inline_remote->input(ctx->jobs->inline_remote_data,
-						key, data, len);
+		if (len)
+			ctx->jobs->inline_remote->input(
+				ctx->jobs->inline_remote_data, key, data, len);
 		return;
 	}
 	fyai_inline_owner(ctx, key, &sess, &job);
 	if (!sess && !job) {
+		if (!len)
+			return;
 		(void)fyai_inline_focus(ctx, 0);
 		(void)fyai_ui_keys_return(ctx, data, len);
 		return;
 	}
-	fyai_tools_zoom_write(sess, job, data, len);
+	fyai_tools_zoom_write(ctx, sess, job, data, len);
 }
 
 /*

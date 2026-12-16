@@ -58,6 +58,15 @@ typedef void (*fyai_terminal_reply_fn)(const char *data, size_t len,
 void fyai_terminal_view_reply_cb(struct fyai_terminal_view *view,
 				 fyai_terminal_reply_fn cb, void *userdata);
 
+/*
+ * Start or end a paste to the program. When the program asked for bracketed
+ * paste, @cb gets the marker; else nothing happens. @cb is the path of the
+ * keys, not the reply callback: a mirror sends no replies, but its keys go to
+ * the owner of the program.
+ */
+void fyai_terminal_view_paste(struct fyai_terminal_view *view, bool start,
+			      fyai_terminal_reply_fn cb, void *userdata);
+
 /* The maximum time to wait when the terminal is not ready for a reply. */
 #define FYAI_TERMINAL_REPLY_WAIT_MS	50
 

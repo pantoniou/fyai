@@ -394,6 +394,13 @@ int fyai_ui_surface_zoom(struct fyai_ctx *ctx, struct fytim_surface *sf);
 int fyai_ui_surface_keys(struct fyai_ctx *ctx, struct fytim_surface *sf,
 			 bool take, fyai_ui_keys_fn cb, void *user);
 
+/*
+ * Whether the chunk of keys that a keys callback gets is a paste. A long paste
+ * comes in more chunks: @startp says that the chunk starts the paste, and
+ * @endp that it ends it. The last chunk can be empty.
+ */
+bool fyai_ui_keys_paste(struct fyai_ctx *ctx, bool *startp, bool *endp);
+
 /* Return an unconsumed input-frame suffix to the current input owner. */
 int fyai_ui_keys_return(struct fyai_ctx *ctx, const char *data, size_t len);
 

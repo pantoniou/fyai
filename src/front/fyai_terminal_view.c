@@ -792,6 +792,28 @@ void fyai_terminal_view_reply_cb(struct fyai_terminal_view *view,
 	view->reply_data = userdata;
 }
 
+void fyai_terminal_view_paste(struct fyai_terminal_view *view, bool start,
+			      fyai_terminal_reply_fn cb, void *userdata)
+{
+	fyai_terminal_reply_fn reply_cb;
+	void *reply_data;
+
+	if (!view || !view->vt || !cb)
+		return;
+	/* The emulator writes the marker to its output, which is the reply
+	 * callback: point it at @cb for the call. */
+	reply_cb = view->reply_cb;
+	reply_data = view->reply_data;
+	view->reply_cb = cb;
+	view->reply_data = userdata;
+	if (start)
+		fyvt_keyboard_start_paste(view->vt);
+	else
+		fyvt_keyboard_end_paste(view->vt);
+	view->reply_cb = reply_cb;
+	view->reply_data = reply_data;
+}
+
 /*
  * Write a reply to the program at the other end of @fd. A reply is only a few
  * bytes, thus a terminal that is full becomes ready again quickly. Wait for a

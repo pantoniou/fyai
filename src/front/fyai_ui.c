@@ -178,6 +178,8 @@ struct fyai_ui {
 	/* The surface holding the keys, and where its bytes go. */
 	fyai_ui_keys_fn keys_fn;
 	void *keys_data;
+	/* The part of a paste that the chunk of keys being given out is. */
+	enum fytim_paste_part keys_paste;
 	struct fyai_editor_request *editor_request;
 	bool editor_external;	/* the editor was given the whole terminal */
 	char *tool_title;
@@ -4478,6 +4480,7 @@ static void ui_event(struct fyai_ui *ui, struct fytim_event *ev)
 		break;
 	case FYTIM_EVENT_SURFACE_KEYS:
 		/* The keys belong to a program, not to the prompt. */
+		ui->keys_paste = ev->paste;
 		if (ui->inline_focus && ui->inline_keys_fn)
 			ui->inline_keys_fn(ui->inline_keys_data,
 					   ev->text, ev->text_len);
@@ -4487,6 +4490,7 @@ static void ui_event(struct fyai_ui *ui, struct fytim_event *ev)
 		else
 			(void)fyai_ui_keys_return(fyai_ui_ctx(ui), ev->text,
 						  ev->text_len);
+		ui->keys_paste = FYTIM_PASTE_NONE;
 		break;
 	case FYTIM_EVENT_SURFACE_ZOOM:
 		/* Toggle zoom for the selected tile. */
@@ -7839,6 +7843,18 @@ int fyai_ui_surface_keys(struct fyai_ctx *ctx, struct fytim_surface *sf,
 	ui->keys_fn = take ? cb : NULL;
 	ui->keys_data = take ? user : NULL;
 	return 0;
+}
+
+bool fyai_ui_keys_paste(struct fyai_ctx *ctx, bool *startp, bool *endp)
+{
+	struct fyai_ui *ui = ctx ? ctx->screen->ui : NULL;
+	enum fytim_paste_part part = ui ? ui->keys_paste : FYTIM_PASTE_NONE;
+
+	if (startp)
+		*startp = part == FYTIM_PASTE_WHOLE || part == FYTIM_PASTE_FIRST;
+	if (endp)
+		*endp = part == FYTIM_PASTE_WHOLE || part == FYTIM_PASTE_LAST;
+	return part != FYTIM_PASTE_NONE;
 }
 
 int fyai_ui_keys_return(struct fyai_ctx *ctx, const char *data, size_t len)

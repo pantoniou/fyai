@@ -112,11 +112,15 @@ static void term_status_text(const struct fyai_term *t, char *buf, size_t len)
 }
 
 /* Write the reply of the view to the terminal of the program. */
+/* A reply, or a marker of a paste, goes behind the keys that wait. */
+static void term_input_queue(struct fyai_term *t, const char *data,
+			     size_t len);
+
 static void term_view_reply(const char *data, size_t len, void *user)
 {
 	struct fyai_term *t = user;
 
-	fyai_terminal_reply_write(t->master, data, len);
+	term_input_queue(t, data, len);
 }
 
 /*
@@ -291,10 +295,22 @@ static void term_key(struct fyai_term *t, char c)
 static void term_keys(void *user, const char *data, size_t len)
 {
 	struct fyai_term *t = user;
+	bool start, end;
 	size_t i;
 
 	if (t->ended && t->hold) {
 		t->done = true;
+		return;
+	}
+	/* A paste is text for the program: the prefix is not a key in it. */
+	if (fyai_ui_keys_paste(fyai_term_ctx(t), &start, &end)) {
+		if (start)
+			fyai_terminal_view_paste(t->view, true,
+						 term_view_reply, t);
+		term_input_queue(t, data, len);
+		if (end)
+			fyai_terminal_view_paste(t->view, false,
+						 term_view_reply, t);
 		return;
 	}
 	for (i = 0; i < len; i++)
