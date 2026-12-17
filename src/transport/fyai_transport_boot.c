@@ -1360,22 +1360,8 @@ int fyai_transport_config_changed(struct fyai_transport_state *tp, const char **
 		*why = "$FYAI_TRANSPORT_ISOLATION sets the level of this run";
 		return -1;
 	}
-	return 1;
-}
-
-/* A restart that follows the configuration starts from no transport. */
-static void transport_env_clear(void)
-{
-	static const char *const names[] = {
-		FYAI_TRANSPORT_FD_ENV, FYAI_TRANSPORT_CTL_ENV,
-		FYAI_TRANSPORT_EXEC_ENV, FYAI_TRANSPORT_PID_ENV,
-		FYAI_TRANSPORT_OWNER_ENV, FYAI_TRANSPORT_KEYREF_ENV,
-		FYAI_TRANSPORT_ISOLATION_ENV, FYAI_TRANSPORT_REQUESTED_ENV,
-	};
-	size_t i;
-
-	for (i = 0; i < sizeof(names) / sizeof(names[0]); i++)
-		unsetenv(names[i]);
+	/* A live transport stays until fyai starts again: it holds the key. */
+	return want ? 1 : 0;
 }
 
 void fyai_transport_env_unchannel(void)
@@ -1393,26 +1379,15 @@ void fyai_transport_env_unchannel(void)
 
 void fyai_transport_detach(struct fyai_transport_state *tp)
 {
-	enum fyai_transport_level level;
-	bool ending;
-
 	if (!tp->client)
 		return;
 	/*
 	 * A reload executes this program again. The next image takes over the
-	 * channels and the transport, which must keep running: drop the client and
-	 * the drain source, and leave the descriptors and the process alone.
+	 * channels and the transport, whatever the configuration says now: the
+	 * transport can hold the only copy of the key. Drop the client and the
+	 * drain source, and leave the descriptors and the process alone.
 	 */
-	ending = tp->cfg->reload_branch &&
-		 !fyai_transport_level_parse(tp->cfg->agent_transport_isolation,
-					     &level) &&
-		 level == FYAI_TL_NONE &&
-		 tp->role == FYAI_TRANSPORT_OWNER &&
-		 !getenv(FYAI_TRANSPORT_FORCED_ENV);
-	if (ending) {
-		/* The reload turns isolation off: end the transport with this image. */
-		transport_env_clear();
-	} else if (tp->cfg->reload_branch) {
+	if (tp->cfg->reload_branch) {
 		(void)fyai_tclient_release(tp->client);
 		tp->client = NULL;
 		if (tp->src) {

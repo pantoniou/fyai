@@ -319,7 +319,10 @@ int transport_cfg_secret_stays_at_the_transport(void)
 	return 0;
 }
 
-/* A changed isolation level restarts the session, unless the environment fixes it. */
+/*
+ * A session that asks for the transport restarts to start it, unless the
+ * environment fixes the level. No change restarts a session to end it.
+ */
 int transport_cfg_isolation_change_restarts(void)
 {
 	struct fyai_cfg cfg = { 0 };
@@ -335,9 +338,9 @@ int transport_cfg_isolation_change_restarts(void)
 	cfg.agent_transport_isolation = "none";
 	FYAI_TCHECK(fyai_transport_config_changed(ctx.transport, &why) == 0);
 
-	/* A transport is running: it is the `none` that restarts. */
+	/* A transport is running: it holds the key, so `none` waits for the next run. */
 	ctx.transport->client = (struct fyai_tclient *)&ctx;
-	FYAI_TCHECK(fyai_transport_config_changed(ctx.transport, &why) == 1);
+	FYAI_TCHECK(fyai_transport_config_changed(ctx.transport, &why) == 0);
 	cfg.agent_transport_isolation = "level-b";
 	FYAI_TCHECK(fyai_transport_config_changed(ctx.transport, &why) == 0);
 

@@ -172,8 +172,9 @@ int fyai_transport_command(struct fyai_transport_state *tp, struct fy_generic_bu
 /*
  * The configured isolation changed in a live session. Return 1 when the run
  * must restart to follow it, 0 when it already does, or -1 with @why set when
- * the level is fixed for this run. The isolation level is taken at startup:
- * a restart starts the transport, or ends it and clears the channels.
+ * the level is fixed for this run. A restart can start the transport. It
+ * never ends one, which can hold the only copy of the key: that waits for
+ * fyai to start again.
  */
 int fyai_transport_config_changed(struct fyai_transport_state *tp, const char **why);
 
