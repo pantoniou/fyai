@@ -1648,6 +1648,8 @@ sandbox_layers:
 
 With the `ssh` layer the private keys stay hidden: `~/.ssh` contains only `known_hosts`. **A tool can sign with any key that your agent holds while the layer is on.** The layer also replaces `/etc/ssh/ssh_config.d` with an empty directory, because ssh refuses the files of root as a user namespace shows them.
 
+The model can propose a layer, or a change of the layers of the session, with its `settings` tool. Nothing applies until you accept it, whatever `model_access` says. The review shows what the change does to the sandbox policy, and then the configuration keys. Without a person at the session, the change waits in `fyai config proposals`.
+
 An arena stores the built-in layers that it was created with. Run `fyai config delete sandbox_layers` to use those of the current fyai.
 
 ### Built-in profiles

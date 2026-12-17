@@ -60,8 +60,9 @@
   `lockdown` profiles are made of layers. A layer or a profile can `reveal`
   host paths through a private tmpfs or a denied directory, and keep variables
   with `env`.
-- **Profiles and layers.** Selecting a sandbox profile removes the layers of
-  the session.
+- **Sandbox proposals.** The model can propose sandbox layers for review. The
+  review shows the composed policy before and after the change. Selecting a
+  profile removes the layers of the session.
 - **`/session sandbox`.** Shows the sandbox of the session as a stack of its
   layers, with the resulting policy, and groups `profile` and `layer`.
   `/session dev`, `/session lockdown` and `/session yolo` are removed: select a
@@ -79,10 +80,12 @@
 
 ### Fixed
 
+- **Bind mounts from a private tmpfs.** A sandbox mount whose source is below
+  `/run`, `/tmp` or another private tmpfs failed with the default exchange
+  scope. A proposed mount whose target does not exist is now refused.
 - **A model could approve an approval of another session.** `fleet answer`
   and `session answer` settled any open question, including the review of a
   settings change. An approval is now answered only in its session.
-
 - **DNS in the sandbox.** The `runtime` layer hid the target of
   `/etc/resolv.conf` on hosts where it is a link into `/run`.
 - **SSH in the sandbox.** The `ssh` layer only opened port 22. It now passes

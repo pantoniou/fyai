@@ -495,6 +495,16 @@ a question through `fyai_session_answer`. The model of another session
 (`fleet answer`) and `session answer` use that request. A person answers in
 the session, or at a client that is attached to it.
 
+### Sandbox layers
+
+`sandbox_layer` and `sandbox_layers` are `review` keys, so the model can ask
+for more or less access and cannot take it. The profile and the other sandbox
+keys stay `read`. A layer says little by itself, so the diff of such a change
+starts with the composed policy before and after it: of this session, of each
+other profile that changes, and, for a layer that the session does not use,
+of the session with the layer added. A layer whose `env` names a provider
+credential is refused.
+
 ### Sub-agents
 
 The settings tool belongs to the session of the user. Its entry has
