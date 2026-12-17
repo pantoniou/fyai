@@ -1186,6 +1186,7 @@ static fy_generic settings_review_questions(struct fy_generic_builder *gb,
 		"header", c->catalog ? "Catalogue" : "Settings",
 		"question", text,
 		"multi_select", false,
+		"person", true,
 		"options", options,
 		"proposal", explanation,
 		"diff", c->unified);

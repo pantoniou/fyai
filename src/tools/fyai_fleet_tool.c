@@ -114,7 +114,7 @@ static int fleet_tool_review(struct fyai_ctx *ctx, struct fy_generic_builder *gb
 			    "description", "Run it.", "preview", "");
 	question = fy_mapping(gb, "id", "fleet", "header", "Fleet",
 			      "question", fy_stringf(gb, "The model %s. Run it?", what),
-			      "multi_select", false,
+			      "multi_select", false, "person", true,
 			      "options", fy_sequence(gb, reject, accept));
 	if (!fy_is_valid(question) ||
 	    fyai_ask_open(ctx, fy_sequence(gb, question), NULL,

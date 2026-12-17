@@ -12,6 +12,11 @@
  *   id, header, question, multi_select,
  *   options: [{id, label, description, preview}]
  *
+ * fyai marks a question of its own that approves something with
+ * `person: true`. Such a question is answered at a client of the session and
+ * never through `fyai_session_answer`, which the model of another session
+ * can send.
+ *
  * The user can always type an answer of their own instead of an option.
  */
 #define FYAI_ASK_QUESTIONS_MAX	4

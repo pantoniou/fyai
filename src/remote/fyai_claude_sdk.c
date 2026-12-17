@@ -3660,6 +3660,10 @@ static const char *sdk_supervise_answer(struct sdk_server *srv, fy_generic req)
 	if (fy_str_empty(answer))
 		return "the answer is empty";
 	question = fy_get_at(fy_get(item, "questions", fy_seq_empty), 0);
+	/* The sender can be the model of another session. */
+	if (fy_get(question, "person", false))
+		return "the question asks a person for an approval; answer it in "
+		       "the session (fyai fleet attach)";
 	options = fy_get(question, "options", fy_seq_empty);
 	memset(&reply, 0, sizeof(reply));
 	for (p = answer; *p >= '0' && *p <= '9' && n <= FYAI_ASK_OPTIONS_MAX; p++)
