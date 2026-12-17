@@ -1498,6 +1498,54 @@ static bool fyai_tool_result_is_error(const char *text)
 static void fyai_emit_patch(struct fyai_ctx *ctx, FILE *mf, const char *patch,
 			    struct fyai_md_blocks *blocks, bool titles_only);
 
+/*
+ * @path as a tool call shows it: relative to the project, or under ~. Only the
+ * display uses it; the call keeps the path it was given. The caller frees it.
+ */
+static char *tool_path_display(const char *path)
+{
+	const char *pwd;
+	char *root, *out = NULL;
+
+	if (!path)
+		return strdup("");
+	if (*path == '/') {
+		root = fyai_discover_project_root();
+		out = fyai_path_display(path, root, NULL);
+		free(root);
+		/* The shell can name the project through a symbolic link. */
+		pwd = getenv("PWD");
+		if (!out && pwd && *pwd == '/') {
+			root = fyai_discover_project_root_from(pwd);
+			out = fyai_path_display(path, root, NULL);
+			free(root);
+		}
+		if (!out)
+			out = fyai_path_display(path, NULL, getenv("HOME"));
+	}
+	return out ? out : strdup(path);
+}
+
+/* The title row of a patch operation on @path, and on @to for a rename. */
+static char *patch_op_title(const char *verb, const char *path, const char *to)
+{
+	char *a, *b = NULL, *title = NULL;
+	int rc;
+
+	a = tool_path_display(path);
+	if (to)
+		b = tool_path_display(to);
+	if (a && (!to || b)) {
+		rc = to ? asprintf(&title, "**%s** `%s` → `%s`", verb, a, b) :
+			  asprintf(&title, "**%s** `%s`", verb, a);
+		if (rc < 0)
+			title = NULL;
+	}
+	free(a);
+	free(b);
+	return title;
+}
+
 /* One rendered file operation. */
 struct patch_op_view {
 	char *title;			/* "**update** `path`" */
@@ -1597,22 +1645,18 @@ static int patch_walk_unified(struct fyai_ctx *ctx, const char *patch, void *use
 				new_path = lang;
 			}
 			if (old_absent)
-				rc = asprintf(&op.title, "**add** `%s`",
-					      new_path ? new_path : "") < 0;
+				op.title = patch_op_title("add", new_path, NULL);
 			else if (new_absent)
-				rc = asprintf(&op.title, "**delete** `%s`",
-					      old_path ? old_path : "") < 0;
+				op.title = patch_op_title("delete", old_path, NULL);
 			else if (old_path && new_path && strcmp(old_path, new_path))
-				rc = asprintf(&op.title, "**update** `%s` → `%s`",
-					      old_path, new_path) < 0;
+				op.title = patch_op_title("update", old_path, new_path);
 			else
-				rc = asprintf(&op.title, "**update** `%s`",
-					      new_path ? new_path :
-					      old_path ? old_path : "") < 0;
-			if (rc) {
-				op.title = NULL;
+				op.title = patch_op_title("update",
+							  new_path ? new_path : old_path,
+							  NULL);
+			rc = !op.title;
+			if (rc)
 				free(new_path);
-			}
 			fyai_error_check(ctx, !rc, out,
 					 "could not format a patch title");
 			lang = markdown_lang_for_path(new_path ? new_path :
@@ -1689,20 +1733,16 @@ static int patch_walk(struct fyai_ctx *ctx, const char *patch, void *user,
 			if (!strncmp(p, "*** Add File: ", 14)) {
 				path = fy_sprintfa("%.*s", len - 14, p + 14);
 				lang = markdown_lang_for_path(path);
-				if (asprintf(&op.title, "**add** `%s`",
-					     path ? path : "") < 0)
-					op.title = NULL;
+				op.title = patch_op_title("add", path, NULL);
 				op.lang = lang;
 				in_add = true;
 			} else if (!strncmp(p, "*** Delete File: ", 17)) {
-				if (asprintf(&op.title, "**delete** `%.*s`",
-					     len - 17, p + 17) < 0)
-					op.title = NULL;
+				op.title = patch_op_title("delete",
+					fy_sprintfa("%.*s", len - 17, p + 17),
+					NULL);
 			} else if (!strncmp(p, "*** Update File: ", 17)) {
 				path = fy_sprintfa("%.*s", len - 17, p + 17);
-				if (asprintf(&op.title, "**update** `%s`",
-					     path ? path : "") < 0)
-					op.title = NULL;
+				op.title = patch_op_title("update", path, NULL);
 				/* Add the file language to the diff info string. */
 				lang = markdown_lang_for_path(path);
 				if (asprintf(&op.lang, "diff%s%s",
@@ -2050,12 +2090,14 @@ void fyai_tool_head_read_file(struct fyai_ctx *ctx, FILE *mf,
 			      int preview_lines, struct fyai_md_blocks *blocks)
 {
 	fy_generic gpath = fy_get(args, "path");
+	char *shown = tool_path_display(fy_castp(&gpath, ""));
 
 	(void)ctx;
 	(void)gb;
 	(void)preview_lines;
 	(void)blocks;
-	fprintf(mf, "**read** `%s`\n\n", fy_castp(&gpath, ""));
+	fprintf(mf, "**read** `%s`\n\n", shown ? shown : "");
+	free(shown);
 }
 
 void fyai_tool_head_write_file(struct fyai_ctx *ctx, FILE *mf,
@@ -2064,7 +2106,7 @@ void fyai_tool_head_write_file(struct fyai_ctx *ctx, FILE *mf,
 {
 	const char *path, *c;
 	fy_generic gpath, gc;
-	char *lang;
+	char *lang, *shown;
 
 	(void)ctx;
 	(void)gb;
@@ -2078,12 +2120,14 @@ void fyai_tool_head_write_file(struct fyai_ctx *ctx, FILE *mf,
 	gc = fy_get(args, "content");
 	path = fy_castp(&gpath, "");
 	c = fy_castp(&gc, "");
+	shown = tool_path_display(path);
 	/* A streaming write_file call has no content argument yet. */
 	if (fy_is_string(gc))
 		fprintf(mf, "**write** `%s` (%zu byte%s)\n\n",
-			path, strlen(c), strlen(c) == 1 ? "" : "s");
+			shown ? shown : "", strlen(c), strlen(c) == 1 ? "" : "s");
 	else
-		fprintf(mf, "**write** `%s`\n\n", path);
+		fprintf(mf, "**write** `%s`\n\n", shown ? shown : "");
+	free(shown);
 	if (*c) {
 		lang = markdown_lang_for_path(path);
 		fyai_emit_tool_result_blocks(mf, c, preview_lines, lang,

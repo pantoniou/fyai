@@ -187,6 +187,51 @@ char *fyai_path_home_link(const char *path, const char *home)
 	return out;
 }
 
+/* The rest of @path below @dir, "" for @dir itself, or NULL. "/" holds nothing. */
+static const char *path_below(const char *path, const char *dir)
+{
+	size_t n;
+
+	if (!dir || *dir != '/')
+		return NULL;
+	n = strlen(dir);
+	while (n > 1 && dir[n - 1] == '/')
+		n--;
+	if (n <= 1 || strncmp(path, dir, n) || (path[n] && path[n] != '/'))
+		return NULL;
+	for (path += n; *path == '/'; path++)
+		;
+	return path;
+}
+
+char *fyai_path_display(const char *path, const char *root, const char *home)
+{
+	const char *rest;
+	char *real, *out = NULL;
+
+	if (!path || *path != '/')
+		return NULL;
+	rest = path_below(path, root);
+	if (!rest && root) {
+		real = realpath(root, NULL);
+		rest = path_below(path, real);
+		free(real);
+	}
+	if (rest)
+		return strdup(*rest ? rest : ".");
+	rest = path_below(path, home);
+	if (!rest && home) {
+		real = realpath(home, NULL);
+		rest = path_below(path, real);
+		free(real);
+	}
+	if (!rest)
+		return fyai_path_home_link(path, home);
+	if (asprintf(&out, "~%s%s", *rest ? "/" : "", rest) < 0)
+		return NULL;
+	return out;
+}
+
 char *fyai_path_next_free(const char *tmpl)
 {
 	size_t len = strlen(tmpl), end = len, start, width, i;
