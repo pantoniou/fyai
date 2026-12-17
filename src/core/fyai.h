@@ -481,6 +481,7 @@ struct fyai_cfg {
 	int agent_hang_timeout_ms;	/* extra time after the advisory limit */
 	bool stdin_consumed;		/* the prompt was read from standard input */
 	const char *agent_transport_isolation;	/* none, auto, level-a or level-b */
+	const char *layer_transport;	/* the level that the sandbox layers ask for, or NULL */
 	bool agent_timeout_kill;	/* terminate an agent after the extra time */
 	int agent_max_branch_depth;	/* nesting cap for sub-agent branches */
 	const char *agent_spawn;	/* exec or fork: how a sub-agent child starts */

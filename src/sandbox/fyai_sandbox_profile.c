@@ -885,6 +885,98 @@ static fy_generic profile_compose(struct fyai_cfg *cfg, fy_generic root,
 	return out;
 }
 
+/* One step of a stack: @spec of the layer or profile @name, brought in by @from. */
+static fy_generic stack_step(struct fyai_cfg *cfg, fy_generic steps, const char *kind,
+			     const char *name, const char *from, fy_generic spec)
+{
+	fy_generic step;
+
+	step = fy_mapping(cfg->gb, "kind", kind, "name", name, "from", from,
+			  "spec", spec);
+	return fy_append(cfg->gb, steps, step);
+}
+
+static fy_generic stack_layers(struct fyai_cfg *cfg, fy_generic root, fy_generic sample,
+			       fy_generic steps, fy_generic list, const char *from)
+{
+	fy_generic e, layer;
+	const char *lname;
+
+	fy_foreach(e, list) {
+		lname = fy_castp(&e, "");
+		layer = fy_get(fy_get(root, "sandbox_layers", fy_invalid), lname, fy_invalid);
+		if (!fy_is_mapping(layer))
+			layer = fy_get(fy_get(sample, "sandbox_layers", fy_invalid), lname,
+				       fy_invalid);
+		steps = stack_step(cfg, steps, "layer", lname, from, layer);
+	}
+	return steps;
+}
+
+/* The steps of profile_compose(), in its order. The caller composed @name before. */
+static fy_generic stack_profile(struct fyai_cfg *cfg, fy_generic root, fy_generic sample,
+				fy_generic steps, const char *name, bool builtin_only)
+{
+	static const char *const own_keys[] = { "deny", "allow", "network", "mounts",
+		"expose", "reveal", "env", "view", "list_root", "home" };
+	fy_generic user = builtin_only ? fy_invalid :
+			  fy_get(fy_get(root, "sandbox_profiles", fy_invalid), name, fy_invalid);
+	fy_generic parent, legacy = fy_get(root, "sandbox_lockdown", fy_invalid);
+	const char *pname;
+	size_t i;
+
+	if (!fy_is_mapping(user))
+		user = fy_get(fy_get(sample, "sandbox_profiles", fy_invalid), name, fy_invalid);
+	parent = fy_get(user, "extends", fy_invalid);
+	if (fy_is_string(parent)) {
+		pname = fy_castp(&parent, "");
+		steps = stack_profile(cfg, root, sample, steps, pname,
+				      builtin_only || !strcmp(pname, name));
+	}
+	steps = stack_layers(cfg, root, sample, steps, fy_get(user, "layers", fy_invalid), name);
+	for (i = 0; i < sizeof(own_keys) / sizeof(*own_keys); i++) {
+		if (fy_is_valid(fy_get(user, own_keys[i], fy_invalid))) {
+			steps = stack_step(cfg, steps, "profile", name, name, user);
+			break;
+		}
+	}
+	if (!strcmp(name, "lockdown") && fy_is_mapping(legacy))
+		steps = stack_step(cfg, steps, "profile", "sandbox_lockdown", name, legacy);
+	return steps;
+}
+
+fy_generic fyai_sandbox_profile_stack(struct fyai_cfg *cfg, fy_generic root,
+				      const char *name)
+{
+	fy_generic sample = profile_sample_doc(cfg), steps;
+
+	steps = stack_profile(cfg, root, sample, fy_sequence(cfg->gb), name, false);
+	return stack_layers(cfg, root, sample, steps,
+			    fy_get(root, "sandbox_layer", fy_invalid), "session");
+}
+
+const char *fyai_sandbox_profile_transport(struct fyai_cfg *cfg, fy_generic root,
+					   const char *name)
+{
+	fy_generic steps, step, v;
+	const char *level = NULL;
+
+	/* The layers of the session count with no profile too. */
+	if (name)
+		steps = fyai_sandbox_profile_stack(cfg, root, name);
+	else
+		steps = stack_layers(cfg, root, profile_sample_doc(cfg), fy_sequence(cfg->gb),
+				     fy_get(root, "sandbox_layer", fy_invalid), "session");
+	fy_foreach(step, steps) {
+		if (!fy_equal(fy_get(step, "kind", fy_invalid), "layer"))
+			continue;
+		v = fy_get(fy_get(step, "spec", fy_invalid), "transport", fy_invalid);
+		if (fy_is_string(v))
+			level = fy_gb_intern_string(cfg->gb, fy_castp(&v, ""));
+	}
+	return level;
+}
+
 fy_generic fyai_sandbox_profile_policy(struct fyai_cfg *cfg, fy_generic root,
 				       const char *name)
 {

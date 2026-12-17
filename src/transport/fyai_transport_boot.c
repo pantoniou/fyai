@@ -26,6 +26,7 @@
 #include "fyai_auth.h"
 #include "fyai_transport.h"
 #include "fyai_transport_boot.h"
+#include "fyai_config.h"
 #include "fyai_transport_cfg.h"
 #include "fyai_systemone.h"
 #include "fyai_transport_client.h"
@@ -459,21 +460,30 @@ int fyai_transport_bootstrap(struct fyai_cfg *cfg, int argc, char **argv)
 
 	/*
 	 * The environment sets the level for one run; a test can turn it on. The
-	 * user's value stays the level of every restart, and is marked so.
+	 * user's value stays the level of every restart, and is marked so. In a
+	 * supervised image the variable otherwise holds the level that the
+	 * bootstrap chose, which is not what the configuration asks for.
 	 */
-	if (over && *over) {
+	if (over && *over &&
+	    (!fyai_transport_supervised() || getenv(FYAI_TRANSPORT_FORCED_ENV))) {
 		cfg->agent_transport_isolation = fy_gb_intern_string(cfg->gb, over);
+		cfg->layer_transport = NULL;
 		if (!fyai_transport_supervised())
 			setenv(FYAI_TRANSPORT_FORCED_ENV, "1", 1);
 	}
-	if (fyai_transport_supervised() || cfg->tool_exec ||
+	/*
+	 * The transport of a session in a view is started by the first image,
+	 * outside the view. An image inside one cannot start it: a level that
+	 * was asked for later applies when fyai starts again.
+	 */
+	if (fyai_transport_supervised() || cfg->tool_exec || cfg->view_project ||
 	    !fyai_cfg_makes_requests(cfg))
 		return 0;
-	requested = cfg->agent_transport_isolation;
-	rc = fyai_transport_level_parse(cfg->agent_transport_isolation, &level);
+	requested = fyai_config_transport_isolation(cfg);
+	rc = fyai_transport_level_parse(requested, &level);
 	fyai_cfg_error_check(cfg, !rc, err,
 			     "agent/transport_isolation: '%s' is not none, auto, "
-			     "level-a, or level-b", cfg->agent_transport_isolation);
+			     "level-a, or level-b", requested);
 	if (level == FYAI_TL_NONE)
 		return 0;
 	/* The host is asked for the best it has; a level that it lacks is an error. */
@@ -1350,7 +1360,7 @@ int fyai_transport_config_changed(struct fyai_transport_state *tp, const char **
 	enum fyai_transport_level level;
 	bool want;
 
-	if (fyai_transport_level_parse(tp->cfg->agent_transport_isolation,
+	if (fyai_transport_level_parse(fyai_config_transport_isolation(tp->cfg),
 				       &level))
 		return 0;
 	want = level != FYAI_TL_NONE;
@@ -1360,8 +1370,11 @@ int fyai_transport_config_changed(struct fyai_transport_state *tp, const char **
 		*why = "$FYAI_TRANSPORT_ISOLATION sets the level of this run";
 		return -1;
 	}
-	/* A live transport stays until fyai starts again: it holds the key. */
-	return want ? 1 : 0;
+	/*
+	 * A live transport stays until fyai starts again: it holds the key. A
+	 * restart inside a view cannot start one.
+	 */
+	return want && !tp->cfg->view_project ? 1 : 0;
 }
 
 void fyai_transport_env_unchannel(void)

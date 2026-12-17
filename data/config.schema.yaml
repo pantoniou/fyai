@@ -1692,6 +1692,14 @@ properties:
           type: array
           description: Add variables to keep, as a profile names them.
           items: {type: string}
+        transport:
+          type: string
+          enum: [auto, level-a, level-b]
+          description: >-
+            Turn on the credential transport at this level, as
+            `agent/transport_isolation` does. That key wins when it is not `none`,
+            so a layer cannot turn the transport off. It applies with any profile,
+            `none` included.
         expose:
           type: array
           description: Add exposures, as a profile names them.

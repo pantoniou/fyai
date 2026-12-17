@@ -357,6 +357,7 @@ sandbox_layer: []
 #   reveal:    host paths to show, read-only, through a private tmpfs or a denied
 #              directory; `$NAME` is the path in a variable.
 #   env:       variables that the tools keep.
+#   transport: turn on the credential transport, at auto, level-a or level-b.
 #   view, list_root: set.
 # A layer may not name `extends`, `home` or `layers`.
 sandbox_layers:
@@ -412,6 +413,9 @@ sandbox_layers:
     network:
       tcp: { only: [] }
       udp: { only: [] }
+  transport:
+    description: keep the provider credentials in a separate process (Linux)
+    transport: auto
   ssh:
     description: ssh and git over ssh through your agent; a tool can sign with any loaded key
     network:

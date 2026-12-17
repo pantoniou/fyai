@@ -404,6 +404,15 @@ int fyai_config_sandbox_select(struct fyai_cfg *cfg, const char *name)
 	return 0;
 }
 
+const char *fyai_config_transport_isolation(const struct fyai_cfg *cfg)
+{
+	const char *key = cfg->agent_transport_isolation;
+
+	if (cfg->layer_transport && (!key || !strcmp(key, "none")))
+		return cfg->layer_transport;
+	return key ? key : "none";
+}
+
 /* Overlay the stored reference of the API key. */
 static void config_apply_api_key(struct fyai_cfg *cfg, fy_generic root)
 {
@@ -687,6 +696,9 @@ static int config_apply_sandbox(struct fyai_cfg *cfg, fy_generic root)
 		cfg->sandbox = fy_invalid;
 		cfg->enable_sandbox = false;
 	}
+	/* $FYAI_TRANSPORT_ISOLATION, when the user set it, is the whole answer. */
+	cfg->layer_transport = getenv(FYAI_TRANSPORT_FORCED_ENV) ? NULL :
+		fyai_sandbox_profile_transport(cfg, root, cfg->sandbox_profile);
 	return 0;
 }
 

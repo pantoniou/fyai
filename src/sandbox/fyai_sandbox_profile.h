@@ -32,6 +32,24 @@ fy_generic fyai_sandbox_profile_policy(struct fyai_cfg *cfg, fy_generic root,
 				       const char *name);
 
 /* Required tmpfs entries are Linux-only. The caller owns the list and strings. */
+/*
+ * The stack that fyai_sandbox_profile_policy() composes for @name, in the order
+ * in which it applies: a sequence of {kind: layer|profile, name, from, spec}.
+ * `from` is the profile that brings the step in, or `session` for a layer of
+ * `sandbox_layer`. `spec` is the layer or the profile as written. Call it for a
+ * profile that has a policy.
+ */
+fy_generic fyai_sandbox_profile_stack(struct fyai_cfg *cfg, fy_generic root,
+				      const char *name);
+
+/*
+ * The `transport` level that the layers of @root ask for, or NULL: the last
+ * layer that names one wins. @name is the selected profile, which has a policy,
+ * or NULL for no profile, when only the layers of `sandbox_layer` count.
+ */
+const char *fyai_sandbox_profile_transport(struct fyai_cfg *cfg, fy_generic root,
+					   const char *name);
+
 bool fyai_sandbox_has_tmpfs(fy_generic policy);
 int fyai_sandbox_tmpfs_paths(fy_generic policy, struct fyai_sandbox_path **pathsp, size_t *np);
 void fyai_sandbox_tmpfs_free(struct fyai_sandbox_path *paths, size_t n);

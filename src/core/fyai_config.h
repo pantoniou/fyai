@@ -208,11 +208,18 @@ void fyai_config_cleanup(struct fyai_cfg *cfg);
 int fyai_config_select_resume(struct fyai_cfg *cfg);
 
 /*
- * Confine the tools of @cfg by the sandbox profile @name, as `/session profile`
+ * Confine the tools of @cfg by the sandbox profile @name, as `/session sandbox profile`
  * does for a session, and enable the sandbox. Returns 0, or -1 after it reported
  * that the profile is not defined or not valid.
  */
 int fyai_config_sandbox_select(struct fyai_cfg *cfg, const char *name);
+
+/*
+ * The transport isolation that @cfg asks for: `agent/transport_isolation`, or
+ * the level of a sandbox layer when that key is `none`. A layer cannot turn the
+ * transport off.
+ */
+const char *fyai_config_transport_isolation(const struct fyai_cfg *cfg);
 
 /*
  * Report once, as a warning, a network operation that the sandbox policy names
