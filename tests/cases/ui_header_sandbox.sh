@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
 # The default top row of the prompt names the sandbox profile that confines the
-# tools, and shows the new one when /session profile changes it. A session with
+# tools, and shows the new one when /session sandbox profile changes it. A session with
 # no sandbox says so.
 set -eu
 [ "$(uname -s)" = Linux ] || exit 77
@@ -23,7 +23,9 @@ rows: 30
 cols: 100
 steps:
   - wait-screen: "sandbox ${profile}"
-  - type: "/session profile build"
+  - type: "/session sandbox"
+  - wait-screen: "Sandbox: dev"
+  - type: "/session sandbox profile build"
   - wait-screen: "sandbox build"
   - type: "/exit"
 PTY

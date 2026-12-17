@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
 # Verify that view enter --lockdown and --profile confine the command as a tool call of a
-# session under /session lockdown: the lockdown profile denies ~/.ssh and
+# session under /session sandbox profile lockdown: the lockdown profile denies ~/.ssh and
 # supported network operations, and the command can still change the root of
 # the project.
 # Without the option, the view alone confines the command.

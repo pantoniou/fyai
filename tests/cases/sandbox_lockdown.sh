@@ -34,11 +34,11 @@ shell_with() {
 	run_fyai --config "$TEST_DIR/lockdown.yaml" tool shell '{"command": "'"$2"'"}'
 }
 
-# What a UDP send under configuration $1 prints: `sandbox show` says whether
+# What a UDP send under configuration $1 prints: `sandbox policy` says whether
 # the host leaves the UDP part of the profile open.
 udp_expect() {
 	printf '%s\n' "$1" >"$TEST_DIR/lockdown.yaml"
-	run_fyai --config "$TEST_DIR/lockdown.yaml" sandbox show
+	run_fyai --config "$TEST_DIR/lockdown.yaml" sandbox policy
 	if grep -q 'UDP egress remains open' "$TEST_DIR/stderr"; then
 		echo udp-connected
 	else

@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
-# /session lockdown starts the worker again. The client sends the output of
+# /session sandbox profile lockdown starts the worker again. The client sends the output of
 # the command to the worker as a record, and the new worker can read it
 # before its stream starts. It drops the record and refuses nothing, and the
 # next prompt gets its answer.
@@ -17,7 +17,7 @@ pty_run "$TEST_DIR/pty.out" \
 timeout: 30
 wait_timeout: 15
 steps:
-  - type: /session lockdown
+  - type: /session sandbox profile lockdown
   - wait-screen: the session restarted
   - wait-screen: "❯"
   - type: draw the flow
@@ -25,15 +25,12 @@ steps:
     timeout: session
 PTY
     driver=$?
-# The worker starts again only when the preset changes how it runs. It does
-# not when the credential transport is already on or is not available
-# (macOS), and no session view can be made here (macOS, or a host with no
-# user namespaces).
+# A host can refuse the restart, or the view that the profile asks for.
 if [ "$driver" -ne 0 ] &&
-   grep -a -q -e "lockdown: " -e "credential isolation is not available" \
+   grep -a -q -e "sandbox profile: " -e "credential isolation is not available" \
 	"$TEST_DIR/pty.out" &&
    ! grep -a -q "the session restarted" "$TEST_DIR/pty.out"; then
-	skip "/session lockdown does not start the worker again on this host"
+	skip "/session sandbox profile lockdown does not start the worker again on this host"
 fi
 [ "$driver" -eq 0 ] ||
     fail "no answer after the restart: $(tail -c 2000 "$TEST_DIR/pty.out")"

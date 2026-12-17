@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
-# Verify /session profile with a profile that carries a view setting. A session in
+# Verify /session sandbox profile with a profile that carries a view setting. A session in
 # a view that changes to a profile without one applies its view to the project
 # first and starts again outside it; a conflict refuses the switch and changes
 # nothing. A session outside a view starts again in one for a profile that asks
@@ -74,7 +74,7 @@ reset_project() {
 reset_project
 mock_start "$SCENARIOS_DIR/session_isolated.json"
 session lockdown true <<'PTY'
-  - type: "/session profile dev"
+  - type: "/session sandbox profile dev"
   # The session ends and a new one starts, outside the view.
   - wait-count: "\e[>1u"
     more: 1
@@ -103,7 +103,7 @@ WATCH=$!
 session lockdown true <<PTY
   - wait-file: $TEST_DIR/watch
     contains: done
-  - type: "/session profile dev"
+  - type: "/session sandbox profile dev"
   - wait-screen: "cannot apply cleanly"
   - type: "/session status"
   - wait-screen: "session view: session"
@@ -121,7 +121,7 @@ mock_stop 2
 reset_project
 mock_start "$SCENARIOS_DIR/session_isolated.json"
 session dev false <<'PTY'
-  - type: "/session profile lockdown"
+  - type: "/session sandbox profile lockdown"
   - wait-count: "\e[>1u"
     more: 1
   - type: "/session status"

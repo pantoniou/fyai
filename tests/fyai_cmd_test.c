@@ -35,6 +35,7 @@ FYAI_TEST_ENTRY(cmd, complete, cmd_complete_words)
 FYAI_TEST_ENTRY(cmd, complete_session, cmd_complete_session)
 FYAI_TEST_ENTRY(cmd, sorted, cmd_sorted)
 FYAI_TEST_ENTRY(cmd, complete_view, cmd_complete_view)
+FYAI_TEST_ENTRY(cmd, complete_sandbox_layer, cmd_complete_sandbox_layer)
 FYAI_TEST_ENTRY(cmd, immediate, cmd_immediate)
 FYAI_TEST_ENTRY(cmd, group_args, cmd_group_args)
 FYAI_TEST_ENTRY(cmd, view_session_args, cmd_view_session_args)
@@ -500,6 +501,45 @@ int cmd_complete_view(void)
 	memset(&c, 0, sizeof(c));
 	fyai_cmd_complete(&ctx, FYAI_CMD_CLI, 3, words, cands_add, &c);
 	FYAI_TCHECK(!strcmp(c.buf, "team-view\n"));
+	cmd_test_close(&t);
+	return 0;
+}
+
+/* `add` offers the layers that are off, `remove` those that are on. */
+int cmd_complete_sandbox_layer(void)
+{
+	struct cmd_test t;
+	struct fyai_branch_state bstate = {};
+	struct fyai_ctx ctx = { .bstate = &bstate };
+	struct cands c;
+	fy_generic layers;
+	const char *words[] = { "session", "sandbox", "layer", "add", "test-",
+				"test-" };
+
+	cmd_test_open(&t);
+	t.cfg.gb = t.gb;
+	ctx.cfg = &t.cfg;
+	layers = fy_mapping(t.gb, "test-on", fy_map_empty,
+			    "test-off", fy_map_empty,
+			    "test-spare", fy_map_empty);
+	t.cfg.config_doc = fy_mapping(t.gb, "sandbox_layers", layers,
+				      "sandbox_layer", fy_sequence(t.gb, "test-on"));
+	memset(&c, 0, sizeof(c));
+	fyai_cmd_complete(&ctx, FYAI_CMD_SESSION, 5, words, cands_add, &c);
+	FYAI_TCHECK(strstr(c.buf, "test-off\n"));
+	FYAI_TCHECK(strstr(c.buf, "test-spare\n"));
+	FYAI_TCHECK(!strstr(c.buf, "test-on\n"));
+	/* A name that the line has already is not offered again. */
+	words[4] = "test-off";
+	memset(&c, 0, sizeof(c));
+	fyai_cmd_complete(&ctx, FYAI_CMD_SESSION, 6, words, cands_add, &c);
+	FYAI_TCHECK(strstr(c.buf, "test-spare\n"));
+	FYAI_TCHECK(!strstr(c.buf, "test-off\n"));
+	words[3] = "remove";
+	words[4] = "test-";
+	memset(&c, 0, sizeof(c));
+	fyai_cmd_complete(&ctx, FYAI_CMD_SESSION, 5, words, cands_add, &c);
+	FYAI_TCHECK(!strcmp(c.buf, "test-on\n"));
 	cmd_test_close(&t);
 	return 0;
 }

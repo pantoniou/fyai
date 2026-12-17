@@ -17,7 +17,7 @@ sandbox_profiles:
   lockdown: { view: true }
 YAML
 for profile in dev lockdown build yocto dev-view; do
-	run_fyai --config "$TEST_DIR/old.yaml" sandbox show "$profile"
+	run_fyai --config "$TEST_DIR/old.yaml" sandbox policy "$profile"
 	assert_status 0
 	assert_stdout_contains 'kind: tmpfs'
 	assert_stdout_contains 'target: /run'
@@ -25,7 +25,7 @@ for profile in dev lockdown build yocto dev-view; do
 	assert_stdout_contains 'target: /var/tmp'
 	assert_stdout_contains 'target: /dev/shm'
 done
-run_fyai --config "$TEST_DIR/old.yaml" sandbox show docker
+run_fyai --config "$TEST_DIR/old.yaml" sandbox policy docker
 assert_status 0
 assert_stdout_contains 'target: /tmp'
 assert_stdout_not_contains 'target: /run'
@@ -55,23 +55,23 @@ sandbox_profiles:
   custom:
     mounts: [{kind: tmpfs, target: '$TEST_DIR/cover-me', size: 8M}]
 YAML
-run_fyai --config "$TEST_DIR/custom.yaml" sandbox show custom
+run_fyai --config "$TEST_DIR/custom.yaml" sandbox policy custom
 assert_status 0
 assert_stdout_contains 'size: 8M'
 run_fyai --config "$TEST_DIR/custom.yaml" \
 	--set "sandbox_profiles/custom/mounts=[{kind: tmpfs, target: '$TEST_DIR/cover-me', size: 0M}]" \
-	sandbox show custom
+	sandbox policy custom
 assert_status_nonzero
 for size in 8192k 1G 1T; do
 	run_fyai --config "$TEST_DIR/custom.yaml" \
 		--set "sandbox_profiles/custom/mounts=[{kind: tmpfs, target: '$TEST_DIR/cover-me', size: $size}]" \
-		sandbox show custom
+		sandbox policy custom
 	assert_status 0
 	assert_stdout_contains "size: $size"
 done
 run_fyai --config "$TEST_DIR/custom.yaml" \
 	--set "sandbox_profiles/custom/mounts=[{kind: tmpfs, target: '$TEST_DIR/cover-me', size: 8388608T}]" \
-	sandbox show custom
+	sandbox policy custom
 assert_status_nonzero
 assert_stderr_contains 'invalid tmpfs size'
 run_fyai --config "$TEST_DIR/custom.yaml" tool shell '{"command": "echo tool-ran-7812"}'

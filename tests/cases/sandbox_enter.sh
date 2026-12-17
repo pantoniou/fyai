@@ -29,14 +29,14 @@ assert_stdout_contains lockdown
 assert_stdout_contains dev
 
 # One profile is shown as the policy it resolves to, also with no project.
-run_fyai sandbox show lockdown
+run_fyai sandbox policy lockdown
 assert_status 0
 assert_stdout_contains 'enabled: true'
 assert_stdout_contains 'network:'
-run_fyai sandbox show nosuch
+run_fyai sandbox policy nosuch
 assert_status 1
 # `none` confines nothing, so there is no policy to show or to enter.
-run_fyai sandbox show none
+run_fyai sandbox policy none
 assert_status 1
 run_fyai sandbox enter --profile none -- sh -c 'echo started'
 assert_status 1
@@ -98,13 +98,13 @@ assert_status 0
 assert_stdout_contains udp-open
 
 # The dev profile permits DNS. Without Landlock ABI 10 its UDP stays open:
-# `sandbox show` reports that as `sandbox enter` does, and a tool run does not.
+# `sandbox policy` reports that as `sandbox enter` does, and a tool run does not.
 if grep -q 'UDP egress remains open' "$TEST_DIR/stderr"; then
 	UDP_REPORT=yes
 else
 	UDP_REPORT=no
 fi
-run_fyai sandbox show dev
+run_fyai sandbox policy dev
 assert_status 0
 if [ "$UDP_REPORT" = yes ]; then
 	assert_stderr_contains 'UDP egress remains open'

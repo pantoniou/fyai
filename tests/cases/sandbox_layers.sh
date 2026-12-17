@@ -13,11 +13,11 @@ fyai_test_setup
 # which does not change the stored configuration.
 show_with() {
 	printf '%s\n' "$1" >"$TEST_DIR/layers.yaml"
-	run_fyai --config "$TEST_DIR/layers.yaml" sandbox show "$2"
+	run_fyai --config "$TEST_DIR/layers.yaml" sandbox policy "$2"
 }
 
 # The built-in dev consists of layers, in order, and comes out as it always did.
-run_fyai sandbox show dev
+run_fyai sandbox policy dev
 assert_status 0
 grep -A6 '^layers:' "$TEST_DIR/stdout" | tr -d ' \n' >"$TEST_DIR/names"
 [ "$(cat "$TEST_DIR/names")" = 'layers:-runtime-scratch-secrets-toolchains-offline-registries' ] ||
@@ -28,8 +28,19 @@ assert_stdout_contains '9418'
 assert_stdout_contains 'target: /tmp'
 assert_stdout_contains 'target: /run'
 
+# `sandbox show` gives one row for each step of the stack, numbered in order.
+run_fyai sandbox show dev --output json
+assert_status 0
+for row in '| 1 | runtime | dev | private `/var/run` `/run`; reveal `/etc/resolv.conf` |' \
+	   '| 2 | scratch | dev | private `/tmp` `/var/tmp` `/dev/shm` |' \
+	   '| 5 | offline | dev | tcp none; udp none |' \
+	   '| 6 | registries | dev | tcp +80 +443 +9418; udp +53 |' \
+	   '| 7 | *(own keys)* | dev |'; do
+	grep -qF -- "$row" "$TEST_DIR/stdout" || fail "sandbox show: no row $row"
+done
+
 # Lockdown keeps its closed network, binds included.
-run_fyai sandbox show lockdown
+run_fyai sandbox policy lockdown
 assert_status 0
 assert_stdout_contains 'bind_ports: []'
 assert_stdout_not_contains '9418'
