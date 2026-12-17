@@ -240,7 +240,8 @@ int fyai_transport_url_profile_add(struct fyai_transport_grant *grant,
 				   const char **why)
 {
 	struct fyai_transport_profile_spec spec = { 0 };
-	char name[FYAI_TPC_NAME_MAX], *sep;
+	char name[FYAI_TPC_NAME_MAX];
+	const char *sep;
 	char field[128];
 	size_t i;
 	int rc;
