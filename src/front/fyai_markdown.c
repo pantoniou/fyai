@@ -786,7 +786,7 @@ void markdown_palette_terminal_ring(struct fyai_cfg *cfg,
 		{ "hue.green", "strong.l", 2 }, { "hue.coral", "strong.l", 1 },
 	};
 	enum fypal_section section;
-	struct fypal_lch lch, cand;
+	struct fypal_lch lch = {0}, cand;
 	bool normal = strcmp(mode, "bright");
 	bool bright = strcmp(mode, "normal");
 	unsigned int i;
