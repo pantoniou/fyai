@@ -2447,13 +2447,13 @@ which TEXT was found, or fail.
 
 show, list or enter the sandbox profiles
 
-**Usage:** `fyai sandbox {apparmor|edit|enter|profiles|show} ...`
+**Usage:** `fyai sandbox {apparmor|edit|enter|layers|profiles|show} ...`
 
-Show the policy of a sandbox profile, list the profiles, or run a command
-under one. The profile of the configuration is `sandbox_profile`, and
-`none` confines nothing; `edit` edits the whole configuration. A profile
-is defined in `sandbox_profiles`. In a session, `/sandbox` is the setting
-of the session instead.
+Show the policy of a sandbox profile, list the profiles and layers, or
+run a command under one. The profile of the configuration is
+`sandbox_profile`, and `none` confines nothing; `edit` edits the whole
+configuration. `sandbox_profiles` defines the profiles, and each one
+consists of layers of `sandbox_layers`.
 
 
 ### Commands
@@ -2463,6 +2463,7 @@ of the session instead.
 | `apparmor` | write the AppArmor profile that lets fyai make user namespaces |
 | `edit` | edit the configuration in an editor |
 | `enter` | run a command or a shell under a sandbox profile |
+| `layers` | list the sandbox layers |
 | `profiles`, `list` | list the sandbox profiles |
 | `show`, `get` | write the policy of a sandbox profile |
 
@@ -2479,8 +2480,8 @@ write the policy of a sandbox profile
 **Aliases:** `get`
 
 Write the policy that PROFILE resolves to as YAML, as a tool gets it:
-the `extends` chain applied, the placeholders expanded, and the
-built-in profiles included. Without PROFILE, write that of the
+the `extends` chain and the layers applied, those of `sandbox_layer`
+last, the placeholders expanded, and the built-in profiles included. Without PROFILE, write that of the
 configuration. It needs no project; `sandbox profiles` lists the names.
 
 
@@ -2534,6 +2535,27 @@ List the sandbox profiles: `none`, which confines nothing, the built-in
 list follows the stored configuration when there is a project with an
 arena, else the built-in profiles. The mark shows the profile that
 `sandbox enter` uses when none is named.
+
+
+### Options
+
+| Option | Description |
+| --- | --- |
+| `--output FORMAT` | write the result as markdown, json, or yaml; see `help output` |
+| `-h`, `--help` | show this help |
+
+## fyai sandbox layers
+
+list the sandbox layers
+
+**Usage:** `fyai sandbox layers`
+
+List the sandbox layers: the built-in ones and those of
+`sandbox_layers`. A layer is a narrow piece of policy, such as the
+network ports of the package registries, that a profile names in
+`layers` and that `sandbox_layer` adds to the selected profile. The
+mark and the use column show the layers in force: through the
+profile, or through `sandbox_layer`.
 
 
 ### Options

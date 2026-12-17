@@ -37,8 +37,8 @@
 /* Longest chain of `extends`. */
 #define PROFILE_DEPTH_MAX	8
 
-/* The built-in profiles: the mapping `sandbox_profiles` of the embedded sample. */
-static fy_generic profile_builtin_doc(struct fyai_cfg *cfg)
+/* The embedded sample, which holds the built-in profiles and layers. */
+static fy_generic profile_sample_doc(struct fyai_cfg *cfg)
 {
 	fy_generic_sized_string embedded;
 	fy_generic doc;
@@ -47,9 +47,14 @@ static fy_generic profile_builtin_doc(struct fyai_cfg *cfg)
 	embedded.size = FYAI_EMBEDDED_CONFIG_LEN;
 	doc = fy_parse(cfg->gb, embedded,
 		       FYAI_YAML_PARSE_FLAGS | FYOPPF_INPUT_TYPE_STRING, NULL);
-	return fy_get(assert_valid_generic(doc,
-		"Unable to parse the embedded sample (config.yaml.sample)"),
-		"sandbox_profiles", fy_invalid);
+	return assert_valid_generic(doc,
+		"Unable to parse the embedded sample (config.yaml.sample)");
+}
+
+/* The built-in profiles: the mapping `sandbox_profiles` of the embedded sample. */
+static fy_generic profile_builtin_doc(struct fyai_cfg *cfg)
+{
+	return fy_get(profile_sample_doc(cfg), "sandbox_profiles", fy_invalid);
 }
 
 /*
@@ -222,6 +227,10 @@ static fy_generic overlay(struct fyai_cfg *cfg, fy_generic base, fy_generic over
 		mounts = fy_get(base, "mounts", fy_invalid);
 	if (fy_is_sequence(mounts))
 		out = fy_assoc(cfg->gb, out, fy_value(cfg->gb, "mounts"), mounts);
+	/* The names of the layers that the profile it extends applied. */
+	if (fy_is_sequence(fy_get(base, "layers", fy_invalid)))
+		out = fy_assoc(cfg->gb, out, fy_value(cfg->gb, "layers"),
+			       fy_get(base, "layers", fy_invalid));
 	return out;
 }
 
@@ -405,47 +414,300 @@ static fy_generic expand_home(struct fyai_cfg *cfg, fy_generic home,
  * that the configuration lacks. A profile starts from the one that `extends`
  * names, or from nothing. `extends` its own name means the built-in profile.
  */
-static fy_generic profile_compose(struct fyai_cfg *cfg, fy_generic root,
-				  fy_generic builtin, const char *name,
-				  int depth)
+
+/* Copy the path of the deny or allow entry @e to @buf; "" when it names none. */
+static void layer_path_of(fy_generic e, char *buf, size_t size)
 {
-	fy_generic user = fy_get(fy_get(root, "sandbox_profiles", fy_invalid),
-				 name, fy_invalid);
+	fy_generic pv = fy_is_mapping(e) ? fy_get(e, "path", fy_invalid) : e;
+
+	snprintf(buf, size, "%s", fy_is_string(pv) ? fy_castp(&pv, "") : "");
+}
+
+/* True when the paths @a and @b are the same, a trailing slash aside. */
+static bool layer_path_same(const char *a, const char *b)
+{
+	return fyai_path_beneath(a, b) && fyai_path_beneath(b, a);
+}
+
+/* @seq without the entries that name @path, and with @beneath those below it. */
+static fy_generic layer_paths_without(struct fyai_cfg *cfg, fy_generic seq,
+				      const char *path, bool beneath)
+{
+	fy_generic out = fy_sequence(cfg->gb), e;
+	char buf[4096];
+
+	fy_foreach(e, seq) {
+		layer_path_of(e, buf, sizeof(buf));
+		if (layer_path_same(buf, path) ||
+		    (beneath && fyai_path_beneath(buf, path)))
+			continue;
+		out = fy_append(cfg->gb, out, e);
+	}
+	return out;
+}
+
+static bool layer_port_listed(fy_generic seq, long long port)
+{
+	fy_generic e;
+
+	fy_foreach(e, seq)
+		if (fy_cast(e, 0LL) == port)
+			return true;
+	return false;
+}
+
+/*
+ * One port list of a protocol, @cur, after the layer mapping @lp: @only sets
+ * it, @add adds to it and @drop removes from it. fy_invalid is an unrestricted
+ * list, which adding and dropping leave as it is.
+ */
+static fy_generic layer_ports(struct fyai_cfg *cfg, fy_generic cur, fy_generic lp,
+			      const char *add, const char *drop, const char *only)
+{
+	fy_generic v = fy_get(lp, only, fy_invalid), out, e;
+
+	if (fy_is_sequence(v))
+		cur = v;
+	if (!fy_is_sequence(cur))
+		return fy_invalid;
+	out = fy_sequence(cfg->gb);
+	fy_foreach(e, cur)
+		out = fy_append(cfg->gb, out, e);
+	fy_foreach(e, fy_get(lp, add, fy_invalid))
+		if (!layer_port_listed(out, fy_cast(e, 0LL)))
+			out = fy_append(cfg->gb, out, e);
+	v = fy_get(lp, drop, fy_invalid);
+	if (!fy_is_sequence(v))
+		return out;
+	cur = out;
+	out = fy_sequence(cfg->gb);
+	fy_foreach(e, cur)
+		if (!layer_port_listed(v, fy_cast(e, 0LL)))
+			out = fy_append(cfg->gb, out, e);
+	return out;
+}
+
+/* The `network` mapping @net after that of the layer @lnet. */
+static fy_generic layer_network(struct fyai_cfg *cfg, fy_generic net, fy_generic lnet,
+				const char *lname, bool *ok)
+{
+	static const char *const protos[] = { "tcp", "udp" };
+	fy_generic bp, lp, conn, bind, proto;
+	size_t i;
+
+	if (!fy_is_mapping(net))
+		net = fy_mapping(cfg->gb);
+	for (i = 0; i < 2; i++) {
+		lp = fy_get(lnet, protos[i], fy_invalid);
+		if (!fy_is_mapping(lp))
+			continue;
+		bp = fy_get(net, protos[i], fy_invalid);
+		/* A protocol that the mapping names restricts its connects. */
+		conn = fy_is_mapping(bp) ? fy_get(bp, "ports", fy_seq_empty) : fy_invalid;
+		bind = fy_is_mapping(bp) ? fy_get(bp, "bind_ports", fy_invalid) : fy_invalid;
+		conn = layer_ports(cfg, conn, lp, "ports", "drop", "only");
+		bind = layer_ports(cfg, bind, lp, "bind_ports", "bind_drop", "bind_only");
+		if (!fy_is_sequence(conn)) {
+			if (fy_is_sequence(bind)) {
+				fyai_cfg_error(cfg, "sandbox layer '%s': %s binds can be restricted "
+					       "only where %s connects are; add `only`",
+					       lname, protos[i], protos[i]);
+				*ok = false;
+			}
+			continue;
+		}
+		proto = fy_mapping(cfg->gb, "ports", conn);
+		if (fy_is_sequence(bind))
+			proto = fy_assoc(cfg->gb, proto, fy_value(cfg->gb, "bind_ports"), bind);
+		net = fy_assoc(cfg->gb, net, fy_value(cfg->gb, protos[i]), proto);
+	}
+	return net;
+}
+
+/* True when @mounts holds @m, or a tmpfs of the same target as the tmpfs @m. */
+static bool layer_mount_listed(fy_generic mounts, fy_generic m)
+{
+	fy_generic e;
+	bool tmpfs = fy_equal(fy_get(m, "kind", fy_invalid), "tmpfs");
+
+	fy_foreach(e, mounts) {
+		if (fy_equal(e, m))
+			return true;
+		if (tmpfs && fy_equal(fy_get(e, "kind", fy_invalid), "tmpfs") &&
+		    fy_equal(fy_get(e, "target", fy_invalid), fy_get(m, "target", fy_invalid)))
+			return true;
+	}
+	return false;
+}
+
+/*
+ * The composed policy @state after the layer @layer named @lname. A `deny`
+ * drops the allows of its path and below; an `allow` lifts a deny of the same
+ * path, and a deny of a directory above it stays. A layer adds, drops or sets
+ * ports, adds mounts and exposures, and sets `view` and `list_root`.
+ */
+static fy_generic layer_apply(struct fyai_cfg *cfg, fy_generic state, fy_generic layer,
+			      const char *lname, bool *ok)
+{
+	static const char *const profile_only[] = { "extends", "home", "layers" };
+	fy_generic deny = fy_get(state, "deny", fy_seq_empty);
+	fy_generic allow = fy_get(state, "allow", fy_seq_empty);
+	fy_generic mounts = fy_get(state, "mounts", fy_invalid);
+	fy_generic expose = fy_get(state, "expose", fy_seq_empty);
+	fy_generic names = fy_get(state, "layers", fy_seq_empty);
+	fy_generic e, d, v;
+	char path[4096], dpath[4096];
+	size_t i;
+	bool listed;
+
+	for (i = 0; i < sizeof(profile_only) / sizeof(*profile_only); i++) {
+		if (fy_is_valid(fy_get(layer, profile_only[i], fy_invalid))) {
+			fyai_cfg_error(cfg, "sandbox layer '%s': `%s` belongs to a profile",
+				       lname, profile_only[i]);
+			*ok = false;
+			return state;
+		}
+	}
+	fy_foreach(e, fy_get(layer, "deny", fy_invalid)) {
+		layer_path_of(e, path, sizeof(path));
+		allow = layer_paths_without(cfg, allow, path, true);
+		deny = layer_paths_without(cfg, deny, path, false);
+		deny = fy_append(cfg->gb, deny, e);
+	}
+	fy_foreach(e, fy_get(layer, "allow", fy_invalid)) {
+		layer_path_of(e, path, sizeof(path));
+		deny = layer_paths_without(cfg, deny, path, false);
+		fy_foreach(d, deny) {
+			layer_path_of(d, dpath, sizeof(dpath));
+			if (fyai_path_beneath(path, dpath))
+				fyai_cfg_warning(cfg, "sandbox layer '%s': '%s' is below the "
+						 "denied '%s', which stays denied", lname, path, dpath);
+		}
+		allow = layer_paths_without(cfg, allow, path, false);
+		allow = fy_append(cfg->gb, allow, e);
+	}
+	v = fy_get(layer, "network", fy_invalid);
+	if (fy_is_mapping(v))
+		state = fy_assoc(cfg->gb, state, fy_value(cfg->gb, "network"),
+				 layer_network(cfg, fy_get(state, "network", fy_invalid), v,
+					       lname, ok));
+	v = fy_get(layer, "mounts", fy_invalid);
+	if (fy_is_sequence(v)) {
+		if (!fy_is_sequence(mounts))
+			mounts = fy_sequence(cfg->gb);
+		fy_foreach(e, v)
+			if (!layer_mount_listed(mounts, e))
+				mounts = fy_append(cfg->gb, mounts, e);
+		state = fy_assoc(cfg->gb, state, fy_value(cfg->gb, "mounts"), mounts);
+	}
+	fy_foreach(e, fy_get(layer, "expose", fy_invalid)) {
+		listed = false;
+		fy_foreach(d, expose)
+			listed = listed || fy_equal(d, e);
+		if (!listed)
+			expose = fy_append(cfg->gb, expose, e);
+	}
+	if (fy_len(expose))
+		state = fy_assoc(cfg->gb, state, fy_value(cfg->gb, "expose"), expose);
+	v = fy_get(layer, "view", fy_invalid);
+	if (fy_is_bool(v))
+		state = fy_assoc(cfg->gb, state, fy_value(cfg->gb, "view"), v);
+	v = fy_get(layer, "list_root", fy_invalid);
+	if (fy_is_bool(v))
+		state = fy_assoc(cfg->gb, state, fy_value(cfg->gb, "list_root"), v);
+	names = fy_append(cfg->gb, names, fy_value(cfg->gb, lname));
+	return fy_assoc(cfg->gb,
+		fy_assoc(cfg->gb,
+			 fy_assoc(cfg->gb, state, fy_value(cfg->gb, "deny"), deny),
+			 fy_value(cfg->gb, "allow"), allow),
+		fy_value(cfg->gb, "layers"), names);
+}
+
+/*
+ * @state after the layers that the sequence @list names, in order. A layer is
+ * the entry of `sandbox_layers` of the configuration, else the built-in one.
+ */
+static fy_generic layers_apply(struct fyai_cfg *cfg, fy_generic root, fy_generic sample,
+			       fy_generic state, fy_generic list, const char *owner)
+{
+	fy_generic e, layer;
+	const char *lname;
+	bool ok = true;
+
+	if (fy_is_valid(list) && !fy_is_sequence(list)) {
+		fyai_cfg_error(cfg, "%s: the layers must be a list of names", owner);
+		return fy_invalid;
+	}
+	fy_foreach(e, list) {
+		if (!fy_is_string(e)) {
+			fyai_cfg_error(cfg, "%s: a layer is named by a string", owner);
+			return fy_invalid;
+		}
+		lname = fy_castp(&e, "");
+		layer = fy_get(fy_get(root, "sandbox_layers", fy_invalid), lname, fy_invalid);
+		if (!fy_is_mapping(layer))
+			layer = fy_get(fy_get(sample, "sandbox_layers", fy_invalid), lname,
+				       fy_invalid);
+		if (!fy_is_mapping(layer)) {
+			fyai_cfg_error(cfg, "%s: sandbox layer '%s' is not defined", owner, lname);
+			return fy_invalid;
+		}
+		state = layer_apply(cfg, state, layer, lname, &ok);
+		if (!ok)
+			return fy_invalid;
+	}
+	return state;
+}
+
+static fy_generic profile_compose(struct fyai_cfg *cfg, fy_generic root,
+				  fy_generic sample, const char *name,
+				  int depth, bool builtin_only)
+{
+	fy_generic builtin = fy_get(sample, "sandbox_profiles", fy_invalid);
+	fy_generic user = builtin_only ? fy_invalid :
+			  fy_get(fy_get(root, "sandbox_profiles", fy_invalid), name, fy_invalid);
 	fy_generic base = fy_mapping(cfg->gb), out;
-	fy_generic parent, mounts, sample = fy_get(builtin, name, fy_invalid);
+	fy_generic parent, mounts, own = fy_get(builtin, name, fy_invalid);
 	fy_generic legacy = fy_get(root, "sandbox_lockdown", fy_invalid);
 	const char *pname;
+	char owner[256];
 
 	if (!fy_is_mapping(user))
-		user = sample;
+		user = own;
 	if (!fy_is_mapping(user)) {
 		fyai_cfg_error(cfg, "sandbox profile '%s' is not defined", name);
+		return fy_invalid;
+	}
+	if (depth >= PROFILE_DEPTH_MAX) {
+		fyai_cfg_error(cfg, "sandbox profile '%s': 'extends' is a cycle "
+			       "or goes deeper than %d", name, PROFILE_DEPTH_MAX);
 		return fy_invalid;
 	}
 	parent = fy_get(user, "extends", fy_invalid);
 	if (fy_is_string(parent)) {
 		pname = fy_castp(&parent, "");
-		if (!strcmp(pname, name)) {
-			base = fy_get(builtin, name, fy_invalid);
-		} else if (depth >= PROFILE_DEPTH_MAX) {
-			fyai_cfg_error(cfg, "sandbox profile '%s': 'extends' is a cycle "
-				       "or goes deeper than %d", name, PROFILE_DEPTH_MAX);
+		/* `extends` its own name is the built-in profile, with its layers. */
+		base = profile_compose(cfg, root, sample, pname, depth + 1,
+				       builtin_only || !strcmp(pname, name));
+		if (fy_is_invalid(base))
 			return fy_invalid;
-		} else {
-			base = profile_compose(cfg, root, builtin, pname, depth + 1);
-			if (fy_is_invalid(base))
-				return fy_invalid;
-		}
-		if (!fy_is_mapping(base))
-			base = fy_mapping(cfg->gb);
 	}
+	/* The layers of the profile, then its own keys, which replace theirs. */
+	snprintf(owner, sizeof(owner), "sandbox profile '%s'", name);
+	base = layers_apply(cfg, root, sample, base, fy_get(user, "layers", fy_invalid), owner);
+	if (fy_is_invalid(base))
+		return fy_invalid;
 	out = overlay(cfg, base, user);
 	/* The legacy key of the lockdown profile, over the profile. */
 	if (!strcmp(name, "lockdown") && fy_is_mapping(legacy))
 		out = overlay(cfg, out, legacy);
+	if (builtin_only || !fy_is_mapping(own) ||
+	    fy_is_sequence(fy_get(out, "mounts", fy_invalid)))
+		return out;
 	/* Old arenas can store built-in profiles without their runtime mounts. */
-	mounts = fy_get(sample, "mounts", fy_invalid);
-	if (fy_is_sequence(mounts) && !fy_is_sequence(fy_get(out, "mounts", fy_invalid)))
+	mounts = fy_get(profile_compose(cfg, root, sample, name, depth + 1, true),
+			"mounts", fy_invalid);
+	if (fy_is_sequence(mounts))
 		out = fy_assoc(cfg->gb, out, fy_value(cfg->gb, "mounts"), mounts);
 	return out;
 }
@@ -453,11 +715,16 @@ static fy_generic profile_compose(struct fyai_cfg *cfg, fy_generic root,
 fy_generic fyai_sandbox_profile_policy(struct fyai_cfg *cfg, fy_generic root,
 				       const char *name)
 {
-	fy_generic policy;
+	fy_generic policy, sample = profile_sample_doc(cfg);
 	bool ok = true;
 	fy_generic deny, allow, home, out, mounts, e;
 
-	policy = profile_compose(cfg, root, profile_builtin_doc(cfg), name, 0);
+	policy = profile_compose(cfg, root, sample, name, 0, false);
+	if (fy_is_invalid(policy))
+		return fy_invalid;
+	/* The layers of the session go over whichever profile it selects. */
+	policy = layers_apply(cfg, root, sample, policy,
+			      fy_get(root, "sandbox_layer", fy_invalid), "sandbox_layer");
 	if (fy_is_invalid(policy))
 		return fy_invalid;
 	deny = expand_list(cfg, fy_get(policy, "deny", fy_invalid), false, name, &ok);
@@ -488,6 +755,9 @@ fy_generic fyai_sandbox_profile_policy(struct fyai_cfg *cfg, fy_generic root,
 		return fy_invalid;
 	if (fy_is_sequence(mounts))
 		out = fy_assoc(cfg->gb, out, fy_value(cfg->gb, "mounts"), mounts);
+	if (fy_len(fy_get(policy, "layers", fy_seq_empty)))
+		out = fy_assoc(cfg->gb, out, fy_value(cfg->gb, "layers"),
+			       fy_get(policy, "layers", fy_invalid));
 	return out;
 }
 
@@ -513,6 +783,28 @@ void fyai_sandbox_profile_names(struct fyai_cfg *cfg, fy_generic root,
 	const char *name;
 
 	fn(arg, FYAI_SANDBOX_PROFILE_NONE, "no sandbox: the tools are not confined");
+	fy_foreach_key_value(key, val, builtin) {
+		name = fy_castp(&key, "");
+		fn(arg, name, profile_desc(&d, user, builtin, name));
+	}
+	fy_foreach_key_value(key, val, user) {
+		name = fy_castp(&key, "");
+		if (fy_is_mapping(fy_get(builtin, name, fy_invalid)))
+			continue;
+		fn(arg, name, profile_desc(&d, user, builtin, name));
+	}
+}
+
+void fyai_sandbox_layer_names(struct fyai_cfg *cfg, fy_generic root,
+			      void (*fn)(void *arg, const char *name,
+					 const char *desc),
+			      void *arg)
+{
+	fy_generic builtin = fy_get(profile_sample_doc(cfg), "sandbox_layers", fy_invalid);
+	fy_generic user = fy_get(root, "sandbox_layers", fy_invalid);
+	fy_generic key, val, d;
+	const char *name;
+
 	fy_foreach_key_value(key, val, builtin) {
 		name = fy_castp(&key, "");
 		fn(arg, name, profile_desc(&d, user, builtin, name));

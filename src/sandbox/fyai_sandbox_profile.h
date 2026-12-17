@@ -18,11 +18,15 @@
  * `allow`, which adds to it; with no `extends` it starts from nothing, and
  * `extends` its own name starts from the built-in profile. The legacy key
  * `sandbox_lockdown` is applied to `lockdown` over the result.
+ * The layers that the profile names in `layers` apply in order before its own
+ * keys, and those of `sandbox_layer` of @root apply last. A layer is an entry of
+ * `sandbox_layers`, of the configuration or else built in; a later one wins
+ * for the same path or port. `layers` of the policy names those applied.
  * `view` says whether the session runs in a view of the project; it is false
  * when no profile names it.
  * A path may use {{hostname}}, {{os}}, {{arch}} and {{host_specific}}.
  * Returns fy_invalid and reports the cause when the name is unknown, a chain of
- * `extends` is a cycle, or a placeholder is unknown.
+ * `extends` is a cycle, a layer is unknown, or a placeholder is unknown.
  */
 fy_generic fyai_sandbox_profile_policy(struct fyai_cfg *cfg, fy_generic root,
 				       const char *name);
@@ -40,6 +44,12 @@ void fyai_sandbox_profile_names(struct fyai_cfg *cfg, fy_generic root,
 				void (*fn)(void *arg, const char *name,
 					   const char *desc),
 				void *arg);
+
+/* Call @fn once for each layer name, the built-in ones and then those of @root. */
+void fyai_sandbox_layer_names(struct fyai_cfg *cfg, fy_generic root,
+			      void (*fn)(void *arg, const char *name,
+					 const char *desc),
+			      void *arg);
 
 /*
  * True when the `network.udp` mapping @udp permits a destination or a local

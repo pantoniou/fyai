@@ -743,6 +743,13 @@ static void kind_sandbox_profile(struct complete_req *r)
 					   sandbox_profile_cand, r);
 }
 
+static void kind_sandbox_layer(struct complete_req *r)
+{
+	if (complete_req_ctx(r))
+		fyai_sandbox_layer_names(complete_req_ctx(r)->cfg, complete_req_ctx(r)->cfg->config_doc,
+					 sandbox_profile_cand, r);
+}
+
 static void help_topic_cand(void *arg, const char *value, const char *desc)
 {
 	cand(arg, value, desc);
@@ -786,6 +793,7 @@ static const struct {
 	{ "page-layout",	kind_page_layout,	false },
 	{ "skill",		kind_skill,		true },
 	{ "sandbox-profile",	kind_sandbox_profile,	true },
+	{ "sandbox-layer",	kind_sandbox_layer,	true },
 	{ "decider",		kind_decider,		true },
 	/* The skills that the user runs as /NAME: asked for by the engine. */
 	{ "user-skill",		complete_skills,	true },

@@ -340,50 +340,36 @@ sandbox_scope: exchange
 # The time that these processes have to stop after SIGTERM, in milliseconds, before
 # SIGKILL ends them. A build server that saves its state needs time.
 sandbox_grace_ms: 5000
-# The profiles. This sample is the source of `dev`, `lockdown` and `docker`: an arena that
-# has none of them uses these, and one that stores them uses its own. A profile
-# has a description, `extends` (the profile it starts from), `deny`, `allow`,
-# `network`, `list_root`, `home` and `view` (the session runs in a view of the project).
-#   deny:                 # Paths excluded from grants; .fyai is excluded.
-#     - secrets           # Paths can be project-relative, absolute, or ~-relative.
-#     - ~/.ssh
-#   allow:                # Additional grants outside the project.
-#     - /opt/toolchain    # String grants read/write access.
-#     - { path: /ro/data, mode: ro }      # Read and execute.
-#     - { path: /src, mode: edit }        # Modify existing files.
-#     - { path: /logs, mode: append }     # Write without truncation.
-#     # Modes: rw (default), ro, edit, append.
-#   network:              # Restrict TCP and UDP independently.
-#     tcp: { ports: [443], bind_ports: [] }
-#     udp: { ports: [], bind_ports: [] } # Omit either protocol to leave it unrestricted.
-# A key that a profile names replaces the key of the profile it extends, except
-# `allow`, which adds to it. A path may use {{hostname}}, {{os}}, {{arch}} and {{host_specific}}
-# (~/.fyai/hosts/{{hostname}}), so one profile serves hosts that differ.
-sandbox_profiles:
-  lockdown:
-    description: the project and nothing else; no network; the session runs in a view
-    view: true
-    mounts:              # Hide host runtime sockets on Linux.
-      - { kind: tmpfs, target: /var/run, if_exists: true }
-      - { kind: tmpfs, target: /run }
-      - { kind: tmpfs, target: /tmp }
-      - { kind: tmpfs, target: /var/tmp, if_exists: true }
-      - { kind: tmpfs, target: /dev/shm, if_exists: true }
-    deny: [~/.ssh]       # The secret locations of the platform.
-    allow: []
-    network:
-      tcp: { ports: [], bind_ports: [] }  # No TCP connects or binds.
-      udp: { ports: [], bind_ports: [] }  # No UDP sends or binds on ABI 10.
-  dev:
-    description: project work with toolchains, and TCP to git and package registries
-    view: false
+# Layers to apply over the selected profile, in order: a profile and a few narrow
+# pieces of policy, such as `sandbox_layer: [ssh]`.
+sandbox_layer: []
+# The layers. A layer is a narrow, named piece of sandbox policy that a profile
+# lists in `layers`, or that `sandbox_layer` adds to the selected profile. The
+# layers of a profile apply in order before its own keys, which replace theirs;
+# those of `sandbox_layer` apply last. A later layer wins for the same path or port:
+#   deny:      paths to deny; drops the allows of each path and below.
+#   allow:     paths to grant, as in a profile. Lifts a deny of the same path;
+#              a deny of a directory above it stays.
+#   network:   per protocol, `ports` and `bind_ports` add ports, `drop` and
+#              `bind_drop` remove them, and `only` and `bind_only` set the list.
+#              A protocol that is not restricted stays so unless `only` restricts it.
+#   mounts, expose: add to the lists.
+#   view, list_root: set.
+# A layer may not name `extends`, `home` or `layers`.
+sandbox_layers:
+  runtime:
+    description: hide the host runtime sockets under /run and /var/run
     mounts:
       - { kind: tmpfs, target: /var/run, if_exists: true }
       - { kind: tmpfs, target: /run }
+  scratch:
+    description: private /tmp, /var/tmp and /dev/shm
+    mounts:
       - { kind: tmpfs, target: /tmp }
       - { kind: tmpfs, target: /var/tmp, if_exists: true }
       - { kind: tmpfs, target: /dev/shm, if_exists: true }
-    list_root: true      # A program that changes to / may open and list it.
+  secrets:
+    description: deny the credential locations of the usual tools
     deny:
       - ~/.ssh
       - ~/.aws
@@ -394,7 +380,9 @@ sandbox_profiles:
       - ~/.kube
       - ~/.npmrc
       - ~/.cargo/credentials.toml
-    allow:               # The toolchains and package caches, and the git configuration.
+  toolchains:
+    description: the toolchains and package caches, and the git configuration
+    allow:
       - { path: ~/.cargo/bin, mode: ro }
       - { path: ~/.rustup, mode: ro }
       - { path: ~/.cargo/registry, mode: rw }
@@ -410,9 +398,56 @@ sandbox_profiles:
       - { path: ~/go/bin, mode: ro }
       - { path: ~/.gitconfig, mode: ro }
       - { path: ~/.config/git, mode: ro }
+  registries:
+    description: TCP to git and the package registries, and DNS
     network:
-      tcp: { ports: [80, 443, 9418] }     # git and the package registries.
-      udp: { ports: [53] }                # DNS on ABI 10.
+      tcp: { ports: [80, 443, 9418] }
+      udp: { ports: [53] }               # DNS on ABI 10.
+  offline:
+    description: no TCP connects and no UDP sends
+    network:
+      tcp: { only: [] }
+      udp: { only: [] }
+  ssh:
+    description: TCP to port 22, for git over ssh; the keys stay denied
+    network:
+      tcp: { ports: [22] }
+# The profiles. This sample is the source of `dev`, `lockdown` and `docker`: an arena that
+# has none of them uses these, and one that stores them uses its own. A profile
+# has a description, `extends` (the profile it starts from), `layers`, `deny`, `allow`,
+# `network`, `list_root`, `home` and `view` (the session runs in a view of the project).
+#   deny:                 # Paths excluded from grants; .fyai is excluded.
+#     - secrets           # Paths can be project-relative, absolute, or ~-relative.
+#     - ~/.ssh
+#   allow:                # Additional grants outside the project.
+#     - /opt/toolchain    # String grants read/write access.
+#     - { path: /ro/data, mode: ro }      # Read and execute.
+#     - { path: /src, mode: edit }        # Modify existing files.
+#     - { path: /logs, mode: append }     # Write without truncation.
+#     # Modes: rw (default), ro, edit, append.
+#   network:              # Restrict TCP and UDP independently.
+#     tcp: { ports: [443], bind_ports: [] }
+#     udp: { ports: [], bind_ports: [] } # Omit either protocol to leave it unrestricted.
+# A key that a profile names replaces the key of the profile it extends, except
+# `allow`, which adds to it; the `layers` of the profile apply before its keys.
+# A path may use {{hostname}}, {{os}}, {{arch}} and {{host_specific}}
+# (~/.fyai/hosts/{{hostname}}), so one profile serves hosts that differ.
+sandbox_profiles:
+  lockdown:
+    description: the project and nothing else; no network; the session runs in a view
+    view: true
+    layers: [runtime, scratch]
+    deny: [~/.ssh]       # The secret locations of the platform.
+    allow: []
+    network:
+      tcp: { ports: [], bind_ports: [] }  # No TCP connects or binds.
+      udp: { ports: [], bind_ports: [] }  # No UDP sends or binds on ABI 10.
+  dev:
+    description: project work with toolchains, and TCP to git and package registries
+    view: false
+    list_root: true      # A program that changes to / may open and list it.
+    # `offline` closes the network, and `registries` opens what dev needs.
+    layers: [runtime, scratch, secrets, toolchains, offline, registries]
   docker:
     description: dev with host runtime sockets; the Docker daemon can act outside the sandbox
     extends: dev

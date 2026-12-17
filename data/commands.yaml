@@ -2844,11 +2844,11 @@ commands:
   - command: sandbox
     title: show, list or enter the sandbox profiles
     description: |
-      Show the policy of a sandbox profile, list the profiles, or run a command
-      under one. The profile of the configuration is `sandbox_profile`, and
-      `none` confines nothing; `edit` edits the whole configuration. A profile
-      is defined in `sandbox_profiles`. In a session, `/sandbox` is the setting
-      of the session instead.
+      Show the policy of a sandbox profile, list the profiles and layers, or
+      run a command under one. The profile of the configuration is
+      `sandbox_profile`, and `none` confines nothing; `edit` edits the whole
+      configuration. `sandbox_profiles` defines the profiles, and each one
+      consists of layers of `sandbox_layers`.
     surfaces: [cli]
     default: show
     see_also: [config]
@@ -2858,8 +2858,8 @@ commands:
         title: write the policy of a sandbox profile
         description: |
           Write the policy that PROFILE resolves to as YAML, as a tool gets it:
-          the `extends` chain applied, the placeholders expanded, and the
-          built-in profiles included. Without PROFILE, write that of the
+          the `extends` chain and the layers applied, those of `sandbox_layer`
+          last, the placeholders expanded, and the built-in profiles included. Without PROFILE, write that of the
           configuration. It needs no project; `sandbox profiles` lists the names.
         handler: sandbox_show
         flags: [storage-optional]
@@ -2909,6 +2909,27 @@ commands:
             columns:
               current: {name: "*", format: mark}
               profile: {name: Profile, align: left}
+              description: {name: Description, align: left}
+      - command: layers
+        title: list the sandbox layers
+        description: |
+          List the sandbox layers: the built-in ones and those of
+          `sandbox_layers`. A layer is a narrow piece of policy, such as the
+          network ports of the package registries, that a profile names in
+          `layers` and that `sandbox_layer` adds to the selected profile. The
+          mark and the use column show the layers in force: through the
+          profile, or through `sandbox_layer`.
+        handler: sandbox_layers
+        flags: [storage-optional]
+        render:
+          table:
+            title: Sandbox layers
+            empty: no sandbox layers
+            keys: [current, layer, use, description]
+            columns:
+              current: {name: "*", format: mark}
+              layer: {name: Layer, align: left}
+              use: {name: Use, align: left}
               description: {name: Description, align: left}
       - command: enter
         title: run a command or a shell under a sandbox profile

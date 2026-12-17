@@ -1413,8 +1413,9 @@ properties:
       Define sandbox profiles by name. `dev`, `lockdown` and `docker` are in
       config.yaml.sample, which an arena starts from; one that stores none of
       them uses those of the sample. A profile starts from nothing, or from the
-      profile that `extends` names. A key that it names replaces the key of that
-      profile, except `allow`, which adds to it. A path may
+      profile that `extends` names; then the layers that `layers` names apply.
+      A key that it names replaces the key of that result, except `allow`,
+      which adds to it. A path may
       use `{{hostname}}`, `{{os}}`, `{{arch}}` and `{{host_specific}}`, the
       directory `~/.fyai/hosts/{{hostname}}`, so one profile serves each host.
     additionalProperties:
@@ -1426,6 +1427,15 @@ properties:
         extends:
           type: string
           description: Name the profile that this one starts from.
+        layers:
+          type: array
+          description: >-
+            Name the layers of `sandbox_layers` that apply, in order, over the
+            profile that this one extends, before the other keys of this
+            profile, which replace theirs. A profile that extends this one
+            starts from the result.
+          items:
+            type: string
         view:
           type: boolean
           description: >-
@@ -1622,6 +1632,141 @@ properties:
                 bind_ports:
                   type: array
                   description: Allowed local UDP bind ports.
+                  items: {type: integer, minimum: 1, maximum: 65535}
+  sandbox_layer:
+    x-fyai-model: read
+    x-fyai-complete: sandbox-layer
+    type: array
+    default: []
+    description: >-
+      Name layers of `sandbox_layers` to apply over the profile that
+      `sandbox_profile` selects, in order, after the layers of the profile. A name that no layer has is an error.
+    items:
+      type: string
+  sandbox_layers:
+    x-fyai-model: read
+    type: object
+    description: >-
+      Define sandbox layers by name: narrow pieces of policy that a profile
+      lists in `layers` and that `sandbox_layer` adds to the selected profile.
+      The built-in ones are in config.yaml.sample; a layer of the
+      configuration replaces the built-in one of its name. Layers apply in
+      order and a later one wins for the same path or port. A `deny` drops the
+      allows of its path and below; an `allow` lifts a deny of the same path,
+      while a deny of a directory above it stays. Mounts and exposures add, and
+      a layer sets `view` and `list_root`. A path may use the placeholders of a
+      profile.
+    additionalProperties:
+      type: object
+      properties:
+        description:
+          type: string
+          description: Say what the layer is for; `fyai sandbox layers` lists it.
+        view:
+          type: boolean
+          description: Set whether the session runs in a view of the project.
+        list_root:
+          type: boolean
+          description: Set whether a tool may open and list the directories of the file system.
+        expose:
+          type: array
+          description: Add exposures, as a profile names them.
+          items:
+            type: string
+            enum: [userns]
+        mounts:
+          type: array
+          description: >-
+            Add mounts, as a profile names them. A layer does not add a tmpfs
+            again for a target that a tmpfs already covers.
+          items:
+            type: object
+        deny:
+          type: array
+          description: >-
+            Deny these paths, and drop the allows of each path and of the paths
+            below it.
+          items:
+            type: string
+        allow:
+          type: array
+          description: >-
+            Grant these paths, as a profile does. A deny of the same path is
+            lifted; a deny of a directory above the path stays.
+          items:
+            anyOf:
+              - type: string
+              - type: object
+                required: [path]
+                properties:
+                  path:
+                    type: string
+                  mode:
+                    type: string
+                    enum: [rw, ro, edit, append]
+        network:
+          type: object
+          description: >-
+            Change the port lists of TCP and UDP. `ports` and `bind_ports` add
+            ports to a restricted list; `drop` and `bind_drop` remove ports
+            from it; `only` and `bind_only` set it, which restricts a protocol
+            that was open. A list that is not restricted stays so otherwise.
+          properties:
+            tcp:
+              type: object
+              additionalProperties: false
+              properties:
+                ports:
+                  type: array
+                  description: Add destination ports to a restricted list.
+                  items: {type: integer, minimum: 1, maximum: 65535}
+                drop:
+                  type: array
+                  description: Remove destination ports.
+                  items: {type: integer, minimum: 1, maximum: 65535}
+                only:
+                  type: array
+                  description: Set the destination ports; empty denies connects or sends.
+                  items: {type: integer, minimum: 1, maximum: 65535}
+                bind_ports:
+                  type: array
+                  description: Add local bind ports to a restricted list.
+                  items: {type: integer, minimum: 1, maximum: 65535}
+                bind_drop:
+                  type: array
+                  description: Remove local bind ports.
+                  items: {type: integer, minimum: 1, maximum: 65535}
+                bind_only:
+                  type: array
+                  description: Set the local bind ports; empty denies binds.
+                  items: {type: integer, minimum: 1, maximum: 65535}
+            udp:
+              type: object
+              additionalProperties: false
+              properties:
+                ports:
+                  type: array
+                  description: Add destination ports to a restricted list.
+                  items: {type: integer, minimum: 1, maximum: 65535}
+                drop:
+                  type: array
+                  description: Remove destination ports.
+                  items: {type: integer, minimum: 1, maximum: 65535}
+                only:
+                  type: array
+                  description: Set the destination ports; empty denies connects or sends.
+                  items: {type: integer, minimum: 1, maximum: 65535}
+                bind_ports:
+                  type: array
+                  description: Add local bind ports to a restricted list.
+                  items: {type: integer, minimum: 1, maximum: 65535}
+                bind_drop:
+                  type: array
+                  description: Remove local bind ports.
+                  items: {type: integer, minimum: 1, maximum: 65535}
+                bind_only:
+                  type: array
+                  description: Set the local bind ports; empty denies binds.
                   items: {type: integer, minimum: 1, maximum: 65535}
   sandbox_lockdown:
     x-fyai-model: read

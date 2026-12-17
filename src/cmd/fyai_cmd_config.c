@@ -917,6 +917,61 @@ int fyai_cmd_sandbox_profiles(struct fyai_cmd_call *call, fy_generic *result)
 	return 0;
 }
 
+struct sandbox_layers {
+	struct fy_generic_builder *gb;
+	fy_generic profile;	/* the layers that the profile applies */
+	fy_generic session;	/* those of `sandbox_layer` */
+	fy_generic rows;
+};
+
+static bool sandbox_layer_in(fy_generic seq, const char *name)
+{
+	fy_generic e;
+
+	fy_foreach(e, seq)
+		if (fy_equal(e, name))
+			return true;
+	return false;
+}
+
+static void sandbox_layers_add(void *arg, const char *name, const char *desc)
+{
+	struct sandbox_layers *l = arg;
+	const char *use = sandbox_layer_in(l->session, name) ? "session" :
+			  sandbox_layer_in(l->profile, name) ? "profile" : "";
+
+	l->rows = fy_append(l->gb, l->rows, fy_mapping(l->gb,
+			    "current", (_Bool)!!*use,
+			    "layer", fy_value(l->gb, name),
+			    "use", fy_value(l->gb, use),
+			    "description", fy_value(l->gb, desc ? desc : "")));
+}
+
+/*
+ * The sandbox layers, each with where it applies now: through `sandbox_layer`,
+ * through the profile of the configuration, or not at all. With no profile, the
+ * profile is the one that `sandbox enter` uses, as `sandbox profiles` marks.
+ */
+int fyai_cmd_sandbox_layers(struct fyai_cmd_call *call, fy_generic *result)
+{
+	struct fyai_ctx *ctx = fyai_cmd_call_ctx(call);
+	struct fyai_cfg *cfg = ctx->cfg;
+	struct sandbox_layers list = { .gb = call->gb, .rows = fy_seq_empty };
+	fy_generic policy;
+
+	if (sandbox_config_ready(ctx))
+		return -1;
+	list.session = fy_get(cfg->config_doc, "sandbox_layer", fy_seq_empty);
+	policy = cfg->sandbox;
+	if (!fy_is_mapping(policy))
+		policy = fyai_sandbox_profile_policy(cfg, cfg->config_doc,
+						     sandbox_effective_profile(cfg));
+	list.profile = fy_get(policy, "layers", fy_seq_empty);
+	fyai_sandbox_layer_names(cfg, cfg->config_doc, sandbox_layers_add, &list);
+	*result = list.rows;
+	return 0;
+}
+
 int fyai_cmd_sandbox_enter(struct fyai_cmd_call *call, fy_generic *result)
 {
 	struct fyai_ctx *ctx = fyai_cmd_call_ctx(call);
