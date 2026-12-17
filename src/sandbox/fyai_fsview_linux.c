@@ -496,8 +496,8 @@ static int view_hide_one(const char *path)
 	return mount(NULL, path, NULL, MS_REMOUNT | MS_BIND | MS_RDONLY | flags, NULL);
 }
 
-/* Bind the host path that @fd holds back to @path, read-only, in the tmpfs above it. */
-static int view_reveal_one(int fd, const char *path)
+/* Bind the host path that @fd holds back to @path, in the tmpfs above it. */
+static int view_reveal_one(int fd, const char *path, bool readonly)
 {
 	struct mount_attr attr = { .attr_set = MOUNT_ATTR_RDONLY };
 	char source[64], dir[PATH_MAX];
@@ -526,6 +526,8 @@ static int view_reveal_one(int fd, const char *path)
 	snprintf(source, sizeof(source), "/proc/self/fd/%d", fd);
 	if (mount(source, path, NULL, MS_BIND | MS_REC, NULL))
 		return -1;
+	if (!readonly)
+		return 0;
 	return syscall(SYS_mount_setattr, AT_FDCWD, path, AT_RECURSIVE, &attr, sizeof(attr));
 }
 
@@ -567,7 +569,7 @@ static int view_mount_tmpfs(const struct fyai_sandbox_path *paths, size_t n, con
 		if (fd[i] < 0)
 			continue;
 		if (!rc)
-			rc = view_reveal_one(fd[i], paths[i].path);
+			rc = view_reveal_one(fd[i], paths[i].path, paths[i].mode == FYAI_SB_RO);
 		close(fd[i]);
 	}
 	if (rc)

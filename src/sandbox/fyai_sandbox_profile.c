@@ -340,6 +340,81 @@ static char *reveal_resolve(const char *entry)
 	return path;
 }
 
+/* True when the resolved @path is, or is below, a denied path of @policy. */
+static bool reveal_denied(fy_generic policy, const char *path)
+{
+	fy_generic d;
+	char *given, *deny;
+	bool denied = false;
+
+	fy_foreach(d, fy_get(policy, "deny", fy_invalid)) {
+		given = fyai_sandbox_resolve_path(NULL, fy_castp(&d, ""));
+		deny = given && given[0] == '/' ? realpath(given, NULL) : NULL;
+		denied = deny && fyai_path_beneath(path, deny);
+		free(given);
+		free(deny);
+		if (denied)
+			break;
+	}
+	return denied;
+}
+
+/*
+ * Add to @paths the sources of the bind and overlay mounts of @policy that lie
+ * below a tmpfs. The mounts are made after the tmpfs covers, so each source is
+ * held before them and bound back, as a reveal is. A mount that is left out,
+ * because its target does not exist or its source is denied, reveals nothing.
+ */
+static void reveal_mount_sources(fy_generic policy, struct fyai_sandbox_path *paths,
+				 size_t *np)
+{
+	fy_generic e, v;
+	char *path, *target;
+	const char *src;
+	size_t i, n = *np;
+	bool readonly, found, keep;
+
+	fy_foreach(e, fy_get(policy, "mounts", fy_invalid)) {
+		if (fy_equal(fy_get(e, "kind", fy_invalid), "tmpfs"))
+			continue;
+		v = fy_get(e, "source", fy_invalid);
+		src = fy_castp(&v, "");
+		if (*src != '/' && *src != '~')
+			continue;
+		path = reveal_resolve(src);
+		if (!path)
+			continue;
+		v = fy_get(e, "target", fy_invalid);
+		target = fyai_sandbox_resolve_path(NULL, fy_is_string(v) ? fy_castp(&v, "") : src);
+		keep = target && !access(target, F_OK) && !reveal_denied(policy, path);
+		free(target);
+		found = false;
+		for (i = 0; keep && !found && i < n; i++)
+			found = !paths[i].reveal && paths[i].mode != FYAI_SB_RO &&
+				strcmp(path, paths[i].path) &&
+				fyai_path_beneath(path, paths[i].path);
+		keep = keep && found;
+		/* An overlay only reads its source. */
+		readonly = fy_equal(fy_get(e, "kind", fy_invalid), "overlay") ||
+			   !strcmp(fy_get(e, "mode", "rw"), "ro");
+		for (i = 0; keep && i < n; i++) {
+			if (!paths[i].reveal || strcmp(path, paths[i].path))
+				continue;
+			if (paths[i].source && !readonly)
+				paths[i].mode = FYAI_SB_RW;
+			keep = false;
+		}
+		if (!keep) {
+			free(path);
+			continue;
+		}
+		paths[n++] = (struct fyai_sandbox_path){ .path = path,
+			.mode = readonly ? FYAI_SB_RO : FYAI_SB_RW,
+			.reveal = true, .source = true };
+	}
+	*np = n;
+}
+
 /*
  * Add the reveals of @policy to @paths, after its tmpfs entries. A reveal below
  * a tmpfs is bound back over it. A reveal below a denied directory makes that
@@ -406,7 +481,10 @@ int fyai_sandbox_tmpfs_paths(fy_generic policy, struct fyai_sandbox_path **paths
 	*np = 0;
 	if (!fyai_sandbox_has_tmpfs(policy))
 		return 0;
-	/* A reveal can add itself and the tmpfs of a denied directory. */
+	/*
+	 * A mount can add itself or its source, and a reveal can add itself and
+	 * the tmpfs of a denied directory.
+	 */
 	paths = calloc(fy_len(mounts) + 2 * fy_len(fy_get(policy, "reveal", fy_seq_empty)),
 		       sizeof(*paths));
 	if (!paths)
@@ -453,6 +531,7 @@ int fyai_sandbox_tmpfs_paths(fy_generic policy, struct fyai_sandbox_path **paths
 	}
 	if (reveal_paths(policy, paths, &n))
 		goto err_out;
+	reveal_mount_sources(policy, paths, &n);
 	*pathsp = paths;
 	*np = n;
 	return 0;

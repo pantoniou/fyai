@@ -459,7 +459,8 @@ static int linux_apply(const struct fyai_sandbox_spec *spec)
 	if (fd < 0)
 		return -1;
 	for (i = 0; i < spec->tmpfs_n; i++)
-		if (grant_except(fd, spec->tmpfs[i].path, mode_rights(spec->tmpfs[i].mode, mask),
+		if (!spec->tmpfs[i].source &&
+		    grant_except(fd, spec->tmpfs[i].path, mode_rights(spec->tmpfs[i].mode, mask),
 				 spec->deny, spec->deny_global_n))
 			goto out;
 

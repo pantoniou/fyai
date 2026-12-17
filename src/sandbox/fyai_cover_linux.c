@@ -183,6 +183,16 @@ static char *path_list(const char *const *paths, size_t n)
 	return list;
 }
 
+/* What an entry of a tmpfs list is, in the identity of a holder. */
+static char tmpfs_kind(const struct fyai_sandbox_path *p)
+{
+	if (p->source)
+		return p->mode == FYAI_SB_RO ? 's' : 'S';
+	if (p->reveal)
+		return 'v';
+	return p->mode == FYAI_SB_RO ? 'r' : 'w';
+}
+
 static char *tmpfs_list(const struct fyai_sandbox_path *paths, size_t n)
 {
 	size_t i, len = 1;
@@ -191,7 +201,7 @@ static char *tmpfs_list(const struct fyai_sandbox_path *paths, size_t n)
 	const char *fmt = "%c%llu:%s\n";
 
 	for (i = 0; i < n; i++) {
-		count = snprintf(NULL, 0, fmt, paths[i].reveal ? 'v' : paths[i].mode == FYAI_SB_RO ? 'r' : 'w',
+		count = snprintf(NULL, 0, fmt, tmpfs_kind(&paths[i]),
 				 paths[i].size_bytes, paths[i].path);
 		if (count < 0 || (size_t)count > SIZE_MAX - len)
 			return NULL;
@@ -203,7 +213,7 @@ static char *tmpfs_list(const struct fyai_sandbox_path *paths, size_t n)
 	p = list;
 	for (i = 0; i < n; i++)
 		p += snprintf(p, len - (size_t)(p - list), fmt,
-			      paths[i].reveal ? 'v' : paths[i].mode == FYAI_SB_RO ? 'r' : 'w',
+			      tmpfs_kind(&paths[i]),
 			      paths[i].size_bytes, paths[i].path);
 	*p = '\0';
 	return list;
@@ -476,6 +486,7 @@ static int holder_argv(const char *bwrap, const char *const *paths, size_t n,
 	}
 	for (i = 0; i < tmpfs_n; i++) {
 		if (tmpfs[i].reveal) {
+			reveal_args[0] = tmpfs[i].mode == FYAI_SB_RO ? "--ro-bind" : "--bind";
 			reveal_args[1] = reveal_args[2] = (char *)tmpfs[i].path;
 			memcpy(next, reveal_args, sizeof(reveal_args));
 			next += sizeof(reveal_args) / sizeof(*next);

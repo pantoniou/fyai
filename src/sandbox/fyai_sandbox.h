@@ -85,6 +85,8 @@ struct fyai_sandbox_path {
 	unsigned long long size_bytes; /* tmpfs only; zero selects the default */
 	/* In a tmpfs list: a host path to bind back over the tmpfs above it. */
 	bool reveal;
+	/* A reveal that a mount needs for its source: it grants nothing itself. */
+	bool source;
 };
 
 /* Map a config mode name to an enum; reject unknown names. */
