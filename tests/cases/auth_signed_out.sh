@@ -48,6 +48,25 @@ else
 	assert_stderr_contains 'does not authorize ChatGPT plan usage'
 fi
 
+# A switch to an openai model in the middle of a run, here to the model of a
+# decider, takes the stored login: it must not ask for an API key. A proxy
+# that nobody serves ends the request on this host.
+if [ "${FYAI_TEST_TRANSPORT:-}" != level-b ]; then
+	write_record '{"client_id": "oaiapp_test", "ext_agent_host_id": "urn:uuid:00000000-0000-4000-8000-000000000000", "subject": "s", "access_token": "a", "refresh_token": "r", "id_token": "i", "scope": "openid resource.invoke chatgpt.tokens.use.direct", "expires_at": 4102444800}'
+	run_nokey config set decisions/t '{model: openai/gpt-5.4-mini,
+		options: {yes: {description: affirmative, schema: {type: object}},
+			  no: {description: negative, schema: {type: object}}}}'
+	assert_status 0
+	ANTHROPIC_API_KEY=test https_proxy=http://127.0.0.1:1 no_proxy= NO_PROXY= \
+		run_nokey --set retry/max_attempts=1 \
+		-m anthropic/claude-sonnet-5.5 decide t --input '"hello"'
+	cat "$TEST_DIR/stdout" "$TEST_DIR/stderr" > "$TEST_DIR/switch"
+	grep -q '127.0.0.1\|connect' "$TEST_DIR/switch" ||
+		fail "the switched model did not send a request"
+	! grep -q 'no API key' "$TEST_DIR/switch" ||
+		fail "the switch to openai asked for an API key"
+fi
+
 # An interactive session with the same signed-out state reaches the footer.
 write_record '{"client_id": "oaiapp_test", "registrations": {}}'
 pty_run "$TEST_DIR/pty.out" "$FYAI_BIN" --set display/markdown=true \
