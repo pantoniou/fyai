@@ -1883,7 +1883,7 @@ int fyai_auth_resolve(struct fyai_ctx *ctx)
 		rc = fyai_auth_chatgpt_eligible(cfg, &why);
 		if (!rc && cfg->auth_mode != FYAI_AUTH_API_KEY &&
 		    (want_chatgpt ||
-		     (idle && !fyai_transport_have_credential(ctx->transport, cfg) &&
+		     (!fyai_transport_have_credential(ctx->transport, cfg) &&
 		      fyai_transport_have_source(ctx->transport, FYAI_AUTH_CHATGPT_REF)))) {
 			cfg->api_key_ref = FYAI_AUTH_CHATGPT_REF;
 			goto chatgpt;

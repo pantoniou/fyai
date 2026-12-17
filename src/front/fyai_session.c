@@ -1013,19 +1013,29 @@ static void session_persist_model(struct fyai_ctx *ctx)
 }
 
 /*
- * ChatGPT subscription auth stands in for an API key, but only for the OpenAI
- * provider on the Responses grammar. When a session is already running on it
- * (cfg->chatgpt_auth), or the user pinned it (auth_mode CHATGPT), a switch to
- * another such model must not be rejected for lacking an API key.
+ * ChatGPT subscription auth stands in for an API key, but only for a model that
+ * it can serve. It is usable when the session runs on it, when the user pinned
+ * it, or in auto mode when a login is stored.
  */
-static bool session_chatgpt_capable(const struct fyai_cfg *cfg,
+static bool session_chatgpt_capable(struct fyai_ctx *ctx,
 				    const struct fyai_cfg *tmp)
 {
+	const struct fyai_cfg *cfg = ctx->cfg;
+	const char *why;
+
 	if (!tmp->provider || fy_not_equal(tmp->provider, "openai"))
 		return false;
 	if (!fyai_grammar(tmp)->chatgpt)
 		return false;
-	return cfg->auth_mode == FYAI_AUTH_CHATGPT || cfg->chatgpt_auth;
+	if (cfg->auth_mode == FYAI_AUTH_CHATGPT || cfg->chatgpt_auth)
+		return true;
+	if (cfg->auth_mode != FYAI_AUTH_AUTO ||
+	    fyai_auth_chatgpt_eligible(tmp, &why))
+		return false;
+	if (ctx->transport->client)
+		return fyai_transport_have_source(ctx->transport,
+						  FYAI_AUTH_CHATGPT_REF);
+	return fyai_auth_login_available(ctx->cred);
 }
 
 /*
@@ -1101,7 +1111,7 @@ static int session_model(struct fyai_ctx *ctx, const char *name, bool live,
 	/* Only a live session sends the next request with it. */
 	if (live && (!fyai_cfg_session_mode(cfg) || !persist) &&
 	    !fyai_transport_have_credential(ctx->transport, &tmp) &&
-	    !session_chatgpt_capable(cfg, &tmp)) {
+	    !session_chatgpt_capable(ctx, &tmp)) {
 		fyai_error(ctx, "model: no API key for provider '%s' (set %s%s)",
 			   tmp.provider ? tmp.provider : "?",
 			tmp.provider ? tmp.provider : "PROVIDER",
@@ -1209,7 +1219,7 @@ int fyai_session_api(struct fyai_ctx *ctx, const char *arg, bool live)
 	/* Only a live session sends the next request with it. */
 	if (live && !fyai_cfg_session_mode(cfg) &&
 	    !fyai_transport_have_credential(ctx->transport, &tmp) &&
-	    !session_chatgpt_capable(cfg, &tmp)) {
+	    !session_chatgpt_capable(ctx, &tmp)) {
 		fyai_error(ctx, "api: no API key for provider '%s' (set %s%s)",
 			   tmp.provider ? tmp.provider : "?",
 			tmp.provider ? tmp.provider : "PROVIDER",
