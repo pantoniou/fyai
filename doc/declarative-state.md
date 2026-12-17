@@ -487,6 +487,14 @@ session shows the same panel for a pending proposal, diffed against the
 configuration in force when the user reviews it, not when the model
 presented it.
 
+### Who answers a review
+
+A review is for a person. fyai marks its question `person: true`, as it marks
+the approval question of the `fleet` tool, and a worker refuses to settle such
+a question through `fyai_session_answer`. The model of another session
+(`fleet answer`) and `session answer` use that request. A person answers in
+the session, or at a client that is attached to it.
+
 ### Sub-agents
 
 The settings tool belongs to the session of the user. Its entry has

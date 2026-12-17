@@ -79,6 +79,10 @@
 
 ### Fixed
 
+- **A model could approve an approval of another session.** `fleet answer`
+  and `session answer` settled any open question, including the review of a
+  settings change. An approval is now answered only in its session.
+
 - **DNS in the sandbox.** The `runtime` layer hid the target of
   `/etc/resolv.conf` on hosts where it is a link into `/run`.
 - **SSH in the sandbox.** The `ssh` layer only opened port 22. It now passes
