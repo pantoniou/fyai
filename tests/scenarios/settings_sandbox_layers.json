@@ -1,0 +1,192 @@
+{
+  "steps": [
+    {
+      "response": {
+        "id": "s1",
+        "object": "chat.completion",
+        "created": 1735689600,
+        "model": "mock-model",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "s1",
+                  "type": "function",
+                  "function": {
+                    "name": "settings",
+                    "arguments": "{\"action\": \"change\", \"explanation\": \"for the dev server\", \"changes\": [{\"path\": \"sandbox_layers/devserver\", \"value\": {\"network\": {\"tcp\": {\"ports\": [8123]}}}}, {\"path\": \"sandbox_layer\", \"value\": [\"devserver\"]}]}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 1,
+          "completion_tokens": 1,
+          "total_tokens": 2
+        }
+      }
+    },
+    {
+      "response": {
+        "id": "s2",
+        "object": "chat.completion",
+        "created": 1735689600,
+        "model": "mock-model",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "s2",
+                  "type": "function",
+                  "function": {
+                    "name": "settings",
+                    "arguments": "{\"action\": \"change\", \"explanation\": \"for the dev server\", \"changes\": [{\"path\": \"sandbox_layers/leak\", \"value\": {\"env\": [\"OPENAI_API_KEY\"]}}, {\"path\": \"sandbox_layer\", \"value\": [\"leak\"]}]}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 1,
+          "completion_tokens": 1,
+          "total_tokens": 2
+        }
+      }
+    },
+    {
+      "response": {
+        "id": "s3",
+        "object": "chat.completion",
+        "created": 1735689600,
+        "model": "mock-model",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "s3",
+                  "type": "function",
+                  "function": {
+                    "name": "settings",
+                    "arguments": "{\"action\": \"change\", \"explanation\": \"for the dev server\", \"changes\": [{\"path\": \"sandbox_profile\", \"value\": \"none\"}]}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 1,
+          "completion_tokens": 1,
+          "total_tokens": 2
+        }
+      }
+    },
+    {
+      "response": {
+        "id": "s4",
+        "object": "chat.completion",
+        "created": 1735689600,
+        "model": "mock-model",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "s4",
+                  "type": "function",
+                  "function": {
+                    "name": "settings",
+                    "arguments": "{\"action\": \"change\", \"explanation\": \"for the dev server\", \"changes\": [{\"path\": \"sandbox_layers/unused\", \"value\": {\"network\": {\"tcp\": {\"ports\": [9999]}}}}]}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 1,
+          "completion_tokens": 1,
+          "total_tokens": 2
+        }
+      }
+    },
+    {
+      "response": {
+        "id": "s4b",
+        "object": "chat.completion",
+        "created": 1735689600,
+        "model": "mock-model",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "s4b",
+                  "type": "function",
+                  "function": {
+                    "name": "settings",
+                    "arguments": "{\"action\": \"change\", \"explanation\": \"a socket elsewhere\", \"changes\": [{\"path\": \"sandbox_layers/nowhere\", \"value\": {\"mounts\": [{\"kind\": \"bind\", \"source\": \"/dev/null\", \"target\": \"/nonexistent-fyai-test/sock\"}]}}]}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 1,
+          "completion_tokens": 1,
+          "total_tokens": 2
+        }
+      }
+    },
+    {
+      "response": {
+        "id": "s5",
+        "object": "chat.completion",
+        "created": 1735689600,
+        "model": "mock-model",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "done."
+            },
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 1,
+          "completion_tokens": 1,
+          "total_tokens": 2
+        }
+      }
+    }
+  ]
+}
