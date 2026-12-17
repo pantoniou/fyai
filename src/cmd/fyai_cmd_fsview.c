@@ -3659,8 +3659,8 @@ static fy_generic view_session_restart(struct view_session_link *link, struct fy
 		conflicts = fy_get(result, "conflicts", 0LL);
 		if (conflicts)
 			return fyai_ctl_reply_error(gb, seq, fy_gb_intern_string(gb, fy_sprintfa(
-				"%lld path%s of the session conflict with the project, so the view "
-				"cannot apply cleanly: `/session push` shows them; resolve them first",
+				"the view cannot apply cleanly: %lld path%s of the session conflict "
+				"with the project; `/session push` shows them; resolve them first",
 				conflicts, conflicts == 1 ? "" : "s")));
 	}
 	if (rc)

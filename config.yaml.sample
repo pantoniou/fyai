@@ -318,9 +318,8 @@ builtin_shell: false
 # profile that `sandbox_profile` names. `none` confines nothing; any other name is
 # a profile of `sandbox_profiles` below. Defaults grant read-only system paths and
 # read/write project and temporary paths. Command admission remains separate from
-# filesystem confinement. `/session profile NAME` selects one and restarts the
-# session; `/session dev`, `/session lockdown` and `/session yolo` select `dev`,
-# `lockdown` and `none` and set the other isolation keys too.
+# filesystem confinement. `/session sandbox profile NAME` selects one and restarts the
+# session.
 sandbox_profile: dev
 # How a sandboxed tool hides the arena and the denied paths in a mount namespace:
 # auto (a user namespace of the tool, else a holder that bubblewrap starts), userns,
@@ -341,7 +340,8 @@ sandbox_scope: exchange
 # SIGKILL ends them. A build server that saves its state needs time.
 sandbox_grace_ms: 5000
 # Layers to apply over the selected profile, in order: a profile and a few narrow
-# pieces of policy, such as `sandbox_layer: [ssh]`.
+# pieces of policy, such as `sandbox_layer: [ssh]`. `/session sandbox layer add NAME` and
+# `/session sandbox layer remove NAME` change it and restart the session.
 sandbox_layer: []
 # The layers. A layer is a narrow, named piece of sandbox policy that a profile
 # lists in `layers`, or that `sandbox_layer` adds to the selected profile. The

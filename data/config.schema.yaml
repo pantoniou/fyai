@@ -1402,9 +1402,7 @@ properties:
       which confines nothing, or a profile of `sandbox_profiles`, built-in or
       your own. `dev` is the default: the project, the toolchains and package
       caches, and TCP to git and the registries. `lockdown` is the project and
-      no network. `/session profile NAME` selects one; `/session dev`,
-      `/session lockdown` and `/session yolo` select `dev`, `lockdown` and
-      `none`. A name that no profile has is an error. The `sandbox` key no
+      no network. `/session sandbox profile NAME` selects one. A name that no profile has is an error. The `sandbox` key no
       longer exists: a configuration that holds it is ignored, with a warning.
   sandbox_profiles:
     x-fyai-model: read
@@ -1423,7 +1421,7 @@ properties:
       properties:
         description:
           type: string
-          description: Say what the profile is for; `/session profile` lists it.
+          description: Say what the profile is for; `/session sandbox profile` lists it.
         extends:
           type: string
           description: Name the profile that this one starts from.
@@ -1440,7 +1438,7 @@ properties:
           type: boolean
           description: >-
             Run the session in a view of the project, where this host can make
-            one. `/session profile` puts the session in a view or takes it out
+            one. `/session sandbox profile` puts the session in a view or takes it out
             of one to match, and the changes of a view go into the project
             first, when none conflicts.
         list_root:
@@ -1656,7 +1654,9 @@ properties:
     default: []
     description: >-
       Name layers of `sandbox_layers` to apply over the profile that
-      `sandbox_profile` selects, in order, after the layers of the profile. A name that no layer has is an error.
+      `sandbox_profile` selects, in order, after the layers of the profile.
+      `/session sandbox layer add` and `/session sandbox layer remove` change it and start the
+      session again. A name that no layer has is an error.
     items:
       type: string
   sandbox_layers:
@@ -1677,7 +1677,7 @@ properties:
       properties:
         description:
           type: string
-          description: Say what the layer is for; `fyai sandbox layers` lists it.
+          description: Say what the layer is for; `/session sandbox layer` lists it.
         view:
           type: boolean
           description: Set whether the session runs in a view of the project.

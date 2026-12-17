@@ -2259,8 +2259,8 @@ a different absolute path, with Seatbelt confinement. Session entry,
 | Option | Description |
 | --- | --- |
 | `--verify` | independently verify copied bytes and hashes serially before publication; default false |
-| `--lockdown` | confine the command as a tool of a session under /session lockdown, for this run only; the same as --profile lockdown; default false |
-| `--profile PROFILE` | confine the command by the named sandbox profile, for this run only, as a tool of a session under /session profile NAME is confined |
+| `--lockdown` | confine the command as a tool of a session under /session sandbox profile lockdown, for this run only; the same as --profile lockdown; default false |
+| `--profile PROFILE` | confine the command by the named sandbox profile, for this run only, as a tool of a session under /session sandbox profile NAME is confined |
 | `--output FORMAT` | write the result as markdown, json, or yaml; see `help output` |
 | `-h`, `--help` | show this help |
 
@@ -2447,13 +2447,15 @@ which TEXT was found, or fail.
 
 show, list or enter the sandbox profiles
 
-**Usage:** `fyai sandbox {apparmor|edit|enter|layers|profiles|show} ...`
+**Usage:** `fyai sandbox {apparmor|edit|enter|layers|policy|profiles|show} ...`
 
 Show the policy of a sandbox profile, list the profiles and layers, or
 run a command under one. The profile of the configuration is
 `sandbox_profile`, and `none` confines nothing; `edit` edits the whole
 configuration. `sandbox_profiles` defines the profiles, and each one
-consists of layers of `sandbox_layers`.
+consists of layers of `sandbox_layers`. In a session, `/session sandbox
+profile` and `/session sandbox layer` change the sandbox of the session
+instead.
 
 
 ### Commands
@@ -2464,8 +2466,9 @@ consists of layers of `sandbox_layers`.
 | `edit` | edit the configuration in an editor |
 | `enter` | run a command or a shell under a sandbox profile |
 | `layers` | list the sandbox layers |
+| `policy` | write the policy of a sandbox profile |
 | `profiles`, `list` | list the sandbox profiles |
-| `show`, `get` | write the policy of a sandbox profile |
+| `show`, `get` | show a sandbox profile as the stack of its layers |
 
 With no command, `show` runs.
 
@@ -2473,11 +2476,37 @@ With no command, `show` runs.
 
 ## fyai sandbox show
 
-write the policy of a sandbox profile
+show a sandbox profile as the stack of its layers
 
 **Usage:** `fyai sandbox show [PROFILE]`
 
 **Aliases:** `get`
+
+Show what each layer of PROFILE does, in the order in which they
+apply, with the layers of `sandbox_layer` last, and then the policy
+that results. Without PROFILE, show that of the configuration. It
+needs no project; `sandbox profiles` lists the names, and `sandbox
+policy` writes the policy as YAML.
+
+
+### Arguments
+
+| Argument | Description |
+| --- | --- |
+| `PROFILE` | the profile to show |
+
+### Options
+
+| Option | Description |
+| --- | --- |
+| `--output FORMAT` | write the result as markdown, json, or yaml; see `help output` |
+| `-h`, `--help` | show this help |
+
+## fyai sandbox policy
+
+write the policy of a sandbox profile
+
+**Usage:** `fyai sandbox policy [PROFILE]`
 
 Write the policy that PROFILE resolves to as YAML, as a tool gets it:
 the `extends` chain and the layers applied, those of `sandbox_layer`
@@ -2555,7 +2584,7 @@ List the sandbox layers: the built-in ones and those of
 network ports of the package registries, that a profile names in
 `layers` and that `sandbox_layer` adds to the selected profile. The
 mark and the use column show the layers in force: through the
-profile, or through `sandbox_layer`.
+profile, or through `sandbox_layer`, which `/session sandbox layer` changes.
 
 
 ### Options
@@ -3858,8 +3887,7 @@ set the isolation of this session and move work between it and the project
 **Usage:** `fyai session {answer|interrupt|kill|list|send} ...`
 
 The isolation of the session. With no subcommand, show the state.
-`lockdown` takes the strongest isolation that this host can enforce, and
-`yolo` takes it all off. A session that runs in a view moves work between
+`sandbox` shows and changes the sandbox of the tools. A session that runs in a view moves work between
 its view and the project: `push` writes its changes into the project, and
 `pull` replaces the view with the project as it is now.
 
@@ -6377,8 +6405,8 @@ a different absolute path, with Seatbelt confinement. Session entry,
 | Option | Description |
 | --- | --- |
 | `--verify` | independently verify copied bytes and hashes serially before publication; default false |
-| `--lockdown` | confine the command as a tool of a session under /session lockdown, for this run only; the same as --profile lockdown; default false |
-| `--profile PROFILE` | confine the command by the named sandbox profile, for this run only, as a tool of a session under /session profile NAME is confined |
+| `--lockdown` | confine the command as a tool of a session under /session sandbox profile lockdown, for this run only; the same as --profile lockdown; default false |
+| `--profile PROFILE` | confine the command by the named sandbox profile, for this run only, as a tool of a session under /session sandbox profile NAME is confined |
 | `-h`, `--help` | show this help |
 
 ## /cast
@@ -8134,11 +8162,10 @@ Commit the current branch and restart fyai on it. Live shells and sub-agents mus
 
 set the isolation of this session and move work between it and the project
 
-**Usage:** `/session {adopt|answer|dev|interrupt|kill|list|lockdown|new|profile|pull|push|send|status|yolo} ...`
+**Usage:** `/session {adopt|answer|interrupt|kill|list|new|pull|push|sandbox|send|status} ...`
 
 The isolation of the session. With no subcommand, show the state.
-`lockdown` takes the strongest isolation that this host can enforce, and
-`yolo` takes it all off. A session that runs in a view moves work between
+`sandbox` shows and changes the sandbox of the tools. A session that runs in a view moves work between
 its view and the project: `push` writes its changes into the project, and
 `pull` replaces the view with the project as it is now.
 
@@ -8149,18 +8176,15 @@ its view and the project: `push` writes its changes into the project, and
 | --- | --- |
 | `adopt` | make a live session a member of this root session |
 | `answer` | answer the question of a live session |
-| `dev` | confine the tools to project work |
 | `interrupt` | interrupt the turn of a live session |
 | `kill` | end a live session |
 | `list`, `ps` | list the live sessions of the project |
-| `lockdown` | take the strongest isolation that this host can enforce |
 | `new` | start a new session with an empty conversation |
-| `profile` | select the sandbox profile of the tools, or list the profiles |
 | `pull` | take the project as it is now into the session |
 | `push` | apply the changes of the session to the project |
+| `sandbox` | show or change the sandbox of this session |
 | `send` | send a message to a session |
 | `status` | show the isolation of this session |
-| `yolo` | take off the isolation of the session |
 
 With no command, `status` runs.
 
@@ -8403,11 +8427,51 @@ to apply what is stored.
 | --- | --- |
 | `-h`, `--help` | show this help |
 
-## /session profile
+## /session sandbox
+
+show or change the sandbox of this session
+
+**Usage:** `/session sandbox {layer|profile|show} ...`
+
+The sandbox of the tools of this session. It is a stack: the profile
+that `sandbox_profile` names, with the layers that it consists of, and
+the layers of `sandbox_layer` on top. With no subcommand, show the
+stack and the policy that results. `profile` selects the profile and
+`layer` adds or removes layers.
+
+
+### Commands
+
+| Command | Description |
+| --- | --- |
+| `layer` | list, add or remove the sandbox layers of the session |
+| `profile` | select the sandbox profile of the tools, or list the profiles |
+| `show` | show the sandbox stack of this session |
+
+With no command, `show` runs.
+
+## /session sandbox show
+
+show the sandbox stack of this session
+
+**Usage:** `/session sandbox show`
+
+Show what each layer of the sandbox of the session does, in the
+order in which they apply, and then the policy that results. A
+later row wins over an earlier one for the same path or port.
+
+
+### Options
+
+| Option | Description |
+| --- | --- |
+| `-h`, `--help` | show this help |
+
+## /session sandbox profile
 
 select the sandbox profile of the tools, or list the profiles
 
-**Usage:** `/session profile [NAME]`
+**Usage:** `/session sandbox profile [NAME]`
 
 Select the sandbox profile that confines the tools, `sandbox_profile`,
 by name. The profile is stored, with the view of the session that it
@@ -8417,9 +8481,9 @@ session that runs in a view is started again by its supervisor, which
 first applies the changes of the view to the project, as `/session
 push` does, and refuses when a path conflicts: nothing changes then. The
 new session runs in a view or outside one as the profile says. The
-credential transport stays as it is, which `/session dev`, `/session
-lockdown` and `/session yolo` also set. With
-no name, list the profiles and mark the current one. `none` confines
+credential transport stays as it is: `agent/transport_isolation`
+or the `transport` layer sets it. The layers of the session are
+removed, except a layer that only turns on the transport. With no name, list the profiles and mark the current one. `none` confines
 nothing; the others are the built-in `dev` and `lockdown` and those of
 `sandbox_profiles`. A profile can use `{{hostname}}`,
 `{{os}}`, `{{arch}}` and `{{host_specific}}` in its paths.
@@ -8437,26 +8501,40 @@ nothing; the others are the built-in `dev` and `lockdown` and those of
 | --- | --- |
 | `-h`, `--help` | show this help |
 
-## /session lockdown
+## /session sandbox layer
 
-take the strongest isolation that this host can enforce
+list, add or remove the sandbox layers of the session
 
-**Usage:** `/session lockdown`
+**Usage:** `/session sandbox layer {add|clear|list|remove} ...`
 
-Set the isolation keys together: `agent/transport_isolation: auto`, so
-the provider credentials stay in a separate process; the lockdown
-sandbox profile, `sandbox_profile: lockdown`, which confines the tools
-by `sandbox_lockdown` whatever `sandbox` says, and by default denies
-`~/.ssh` and all network egress where the kernel can restrict it; and
-`view/isolate_session`, so the session runs in a view
-of the project, made from the project as it is now, where this host
-can make one. A sub-agent then shares the view of the session. The
-views of sub-agents (`agent/isolation`) are not touched: set that key
-yourself. Nothing changes when the transport cannot run here. The session restarts to
-start the transport and the view, as `/reload` does, so live shells
-and sub-agents must finish first. A change of the project that is
-made later is not in the view: `view update session` takes it.
-`/session yolo` goes the other way.
+The layers of `sandbox_layer`, which apply over the sandbox profile
+of the session. A layer is a narrow piece of policy of
+`sandbox_layers`, such as the network ports of the package
+registries; a later one wins for the same path or port. `add`,
+`remove` and `clear` store the list, and the session starts again
+to apply it, as `/session sandbox profile` does, so live shells and
+sub-agents must finish first.
+
+
+### Commands
+
+| Command | Description |
+| --- | --- |
+| `add` | add sandbox layers to the session |
+| `clear` | remove all sandbox layers from the session |
+| `list` | show the layers of the session and those there are |
+| `remove` | remove sandbox layers from the session |
+
+With no command, `list` runs.
+
+## /session sandbox layer list
+
+show the layers of the session and those there are
+
+**Usage:** `/session sandbox layer list`
+
+Show the layers of the session and those there are. `fyai
+sandbox layers` lists them with their descriptions.
 
 
 ### Options
@@ -8465,24 +8543,22 @@ made later is not in the view: `view update session` takes it.
 | --- | --- |
 | `-h`, `--help` | show this help |
 
-## /session dev
+## /session sandbox layer add
 
-confine the tools to project work
+add sandbox layers to the session
 
-**Usage:** `/session dev`
+**Usage:** `/session sandbox layer add NAME...`
 
-Take off the credential transport and the view of the session, as
-`/session yolo` does, but keep the tools in the sandbox:
-`sandbox_profile: dev`, which confines them by its entry in `sandbox_profiles`. A tool
-reads and writes the project, runs the toolchains of the user (Cargo,
-nvm, npm, pnpm, pip, Go), reads the git configuration, connects over
-TCP to ports 80, 443 and 9418 and sends UDP to port 53 where the
-kernel can restrict them. The secret locations of the platform are
-denied, and PATH keeps only the directories that the tools can reach.
-Git over SSH does not work: `~/.ssh` stays denied. This is the
-default profile. The keys are stored, and a session that runs with the
-credential transport or in a view stays so until fyai starts again.
+Add each NAME at the end of the layers of the session, in the
+order given. A layer that the session has already stays where
+it is.
 
+
+### Arguments
+
+| Argument | Description |
+| --- | --- |
+| `NAME` | the layers to add |
 
 ### Options
 
@@ -8490,23 +8566,38 @@ credential transport or in a view stays so until fyai starts again.
 | --- | --- |
 | `-h`, `--help` | show this help |
 
-## /session yolo
+## /session sandbox layer remove
 
-take off the isolation of the session
+remove sandbox layers from the session
 
-**Usage:** `/session yolo`
+**Usage:** `/session sandbox layer remove NAME...`
 
-Turn off the credential transport and the sandbox:
-`agent/transport_isolation: none`, `sandbox_profile: none`, and the view of
-the session, `view/isolate_session`, when it is on. The views of
-sub-agents (`agent/isolation`) are not touched.
-The keys are stored. A session that runs with the credential transport
-or in a view stays so until fyai starts again: the key lives in the
-transport, and a restart of the session could not give it back. Start
-fyai again with the key. The changes of a session in a view are not
-applied: `view apply session` writes them to the project. `/session
-lockdown` goes the other way, and restarts the session to start the
-transport.
+Remove each NAME from the layers of the session. A name that is
+not a layer of the session is an error, and then nothing is
+removed. A layer that the profile itself consists of cannot be
+removed here.
+
+
+### Arguments
+
+| Argument | Description |
+| --- | --- |
+| `NAME` | the layers to remove |
+
+### Options
+
+| Option | Description |
+| --- | --- |
+| `-h`, `--help` | show this help |
+
+## /session sandbox layer clear
+
+remove all sandbox layers from the session
+
+**Usage:** `/session sandbox layer clear`
+
+Remove every layer of the session. The layers that the profile
+consists of stay.
 
 
 ### Options

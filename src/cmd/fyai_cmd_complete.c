@@ -750,6 +750,48 @@ static void kind_sandbox_layer(struct complete_req *r)
 					 sandbox_profile_cand, r);
 }
 
+struct sandbox_layer_filter {
+	struct complete_req *r;
+	bool active;
+};
+
+/* A layer that is, or is not, one of the session, and that the line lacks. */
+static void sandbox_layer_filtered_cand(void *arg, const char *name, const char *desc)
+{
+	struct sandbox_layer_filter *f = arg;
+	fy_generic e;
+	bool active = false;
+	size_t i;
+
+	fy_foreach(e, fy_get(complete_req_ctx(f->r)->cfg->config_doc, "sandbox_layer", fy_seq_empty))
+		active = active || fy_equal(e, name);
+	if (active != f->active)
+		return;
+	for (i = 0; i < f->r->ngiven; i++)
+		if (!strcmp(f->r->given[i], name))
+			return;
+	cand(f->r, name, desc);
+}
+
+static void sandbox_layer_filtered(struct complete_req *r, bool active)
+{
+	struct sandbox_layer_filter f = { .r = r, .active = active };
+
+	if (complete_req_ctx(r))
+		fyai_sandbox_layer_names(complete_req_ctx(r)->cfg, complete_req_ctx(r)->cfg->config_doc,
+					 sandbox_layer_filtered_cand, &f);
+}
+
+static void kind_sandbox_layer_active(struct complete_req *r)
+{
+	sandbox_layer_filtered(r, true);
+}
+
+static void kind_sandbox_layer_inactive(struct complete_req *r)
+{
+	sandbox_layer_filtered(r, false);
+}
+
 static void help_topic_cand(void *arg, const char *value, const char *desc)
 {
 	cand(arg, value, desc);
@@ -794,6 +836,8 @@ static const struct {
 	{ "skill",		kind_skill,		true },
 	{ "sandbox-profile",	kind_sandbox_profile,	true },
 	{ "sandbox-layer",	kind_sandbox_layer,	true },
+	{ "sandbox-layer-active", kind_sandbox_layer_active, true },
+	{ "sandbox-layer-inactive", kind_sandbox_layer_inactive, true },
 	{ "decider",		kind_decider,		true },
 	/* The skills that the user runs as /NAME: asked for by the engine. */
 	{ "user-skill",		complete_skills,	true },

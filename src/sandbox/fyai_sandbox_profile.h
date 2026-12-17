@@ -50,6 +50,13 @@ fy_generic fyai_sandbox_profile_stack(struct fyai_cfg *cfg, fy_generic root,
 const char *fyai_sandbox_profile_transport(struct fyai_cfg *cfg, fy_generic root,
 					   const char *name);
 
+/*
+ * True when the layer @name of @root turns on the credential transport and
+ * does nothing else. A change of profile keeps such a layer of the session.
+ */
+bool fyai_sandbox_layer_transport_only(struct fyai_cfg *cfg, fy_generic root,
+				       const char *name);
+
 bool fyai_sandbox_has_tmpfs(fy_generic policy);
 int fyai_sandbox_tmpfs_paths(fy_generic policy, struct fyai_sandbox_path **pathsp, size_t *np);
 void fyai_sandbox_tmpfs_free(struct fyai_sandbox_path *paths, size_t n);

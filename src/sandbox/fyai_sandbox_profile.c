@@ -977,6 +977,27 @@ const char *fyai_sandbox_profile_transport(struct fyai_cfg *cfg, fy_generic root
 	return level;
 }
 
+bool fyai_sandbox_layer_transport_only(struct fyai_cfg *cfg, fy_generic root,
+				       const char *name)
+{
+	fy_generic layer, key, val;
+	bool transport = false;
+
+	layer = fy_get(fy_get(root, "sandbox_layers", fy_invalid), name, fy_invalid);
+	if (!fy_is_mapping(layer))
+		layer = fy_get(fy_get(profile_sample_doc(cfg), "sandbox_layers", fy_invalid),
+			       name, fy_invalid);
+	if (!fy_is_mapping(layer))
+		return false;
+	fy_foreach_key_value(key, val, layer) {
+		if (fy_equal(key, "transport"))
+			transport = true;
+		else if (!fy_equal(key, "description"))
+			return false;
+	}
+	return transport;
+}
+
 fy_generic fyai_sandbox_profile_policy(struct fyai_cfg *cfg, fy_generic root,
 				       const char *name)
 {

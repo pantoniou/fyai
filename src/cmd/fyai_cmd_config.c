@@ -802,7 +802,287 @@ static int sandbox_named_check(struct fyai_ctx *ctx, const char *name)
  * expanded, and the built-in profiles included. Without a name, the profile of
  * the configuration.
  */
+/* The most items that one cell of the stack table names. */
+#define STACK_CELL_ITEMS	4
+
+static int stack_paths_cell(struct fyai_buf *b, const char *verb, fy_generic seq,
+			    const char *mode)
+{
+	fy_generic e, pv;
+	size_t n = 0;
+	int rc = 0;
+
+	fy_foreach(e, seq) {
+		pv = fy_is_mapping(e) ? fy_get(e, "path", fy_invalid) : e;
+		if (mode && strcmp(fy_is_mapping(e) ? fy_get(e, "mode", "rw") : "rw", mode))
+			continue;
+		if (++n > STACK_CELL_ITEMS)
+			continue;
+		if (n == 1)
+			rc |= fyai_buf_appendf(b, "%s%s", b->len ? "; " : "", verb);
+		rc |= fyai_buf_appendf(b, " `%s`", fy_castp(&pv, ""));
+	}
+	if (n > STACK_CELL_ITEMS)
+		rc |= fyai_buf_appendf(b, " +%zu more", n - STACK_CELL_ITEMS);
+	return rc;
+}
+
+static int stack_ports_cell(struct fyai_buf *b, const char *what, const char *how,
+			    fy_generic seq, bool exact)
+{
+	fy_generic e;
+	int rc;
+
+	if (!fy_is_sequence(seq) || (!exact && fy_empty(seq)))
+		return 0;
+	rc = fyai_buf_appendf(b, "%s%s", b->len ? "; " : "", what);
+	if (exact && fy_empty(seq))
+		return rc | fyai_buf_append(b, " none");
+	if (exact)
+		rc |= fyai_buf_append(b, " only");
+	fy_foreach(e, seq)
+		rc |= fyai_buf_appendf(b, " %s%lld", how, fy_cast(e, 0LL));
+	return rc;
+}
+
+/* What one step of the stack does, as the text of a table cell. */
+static int stack_step_cell(struct fyai_buf *b, fy_generic step)
+{
+	static const char *const modes[] = { "ro", "rw", "edit", "append" };
+	static const char *const protos[] = { "tcp", "udp" };
+	fy_generic spec = fy_get(step, "spec", fy_invalid), e, v, p;
+	bool layer = fy_equal(fy_get(step, "kind", fy_invalid), "layer");
+	char what[32];
+	size_t i;
+	int rc = 0;
+
+	rc |= stack_paths_cell(b, "deny", fy_get(spec, "deny", fy_invalid), NULL);
+	if (!layer && fy_is_sequence(fy_get(spec, "deny", fy_invalid)) &&
+	    fy_empty(fy_get(spec, "deny", fy_invalid)))
+		rc |= fyai_buf_appendf(b, "%sdeny nothing", b->len ? "; " : "");
+	for (i = 0; i < 4; i++)
+		rc |= stack_paths_cell(b, modes[i], fy_get(spec, "allow", fy_invalid),
+				       modes[i]);
+	for (i = 0; i < 2; i++) {
+		p = fy_get(fy_get(spec, "network", fy_invalid), protos[i], fy_invalid);
+		if (!fy_is_mapping(p))
+			continue;
+		if (!layer) {
+			/* The port lists of a profile replace what is below. */
+			rc |= stack_ports_cell(b, protos[i], "", fy_get(p, "ports", fy_invalid), true);
+			snprintf(what, sizeof(what), "%s bind", protos[i]);
+			rc |= stack_ports_cell(b, what, "", fy_get(p, "bind_ports", fy_invalid), true);
+			continue;
+		}
+		rc |= stack_ports_cell(b, protos[i], "", fy_get(p, "only", fy_invalid), true);
+		rc |= stack_ports_cell(b, protos[i], "+", fy_get(p, "ports", fy_invalid), false);
+		rc |= stack_ports_cell(b, protos[i], "-", fy_get(p, "drop", fy_invalid), false);
+		snprintf(what, sizeof(what), "%s bind", protos[i]);
+		rc |= stack_ports_cell(b, what, "", fy_get(p, "bind_only", fy_invalid), true);
+		rc |= stack_ports_cell(b, what, "+", fy_get(p, "bind_ports", fy_invalid), false);
+		rc |= stack_ports_cell(b, what, "-", fy_get(p, "bind_drop", fy_invalid), false);
+	}
+	v = fy_get(spec, "mounts", fy_invalid);
+	if (!layer && fy_is_sequence(v) && fy_empty(v))
+		rc |= fyai_buf_appendf(b, "%sno mounts", b->len ? "; " : "");
+	i = 0;
+	fy_foreach(e, v) {
+		if (fy_equal(fy_get(e, "kind", fy_invalid), "tmpfs")) {
+			rc |= fyai_buf_appendf(b, "%s `%s`", i ? "" :
+					      b->len ? "; private" : "private",
+					      fy_get(e, "target", "?"));
+			i++;
+		}
+	}
+	i = 0;
+	fy_foreach(e, v) {
+		if (!fy_equal(fy_get(e, "kind", fy_invalid), "tmpfs")) {
+			rc |= fyai_buf_appendf(b, "%s `%s`", i ? "" :
+					      b->len ? "; mount" : "mount",
+					      fy_get(e, "target", fy_get(e, "source", "?")));
+			i++;
+		}
+	}
+	rc |= stack_paths_cell(b, "reveal", fy_get(spec, "reveal", fy_invalid), NULL);
+	rc |= stack_paths_cell(b, "env", fy_get(spec, "env", fy_invalid), NULL);
+	v = fy_get(spec, "transport", fy_invalid);
+	if (fy_is_string(v))
+		rc |= fyai_buf_appendf(b, "%scredential transport %s", b->len ? "; " : "",
+				       fy_castp(&v, ""));
+	fy_foreach(e, fy_get(spec, "expose", fy_invalid))
+		rc |= fyai_buf_appendf(b, "%sexpose %s", b->len ? "; " : "", fy_castp(&e, ""));
+	v = fy_get(spec, "home", fy_invalid);
+	if (fy_is_mapping(v) && fy_get(v, "private", false))
+		rc |= fyai_buf_appendf(b, "%sprivate home", b->len ? "; " : "");
+	v = fy_get(spec, "view", fy_invalid);
+	if (fy_is_bool(v))
+		rc |= fyai_buf_appendf(b, "%ssession %s a view", b->len ? "; " : "",
+				      fy_cast(v, (_Bool)false) ? "in" : "not in");
+	v = fy_get(spec, "list_root", fy_invalid);
+	if (fy_is_bool(v))
+		rc |= fyai_buf_appendf(b, "%s%s list `/`", b->len ? "; " : "",
+				      fy_cast(v, (_Bool)false) ? "may" : "may not");
+	if (!b->len)
+		rc |= fyai_buf_append(b, "-");
+	return rc;
+}
+
+static int stack_effective_paths(struct fyai_buf *b, const char *label, fy_generic seq,
+				 const char *mode)
+{
+	fy_generic e, pv;
+	size_t n = 0;
+	int rc = 0;
+
+	fy_foreach(e, seq) {
+		pv = fy_is_mapping(e) ? fy_get(e, "path", fy_invalid) : e;
+		if (mode && strcmp(fy_is_mapping(e) ? fy_get(e, "mode", "rw") : "rw", mode))
+			continue;
+		if (!n++)
+			rc |= fyai_buf_appendf(b, "- **%s:**", label);
+		rc |= fyai_buf_appendf(b, " `%s`", fy_castp(&pv, ""));
+	}
+	if (n)
+		rc |= fyai_buf_append(b, "\n");
+	return rc;
+}
+
+static int stack_effective_ports(struct fyai_buf *b, const char *label, fy_generic seq,
+				 bool enforced)
+{
+	fy_generic e;
+	int rc;
+
+	rc = fyai_buf_appendf(b, "- **%s:**", label);
+	if (!fy_is_sequence(seq))
+		return rc | fyai_buf_append(b, " open\n");
+	if (fy_empty(seq))
+		rc |= fyai_buf_append(b, " none");
+	fy_foreach(e, seq)
+		rc |= fyai_buf_appendf(b, " %lld", fy_cast(e, 0LL));
+	return rc | fyai_buf_appendf(b, "%s\n", enforced ? "" :
+				    " (not enforced by this kernel: it is open)");
+}
+
+/*
+ * The sandbox of profile @name under the configuration @root, for a person: the
+ * stack in the order in which it applies, then the policy that results.
+ * @result gets `report`, the Markdown, and the same as data.
+ */
+static int sandbox_stack_report(struct fyai_cmd_call *call, fy_generic root,
+				const char *name, fy_generic *result)
+{
+	static const struct { const char *mode, *label; } modes[] = {
+		{ "rw", "read-write" }, { "ro", "read-only" },
+		{ "edit", "edit only" }, { "append", "append only" },
+	};
+	struct fyai_ctx *ctx = fyai_cmd_call_ctx(call);
+	struct fyai_cfg *cfg = ctx->cfg;
+	struct fyai_buf b = {0}, cell = {0};
+	const char *transport;
+	fy_generic policy, steps = fy_seq_empty, step, net, tcp, udp, e;
+	bool none = !strcmp(name, FYAI_SANDBOX_PROFILE_NONE), first = true;
+	size_t i, n = 0;
+	int rc;
+
+	if (none) {
+		rc = fyai_buf_append(&b, "**Sandbox: none.** Nothing confines the tools.\n");
+		transport = fyai_sandbox_profile_transport(cfg, root, NULL);
+		if (transport)
+			rc |= fyai_buf_appendf(&b, "\nThe layers of the session turn on the "
+					       "credential transport (%s).\n", transport);
+		fyai_error_check(ctx, !rc, err_out, "sandbox: out of memory");
+		policy = fy_mapping(call->gb, "enabled", false);
+		goto done;
+	}
+	policy = fyai_sandbox_profile_policy(cfg, root, name);
+	if (fy_is_invalid(policy))
+		goto err_out;
+	steps = fyai_sandbox_profile_stack(cfg, root, name);
+	rc = fyai_buf_appendf(&b, "**Sandbox: %s", name);
+	fy_foreach(e, fy_get(root, "sandbox_layer", fy_invalid))
+		rc |= fyai_buf_appendf(&b, " + %s", fy_castp(&e, ""));
+	rc |= fyai_buf_append(&b, "**\n\nThe rows apply from the top down; a later "
+			      "row wins for the same path or port.\n\n"
+			      "| # | Layer | From | Does |\n|--:|:--|:--|:--|\n");
+	fy_foreach(step, steps) {
+		cell.len = 0;
+		rc |= stack_step_cell(&cell, step);
+		fyai_error_check(ctx, !rc && cell.data, err_out, "sandbox: out of memory");
+		n++;
+		rc |= fyai_buf_appendf(&b, "| %zu | %s | %s | %s |\n", n,
+				      fy_equal(fy_get(step, "kind", fy_invalid), "layer") ?
+				      fy_get(step, "name", "") : "*(own keys)*",
+				      fy_get(step, "from", ""), cell.data);
+	}
+	rc |= fyai_buf_append(&b, "\n**Result**\n\n"
+			      "- **project:** read-write, without `.fyai`\n");
+	rc |= stack_effective_paths(&b, "denied", fy_get(policy, "deny", fy_invalid), NULL);
+	for (i = 0; i < 4; i++)
+		rc |= stack_effective_paths(&b, modes[i].label,
+					    fy_get(policy, "allow", fy_invalid), modes[i].mode);
+	fy_foreach(e, fy_get(policy, "mounts", fy_invalid)) {
+		if (!fy_equal(fy_get(e, "kind", fy_invalid), "tmpfs"))
+			continue;
+		rc |= fyai_buf_appendf(&b, "%s `%s`", first ? "- **private:**" : "",
+				      fy_get(e, "target", "?"));
+		first = false;
+	}
+	if (!first)
+		rc |= fyai_buf_append(&b, "\n");
+	rc |= stack_effective_paths(&b, "revealed", fy_get(policy, "reveal", fy_invalid), NULL);
+	rc |= stack_effective_paths(&b, "environment", fy_get(policy, "env", fy_invalid), NULL);
+	net = fy_get(policy, "network", fy_invalid);
+	tcp = fy_get(net, "tcp", fy_invalid);
+	udp = fy_get(net, "udp", fy_invalid);
+	rc |= stack_effective_ports(&b, "TCP connect", fy_get(tcp, "ports", fy_invalid),
+				    fyai_sandbox_net_restrictable(-1));
+	if (fy_is_valid(fy_get(tcp, "bind_ports", fy_invalid)))
+		rc |= stack_effective_ports(&b, "TCP listen", fy_get(tcp, "bind_ports", fy_invalid),
+					    fyai_sandbox_net_restrictable(-1));
+	rc |= stack_effective_ports(&b, "UDP send", fy_get(udp, "ports", fy_invalid),
+				    !fyai_sandbox_udp_open(udp));
+	transport = fyai_sandbox_profile_transport(cfg, root, name);
+	if (transport)
+		rc |= fyai_buf_appendf(&b, "- **credential transport:** %s\n", transport);
+	if (fy_get(policy, "view", false))
+		rc |= fyai_buf_append(&b, "- **view:** the session runs in a view of the project\n");
+	fyai_error_check(ctx, !rc, err_out, "sandbox: out of memory");
+done:
+	*result = fy_mapping(call->gb, "profile", name, "stack", steps,
+			     "policy", policy, "report", b.data);
+	fyai_buf_free(&cell);
+	fyai_buf_free(&b);
+	return 0;
+err_out:
+	fyai_buf_free(&cell);
+	fyai_buf_free(&b);
+	return -1;
+}
+
+int fyai_cmd_session_sandbox_show(struct fyai_cmd_call *call, fy_generic *result)
+{
+	struct fyai_cfg *cfg = fyai_cmd_call_ctx(call)->cfg;
+
+	return sandbox_stack_report(call, cfg->config_doc,
+				    cfg->enable_sandbox && cfg->sandbox_profile ?
+				    cfg->sandbox_profile : FYAI_SANDBOX_PROFILE_NONE, result);
+}
+
 int fyai_cmd_sandbox_show(struct fyai_cmd_call *call, fy_generic *result)
+{
+	struct fyai_ctx *ctx = fyai_cmd_call_ctx(call);
+	const char *name = fyai_cmd_arg_str(call, "profile");
+
+	if (sandbox_config_ready(ctx))
+		return -1;
+	if (!name)
+		name = ctx->cfg->sandbox_profile ? ctx->cfg->sandbox_profile :
+						   FYAI_SANDBOX_PROFILE_NONE;
+	return sandbox_stack_report(call, ctx->cfg->config_doc, name, result);
+}
+
+int fyai_cmd_sandbox_policy(struct fyai_cmd_call *call, fy_generic *result)
 {
 	struct fyai_ctx *ctx = fyai_cmd_call_ctx(call);
 	const char *name = fyai_cmd_arg_str(call, "profile");
@@ -1193,9 +1473,8 @@ err:
 }
 
 /*
- * /session lockdown and /session yolo set a group of isolation keys at once. A session-scoped
- * key goes into the session layer, any other key is stored, as for a setting.
- * Values are YAML flow documents.
+ * The session commands store isolation keys. A session-scoped key goes into the
+ * session layer, any other key is stored, as for a setting.
  */
 static int preset_set(struct fyai_cmd_call *call, const char *key, const char *text)
 {
@@ -1253,6 +1532,44 @@ static int preset_commit(struct fyai_cmd_call *call, bool in_view)
 	return config_changed(call);
 }
 
+/*
+ * What a change of the profile or the layers to the configuration @root, with
+ * the profile @profile, does to the credential transport. A restart of the
+ * session applies the change, with two exceptions, which @note names: it does
+ * not end a live transport, and a session that stays in a view (@stays) cannot
+ * start one. Return -1 when the change needs a transport that cannot run here.
+ * It changes nothing.
+ */
+static int preset_transport(struct fyai_cmd_call *call, fy_generic root,
+			    const char *profile, bool stays, const char **note)
+{
+	struct fyai_ctx *ctx = fyai_cmd_call_ctx(call);
+	struct fyai_cfg *cfg = ctx->cfg;
+	const char *key = cfg->agent_transport_isolation;
+	bool want, have = ctx->transport->client != NULL;
+	int rc;
+
+	*note = NULL;
+	if (profile && !strcmp(profile, FYAI_SANDBOX_PROFILE_NONE))
+		profile = NULL;
+	want = (key && strcmp(key, "none")) ||
+	       fyai_sandbox_profile_transport(cfg, root, profile) != NULL;
+	if (want == have)
+		return 0;
+	if (!want) {
+		*note = "restarting; the credential transport holds the key of this "
+			"session, so it stays on until fyai starts again";
+		return 0;
+	}
+	rc = fyai_transport_preflight(ctx->transport);
+	if (rc)
+		return -1;
+	if (stays)
+		*note = "restarting; this session runs in a view, so the credential "
+			"transport starts when fyai starts again";
+	return 0;
+}
+
 /* Where sub-agents run: in the view of the session, or as `agent/isolation` says. */
 static const char *preset_agents(struct fyai_ctx *ctx, bool session_view)
 {
@@ -1263,120 +1580,6 @@ static const char *preset_agents(struct fyai_ctx *ctx, bool session_view)
 	       "in a view each" : "share the project";
 }
 
-/*
- * The strongest isolation that this host can enforce: the credential
- * transport, the sandbox with no network egress, and a view for the session,
- * which its sub-agents share. The views of sub-agents (`agent/isolation`) stay
- * as the user set them. A session that runs in a view already cannot start
- * the transport itself, and only asks for a restart of fyai. Nothing changes when
- * the transport cannot run.
- */
-int fyai_cmd_lockdown(struct fyai_cmd_call *call, fy_generic *result)
-{
-	struct fyai_ctx *ctx = fyai_cmd_call_ctx(call);
-	bool in_view = preset_in_view(ctx);
-	bool net = fyai_sandbox_net_restrictable(-1);
-	bool was_view = preset_view_session(ctx);
-	bool want_view = fyai_view_session_available(ctx);
-	const char *note = NULL;
-	fy_generic none, policy;
-	int rc;
-
-	if (preset_idle(call) || fyai_transport_preflight(ctx->transport))
-		return -1;
-	/* The profile is stored, so the next image of the session confines its tools too. */
-	rc = preset_set(call, "sandbox_profile", "lockdown");
-	/* A session already in its view keeps it; this host may not make another. */
-	if (!rc && !in_view && want_view != was_view)
-		rc = preset_set(call, "view/isolate_session", want_view ? "true" : "false");
-	if (!rc)
-		rc = preset_set(call, "agent/transport_isolation", "auto");
-	if (rc || preset_commit(call, in_view))
-		return -1;
-	/* The view alone also needs a restart: the transport may be running already. */
-	if (!in_view && !ctx->cfg->reload_branch && want_view != was_view &&
-	    fyai_cmd_reload(call, &none))
-		fyai_warning(ctx, "view/isolate_session is stored; it applies after the next restart");
-	if (in_view)
-		note = "this session runs in a view already: restart fyai to start the "
-		       "credential transport";
-	else if (ctx->cfg->reload_branch)
-		note = want_view ? "restarting to start the credential transport and the "
-				   "view of the session" :
-				   "restarting to start the credential transport";
-	else if (!want_view)
-		note = "no view for the session here: the arena must be in the .fyai "
-		       "directory of the project, the scratch directory outside the "
-		       "project, and user namespaces available";
-	else if (!fyai_sandbox_available())
-		note = "this kernel has no Landlock: the sandbox cannot confine anything";
-	else if (!net)
-		note = "this kernel cannot restrict network egress: it stays open";
-	policy = fy_get(ctx->cfg->sandbox, "network", fy_invalid);
-	*result = fy_mapping(call->gb, "mode", "lockdown",
-			     "transport", "auto",
-			     "sandbox", !net || !fy_is_valid(policy) ? "on" :
-					fy_empty(fy_get(policy, "ports", fy_invalid)) ?
-					"on, no network egress" : "on, network restricted",
-			     "agents", preset_agents(ctx, in_view || want_view));
-	if (note)
-		*result = fy_assoc(call->gb, *result, "note", fy_value(call->gb, note));
-	return 0;
-}
-
-/*
- * Take off the isolation that lockdown added: no transport and no view. The
- * sandbox profile is @profile; the profile `none` confines nothing.
- * A restart cannot end the transport of a live session: the key lived only in
- * the transport, and the next image would start with none. The keys are stored
- * and the transport ends when fyai starts again, with the key of that run.
- */
-static int preset_relax(struct fyai_cmd_call *call, fy_generic *result,
-			const char *profile)
-{
-	struct fyai_ctx *ctx = fyai_cmd_call_ctx(call);
-	bool in_view = preset_in_view(ctx);
-	bool none = !strcmp(profile, FYAI_SANDBOX_PROFILE_NONE);
-	const char *note = NULL;
-	int rc;
-
-	if (preset_idle(call))
-		return -1;
-	rc = preset_set(call, "sandbox_profile", profile);
-	if (!rc && preset_view_session(ctx))
-		rc = preset_set(call, "view/isolate_session", "false");
-	if (!rc)
-		rc = preset_set(call, "agent/transport_isolation", "none");
-	if (rc || preset_commit(call, in_view || ctx->transport->client))
-		return -1;
-	if (ctx->transport->client)
-		note = "the credential transport of this session ends when fyai starts "
-		       "again: start it with the key, from the environment or `fyai auth`";
-	else if (in_view)
-		note = "this session stays in its view until fyai restarts";
-	*result = fy_mapping(call->gb, "mode", none ? "yolo" : "dev", "transport", "none",
-			     "sandbox", none ? "off" : "dev", "agents",
-			     preset_agents(ctx, in_view));
-	if (note)
-		*result = fy_assoc(call->gb, *result, "note", fy_value(call->gb, note));
-	return 0;
-}
-
-/* The opposite of lockdown: no transport, no sandbox and no view. */
-int fyai_cmd_yolo(struct fyai_cmd_call *call, fy_generic *result)
-{
-	return preset_relax(call, result, FYAI_SANDBOX_PROFILE_NONE);
-}
-
-/*
- * The default: no transport and no view, and the tools confined by the dev
- * profile, which lets them do project work.
- */
-int fyai_cmd_dev(struct fyai_cmd_call *call, fy_generic *result)
-{
-	return preset_relax(call, result, "dev");
-}
-
 /* Show the isolation of the session as it runs, and what is stored beyond that. */
 int fyai_cmd_session_status(struct fyai_cmd_call *call, fy_generic *result)
 {
@@ -1384,7 +1587,7 @@ int fyai_cmd_session_status(struct fyai_cmd_call *call, fy_generic *result)
 	struct fyai_cfg *cfg = ctx->cfg;
 	fy_generic net = fy_get(cfg->sandbox, "network", fy_invalid);
 	const char *running = fyai_transport_effective_level(ctx->transport), *name = fyai_view_session_name(ctx);
-	const char *stored = cfg->agent_transport_isolation ? cfg->agent_transport_isolation : "none";
+	const char *stored = fyai_config_transport_isolation(cfg);
 	const char *note = NULL;
 	bool want_view = preset_view_session(ctx), stored_on, running_on, view_on, restricted;
 
@@ -1419,6 +1622,7 @@ struct session_request {
 	struct fyai_event_source *source;
 	bool ends_session;	/* a pull that went through: the supervisor starts a new session */
 	char *revert_profile;	/* the stored values to put back when the supervisor refuses */
+	char *revert_layer;	/* the stored `sandbox_layer`, as a flow sequence */
 	int revert_view;	/* -1: none; else the value of view/isolate_session */
 };
 
@@ -1431,6 +1635,7 @@ static void session_request_cleanup(struct fyai_cmd_call *call)
 	if (r->source)
 		fyai_event_source_remove(r->source);
 	free(r->revert_profile);
+	free(r->revert_layer);
 	free(r);
 	call->priv = NULL;
 }
@@ -1442,6 +1647,9 @@ static void session_request_revert(struct fyai_cmd_call *call, struct session_re
 	    preset_set(call, "sandbox_profile", fy_sprintfa("'%s'", r->revert_profile)))
 		fyai_warning(fyai_cmd_call_ctx(call), "%s: could not put back the sandbox profile '%s'",
 			     call->path, r->revert_profile);
+	if (r->revert_layer && preset_set(call, "sandbox_layer", r->revert_layer))
+		fyai_warning(fyai_cmd_call_ctx(call), "%s: could not put back sandbox_layer %s",
+			     call->path, r->revert_layer);
 	if (r->revert_view >= 0 &&
 	    preset_set(call, "view/isolate_session", r->revert_view ? "true" : "false"))
 		fyai_warning(fyai_cmd_call_ctx(call), "%s: could not put back view/isolate_session", call->path);
@@ -1498,7 +1706,7 @@ static int session_request(struct fyai_cmd_call *call, const char *op, fy_generi
 	int fd = env ? atoi(env) : -1, rc;
 
 	fyai_error_check(ctx, fyai_view_session_name(ctx) && fd > 2 && fcntl(fd, F_GETFD) >= 0, err,
-			 "%s: this session does not run in a view; `/session lockdown` puts it in one",
+			 "%s: this session does not run in a view; `/session sandbox profile lockdown` puts it in one",
 			 call->path);
 	fyai_error_check(ctx, !call->priv, err, "%s: a request is in flight", call->path);
 	r = calloc(1, sizeof(*r));
@@ -1557,14 +1765,27 @@ static void profile_list_add(void *arg, const char *name, const char *desc)
 			     !strcmp(name, l->current) ? " (current)" : ""));
 }
 
+static fy_generic layer_flow(struct fy_generic_builder *gb, fy_generic layers)
+{
+	fy_generic text = fy_value(gb, "["), e;
+	const char *t, *name;
+
+	fy_foreach(e, layers) {
+		t = fy_castp(&text, "");
+		name = fy_castp(&e, "");
+		text = fy_stringf(gb, "%s%s'%s'", t, t[1] ? ", " : "", name);
+	}
+	t = fy_castp(&text, "");
+	return fy_stringf(gb, "%s]", t);
+}
+
 /*
  * Select the sandbox profile of the session by name, or list the profiles. The
  * profile is stored, with the view of the session that it asks for, and the
  * session starts again to apply it. Outside a view the session runs this program
  * again. In a view the supervisor does it: it applies the view to the project
  * first, refuses when a path conflicts, and starts the session again in a view
- * or outside one. The credential transport is not changed: `/session dev`,
- * `/session lockdown` and `/session yolo` set that too.
+ * or outside one. The credential transport is not changed.
  */
 int fyai_cmd_session_profile(struct fyai_cmd_call *call, fy_generic *result)
 {
@@ -1575,19 +1796,36 @@ int fyai_cmd_session_profile(struct fyai_cmd_call *call, fy_generic *result)
 		.current = cfg->sandbox_profile ? cfg->sandbox_profile : FYAI_SANDBOX_PROFILE_NONE };
 	bool in_view = preset_in_view(ctx), was_view = preset_view_session(ctx);
 	bool pview = false, want_view;
-	const char *c, *note = NULL, *old = list.current;
-	fy_generic none, policy;
+	const char *c, *note = NULL, *tnote, *old = list.current;
+	fy_generic none, policy, root, layers, kept, dropped, e, flow;
 	struct session_request *r;
 	int rc;
 
 	list.names = fy_sequence(call->gb);
 	if (name) {
+		/*
+		 * The layers of the session were chosen for the profile it had, and
+		 * one that opens access must not outlive it. The credential
+		 * transport is not such access.
+		 */
+		layers = fy_get(cfg->config_doc, "sandbox_layer", fy_seq_empty);
+		kept = fy_sequence(call->gb);
+		dropped = fy_sequence(call->gb);
+		fy_foreach(e, layers) {
+			if (fyai_sandbox_layer_transport_only(cfg, cfg->config_doc,
+							      fy_castp(&e, "")))
+				kept = fy_append(call->gb, kept, e);
+			else
+				dropped = fy_append(call->gb, dropped, e);
+		}
+		root = fy_assoc(cfg->gb, cfg->config_doc, fy_value(cfg->gb, "sandbox_layer"),
+				fy_value(cfg->gb, kept));
 		for (c = name; *c; c++)
 			fyai_error_check(ctx, isalnum((unsigned char)*c) || *c == '_' ||
 					 *c == '-', err,
 					 "profile: '%s' is not a profile name", name);
 		if (strcmp(name, FYAI_SANDBOX_PROFILE_NONE)) {
-			policy = fyai_sandbox_profile_policy(cfg, cfg->config_doc, name);
+			policy = fyai_sandbox_profile_policy(cfg, root, name);
 			fyai_error_check(ctx, fy_is_valid(policy), err,
 					 "profile: could not select '%s'", name);
 			pview = fy_get(policy, "view", false);
@@ -1598,11 +1836,18 @@ int fyai_cmd_session_profile(struct fyai_cmd_call *call, fy_generic *result)
 			fyai_warning(ctx, "profile '%s' asks for a view of the session, which "
 				     "this host cannot make: the tools are confined, and the "
 				     "session runs in the project", name);
-		if (strcmp(name, old) || want_view != (in_view || was_view)) {
+		if (strcmp(name, old) || want_view != (in_view || was_view) ||
+		    fy_len(dropped)) {
 			/* A restart follows, and it ends the live work. */
-			if (preset_idle(call))
+			if (preset_idle(call) ||
+			    preset_transport(call, root, name,
+					     in_view && want_view, &tnote))
 				return -1;
 			rc = preset_set(call, "sandbox_profile", fy_sprintfa("'%s'", name));
+			if (!rc && fy_len(dropped)) {
+				flow = layer_flow(call->gb, kept);
+				rc = preset_set(call, "sandbox_layer", fy_castp(&flow, ""));
+			}
 			if (!rc && want_view != was_view)
 				rc = preset_set(call, "view/isolate_session",
 						want_view ? "true" : "false");
@@ -1614,13 +1859,22 @@ int fyai_cmd_session_profile(struct fyai_cmd_call *call, fy_generic *result)
 				if (rc == FYAI_CMD_PENDING && (r = call->priv)) {
 					r->revert_profile = strdup(old);
 					r->revert_view = was_view;
+					if (fy_len(dropped)) {
+						flow = layer_flow(call->gb, layers);
+						r->revert_layer = strdup(fy_castp(&flow, ""));
+					}
 				}
 				return rc;
 			}
-			if (fyai_cmd_reload(call, &none))
+			if (!cfg->reload_branch && fyai_cmd_reload(call, &none))
 				fyai_warning(ctx, "sandbox_profile is stored; it applies after the next restart");
 			else
-				note = "restarting to apply the profile";
+				note = tnote ? tnote : "restarting to apply the profile";
+			if (note && fy_len(dropped)) {
+				flow = fyai_skill_join(call->gb, dropped, ", ");
+				note = fy_gb_intern_string(call->gb, fy_sprintfa("%s; removed the "
+					"layers of the session: %s", note, fy_castp(&flow, "")));
+			}
 		}
 		list.current = name;
 	}
@@ -1632,4 +1886,147 @@ int fyai_cmd_session_profile(struct fyai_cmd_call *call, fy_generic *result)
 	return 0;
 err:
 	return -1;
+}
+
+/* The sequence @layers as a YAML flow sequence of quoted names, in @gb. */
+
+static bool layer_listed(fy_generic layers, const char *name)
+{
+	fy_generic e;
+
+	fy_foreach(e, layers)
+		if (fy_equal(e, name))
+			return true;
+	return false;
+}
+
+static void layer_list_add(void *arg, const char *name, const char *desc)
+{
+	struct profile_list *l = arg;
+
+	(void)desc;
+	l->names = fy_append(l->gb, l->names, fy_value(l->gb, name));
+}
+
+enum layer_op {
+	LAYER_LIST,
+	LAYER_ADD,
+	LAYER_REMOVE,
+	LAYER_CLEAR,
+};
+
+/*
+ * List or change the layers of the session, `sandbox_layer`. A change stores
+ * the list and starts the session again, as `/session sandbox profile` does.
+ */
+static int session_layer(struct fyai_cmd_call *call, enum layer_op op,
+			 fy_generic *result)
+{
+	struct fyai_ctx *ctx = fyai_cmd_call_ctx(call);
+	struct fyai_cfg *cfg = ctx->cfg;
+	const char *note = NULL, *name, *tnote;
+	struct profile_list all = { .gb = call->gb, .current = "" };
+	fy_generic old = fy_get(cfg->config_doc, "sandbox_layer", fy_seq_empty);
+	fy_generic names = fy_get(call->args, "names", fy_seq_empty);
+	fy_generic next = fy_sequence(call->gb), e, root, policy, none;
+	fy_generic flow;
+	bool in_view = preset_in_view(ctx), was_view = preset_view_session(ctx);
+	bool pview, want_view;
+	struct session_request *r;
+	int rc;
+
+	if (!fy_is_sequence(old))
+		old = fy_sequence(call->gb);
+	if (op == LAYER_REMOVE) {
+		fy_foreach(name, names)
+			fyai_error_check(ctx, layer_listed(old, name), err,
+					 "layer: '%s' is not a layer of the session", name);
+	}
+	if (op != LAYER_CLEAR) {
+		fy_foreach(e, old)
+			if (op != LAYER_REMOVE || !layer_listed(names, fy_castp(&e, "")))
+				next = fy_append(call->gb, next, e);
+	}
+	if (op == LAYER_ADD) {
+		fy_foreach(name, names)
+			if (!layer_listed(next, name))
+				next = fy_append(call->gb, next, fy_value(call->gb, name));
+	}
+
+	if (op != LAYER_LIST && !fy_equal(next, old)) {
+		/* Compose the new list with the profile before the store. */
+		pview = false;
+		root = fy_assoc(cfg->gb, cfg->config_doc, fy_value(cfg->gb, "sandbox_layer"),
+				fy_value(cfg->gb, next));
+		if (cfg->sandbox_profile) {
+			policy = fyai_sandbox_profile_policy(cfg, root, cfg->sandbox_profile);
+			fyai_error_check(ctx, fy_is_valid(policy), err,
+					 "layer: could not apply the layers to the profile '%s'",
+					 cfg->sandbox_profile);
+			pview = fy_get(policy, "view", false);
+		} else {
+			fyai_warning(ctx, "layer: the session has no sandbox: of the layers, "
+				     "only the credential transport applies until a profile "
+				     "is selected");
+		}
+		want_view = pview && (in_view || fyai_view_session_available(ctx));
+		if (preset_idle(call) ||
+		    preset_transport(call, root, cfg->sandbox_profile,
+				     in_view && want_view, &tnote))
+			return -1;
+		flow = layer_flow(call->gb, next);
+		rc = preset_set(call, "sandbox_layer", fy_castp(&flow, ""));
+		if (!rc && want_view != was_view)
+			rc = preset_set(call, "view/isolate_session", want_view ? "true" : "false");
+		if (rc || preset_commit(call, in_view))
+			return -1;
+		if (in_view) {
+			rc = session_request(call, "restart",
+					     fy_mapping(call->gb, "view", want_view), true);
+			if (rc == FYAI_CMD_PENDING && (r = call->priv)) {
+				flow = layer_flow(call->gb, old);
+				r->revert_layer = strdup(fy_castp(&flow, ""));
+				r->revert_view = was_view;
+			}
+			return rc;
+		}
+		if (!cfg->reload_branch && fyai_cmd_reload(call, &none))
+			fyai_warning(ctx, "sandbox_layer is stored; it applies after the next restart");
+		else
+			note = tnote ? tnote : "restarting to apply the layers";
+	}
+	all.names = fy_sequence(call->gb);
+	fyai_sandbox_layer_names(cfg, cfg->config_doc, layer_list_add, &all);
+	*result = fy_mapping(call->gb,
+			     "layers", op == LAYER_LIST && fy_len(old) ? fyai_skill_join(call->gb, old, ", ") :
+				       op != LAYER_LIST && fy_len(next) ? fyai_skill_join(call->gb, next, ", ") :
+				       fy_value(call->gb, "none"),
+			     "profile", cfg->sandbox_profile ? cfg->sandbox_profile :
+							      FYAI_SANDBOX_PROFILE_NONE,
+			     "available", fyai_skill_join(call->gb, all.names, ", "));
+	if (note)
+		*result = fy_assoc(call->gb, *result, "note", fy_value(call->gb, note));
+	return 0;
+err:
+	return -1;
+}
+
+int fyai_cmd_session_layer_list(struct fyai_cmd_call *call, fy_generic *result)
+{
+	return session_layer(call, LAYER_LIST, result);
+}
+
+int fyai_cmd_session_layer_add(struct fyai_cmd_call *call, fy_generic *result)
+{
+	return session_layer(call, LAYER_ADD, result);
+}
+
+int fyai_cmd_session_layer_remove(struct fyai_cmd_call *call, fy_generic *result)
+{
+	return session_layer(call, LAYER_REMOVE, result);
+}
+
+int fyai_cmd_session_layer_clear(struct fyai_cmd_call *call, fy_generic *result)
+{
+	return session_layer(call, LAYER_CLEAR, result);
 }

@@ -2562,11 +2562,11 @@ commands:
             lockdown:
               type: boolean
               default: false
-              description: confine the command as a tool of a session under /session lockdown, for this run only; the same as --profile lockdown
+              description: confine the command as a tool of a session under /session sandbox profile lockdown, for this run only; the same as --profile lockdown
               x-fyai-long: lockdown
             profile:
               type: string
-              description: confine the command by the named sandbox profile, for this run only, as a tool of a session under /session profile NAME is confined
+              description: confine the command by the named sandbox profile, for this run only, as a tool of a session under /session sandbox profile NAME is confined
               x-fyai-long: profile
               x-fyai-meta: PROFILE
               x-fyai-complete: sandbox-profile
@@ -2848,20 +2848,45 @@ commands:
       run a command under one. The profile of the configuration is
       `sandbox_profile`, and `none` confines nothing; `edit` edits the whole
       configuration. `sandbox_profiles` defines the profiles, and each one
-      consists of layers of `sandbox_layers`.
+      consists of layers of `sandbox_layers`. In a session, `/session sandbox
+      profile` and `/session sandbox layer` change the sandbox of the session
+      instead.
     surfaces: [cli]
     default: show
     see_also: [config]
     commands:
       - command: show
         aliases: [get]
+        title: show a sandbox profile as the stack of its layers
+        description: |
+          Show what each layer of PROFILE does, in the order in which they
+          apply, with the layers of `sandbox_layer` last, and then the policy
+          that results. Without PROFILE, show that of the configuration. It
+          needs no project; `sandbox profiles` lists the names, and `sandbox
+          policy` writes the policy as YAML.
+        handler: sandbox_show
+        flags: [storage-optional]
+        arguments:
+          type: object
+          additionalProperties: false
+          properties:
+            profile:
+              type: string
+              minLength: 1
+              description: the profile to show
+              x-fyai-positional: 0
+              x-fyai-meta: PROFILE
+              x-fyai-complete: sandbox-profile
+        render:
+          markdown: "{report}"
+      - command: policy
         title: write the policy of a sandbox profile
         description: |
           Write the policy that PROFILE resolves to as YAML, as a tool gets it:
           the `extends` chain and the layers applied, those of `sandbox_layer`
           last, the placeholders expanded, and the built-in profiles included. Without PROFILE, write that of the
           configuration. It needs no project; `sandbox profiles` lists the names.
-        handler: sandbox_show
+        handler: sandbox_policy
         flags: [storage-optional]
         arguments:
           type: object
@@ -2918,7 +2943,7 @@ commands:
           network ports of the package registries, that a profile names in
           `layers` and that `sandbox_layer` adds to the selected profile. The
           mark and the use column show the layers in force: through the
-          profile, or through `sandbox_layer`.
+          profile, or through `sandbox_layer`, which `/session sandbox layer` changes.
         handler: sandbox_layers
         flags: [storage-optional]
         render:
@@ -4722,8 +4747,7 @@ commands:
     title: set the isolation of this session and move work between it and the project
     description: |
       The isolation of the session. With no subcommand, show the state.
-      `lockdown` takes the strongest isolation that this host can enforce, and
-      `yolo` takes it all off. A session that runs in a view moves work between
+      `sandbox` shows and changes the sandbox of the tools. A session that runs in a view moves work between
       its view and the project: `push` writes its changes into the project, and
       `pull` replaces the view with the project as it is now.
     surfaces: [cli, session]
@@ -5001,109 +5025,167 @@ commands:
             - "session view: {view}"
             - "{note}"
 
-      - command: profile
-        surfaces: [session]
-        title: select the sandbox profile of the tools, or list the profiles
+      - command: sandbox
+        title: show or change the sandbox of this session
         description: |
-          Select the sandbox profile that confines the tools, `sandbox_profile`,
-          by name. The profile is stored, with the view of the session that it
-          asks for (`view`), and the session starts again to apply it, as
-          `/reload` does, so live shells and sub-agents must finish first. A
-          session that runs in a view is started again by its supervisor, which
-          first applies the changes of the view to the project, as `/session
-          push` does, and refuses when a path conflicts: nothing changes then. The
-          new session runs in a view or outside one as the profile says. The
-          credential transport stays as it is, which `/session dev`, `/session
-          lockdown` and `/session yolo` also set. With
-          no name, list the profiles and mark the current one. `none` confines
-          nothing; the others are the built-in `dev` and `lockdown` and those of
-          `sandbox_profiles`. A profile can use `{{hostname}}`,
-          `{{os}}`, `{{arch}}` and `{{host_specific}}` in its paths.
-        handler: session_profile
-        mode: async
-        while_busy: run
-        arguments:
-          type: object
-          additionalProperties: false
-          properties:
-            name:
-              type: string
-              minLength: 1
-              description: the profile to select
-              x-fyai-positional: 0
-              x-fyai-meta: NAME
-              x-fyai-complete: sandbox-profile
-        render:
-          message:
-            - "sandbox profile: {profile}"
-            - "available: {available}"
-            - "{note}"
+          The sandbox of the tools of this session. It is a stack: the profile
+          that `sandbox_profile` names, with the layers that it consists of, and
+          the layers of `sandbox_layer` on top. With no subcommand, show the
+          stack and the policy that results. `profile` selects the profile and
+          `layer` adds or removes layers.
+        surfaces: [session]
+        default: show
+        fallback: show
+        commands:
+          - command: show
+            title: show the sandbox stack of this session
+            description: |
+              Show what each layer of the sandbox of the session does, in the
+              order in which they apply, and then the policy that results. A
+              later row wins over an earlier one for the same path or port.
+            handler: session_sandbox_show
+            while_busy: run
+            render:
+              markdown: "{report}"
 
-      - command: lockdown
-        surfaces: [session]
-        title: take the strongest isolation that this host can enforce
-        description: |
-          Set the isolation keys together: `agent/transport_isolation: auto`, so
-          the provider credentials stay in a separate process; the lockdown
-          sandbox profile, `sandbox_profile: lockdown`, which confines the tools
-          by `sandbox_lockdown` whatever `sandbox` says, and by default denies
-          `~/.ssh` and all network egress where the kernel can restrict it; and
-          `view/isolate_session`, so the session runs in a view
-          of the project, made from the project as it is now, where this host
-          can make one. A sub-agent then shares the view of the session. The
-          views of sub-agents (`agent/isolation`) are not touched: set that key
-          yourself. Nothing changes when the transport cannot run here. The session restarts to
-          start the transport and the view, as `/reload` does, so live shells
-          and sub-agents must finish first. A change of the project that is
-          made later is not in the view: `view update session` takes it.
-          `/session yolo` goes the other way.
-        handler: lockdown
-        render:
-          message:
-            - "lockdown: credential transport {transport}, sandbox {sandbox}, sub-agents {agents}"
-            - "{note}"
+          - command: profile
+            surfaces: [session]
+            title: select the sandbox profile of the tools, or list the profiles
+            description: |
+              Select the sandbox profile that confines the tools, `sandbox_profile`,
+              by name. The profile is stored, with the view of the session that it
+              asks for (`view`), and the session starts again to apply it, as
+              `/reload` does, so live shells and sub-agents must finish first. A
+              session that runs in a view is started again by its supervisor, which
+              first applies the changes of the view to the project, as `/session
+              push` does, and refuses when a path conflicts: nothing changes then. The
+              new session runs in a view or outside one as the profile says. The
+              credential transport stays as it is: `agent/transport_isolation`
+              or the `transport` layer sets it. The layers of the session are
+              removed, except a layer that only turns on the transport. With no name, list the profiles and mark the current one. `none` confines
+              nothing; the others are the built-in `dev` and `lockdown` and those of
+              `sandbox_profiles`. A profile can use `{{hostname}}`,
+              `{{os}}`, `{{arch}}` and `{{host_specific}}` in its paths.
+            handler: session_profile
+            mode: async
+            while_busy: run
+            arguments:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  description: the profile to select
+                  x-fyai-positional: 0
+                  x-fyai-meta: NAME
+                  x-fyai-complete: sandbox-profile
+            render:
+              message:
+                - "sandbox profile: {profile}"
+                - "available: {available}"
+                - "{note}"
 
-      - command: dev
-        surfaces: [session]
-        title: confine the tools to project work
-        description: |
-          Take off the credential transport and the view of the session, as
-          `/session yolo` does, but keep the tools in the sandbox:
-          `sandbox_profile: dev`, which confines them by its entry in `sandbox_profiles`. A tool
-          reads and writes the project, runs the toolchains of the user (Cargo,
-          nvm, npm, pnpm, pip, Go), reads the git configuration, connects over
-          TCP to ports 80, 443 and 9418 and sends UDP to port 53 where the
-          kernel can restrict them. The secret locations of the platform are
-          denied, and PATH keeps only the directories that the tools can reach.
-          Git over SSH does not work: `~/.ssh` stays denied. This is the
-          default profile. The keys are stored, and a session that runs with the
-          credential transport or in a view stays so until fyai starts again.
-        handler: dev
-        render:
-          message:
-            - "dev: credential transport {transport}, sandbox {sandbox}, sub-agents {agents}"
-            - "{note}"
+          - command: layer
+            title: list, add or remove the sandbox layers of the session
+            description: |
+              The layers of `sandbox_layer`, which apply over the sandbox profile
+              of the session. A layer is a narrow piece of policy of
+              `sandbox_layers`, such as the network ports of the package
+              registries; a later one wins for the same path or port. `add`,
+              `remove` and `clear` store the list, and the session starts again
+              to apply it, as `/session sandbox profile` does, so live shells and
+              sub-agents must finish first.
+            surfaces: [session]
+            default: list
+            fallback: list
+            commands:
+              - command: list
+                title: show the layers of the session and those there are
+                description: |
+                  Show the layers of the session and those there are. `fyai
+                  sandbox layers` lists them with their descriptions.
+                handler: session_layer_list
+                while_busy: run
+                render:
+                  message:
+                    - "sandbox layers: {layers}"
+                    - "profile: {profile}"
+                    - "available: {available}"
 
-      - command: yolo
-        surfaces: [session]
-        title: take off the isolation of the session
-        description: |
-          Turn off the credential transport and the sandbox:
-          `agent/transport_isolation: none`, `sandbox_profile: none`, and the view of
-          the session, `view/isolate_session`, when it is on. The views of
-          sub-agents (`agent/isolation`) are not touched.
-          The keys are stored. A session that runs with the credential transport
-          or in a view stays so until fyai starts again: the key lives in the
-          transport, and a restart of the session could not give it back. Start
-          fyai again with the key. The changes of a session in a view are not
-          applied: `view apply session` writes them to the project. `/session
-          lockdown` goes the other way, and restarts the session to start the
-          transport.
-        handler: yolo
-        render:
-          message:
-            - "yolo: credential transport {transport}, sandbox {sandbox}, sub-agents {agents}"
-            - "{note}"
+              - command: add
+                title: add sandbox layers to the session
+                description: |
+                  Add each NAME at the end of the layers of the session, in the
+                  order given. A layer that the session has already stays where
+                  it is.
+                handler: session_layer_add
+                mode: async
+                while_busy: run
+                arguments:
+                  type: object
+                  required: [names]
+                  additionalProperties: false
+                  properties:
+                    names:
+                      type: array
+                      minItems: 1
+                      items: {type: string, minLength: 1}
+                      description: the layers to add
+                      x-fyai-positional: 0
+                      x-fyai-meta: NAME
+                      x-fyai-complete: sandbox-layer-inactive
+                render:
+                  message:
+                    - "sandbox layers: {layers}"
+                    - "profile: {profile}"
+                    - "available: {available}"
+                    - "{note}"
+
+              - command: remove
+                title: remove sandbox layers from the session
+                description: |
+                  Remove each NAME from the layers of the session. A name that is
+                  not a layer of the session is an error, and then nothing is
+                  removed. A layer that the profile itself consists of cannot be
+                  removed here.
+                handler: session_layer_remove
+                mode: async
+                while_busy: run
+                arguments:
+                  type: object
+                  required: [names]
+                  additionalProperties: false
+                  properties:
+                    names:
+                      type: array
+                      minItems: 1
+                      items: {type: string, minLength: 1}
+                      description: the layers to remove
+                      x-fyai-positional: 0
+                      x-fyai-meta: NAME
+                      x-fyai-complete: sandbox-layer-active
+                render:
+                  message:
+                    - "sandbox layers: {layers}"
+                    - "profile: {profile}"
+                    - "available: {available}"
+                    - "{note}"
+
+              - command: clear
+                title: remove all sandbox layers from the session
+                description: |
+                  Remove every layer of the session. The layers that the profile
+                  consists of stay.
+                handler: session_layer_clear
+                mode: async
+                while_busy: run
+                render:
+                  message:
+                    - "sandbox layers: {layers}"
+                    - "profile: {profile}"
+                    - "available: {available}"
+                    - "{note}"
 
   - command: fleet
     title: the projects and sessions under the root project
