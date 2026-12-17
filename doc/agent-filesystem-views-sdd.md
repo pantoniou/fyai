@@ -1790,7 +1790,7 @@ child. A forked child keeps the same paths in its configuration structure.
 These paths are invocation state and do not enter stored configuration. No
 environment variable selects the view or its arena.
 
-**Profiles that carry a view.** A sandbox profile has a `view` setting. `/session
+**Profiles that carry a view.** A sandbox profile has a `view` setting. `/session sandbox
 profile NAME` stores the profile and `view/isolate_session` to match, then starts the
 session again. Outside a view the session runs this program again, as `/reload`
 does, and enters a view when the profile asks for one. A session in a view cannot
@@ -1832,7 +1832,7 @@ the background does not outlive it. A tool in a view keeps the carve-out, becaus
 view hides the arena already. Without user namespaces the carve-out stays.
 
 `view enter --lockdown` runs the command in the view under the lockdown sandbox
-profile, as a tool call of a session under `/session lockdown` runs, for that
+profile, as a tool call of a session under `/session sandbox profile lockdown` runs, for that
 run only. It checks the isolation of such a session by hand. `view enter --profile NAME`
 does the same for any sandbox profile. A profile with `home` or `mounts` stops the run:
 a view does not support those mounts yet.
@@ -2003,14 +2003,14 @@ drops the initial prompt of the first run so that it does not run twice. Under
 credential isolation each start admits a new execution at the transport, and the
 channel of the ended one retires it.
 
-**Moving between lockdown and no isolation.** `/session lockdown` stores
+**Moving between lockdown and no isolation.** `/session sandbox profile lockdown` stores
 `view/isolate_session` where a view for the session can be made (the arena in the
 project, the scratch directory outside it, user namespaces available) and restarts
 the session. The view is made from the project as it is at that moment. A change
 that is made to the project later is not in the view; `view update session` takes
-it. `/session yolo` stores the key off, and a session that runs in a view stays in
-it until fyai starts again; its changes are then not applied, and the notice names
-the commands that review and apply them. `/session push` applies them while the
+it. `/session sandbox profile` with a profile that asks for no view stores the key
+off, and the supervisor applies the changes of the view before it starts the
+session again outside it. `/session push` applies them while the
 session runs, and `/session pull` takes the project into a fresh view (see above).
 `/session` shows the state of both.
 

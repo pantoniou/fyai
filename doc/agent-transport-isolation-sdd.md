@@ -432,10 +432,10 @@ transport nothing for it.
 
 A session in a view with its own PID namespace has no way to switch the
 transport on or off: the transport is started by the first image of the
-invocation and ended by the supervisor. `/session lockdown` from a session that
-runs in a view stores the keys and asks for a restart of fyai; `/session yolo`
-from a session that has the transport stores them and the transport ends when
-fyai starts again, because the key lives only in the transport.
+invocation and ended by the supervisor. A change of `agent/transport_isolation`
+to `none`, or the removal of a `transport` layer, takes effect when fyai starts
+again, because the key lives only in the transport. A reload keeps a running
+transport, whatever the configuration says.
 
 ## 4. Admission, authority, and containment
 
@@ -958,34 +958,18 @@ token to the public Responses endpoint. The bootstrap names the source and
 asks the transport with `probe`; no image of the run reads the store. A model
 that the login cannot serve returns to the provider's own credential source.
 
-`/session lockdown`, `/session dev` and `/session yolo` set the isolation keys as a
-group, and `/session` shows the state. `lockdown` stores `agent/transport_isolation:
-auto` and `sandbox_profile: lockdown`. A sandbox profile is an entry of the
-`sandbox_profiles` key. `dev` and `lockdown` are in `config.yaml.sample`, so a new
-arena stores them; an arena that stores neither uses those of the sample. The
-`lockdown` profile denies `~/.ssh` and all network egress, when the kernel can
-restrict it, and asks for a view of the session. The legacy key `sandbox_lockdown`
-still changes it. The profile is stored, so the restarted session and its view keep
-it. `dev`, the default profile,
-confines the tools to project work and sets no transport and no view; `/session dev`
-takes the transport and the view off and selects it. `/session profile NAME` selects
-any profile and changes neither the transport nor the credential: it stores the
-profile and the view that it asks for and starts the session again; the views design
-describes the restart of a session in a view. `lockdown` also stores
-`view/isolate_session: true` where a view for the session
-can be made. It first checks that the transport can run: the host, the
-credential, and the endpoint. A session in a view has the transport (section
-3.6). Sub-agents then share the view of the session. `agent/isolation`, which
-gives each sub-agent a view of its own, is not touched by either command: it stays
-as the user set it. Both commands refuse
-while a shell or a sub-agent is live and change nothing in that case.
-`lockdown` restarts the session as `/reload` does, because the bootstrap holds
-the key that the transport needs, and the restart starts the transport and the
-view. `yolo` does not restart a session that has the transport: the transport
-holds the only copy of the key, and the next image would start with none. The
-keys are stored, and the transport and the view end when fyai starts again with
-the key. A session that runs in a view cannot start the transport itself, so
-`lockdown` there stores the keys and asks for a restart of fyai.
+The credential transport and the sandbox are set separately, and `/session` shows
+both. `agent/transport_isolation` selects the transport. `/session sandbox profile
+NAME` selects the sandbox profile: it stores the profile and the view that it asks
+for and starts the session again, and changes neither the transport nor the
+credential. The views design describes the restart of a session in a view.
+
+A sandbox profile is an entry of the `sandbox_profiles` key. `dev` and `lockdown`
+are in `config.yaml.sample`, so a new arena stores them; an arena that stores
+neither uses those of the sample. `dev`, the default, confines the tools to project
+work. The `lockdown` profile denies `~/.ssh` and all network egress, when the kernel
+can restrict it, and asks for a view of the session. The legacy key
+`sandbox_lockdown` still changes it. Sub-agents share the view of the session.
 
 The main process is the only writer of the profile set. Before a model
 request, `fyai_transport_ensure()` checks the configuration generation and

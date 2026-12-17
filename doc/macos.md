@@ -449,6 +449,6 @@ These features need the Linux kernel and are not available on macOS:
   or `--lockdown` (see [Project views](#project-views));
 - the kernel secret store. The Keychain replaces it.
 
-`/session lockdown` takes the strongest isolation that the host can enforce.
+`/session sandbox profile lockdown` takes the strongest sandbox profile.
 On macOS that is less than on Linux: it gives the file sandbox, but it gives no
 network restriction and no view of the session.

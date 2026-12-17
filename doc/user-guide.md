@@ -1528,7 +1528,9 @@ A sandbox policy is a profile of `sandbox_profiles`; `sandbox_profile` names the
 
 ```sh
 fyai sandbox profiles                 # list the profiles
-fyai sandbox show dev                 # the policy that a profile resolves to
+fyai sandbox layers                   # list the layers and those in use
+fyai sandbox show dev                 # what each layer does, and the result
+fyai sandbox policy dev               # the policy that a profile resolves to, as YAML
 fyai sandbox enter -- make            # run a command under a profile
 fyai config set sandbox_profile none  # no sandbox
 ```
@@ -1569,12 +1571,15 @@ A profile has these keys:
 
 | Key | Meaning |
 | --- | --- |
-| `description` | Text for `/session profile`. |
+| `description` | Text for `/session sandbox profile`. |
 | `extends` | The profile to start from, or nothing. |
+| `layers` | Layers of `sandbox_layers` to apply, in order, before the other keys of the profile. |
 | `deny`, `allow`, `network` | As in the policy. `allow` adds to the parent. The other keys replace the parent's. |
 | `view` | `true` runs the session in a view. |
 | `home`, `mounts` | A private home and extra mounts. |
 | `expose` | What the tool needs from the host. Adds to the parent. |
+| `reveal` | Host paths to show, read-only, through a private tmpfs or a denied directory. `$NAME` is the path in a variable. Adds to the parent. Linux only. |
+| `env` | Variables that the tools keep. Adds to the parent. |
 | `list_root` | Lets the tool open and list `/`. `dev` has it. |
 
 `extends` with the name of the profile itself starts from the sample profile of that name. An unknown name, or a cycle of `extends`, is an error.
@@ -1595,6 +1600,56 @@ sandbox_profiles:
 
 The top row of the prompt names the profile (`{sandbox}` in `display/prompt_top`): ` · sandbox dev`, or ` · no sandbox`.
 
+### Layers
+
+A layer is a small, named part of a policy, in `sandbox_layers`. A profile is made from layers. Thus you can add one capability, such as SSH to port 22, without a new profile.
+
+A profile is made in this order:
+
+1. The profile that `extends` names, complete.
+2. The layers of the profile, in order.
+3. The other keys of the profile. A key that it names replaces the key of the layers, except `allow` and `expose`, which add.
+4. The layers of `sandbox_layer`, in order. These apply to the profile that is selected, whatever it is.
+
+A layer applies after the layers before it, so a later layer wins for the same path or port:
+
+| Key | What the layer does |
+| --- | --- |
+| `deny` | Denies each path. It removes the allows of that path and of the paths below it. |
+| `allow` | Grants each path. It removes a deny of the same path. A deny of a directory above the path stays, and fyai shows a warning. |
+| `network.tcp`, `network.udp` | `ports` and `bind_ports` add ports, `drop` and `bind_drop` remove ports, and `only` and `bind_only` set the list. A protocol with no restriction stays so, unless `only` restricts it. |
+| `mounts`, `expose`, `reveal`, `env` | Add to the lists. A second tmpfs for the same target is not added. |
+| `transport` | Turns on the credential transport (`auto`, `level-a` or `level-b`). A layer cannot turn it off. It applies with any profile, `none` included. |
+| `view`, `list_root` | Set the value. |
+
+A layer cannot have `extends`, `home` or `layers`. An unknown layer is an error. A layer of the configuration replaces the built-in layer of the same name.
+
+The built-in layers are `runtime` (hide `/run` and `/var/run`, except the target of `/etc/resolv.conf`), `scratch` (private `/tmp`, `/var/tmp` and `/dev/shm`), `secrets` (deny the credentials of the usual tools), `toolchains` (the toolchains and package caches), `offline` (no TCP connects and no UDP sends), `registries` (TCP to git and the package registries, and DNS) and `ssh` (TCP to port 22, the socket of your ssh agent and `~/.ssh/known_hosts`; see below). `dev` is `[runtime, scratch, secrets, toolchains, offline, registries]` with `list_root`. `lockdown` is `[runtime, scratch]` with its own keys.
+
+```yaml
+sandbox_layers:
+  dev-server:
+    description: a local development server on port 3000
+    network:
+      tcp: { ports: [3000] }
+sandbox_layer: [ssh, dev-server]
+```
+
+`fyai sandbox layers` lists the layers and shows which are in use. `fyai sandbox show`, and `/session sandbox` in a session, show the stack and the result.
+
+To give the tools a host path that a layer hides, such as the socket of a daemon under `/run`, use `reveal`. It shows the path where it is, read-only, and nothing else of the directory. To show it at another path, use a bind in `mounts`: the source may be below a private tmpfs, and the target must exist. A tool that reaches a daemon can do what the daemon can do, outside the sandbox.
+
+```yaml
+sandbox_layers:
+  my-daemon:
+    description: the socket of my daemon
+    reveal: [/run/my-daemon.sock]
+```
+
+With the `ssh` layer the private keys stay hidden: `~/.ssh` contains only `known_hosts`. **A tool can sign with any key that your agent holds while the layer is on.** The layer also replaces `/etc/ssh/ssh_config.d` with an empty directory, because ssh refuses the files of root as a user namespace shows them.
+
+An arena stores the built-in layers that it was created with. Run `fyai config delete sandbox_layers` to use those of the current fyai.
+
 ### Built-in profiles
 
 | Profile | What it is |
@@ -1610,7 +1665,7 @@ On Linux, `dev`, `lockdown`, and profiles that extend them hide the host `/run` 
 
 On Linux, `dev`, `lockdown`, and `docker` also give tools private writable `/tmp`, `/var/tmp`, and `/dev/shm` mounts. The last two are covered only if present. Host files and sockets in those directories are not shared. If a sandboxed command needs the original project path, keep the project outside the covered directories or run it in a project view. A stored profile with an explicit `mounts` list keeps that list; add the scratch entries from the sample if needed.
 
-Use `/session profile docker` to opt in to the standard local Docker socket (`/var/run/docker.sock`). Docker must already be running, and your user must have permission to connect. **This profile also exposes other host sockets under `/run`. The Docker daemon can act outside fyai's sandbox, so do not use this profile for untrusted work.**
+Use `/session sandbox profile docker` to opt in to the standard local Docker socket (`/var/run/docker.sock`). Docker must already be running, and your user must have permission to connect. **This profile also exposes other host sockets under `/run`. The Docker daemon can act outside fyai's sandbox, so do not use this profile for untrusted work.**
 
 `dev` reads and writes the project, runs the toolchains of the user and reads the git configuration.
 
@@ -1636,9 +1691,10 @@ sandbox_lockdown:
 
 ### Switching profiles in a session
 
-- `/session profile` lists the profiles and marks the current one.
-- `/session profile NAME` stores the profile and its `view` setting and restarts the session, as `/reload` does. Live shells and sub-agents must finish first.
-- `/session dev`, `/session lockdown` and `/session yolo` select `dev`, `lockdown` and `none`. They also set the credential transport and the view (chapter 9).
+- `/session sandbox profile` lists the profiles and marks the current one.
+- `/session sandbox profile NAME` stores the profile and its `view` setting and restarts the session, as `/reload` does. Live shells and sub-agents must finish first.
+- Selecting a profile removes the layers of the session, so that a layer such as `ssh` does not stay open under `lockdown`. A layer that only turns on the credential transport stays. Add the other layers again after the profile.
+- `/session sandbox layer` shows the layers of the session. `/session sandbox layer add NAME...` adds layers, `/session sandbox layer remove NAME...` removes them, and `/session sandbox layer clear` removes all. The change is stored in `sandbox_layer` and the session restarts, as for `/session sandbox profile`.
 - A session in a view is restarted by its supervisor, which stays outside the view. The supervisor first applies the changes of the view to the project, as `/session push` does. If a path conflicts, nothing changes and the stored profile is put back.
 - The new session runs in a view or outside one as the profile says. A session outside a view restarts in one for a profile that asks for it.
 - The credential must come from the environment or `fyai auth`, not from `-k`, because the new session has no command line to carry it.
@@ -1874,17 +1930,15 @@ With it on, a separate `fyai transport` process holds the credentials. The sessi
 
 The level that runs today is `level-b`. It installs no filesystem or keyring policy, so a tool of the same user can still reach a key that is stored outside the environment. `doc/agent-transport-isolation-sdd.md` lists the limits. `level-a`, which adds a cgroup v2 boundary, is planned. A level that the host cannot enforce stops the invocation. `/profiles` lists the egress profiles and whether an agent may use them. The status line shows the level as `isolated LEVEL`.
 
-### Session isolation presets
+### Session isolation
 
-`/session` shows the state. Three presets set the isolation keys together.
+`/session` shows the state. The sandbox and the credential transport are set separately.
 
-- `/session dev` is the default. Tools run in a sandbox that allows project work: the project, the toolchains of the user, and TCP to git and the package registries. It denies the secret locations of the platform.
-- `/session lockdown` takes the strongest isolation that the host can enforce. It turns on the credential transport (`auto`), the sandbox with TCP egress restricted (Landlock ABI 4) and UDP egress restricted (ABI 10), and runs the session in a view of the project (`view/isolate_session`) where the host can make one. Sub-agents share that view. `agent/isolation` is yours to set, and the preset does not change it.
-- `/session yolo` turns off the transport, the sandbox and the view of the session.
-
-`lockdown` checks that the transport can run before it changes anything. It refuses while shells or sub-agents are live, and it restarts the session to start the transport and the view. The view is made from the project at that moment. `view update session` brings a later change of the project into it.
-
-`yolo` stores the keys. A session that runs with the transport or in a view keeps them until fyai starts again, because the key lives in the transport and a restart cannot give it back. Review and apply the changes of the view with `view diff` and `view apply`.
+- `/session sandbox profile dev` is the default. Tools run in a sandbox that allows project work: the project, the toolchains of the user, and TCP to git and the package registries. It denies the secret locations of the platform.
+- `/session sandbox profile lockdown` confines the tools with TCP egress restricted (Landlock ABI 4) and UDP egress restricted (ABI 10), and runs the session in a view of the project where the host can make one. Sub-agents share that view. The view is made from the project at that moment. `view update session` brings a later change of the project into it.
+- `/session sandbox profile none` turns off the sandbox.
+- `/session sandbox layer add transport` turns on the credential transport and restarts the session to start it. fyai first checks that the transport can run, and changes nothing if it cannot. `agent/transport_isolation: auto` does the same without a layer.
+- `/session sandbox layer remove transport` restarts the session, but the transport stays on until fyai starts again, because it holds the key. No reload ends a running transport. A session cannot get a transport while it is in a view: it starts when fyai starts again, or when the session leaves the view.
 
 `fyai view enter --lockdown NAME` runs a shell or command in a view as a tool of a lockdown session runs, so you can check its isolation by hand.
 

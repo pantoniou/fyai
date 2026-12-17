@@ -44,7 +44,7 @@ need no support in the validator: the code that reads a document reads them.
 
 | Document | Schema | Stored in | Changed by | Model access today |
 |---|---|---|---|---|
-| Configuration | `data/config.schema.yaml` | branch `store/config`; session layer; `--config` file; `--set` | `config set/delete/import/edit/reset/undo`, setting commands (`/theme`, `/temperature`, ...), `/session lockdown`, `/session yolo` | none through a tool; see [the shell path](#the-shell-path) |
+| Configuration | `data/config.schema.yaml` | branch `store/config`; session layer; `--config` file; `--set` | `config set/delete/import/edit/reset/undo`, setting commands (`/theme`, `/temperature`, ...), `/session sandbox profile`, `/session sandbox layer` | none through a tool; see [the shell path](#the-shell-path) |
 | Provider catalogue | `data/catalog.schema.yaml` (output of scrape-providers) | branch `store/catalog`; `data/catalog.yaml` is the seed | `catalog set/delete/import/edit/reset/update` and model `settings change`, all through `fyai_catalog_commit()` | provider connection fields are excluded from model changes |
 | Commands | `data/command.schema.yaml` | embedded at build time | a build | none |
 | Model tools | wire shape, `doc/tools-yaml.md` | embedded at build time | a build | the model gets the specifications of its tools |

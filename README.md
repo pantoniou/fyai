@@ -112,9 +112,9 @@ composable layers:
   API keys and sends provider requests. The agent, sub-agents, and tool
   commands run with no credentials in their environment.
 
-`/session lockdown` enables the strongest combination the host kernel
-supports. If the host cannot enforce the requested level, `fyai` stops rather
-than silently degrading.
+`/session sandbox profile lockdown` confines the tools to the project, with no
+network and in a view where the host can make one. The credential transport is
+a layer of its own: `/session sandbox layer add transport`.
 
 ### Decision models, events, and servers
 
@@ -269,7 +269,7 @@ and computed diff side by side for your approval.
 
 ### Lockdown
 
-`/session lockdown` confines tools in one step: no credentials, restricted
+`/session sandbox profile lockdown` confines tools in one step: restricted
 network, and filesystem edits isolated in a private project view until
 applied.
 
@@ -348,7 +348,7 @@ Inside an interactive session, slash commands control the session directly:
 
 ```text
 /model claude-sonnet-5      # switch model for subsequent turns
-/session lockdown           # enable maximum host-supported confinement
+/session sandbox profile lockdown   # confine the tools: no network, a project view
 /help                       # list all slash commands
 /<skill>                    # run an imported skill directly
 ```
@@ -478,7 +478,7 @@ background sessions without holding canonical state of its own.
   (`fyai sandbox apparmor` generates the Ubuntu 24.04 AppArmor profile),
   exchange-scoped process cleanup (`list daemons`), and environment/fd
   sanitization before `exec`.
-- **Session presets.** `/session dev`, `/session lockdown`, `/session yolo`,
+- **Session profiles.** `/session sandbox profile dev|lockdown|none|NAME`,
   with `sandbox_on_failure` controlling fail-closed vs. warning behavior.
 - **Project views.** Writable project overlays (OverlayFS on Linux, cloned
   directory on macOS) managed via `fyai view

@@ -51,6 +51,24 @@
   `program_status` shows its message on its live head and in its record, and
   the root's footer is left alone.
 
+- **Sandbox layers.** A layer is a small, named part of a sandbox policy
+  (`sandbox_layers`): paths, ports or mounts. A profile lists its layers in
+  `layers`, and `sandbox_layer` adds layers to the selected profile.
+  Layers apply in order and can widen or narrow: `drop` and `only` remove or
+  set ports. `/session sandbox layer add` and `remove` change the layers of a
+  session, and `fyai sandbox layers` lists them. The built-in `dev` and
+  `lockdown` profiles are made of layers. A layer or a profile can `reveal`
+  host paths through a private tmpfs or a denied directory, and keep variables
+  with `env`.
+- **Profiles and layers.** Selecting a sandbox profile removes the layers of
+  the session.
+- **`/session sandbox`.** Shows the sandbox of the session as a stack of its
+  layers, with the resulting policy, and groups `profile` and `layer`.
+  `/session dev`, `/session lockdown` and `/session yolo` are removed: select a
+  profile with `/session sandbox profile`, and turn on the credential transport
+  with the `transport` layer. `fyai sandbox show` shows the same stack; `fyai
+  sandbox policy` writes the policy as YAML.
+
 ### Changed
 
 - **The inline screen is gone.** `display/screen` takes `primary` or
@@ -60,6 +78,12 @@
   session is no longer written to the terminal a second time.
 
 ### Fixed
+
+- **DNS in the sandbox.** The `runtime` layer hid the target of
+  `/etc/resolv.conf` on hosts where it is a link into `/run`.
+- **SSH in the sandbox.** The `ssh` layer only opened port 22. It now passes
+  the ssh agent and `known_hosts`, and works with system ssh configuration
+  drop-ins.
 
 - The short result under the input goes when a line is submitted, even when
   no frame showed the line in the input first.
