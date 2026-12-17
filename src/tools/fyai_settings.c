@@ -32,8 +32,11 @@
 #include "fyai_config.h"
 #include "fyai_diff.h"
 #include "fyai_event.h"
+#include "fyai_sandbox_profile.h"
 #include "fyai_settings.h"
 #include "fyai_storage.h"
+#include "fyai_tools.h"
+#include "fyai_transport_boot.h"
 #include "fyai_tool_registry.h"
 #include "fyai_ui.h"
 #include "utils.h"
@@ -692,12 +695,219 @@ static const char *settings_diff_block(struct fy_generic_builder *gb,
 					   unified, fence));
 }
 
+/* Whether @path is, or is below, one of the keys that hold sandbox layers. */
+static bool settings_path_is_layers(const char *path)
+{
+	return !strcmp(path, "sandbox_layer") ||
+	       !strncmp(path, "sandbox_layer/", 14) ||
+	       !strcmp(path, "sandbox_layers") ||
+	       !strncmp(path, "sandbox_layers/", 15);
+}
+
+/*
+ * The YAML of what confines the tools under the configuration @doc with the
+ * profile @name: the composed policy, and the credential transport that the
+ * layers ask for. NULL when it does not compose, with the cause in @why.
+ */
+static const char *settings_sandbox_emit(struct settings_walk *w, fy_generic doc,
+					 const char *name, char *why, size_t why_size)
+{
+	struct fyai_ctx *ctx = settings_walk_ctx(w);
+	struct fyai_cfg *cfg = ctx->cfg;
+	fy_generic policy;
+	const char *level;
+	char *cause;
+
+	if (!strcmp(name, FYAI_SANDBOX_PROFILE_NONE)) {
+		policy = fy_mapping(cfg->gb, "enabled", false);
+		name = NULL;
+	} else {
+		policy = fyai_sandbox_profile_policy(cfg, doc, name);
+		if (fy_is_invalid(policy)) {
+			cause = fyai_diag_string(fyai_ctx_diag(ctx));
+			snprintf(why, why_size, "the sandbox profile '%s' would not "
+				 "compose%s%s", name, cause && *cause ? ": " : "",
+				 cause ? cause : "");
+			free(cause);
+			fyai_diag_reset(fyai_ctx_diag(ctx));
+			return NULL;
+		}
+		policy = fy_delete_at_pathstr(cfg->gb, policy, "layers");
+	}
+	level = fyai_sandbox_profile_transport(cfg, doc, name);
+	if (level)
+		policy = fy_assoc(cfg->gb, policy, fy_value(cfg->gb, "credential_transport"),
+				  fy_value(cfg->gb, level));
+	return settings_emit(w->gb, policy);
+}
+
+/* Append to @all the diff of profile @name from @before to @after, if any. */
+static int settings_sandbox_diff_one(struct settings_walk *w, struct fyai_buf *all,
+				     const char *label, fy_generic before,
+				     fy_generic after, const char *name,
+				     char *why, size_t why_size)
+{
+	const char *a, *b;
+	char *part;
+	int rc;
+
+	a = settings_sandbox_emit(w, before, name, why, why_size);
+	b = a ? settings_sandbox_emit(w, after, name, why, why_size) : NULL;
+	if (!b)
+		return -1;
+	if (!strcmp(a, b))
+		return 0;
+	if (fyai_diff_unified(a, strlen(a), b, strlen(b),
+			      fy_sprintfa("a/%s.yaml", label),
+			      fy_sprintfa("b/%s.yaml", label), 2, &part)) {
+		snprintf(why, why_size, "the diff of the sandbox could not be made");
+		return -1;
+	}
+	rc = fyai_buf_append(all, part);
+	free(part);
+	if (rc)
+		snprintf(why, why_size, "the diff of the sandbox could not be kept");
+	return rc;
+}
+
+/*
+ * Refuse a mount of the proposed @layer whose target does not exist: such a
+ * mount is left out when the tool starts, so the user would approve a change
+ * that does nothing. A relative target is left to the run.
+ */
+static int settings_sandbox_mounts_check(fy_generic layer, const char *lname,
+					 char *why, size_t why_size)
+{
+	fy_generic e, v;
+	const char *target;
+	char *path;
+	bool missing;
+
+	fy_foreach(e, fy_get(layer, "mounts", fy_invalid)) {
+		if (fy_equal(fy_get(e, "kind", fy_invalid), "tmpfs"))
+			continue;
+		v = fy_get(e, "target", fy_invalid);
+		if (!fy_is_string(v))
+			v = fy_get(e, "source", fy_invalid);
+		target = fy_castp(&v, "");
+		if (*target != '/' && *target != '~')
+			continue;
+		path = fyai_sandbox_resolve_path(NULL, target);
+		missing = path && access(path, F_OK) && errno == ENOENT;
+		free(path);
+		if (missing) {
+			snprintf(why, why_size, "sandbox layer '%s': the mount target '%s' "
+				 "does not exist, and a mount is made only on a path that "
+				 "exists. To show a host path where it is, such as a socket "
+				 "or a file that a private tmpfs hides, name it in `reveal` "
+				 "instead", lname, target);
+			return -1;
+		}
+	}
+	return 0;
+}
+
+struct settings_profiles {
+	struct fy_generic_builder *gb;
+	fy_generic names;
+};
+
+static void settings_profile_add(void *arg, const char *name, const char *desc)
+{
+	struct settings_profiles *l = arg;
+
+	(void)desc;
+	l->names = fy_append(l->gb, l->names, fy_value(l->gb, name));
+}
+
+/*
+ * What a change of the sandbox layers does, in @all: a layer says little by
+ * itself, so the review shows the policy that results. That is the sandbox of
+ * this session, each other profile that changes, and, for a layer that the
+ * change defines and the session does not use, the session with it added.
+ */
+static int settings_sandbox_effect(struct settings_walk *w,
+				   struct settings_change *c, struct fyai_buf *all,
+				   char *why, size_t why_size)
+{
+	struct fyai_ctx *ctx = settings_walk_ctx(w);
+	struct fyai_cfg *cfg = ctx->cfg;
+	struct settings_profiles profiles = { .gb = w->gb, .names = fy_seq_empty };
+	fy_generic before, after, item, value, e, layer, list, with, key, env;
+	const char *path, *selected, *name, *lname;
+	bool any = false;
+
+	before = cfg->config_doc;
+	after = before;
+	fy_foreach(item, c->changes) {
+		path = fy_get(item, "path", "");
+		any = any || settings_path_is_layers(path);
+		value = fy_get(item, "value", fy_invalid);
+		after = settings_doc_set(cfg->gb, after, path, value);
+		if (!fy_is_valid(after)) {
+			snprintf(why, why_size, "%s: the value cannot be set", path);
+			return -1;
+		}
+	}
+	if (!any)
+		return 0;
+	fy_foreach_key_value(key, layer, fy_get(after, "sandbox_layers", fy_invalid)) {
+		lname = fy_castp(&key, "");
+		if (fy_equal(layer, fy_get(fy_get(before, "sandbox_layers", fy_invalid),
+					   lname, fy_invalid)))
+			continue;
+		if (settings_sandbox_mounts_check(layer, lname, why, why_size))
+			return -1;
+		fy_foreach(env, fy_get(layer, "env", fy_invalid)) {
+			if (fyai_env_is_credential(fy_castp(&env, ""))) {
+				snprintf(why, why_size, "sandbox layer '%s': %s is a provider "
+					 "credential; the model cannot give it to the tools",
+					 lname, fy_castp(&env, ""));
+				return -1;
+			}
+		}
+	}
+	selected = fy_get(after, "sandbox_profile", FYAI_SANDBOX_PROFILE_DEFAULT);
+	if (settings_sandbox_diff_one(w, all, "sandbox-of-this-session", before, after,
+				      selected, why, why_size))
+		return -1;
+	fyai_sandbox_profile_names(cfg, after, settings_profile_add, &profiles);
+	fy_foreach(e, profiles.names) {
+		name = fy_castp(&e, "");
+		if (!strcmp(name, selected) || !strcmp(name, FYAI_SANDBOX_PROFILE_NONE))
+			continue;
+		if (settings_sandbox_diff_one(w, all, fy_sprintfa("sandbox-profile-%s", name),
+					      before, after, name, why, why_size))
+			return -1;
+	}
+	list = fy_get(after, "sandbox_layer", fy_seq_empty);
+	fy_foreach_key_value(key, layer, fy_get(after, "sandbox_layers", fy_invalid)) {
+		lname = fy_castp(&key, "");
+		if (fy_equal(layer, fy_get(fy_get(before, "sandbox_layers", fy_invalid),
+					   lname, fy_invalid)))
+			continue;
+		any = false;
+		fy_foreach(e, list)
+			any = any || fy_equal(e, lname);
+		if (any)
+			continue;
+		with = fy_append(cfg->gb, list, fy_value(cfg->gb, lname));
+		with = fy_assoc(cfg->gb, after, fy_value(cfg->gb, "sandbox_layer"), with);
+		if (settings_sandbox_diff_one(w, all,
+				fy_sprintfa("sandbox-if-layer-%s-is-added", lname),
+				after, with, selected, why, why_size))
+			return -1;
+	}
+	return 0;
+}
+
 /*
  * Make the diff of @c from the effective values of changed paths, grouped by
  * the layer written. The fence must contain arbitrary values of those paths.
  */
 static int settings_change_diff(struct settings_walk *w,
-				struct settings_change *c)
+				struct settings_change *c,
+				char *why, size_t why_size)
 {
 	struct fyai_buf all = { 0 };
 	fy_generic shown0, stored, session, old_layer, new_layer, item, value;
@@ -706,6 +916,11 @@ static int settings_change_diff(struct settings_walk *w,
 	char *part;
 	size_t added = 0, removed = 0;
 	int rc = -1;
+
+	snprintf(why, why_size, "the diff could not be made");
+	/* What the change does comes first; the keys that do it follow. */
+	if (settings_sandbox_effect(w, c, &all, why, why_size))
+		goto out;
 
 	/* Keep hidden keys of the active document out of the diff. */
 	shown0 = fy_mapping(w->gb);
@@ -913,10 +1128,8 @@ static int settings_change_build(struct settings_walk *w,
 		c->after = fy_assoc(w->gb, c->after, path, settings_doc_get(
 			w->gb, in_session ? session : stored, path));
 	}
-	if (settings_change_diff(w, c)) {
-		snprintf(why, why_size, "the diff could not be made");
+	if (settings_change_diff(w, c, why, why_size))
 		return -1;
-	}
 	if (!*c->unified) {
 		snprintf(why, why_size, "the change changes nothing");
 		return -1;
@@ -1656,7 +1869,7 @@ int fyai_settings_keep(struct fyai_ctx *ctx, struct fy_generic_builder *gb,
 	c.session = fy_compare(session, session0) ? session : fy_invalid;
 	if ((fy_is_valid(c.session) &&
 	     !fyai_config_session_layer_valid(ctx, session)) ||
-	    settings_change_diff(&w, &c)) {
+	    settings_change_diff(&w, &c, why, sizeof(why))) {
 		fyai_error(ctx, "change '%s' is not kept: the session layer "
 			   "cannot give up its keys", id);
 		return -1;
