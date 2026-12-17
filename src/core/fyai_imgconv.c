@@ -174,7 +174,9 @@ err:
 
 static bool imgconv_is_png(const char *data, size_t len)
 {
-	static const char magic[8] = "\x89PNG\r\n\x1a\n";
+	static const char magic[] = {
+		'\x89', 'P', 'N', 'G', '\r', '\n', '\x1a', '\n',
+	};
 
 	return len > sizeof(magic) && !memcmp(data, magic, sizeof(magic));
 }
