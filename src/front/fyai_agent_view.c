@@ -417,7 +417,7 @@ static char *agent_title_with_bar(struct fyai_tool_job *job, char *title,
 void fyai_agent_head_paint(struct fyai_tool_job *job)
 {
 	const char *right, *model;
-	char elapsed[24], said[160];
+	char elapsed[24];
 	long long execution, started;
 	char *title;
 
@@ -425,8 +425,7 @@ void fyai_agent_head_paint(struct fyai_tool_job *job)
 	(void)fyai_agents_branch_identity(fyai_tool_job_ctx(job), job->branch, &model,
 					  &execution, &started);
 	fyai_event_elapsed_format(elapsed, sizeof(elapsed), started);
-	said[0] = '\0';
-	right = fy_sprintfa("%s%s%s%s", said, said[0] ? " \xc2\xb7 " : "",
+	right = fy_sprintfa("%s%s",
 			    job->overdue ? "overdue " : "",
 			    elapsed[0] == ' ' ? elapsed + 1 : elapsed);
 	title = fyai_agent_head_title(job);
