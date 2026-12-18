@@ -13,6 +13,10 @@
 set -eu
 . "$(dirname "$0")/../harness.sh"
 
+# The follow-up request comes from the input wait of the program, which only
+# Linux reports. See fyai_process_reads_stdin().
+[ "$(uname -s)" = "Linux" ] || skip "an input wait is reported on Linux only"
+
 fyai_test_setup
 mock_start terminal_host_shell.json
 export MOCK_KEY=test-key
