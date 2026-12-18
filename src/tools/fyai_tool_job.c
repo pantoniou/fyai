@@ -1445,6 +1445,15 @@ static fy_generic fyai_tool_job_serve(struct jsonrpc_conn *conn,
 		return fy_invalid;
 	}
 	if (!strcmp(method, "tty/resized")) {
+		/*
+		 * A terminal drops its scroll region when it is resized, and a
+		 * consumer that replays the text has no such event: the program
+		 * set the region for its old size. Say it in the text, at the
+		 * point where the size changed.
+		 */
+		if (job->session && job->session->model_text)
+			(void)fyai_uimodel_text_append(fyai_tool_job_ctx(job),
+				job->session->model_text, "\033[r", 3);
 		if (job->session)
 			fyai_shell_session_resized(job->session,
 				(int)fy_get(params, "rows", 0LL),

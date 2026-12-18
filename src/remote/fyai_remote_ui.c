@@ -839,6 +839,15 @@ static enum fyai_term_host remote_ui_host(struct fyai_remote_ui *view)
 		view->host = FYAI_TERM_HOST_TILES;
 	if (!fyai_term_host_external(view->host))
 		view->host = FYAI_TERM_HOST_TILES;
+	/* tmux names the pane to split by the environment of its panes. */
+	else if (view->host == FYAI_TERM_HOST_TMUX &&
+		 fy_str_empty(getenv("TMUX_PANE"))) {
+		fyai_warning(fyai_remote_ui_ctx(view), "display/terminal_host is "
+			     "tmux, but this session does not run in a tmux "
+			     "pane (TMUX_PANE is not set); terminals show in "
+			     "tiles");
+		view->host = FYAI_TERM_HOST_TILES;
+	}
 	return view->host;
 }
 
