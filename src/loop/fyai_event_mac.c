@@ -361,6 +361,11 @@ int fyai_event_backend_wait(struct fyai_event_loop *el,
 	if (has_unpollable_child(el) && (wait_ms < 0 || wait_ms > 20))
 		wait_ms = 20;
 
+	/* kevent(2) fails EINVAL for a very long timeout. A shorter wait is a
+	 * spurious wakeup that the core re-checks. */
+	if (wait_ms > 24 * 60 * 60 * 1000)
+		wait_ms = 24 * 60 * 60 * 1000;
+
 	if (wait_ms < 0) {
 		tsp = NULL;
 	} else {
