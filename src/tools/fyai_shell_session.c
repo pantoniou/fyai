@@ -1495,22 +1495,38 @@ err:
 }
 
 /*
+ * True while @sess is still listed. A wait runs the loop, and the loop can
+ * dismiss the session, as a client does for an ended command of the user.
+ */
+static bool fyai_shell_session_listed(struct fyai_ctx *ctx,
+				      const struct fyai_shell_session *sess)
+{
+	const struct fyai_shell_session *s;
+
+	for (s = ctx->jobs->sessions; s; s = s->next)
+		if (s == sess)
+			return true;
+	return false;
+}
+
+/*
  * Wait for the session to be quiet for @idle_ms before its input is written,
  * and no longer than @max_ms whatever it does. Each byte the program writes
  * restarts the quiet time, so this waits out a program that is still starting
  * and returns at once for one that is stopped for input.
  */
-static void fyai_shell_session_idle_gate(struct fyai_shell_session *sess,
+static bool fyai_shell_session_idle_gate(struct fyai_shell_session *sess,
 					 long long idle_ms, long long max_ms)
 {
+	struct fyai_ctx *ctx = fyai_shell_session_ctx(sess);
 	struct fyai_event_loop *el;
 	fyai_event_ms_t deadline, quiet, owed, now;
 
 	if (idle_ms <= 0 || max_ms <= 0 || sess->exited)
-		return;
-	el = fyai_ctx_loop(fyai_shell_session_ctx(sess));
+		return true;
+	el = fyai_ctx_loop(ctx);
 	if (!el)
-		return;
+		return true;
 	sess->feeding = true;
 	now = fyai_event_now_ms();
 	deadline = now + max_ms;
@@ -1526,8 +1542,10 @@ static void fyai_shell_session_idle_gate(struct fyai_shell_session *sess,
 		owed = deadline - now;
 		if (owed > FYAI_SHELL_FIRST_DRAW_POLL_MS)
 			owed = FYAI_SHELL_FIRST_DRAW_POLL_MS;
-		if (!fyai_wait_sleep(fyai_shell_session_ctx(sess), owed))
+		if (!fyai_wait_sleep(ctx, owed))
 			break;
+		if (!fyai_shell_session_listed(ctx, sess))
+			return false;
 		now = fyai_event_now_ms();
 	}
 	for (;;) {
@@ -1542,11 +1560,16 @@ static void fyai_shell_session_idle_gate(struct fyai_shell_session *sess,
 		owed = idle_ms - quiet;
 		if (owed > deadline - now)
 			owed = deadline - now;
-		if (!fyai_wait_sleep(fyai_shell_session_ctx(sess), owed))
+		if (!fyai_wait_sleep(ctx, owed))
 			break;
+		if (!fyai_shell_session_listed(ctx, sess))
+			return false;
 		now = fyai_event_now_ms();
 	}
+	if (!fyai_shell_session_listed(ctx, sess))
+		return false;
 	sess->feeding = false;
+	return true;
 }
 
 /*
@@ -1601,7 +1624,11 @@ fy_generic fyai_shell_output_tool(struct fyai_ctx *ctx, fy_generic args,
 			  (long long)FYAI_SHELL_IDLE_MAX_WAIT_MS);
 	if (max_wait > FYAI_SHELL_IDLE_WAIT_MAX_MS)
 		max_wait = FYAI_SHELL_IDLE_WAIT_MAX_MS;
-	fyai_shell_session_idle_gate(sess, idle, max_wait);
+	if (!fyai_shell_session_idle_gate(sess, idle, max_wait)) {
+		*okp = false;
+		return fy_value(ctx->transient->gb, "tool error: the shell "
+				"was closed while the call waited");
+	}
 
 	fyai_shell_session_idle_arm(sess);
 	what = fyai_shell_view_kind(args, &region);
@@ -1658,7 +1685,11 @@ fy_generic fyai_shell_input_tool(struct fyai_ctx *ctx, fy_generic args,
 			  (long long)FYAI_SHELL_IDLE_MAX_WAIT_MS);
 	if (max_wait > FYAI_SHELL_IDLE_WAIT_MAX_MS)
 		max_wait = FYAI_SHELL_IDLE_WAIT_MAX_MS;
-	fyai_shell_session_idle_gate(sess, idle, max_wait);
+	if (!fyai_shell_session_idle_gate(sess, idle, max_wait)) {
+		free(in.data);
+		return fy_value(gb, "tool error: the shell was closed while "
+				"the call waited");
+	}
 
 	(void)jsonrpc_notify(sess->job->conn, "shell/write",
 			     fyai_bytes_to_generic(gb, in.data, in.len));
@@ -1673,6 +1704,9 @@ fy_generic fyai_shell_input_tool(struct fyai_ctx *ctx, fy_generic args,
 		wait = FYAI_SHELL_INPUT_WAIT_MAX_MS;
 	if (wait)
 		(void)fyai_wait_sleep(ctx, wait);
+	if (!fyai_shell_session_listed(ctx, sess))
+		return fy_value(gb, "tool error: the shell was closed while "
+				"the call waited");
 
 	fyai_shell_session_idle_arm(sess);
 	*okp = true;
