@@ -197,6 +197,8 @@ and `wait-count` with `more` count from the mark.
 | `type: TEXT` | Send TEXT and a newline. |
 | `write: TEXT` | Send TEXT as it is, for a key. |
 | `click: TEXT` | Wait for TEXT on the screen. Press and release the mouse on its first cell. |
+| `double-click: TEXT` | As `click`, twice, written together. |
+| `drag: TEXT` | As `click`, but press on the first cell of TEXT, move to its last cell and release there. |
 | `resize: COLS` or `resize: ROWSxCOLS` | Change the size of the window. The driver states the size again each second while it waits, so one lost SIGWINCH does not fail a case. |
 | `touch: PATH` | Make an empty file. A held fixture waits for it. A FIFO is opened without blocking: the step waits until a reader has it open, and fails at its deadline. It accepts `timeout`. |
 | `signal: N` | Send the signal to the program. N is a number or a name. |

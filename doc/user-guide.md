@@ -2760,6 +2760,21 @@ in it go to the program. Closing the terminal (a hangup or SIGTERM) closes
 the program, as closing its tile does. The command ends when the program
 ends, with its status.
 
+#### Double click in the transcript
+
+In the fullscreen transcript a double click on the header row of a fenced
+block copies the block through the terminal clipboard. A double click on the
+title row of a tool call shows its group whole: the calls of one response that run
+in parallel (or the call alone, when it runs on its own), each with its command or arguments and its output without the
+preview limit, then the diff of the group. The call opens in a pane of
+`display/terminal_host` (tmux or Rex), or in a tile when the host is `tiles`.
+The pane runs `fyai -b BRANCH session call CALL`, a hidden command. On a
+terminal it is a pager: it cuts no row, draws the call again when the terminal
+changes size, and scrolls with `j`, `k`, `h`, `l`, the arrow keys, `space`,
+`b`, `g`, `G`, `0` and `$`. `q` closes it. Without a terminal the command draws
+the call once and exits. A call that is still running has no stored record, so
+the pane cannot show it yet.
+
 #### Terminals in panes of tmux or Rex: `display/terminal_host`
 
 `display/terminal_host` tells the session to open these panes by itself.
