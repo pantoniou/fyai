@@ -263,4 +263,23 @@ bool fyai_path_beneath(const char *path, const char *root);
  */
 int fyai_kill_group(pid_t pid, int sig);
 
+/* Return the columns of the longest row of @text. A tab counts as eight. */
+size_t fyai_text_width(const char *text);
+/* Return the columns of the longest row of the strings of @v, at any depth. */
+size_t fyai_generic_text_width(fy_generic v);
+/* Return the end of the escape sequence (CSI, OSC or two bytes) at @s. */
+const char *fyai_ansi_end(const char *s);
+/* Return the columns of @row up to its last glyph that is not a blank. The
+ * fill that pads a row to the render width does not count. */
+size_t fyai_ansi_text_width(const char *row);
+/* Append @row without its escape sequences and without its trailing blanks. */
+void fyai_ansi_strip(struct fyai_buf *out, const char *row);
+/* Append the columns [@x0, @x0 + @cols) of @row and keep every escape sequence. */
+void fyai_ansi_slice(struct fyai_buf *out, const char *row, size_t x0,
+		     size_t cols);
+/* Return the size of the terminal on standard output: 24 by 80 without one. */
+void fyai_term_size(int *rowsp, int *colsp);
+/* Split @text in place into rows. *@rowsp is malloc'd. Return 0, or -1 when out of memory. */
+int fyai_text_rows(char *text, char ***rowsp, size_t *nrowsp);
+
 #endif
