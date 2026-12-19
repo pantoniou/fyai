@@ -4952,6 +4952,37 @@ commands:
               description: the live session, as PROJECT:BRANCH or BRANCH
               x-fyai-meta: SESSION
               x-fyai-complete: fleet-session
+      - command: call
+        title: show the group of a call of a branch, whole
+        hidden: true
+        description: |
+          Show the group of the call CALL (its call_id) of the conversation of
+          the branch that `-b` names, in the project of this directory. The
+          group is the calls of one response that run in parallel, which
+          share one diff, or the call alone when it runs on its own. It shows each call with its command or arguments as
+          given and its output without a limit, then the diff of the group
+          when it made one. A double click on the title of a call in the
+          transcript runs this command in a pane. On a terminal it is a pager
+          that draws the call again on each resize and scrolls in both
+          directions (`q` closes it). Without a terminal it draws once and
+          exits.
+        surfaces: [cli]
+        handler: session_call
+        arguments:
+          type: object
+          required: [call]
+          additionalProperties: false
+          properties:
+            call:
+              type: string
+              minLength: 1
+              description: the call_id of the call
+              x-fyai-positional: 0
+              x-fyai-meta: CALL
+            no-title:
+              type: boolean
+              description: leave out the title row of the call, for a pane that shows the title itself
+              x-fyai-hidden: true
       - command: adopt
         title: make a live session a member of this root session
         description: |

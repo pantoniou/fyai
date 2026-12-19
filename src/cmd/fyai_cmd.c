@@ -156,6 +156,7 @@ static const struct {
 	{ "session_interrupt",	fyai_cmd_session_halt },
 	{ "session_answer",	fyai_cmd_session_answer },
 	{ "session_terminal",	fyai_cmd_session_terminal },
+	{ "session_call",	fyai_cmd_session_call },
 	{ "session_adopt",	fyai_cmd_session_adopt },
 	{ "background",		fyai_cmd_background },
 	{ "continue",		fyai_cmd_continue },
