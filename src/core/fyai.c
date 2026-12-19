@@ -60,6 +60,7 @@
 #include "fyai_tools.h"
 #include "fyai_home.h"
 #include "fyai_orphan.h"
+#include "fyai_cas.h"
 #include "fyai_view.h"
 #include "fyai_asks.h"
 #include "fyai_wait.h"
@@ -1808,11 +1809,36 @@ err:
  * while the turn is tracked, so this one is the only place that shows it. A
  * failure stops the diffs of the turn and not the turn.
  */
+/*
+ * The call ids of the group that just ran: the calls that ran in parallel, or
+ * the one call that ran alone. Its diff belongs to these and to no other call.
+ */
+static fy_generic fyai_turn_run_group_ids(struct fyai_turn_run *run)
+{
+	struct fyai_ctx *ctx = fyai_turn_run_ctx(run);
+	fy_generic call, ids = fy_seq_empty;
+	size_t i, total = fy_len(run->tool_calls);
+
+	for (i = 0; i < total; i++) {
+		call = fy_get_at(run->tool_calls, i);
+		if (run->group_parallel ?
+		    !fyai_tool_call_parallel_eligible(ctx, call) :
+		    i != run->exclusive_index)
+			continue;
+		ids = fy_append(ctx->transient->gb, ids,
+				fy_value(ctx->transient->gb,
+					 fyai_tool_call_id(ctx, call)));
+	}
+	return ids;
+}
+
 static void fyai_turn_run_tool_diff(struct fyai_turn_run *run)
 {
 	struct fyai_ctx *ctx = fyai_turn_run_ctx(run);
 	fy_generic after, text;
-	const char *patch;
+	const char *patch, *storage;
+	char hex[FYAI_CAS_DIGEST_SIZE];
+	bool stored;
 	int rc;
 
 	rc = fyai_project_state_capture(ctx, &after);
@@ -1824,7 +1850,15 @@ static void fyai_turn_run_tool_diff(struct fyai_turn_run *run)
 					     FYAI_TOOL_DIFF_LIMIT, &text)) {
 		patch = fy_castp(&text, "");
 		if (*patch) {
-			(void)fyai_present_tool_diff(ctx, patch);
+			/* Keep the diff in the CAS of the project, so a record
+			 * can name it by its digest. A failure leaves the
+			 * inline copy of the display. */
+			storage = fy_get(after, "storage", "");
+			stored = !fyai_project_state_put(ctx, after, patch, strlen(patch), hex);
+			(void)fyai_present_tool_diff(ctx, patch, stored ? hex : NULL, storage,
+						     fy_get(run->diff_before, "root", ""),
+						     fy_get(after, "root", ""),
+						     fyai_turn_run_group_ids(run));
 			fyai_tool_change_record(ctx, run->diff_before, after);
 		}
 	}

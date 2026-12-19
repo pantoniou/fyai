@@ -3223,7 +3223,9 @@ static int fyai_diff_draw(struct fyai_ctx *ctx, const char *diff, size_t len,
 	return 0;
 }
 
-int fyai_present_tool_diff(struct fyai_ctx *ctx, const char *diff)
+int fyai_present_tool_diff(struct fyai_ctx *ctx, const char *diff, const char *digest,
+			   const char *storage, const char *before,
+			   const char *after, fy_generic calls)
 {
 	struct fyai_cfg *cfg;
 	size_t start, length;
@@ -3265,7 +3267,8 @@ int fyai_present_tool_diff(struct fyai_ctx *ctx, const char *diff)
 	mf = NULL;
 	rc = fyai_output_append_recorded(ctx, md, mdlen);
 	fyai_error_check(ctx, !rc, err_resume, "could not record the tool diff");
-	rc = fyai_output_add_fragment(ctx, "tool_text", start, start + length, "diff", "diff");
+	rc = fyai_output_add_diff_fragment(ctx, start, start + length, digest, storage,
+					     before, after, calls);
 	fyai_error_check(ctx, !rc, err_resume, "could not record the tool diff fragment");
 	free(md);
 	rc = isolated ? fyai_output_resume(ctx) : 0;

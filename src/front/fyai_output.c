@@ -293,6 +293,38 @@ err:
 	return -1;
 }
 
+int fyai_output_add_diff_fragment(struct fyai_ctx *ctx, size_t start, size_t end,
+				  const char *digest, const char *storage,
+				  const char *before, const char *after,
+				  fy_generic calls)
+{
+	struct fyai_display_output *output;
+	fy_generic fragment;
+
+	if (!ctx || !ctx->out->display_output || end < start)
+		return -1;
+	output = ctx->out->display_output;
+	fragment = fy_null_filtered_mapping(
+		"kind", "tool_text",
+		"start", (long long)start,
+		"end", (long long)end,
+		"lang", "diff",
+		"tool", "diff",
+		"calls", fy_is_sequence(calls) ? calls : fy_null,
+		"digest", !fy_str_empty(digest) ? fy_value(digest) : fy_null,
+		"storage", !fy_str_empty(storage) ? fy_value(storage) : fy_null,
+		"before", !fy_str_empty(before) ? fy_value(before) : fy_null,
+		"after", !fy_str_empty(after) ? fy_value(after) : fy_null);
+	fyai_uitranscript_fragment(ctx, fragment);
+	output->fragments = fy_append(ctx->transient->gb, output->fragments,
+				      fragment);
+	fyai_error_check(ctx, fy_is_valid(output->fragments), err,
+			 "could not append display fragment");
+	return 0;
+err:
+	return -1;
+}
+
 /* Store a tool title fragment and its outcome. */
 bool fyai_output_owns_builder(struct fyai_ctx *ctx, struct fy_generic_builder *gb)
 {
