@@ -121,6 +121,10 @@
 
 ### Fixed
 
+- **A pinned provider got the URL of another provider.** A model pinned to a
+  provider other than its canonical one, such as `openrouter/MODEL`, was sent
+  with its key to the canonical provider or to the built-in OpenAI endpoint.
+  The request now goes to the endpoint of the pinned provider.
 - **Bind mounts from a private tmpfs.** A sandbox mount whose source is below
   `/run`, `/tmp` or another private tmpfs failed with the default exchange
   scope. A proposed mount whose target does not exist is now refused.

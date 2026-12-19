@@ -2018,14 +2018,32 @@ static fy_generic config_doc_sync_derived_api(struct fy_generic_builder *gb,
  * fyai_config_resolve_model). Removed entirely when the model is unknown to
  * @catalog, so switching to an uncatalogued model drops stale properties.
  * A model change onto a known catalogue entry also re-derives `api`/
- * `api_url` (config_doc_sync_derived_api).
+ * `api_url` (config_doc_sync_derived_api) from the pinned provider, or else
+ * from the canonical one.
  */
+static bool config_api_url_is_derived(fy_generic catalog, const char *url);
+
+/* True when @url is the URL of one of the endpoints of @prov. */
+static bool config_provider_has_url(fy_generic prov, const char *url)
+{
+	fy_generic ep;
+
+	fy_foreach(ep, fy_get(prov, "endpoints", fy_seq_empty)) {
+		if (!strcmp(url, fy_sprintfa("%s%s",
+					     fy_get(prov, "root_url", ""),
+					     fy_get(ep, "endpoint", ""))))
+			return true;
+	}
+	return false;
+}
+
 static fy_generic catalog_sync_config_doc(struct fy_generic_builder *gb,
 					  fy_generic catalog, fy_generic doc,
 					  fy_generic *changesp)
 {
 	fy_generic model_v, cat_model, cat_prov, pinned, block, before, after;
-	const char *model, *bare, *slash;
+	fy_generic api_prov;
+	const char *model, *bare, *slash, *url;
 	char *pfx;
 
 	model_v = fy_get(doc, "model");
@@ -2059,17 +2077,30 @@ static fy_generic catalog_sync_config_doc(struct fy_generic_builder *gb,
 	block = fy_assoc(gb, cat_model, "canonical_provider",
 			 fy_is_valid(cat_prov) ?
 				 fy_get(cat_prov, "name", "") : "");
-	if (fy_equal(before, block))
-		return doc;
-	doc = fy_set_at_pathstr(gb, doc, "model_info", block);
-	if (changesp) {
-		after = fy_get(doc, "model_info");
-		*changesp = config_change_add(gb, *changesp, "model_info",
-					      fy_is_invalid(before) ?
-					      "added" : "changed", before, after);
+	api_prov = fy_is_valid(pinned) ? pinned : cat_prov;
+	if (fy_equal(before, block)) {
+		/*
+		 * The same model at another provider (`baz` to `prov/baz`)
+		 * leaves model_info as it is; a URL derived for another
+		 * provider must still follow, or the key goes there.
+		 */
+		url = fy_get(doc, "api_url", "");
+		if (fy_is_invalid(api_prov) || !*url ||
+		    !config_api_url_is_derived(catalog, url) ||
+		    config_provider_has_url(api_prov, url))
+			return doc;
+	} else {
+		doc = fy_set_at_pathstr(gb, doc, "model_info", block);
+		if (changesp) {
+			after = fy_get(doc, "model_info");
+			*changesp = config_change_add(gb, *changesp,
+					"model_info",
+					fy_is_invalid(before) ?
+					"added" : "changed", before, after);
+		}
 	}
-	if (fy_is_valid(cat_prov))
-		doc = config_doc_sync_derived_api(gb, cat_prov, doc, changesp);
+	if (fy_is_valid(api_prov))
+		doc = config_doc_sync_derived_api(gb, api_prov, doc, changesp);
 	return doc;
 }
 
@@ -3653,10 +3684,13 @@ static bool config_api_url_is_derived(fy_generic catalog, const char *url)
 /*
  * A change of `api` alone leaves the URL of the old grammar. When the stored
  * URL is the catalogue URL of another grammar of the provider, the user did
- * not choose it: keep the grammar and derive the URL from it. Keep any other
- * URL, such as a proxy.
+ * not choose it: keep the grammar and derive the URL from it. A URL derived
+ * for another provider (a built-in default, or the endpoint of another
+ * catalogue provider) is also replaced, else the request and its key go to
+ * that provider. Keep any other URL, such as a proxy.
  */
 static void config_api_url_follow_grammar(struct fyai_cfg *cfg,
+					  fy_generic catalog,
 					  fy_generic cat_prov)
 {
 	const struct fyai_grammar *other;
@@ -3689,6 +3723,9 @@ static void config_api_url_follow_grammar(struct fyai_cfg *cfg,
 						   fy_castp(&want, ""));
 		return;
 	}
+	if (config_api_url_is_derived(catalog, cfg->api_url))
+		cfg->api_url = fy_gb_intern_string(cfg->gb,
+						   fy_castp(&want, ""));
 }
 
 static int config_resolve_catalog_model(struct fyai_cfg *cfg,
@@ -3781,7 +3818,7 @@ static int config_resolve_catalog_model(struct fyai_cfg *cfg,
 						fy_get(cat_ep, "endpoint", "")));
 	}
 	else if (fy_is_valid(cat_prov)) {
-		config_api_url_follow_grammar(cfg, cat_prov);
+		config_api_url_follow_grammar(cfg, catalog, cat_prov);
 	}
 	*cat_provp = cat_prov;
 	return 0;
