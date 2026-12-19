@@ -22,7 +22,8 @@ fyai_test_on_exit '"$FYAI_BIN" serve stop >/dev/null 2>&1 || true'
 mock_watch
 
 # A fake rex: `run` names a block and keeps it open, `block ls` lists the
-# open ones, `block close` closes one. Nothing runs in a block.
+# open ones and the block that holds the overview (REX_BLOCK), `block close`
+# closes one. Nothing runs in a block.
 mkdir -p "$TEST_DIR/bin"
 REX_LOG="$TEST_DIR/rex.log"
 REX_OPEN="$TEST_DIR/rex.open"
@@ -41,8 +42,8 @@ case "\$1 \$2" in
 	echo "blk-\$n" >>"$REX_OPEN"
 	printf '{"anchor_id": "blk-0", "block_ids": ["blk-%s"], "split_ids": ["split-%s"]}\n' "\$n" "\$n" ;;
 "block ls")
-	printf '{"blocks": ['
-	sep=
+	printf '{"blocks": [{"block_id": "top-block", "label": "top"}'
+	sep=,
 	while read -r b; do printf '%s{"block_id": "%s", "label": "x"}' "\$sep" "\$b"; sep=,; done <"$REX_OPEN"
 	printf ']}\n' ;;
 "block close")
