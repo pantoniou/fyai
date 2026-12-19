@@ -44,6 +44,17 @@ int fyai_output_add_fragment(struct fyai_ctx *ctx, const char *kind,
  * the call; the transcript store carries it, the stored fragment does not.
  */
 bool fyai_output_owns_builder(struct fyai_ctx *ctx, struct fy_generic_builder *gb);
+/*
+ * Store a tool diff fragment. @digest names the object that holds the diff in
+ * the CAS of @storage; either may be NULL when the diff was not stored.
+ * @before and @after are the root hashes of the project states that the diff
+ * lies between; they may be NULL. @calls is the sequence of the call ids of
+ * the group that made the diff.
+ */
+int fyai_output_add_diff_fragment(struct fyai_ctx *ctx, size_t start, size_t end,
+				  const char *digest, const char *storage,
+				  const char *before, const char *after,
+				  fy_generic calls);
 int fyai_output_add_tool_head_fragment(struct fyai_ctx *ctx, size_t start,
 				       size_t end, const char *tool, bool ok,
 				       const char *cause,

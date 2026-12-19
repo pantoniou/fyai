@@ -99,6 +99,12 @@ struct fyai_cas_blob {
  */
 int fyai_cas_put(int directory_fd, int source_fd, struct fyai_cas_blob *blob);
 
+/*
+ * Publish @size bytes of memory as an object, as fyai_cas_put() does for a
+ * file. Without a memory file on the platform it fails with ENOTSUP.
+ */
+int fyai_cas_put_bytes(int directory_fd, const void *data, size_t size, struct fyai_cas_blob *blob);
+
 /* The borrowed hasher belongs to one worker and is reset before each hash. */
 int fyai_cas_put_hasher(int directory_fd, int source_fd, struct fyai_cas_blob *blob,
 			struct fy_blake3_hasher *hasher);

@@ -36,6 +36,7 @@
 
 #include "fyai_branch.h"
 #include "fyai_cas.h"
+#include "fyai_turn.h"
 #include "fyai_manifest.h"
 #include "fyai_storage.h"
 
@@ -52,6 +53,8 @@ struct storage_roots {
 	char *path;
 	struct strv manifests;
 	struct strv runtimes;
+	/* Blobs that a record names with no manifest: the stored tool diffs. */
+	struct strv kept;
 };
 
 struct gc {
@@ -193,11 +196,68 @@ static int gc_root_manifest(struct gc *gc, const char *storage, fy_generic refer
 }
 
 /* The views that a branch stores, and the project state of each entry of its ref log. */
+/* The roots of the storage @path when a manifest already named it, else NULL. */
+static struct storage_roots *gc_storage_known(struct gc *gc, const char *path)
+{
+	size_t i;
+
+	for (i = 0; i < gc->count; i++)
+		if (!strcmp(gc->storages[i].path, path))
+			return &gc->storages[i];
+	return NULL;
+}
+
+/*
+ * Keep the blob that @fragment names, when it names one. A tool diff fragment
+ * carries the digest of its object and the storage that holds it.
+ */
+static int gc_keep_fragment(struct gc *gc, fy_generic fragment)
+{
+	struct fyai_cas_blob blob = { 0 };
+	struct storage_roots *roots;
+	const char *digest = fy_get(fragment, "digest", "");
+	const char *storage = fy_get(fragment, "storage", "");
+	char name[FYAI_CAS_NAME_SIZE];
+
+	if (fy_str_empty(digest) || fy_str_empty(storage))
+		return 0;
+	/* A record that does not name a digest keeps nothing. */
+	if (fyai_cas_digest_parse(blob.digest, digest) || fyai_cas_name(name, sizeof(name), &blob))
+		return 0;
+	/*
+	 * The path comes from a stored record: it must not make GC sweep a
+	 * directory that no project state names. A record of a storage that is
+	 * not known keeps nothing, and its object is collectable.
+	 */
+	roots = gc_storage_known(gc, storage);
+	return !roots || !strv_add(&roots->kept, name) ? 0 : -1;
+}
+
+/* Keep the blobs that the display records of the turns of @head name. */
+static int gc_keep_turns(struct gc *gc, fy_generic head)
+{
+	fy_generic turn, output, fragment, outs, frags;
+	int rc = 0;
+
+	fyai_turn_foreach(turn, head) {
+		outs = fy_get(turn, "display_outputs", fy_seq_empty);
+		fy_foreach(output, outs) {
+			frags = fy_get(output, "fragments", fy_seq_empty);
+			fy_foreach(fragment, frags) {
+				rc = gc_keep_fragment(gc, fragment);
+				if (rc)
+					return rc;
+			}
+		}
+	}
+	return 0;
+}
+
 static int gc_collect_branch(struct gc *gc, fy_generic entry)
 {
 	struct fyai_branch b;
 	struct storage_roots *roots;
-	fy_generic views, view;
+	fy_generic views, view, last_head = fy_invalid;
 	const char *name, *storage, *runtime;
 	unsigned int n;
 	int rc = 0;
@@ -207,6 +267,11 @@ static int gc_collect_branch(struct gc *gc, fy_generic entry)
 			break;
 		if (fy_is_mapping(b.project))
 			rc = gc_root_manifest(gc, fy_get(b.project, "storage", ""), b.project);
+		/* An entry that keeps the head of the one before adds no turn. */
+		if (!rc && fy_is_valid(b.head) && b.head.v != last_head.v) {
+			rc = gc_keep_turns(gc, b.head);
+			last_head = b.head;
+		}
 		/* The views of the newest entry are the views of the branch. */
 		if (!n && !rc) {
 			views = fy_get(b.store, "views", fy_invalid);
@@ -260,6 +325,9 @@ static int gc_live(struct gc *gc, struct storage_roots *roots, int manifests, st
 	size_t i, position;
 
 	*complete = true;
+	for (i = 0; i < roots->kept.count; i++)
+		if (strv_add(blobs, roots->kept.items[i]))
+			return -1;
 	for (i = 0; i < roots->manifests.count; i++) {
 		memset(&manifest, 0, sizeof(manifest));
 		if (fyai_manifest_open_at(&manifest, manifests, roots->manifests.items[i])) {
@@ -474,7 +542,7 @@ out:
 int fyai_view_gc(struct fyai_ctx *ctx, unsigned int grace, struct fyai_view_gc_stats *stats)
 {
 	struct gc gc = { .ctx = ctx, .stats = stats };
-	fy_generic entry;
+	fy_generic entry, branches;
 	struct stat st;
 	const char *key;
 	char *project;
@@ -483,27 +551,30 @@ int fyai_view_gc(struct fyai_ctx *ctx, unsigned int grace, struct fyai_view_gc_s
 
 	memset(stats, 0, sizeof(*stats));
 	gc.cutoff = time(NULL) - (time_t)grace;
-	if (fy_is_mapping(ctx->bstate->branches)) {
-		fy_foreach_key_value(key, entry, ctx->bstate->branches) {
-			rc = gc_collect_branch(&gc, entry);
-			if (rc)
-				break;
-		}
-	}
-	/* The storage next to the arena is collected even when nothing refers to it. */
+	/* The storage next to the arena is collected even when nothing refers to it.
+	 * It is known first, so the records of its tool diffs keep their objects. */
 	project = fyai_view_project_root(ctx);
-	if (!rc && project) {
+	if (project) {
 		key = fy_sprintfa("%s/.fyai", project);
 		if (!stat(key, &st) && !gc_storage(&gc, key))
 			rc = -1;
 	}
 	free(project);
+	branches = ctx->bstate->branches;
+	if (!rc && fy_is_mapping(branches)) {
+		fy_foreach_key_value(key, entry, branches) {
+			rc = gc_collect_branch(&gc, entry);
+			if (rc)
+				break;
+		}
+	}
 	for (i = 0; i < gc.count && !rc; i++)
 		gc_sweep_storage(&gc, &gc.storages[i]);
 	for (i = 0; i < gc.count; i++) {
 		free(gc.storages[i].path);
 		strv_free(&gc.storages[i].manifests);
 		strv_free(&gc.storages[i].runtimes);
+		strv_free(&gc.storages[i].kept);
 	}
 	free(gc.storages);
 	if (rc)

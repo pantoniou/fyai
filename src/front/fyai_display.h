@@ -105,7 +105,9 @@ int fyai_display_recorded_body(struct fyai_ctx *ctx, const char *md,
  * nothing for an empty diff or without an open document. Return 0, or -1 with the
  * cause reported.
  */
-int fyai_present_tool_diff(struct fyai_ctx *ctx, const char *diff);
+int fyai_present_tool_diff(struct fyai_ctx *ctx, const char *diff, const char *digest,
+			   const char *storage, const char *before,
+			   const char *after, fy_generic calls);
 
 int fyai_present_hosted_call(struct fyai_ctx *ctx, const char *name,
 			     fy_generic args, bool ok, const char *cause);

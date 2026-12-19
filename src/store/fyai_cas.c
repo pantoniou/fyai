@@ -12,6 +12,7 @@
 #include <errno.h>
 #include <string.h>
 #include "fyai_cas_backend.h"
+#include "fyai_host.h"
 #include "utils.h"
 
 void fyai_cas_hex(char *out, const unsigned char *bytes, size_t count)
@@ -738,6 +739,62 @@ int fyai_cas_put(int directory_fd, int source_fd, struct fyai_cas_blob *blob)
 	return rc;
 }
 
+int fyai_cas_put_bytes(int directory_fd, const void *data, size_t size, struct fyai_cas_blob *blob)
+{
+	const char *p = data;
+	const char *tmpdir;
+	char path[PATH_MAX];
+	ssize_t n;
+	int fd, rc, saved;
+
+	/*
+	 * A host without memfd (macOS) takes an unlinked temporary file: the blob
+	 * store reads the bytes back through a descriptor either way.
+	 */
+	if (fyai_host_memfd_available()) {
+		fd = fyai_host_memfd("fyai-cas", true);
+	} else {
+		tmpdir = getenv("TMPDIR");
+		if (!tmpdir || !*tmpdir)
+			tmpdir = "/tmp";
+		if (snprintf(path, sizeof(path), "%s/fyai-cas-XXXXXX", tmpdir) >= (int)sizeof(path)) {
+			errno = ENAMETOOLONG;
+			return -1;
+		}
+		fd = mkstemp(path);
+		if (fd >= 0) {
+			unlink(path);
+			fcntl(fd, F_SETFD, FD_CLOEXEC);
+		}
+	}
+	if (fd < 0)
+		return -1;
+	while (size) {
+		n = write(fd, p, size);
+		if (n < 0 && errno == EINTR)
+			continue;
+		if (n <= 0) {
+			saved = n < 0 ? errno : EIO;
+			close(fd);
+			errno = saved;
+			return -1;
+		}
+		p += n;
+		size -= (size_t)n;
+	}
+	if (lseek(fd, 0, SEEK_SET) < 0) {
+		saved = errno;
+		close(fd);
+		errno = saved;
+		return -1;
+	}
+	rc = fyai_cas_put(directory_fd, fd, blob);
+	saved = errno;
+	close(fd);
+	errno = saved;
+	return rc;
+}
+
 int fyai_cas_verify(int directory_fd, const struct fyai_cas_blob *blob)
 {
 	struct fy_blake3_hasher_cfg cfg = { 0 };
@@ -884,6 +941,16 @@ int fyai_cas_put_hasher(int directory_fd, int source_fd, struct fyai_cas_blob *b
 	(void)source_fd;
 	(void)blob;
 	(void)hasher;
+	errno = ENOTSUP;
+	return -1;
+}
+
+int fyai_cas_put_bytes(int directory_fd, const void *data, size_t size, struct fyai_cas_blob *blob)
+{
+	(void)directory_fd;
+	(void)data;
+	(void)size;
+	(void)blob;
 	errno = ENOTSUP;
 	return -1;
 }

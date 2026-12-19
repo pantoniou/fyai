@@ -130,6 +130,15 @@ bool fyai_project_state_enabled(struct fyai_ctx *ctx);
 int fyai_project_state_capture(struct fyai_ctx *ctx, fy_generic *ref);
 
 /*
+ * Store @len bytes of @text as an object of the storage that the project state
+ * @state names, which is where its files live. The BLAKE3 name of the object
+ * goes to @hex (FYAI_CAS_DIGEST_SIZE bytes). Return 0, or -1 after a warning.
+ * Nothing in a manifest names the object: the record that holds @hex keeps it.
+ */
+int fyai_project_state_put(struct fyai_ctx *ctx, fy_generic state, const char *text, size_t len,
+			   char *hex);
+
+/*
  * Whether this run can give a sub-agent a view of the project: Linux, a writable
  * durable arena in the .fyai directory of the project, no credential isolation,
  * and a run that is not itself in a view.

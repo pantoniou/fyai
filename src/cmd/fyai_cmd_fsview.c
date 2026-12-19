@@ -43,6 +43,7 @@
 
 #include "fyai_branch.h"
 #include "fyai_config.h"
+#include "fyai_cas.h"
 #include "fyai_fsview.h"
 #include "fyai_agent.h"
 #include "fyai_sandbox.h"
@@ -4471,6 +4472,39 @@ out:
 	return rc;
 }
 
+int fyai_project_state_put(struct fyai_ctx *ctx, fy_generic state, const char *text, size_t len,
+			   char *hex)
+{
+	struct fyai_cas_blob blob;
+	const char *storage = fy_get(state, "storage", "");
+	char *objects = NULL;
+	int objects_fd = -1, gc_lock = -1, rc = -1, saved;
+
+	if (fy_str_empty(storage)) {
+		errno = EINVAL;
+		goto out;
+	}
+	gc_lock = fyai_view_storage_lock_shared(storage);
+	if (gc_lock < 0 || asprintf(&objects, "%s/objects/blake3", storage) < 0)
+		goto out;
+	objects_fd = open(objects, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+	if (objects_fd < 0 || fyai_cas_put_bytes(objects_fd, text, len, &blob))
+		goto out;
+	fyai_cas_blob_hex(hex, &blob);
+	rc = 0;
+out:
+	saved = errno;
+	if (objects_fd >= 0)
+		close(objects_fd);
+	if (gc_lock >= 0)
+		close(gc_lock);
+	free(objects);
+	if (rc)
+		fyai_warning(ctx, "tool diff: cannot store the diff: %s", fyai_project_strerror(saved));
+	errno = saved;
+	return rc;
+}
+
 int fyai_project_state_capture(struct fyai_ctx *ctx, fy_generic *ref)
 {
 	struct fyai_project_capture_stats statistics = { 0 };
@@ -4898,6 +4932,18 @@ int fyai_tool_change_undo(struct fyai_ctx *ctx, struct fy_generic_builder *gb, l
 int fyai_cmd_undo(struct fyai_cmd_call *call, fy_generic *result)
 {
 	return fyai_tool_change_undo(fyai_cmd_call_ctx(call), call->gb, 1, result);
+}
+
+int fyai_project_state_put(struct fyai_ctx *ctx, fy_generic state, const char *text, size_t len,
+			   char *hex)
+{
+	(void)ctx;
+	(void)state;
+	(void)text;
+	(void)len;
+	(void)hex;
+	errno = ENOTSUP;
+	return -1;
 }
 
 int fyai_project_state_diff(struct fyai_ctx *ctx, struct fy_generic_builder *gb, fy_generic before,
