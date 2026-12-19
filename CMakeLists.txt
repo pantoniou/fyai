@@ -282,7 +282,7 @@ endif()
 # libfymermaid consume it.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/FyDeps.cmake)
 fyai_fy_dep(libfypalette 499ac1134a12cc55bdf311c10b7a6734c6cbfa95)
-fyai_fy_dep(libfymd4c eb56b990ed86a5ee29424a60e912ccb562d2b334)
+fyai_fy_dep(libfymd4c f5da8a7648aa929a293291ea155a8a1737bee6b3)
 
 if(FYAI_STATIC_DEPS AND TARGET libfyaml::fyaml_static)
     set_target_properties(libfyaml::fyaml_static PROPERTIES
@@ -290,7 +290,7 @@ if(FYAI_STATIC_DEPS AND TARGET libfyaml::fyaml_static)
 endif()
 
 fyai_fy_dep(libfymermaid 9026f951a862c795c54f9f6710ecae4b874e2610)
-fyai_fy_dep(libfytimui 871ec22d83846145b82aaf5889bc3d64ac3ccdf4)
+fyai_fy_dep(libfytimui f6fd118b263d853920b63565ee677f8b609bc8e1)
 # libfyvterm: the terminal emulator behind the terminal view and the terminal
 # rendering tests.
 fyai_fy_dep(libfyvterm 9cf7480bc54b1424823b0ecc6d6f5451b394828e)
