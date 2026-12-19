@@ -213,6 +213,28 @@ const char *const *fyai_transcript_view_window(struct fyai_transcript_view *v,
 char *fyai_transcript_view_copy(struct fyai_transcript_view *v, int height,
 				int row0, int col0, int row1, int col1);
 
+/* The kind of block that a marked row of the view begins. */
+enum fyai_view_mark_kind {
+	FYAI_VIEW_MARK_NONE,
+	FYAI_VIEW_MARK_FENCE,	/* a fenced block of the Markdown */
+	FYAI_VIEW_MARK_CALL,	/* the title row of a tool call */
+};
+
+struct fyai_view_mark {
+	enum fyai_view_mark_kind kind;
+	char *arg;	/* the language of a fence, or the id of a call */
+	char *text;	/* a fence: its code, as the rows show it; else NULL */
+};
+
+/*
+ * Return true when row @row of a region of @height rows begins a marked
+ * block, and fill @mark with the kind. Only stored exchanges have marks. The
+ * caller releases @mark with fyai_view_mark_release().
+ */
+bool fyai_transcript_view_mark_at(struct fyai_transcript_view *v, int height,
+				  int row, struct fyai_view_mark *mark);
+void fyai_view_mark_release(struct fyai_view_mark *mark);
+
 /*
  * Forget the rows of every exchange, for a change that the width does not
  * say, such as the measured width of a glyph: the next refresh makes them

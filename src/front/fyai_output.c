@@ -333,7 +333,8 @@ bool fyai_output_owns_builder(struct fyai_ctx *ctx, struct fy_generic_builder *g
 }
 
 int fyai_output_add_tool_head_fragment(struct fyai_ctx *ctx, size_t start,
-				       size_t end, const char *tool, bool ok,
+				       size_t end, const char *tool,
+				       const char *call, bool ok,
 				       const char *cause,
 				       const struct fyai_tool_meter *meter,
 				       bool shown)
@@ -351,6 +352,7 @@ int fyai_output_add_tool_head_fragment(struct fyai_ctx *ctx, size_t start,
 		"start", (long long)start,
 		"end", (long long)end,
 		"tool", !fy_str_empty(tool) ? fy_value(tool) : fy_null,
+		"call", !fy_str_empty(call) ? fy_value(call) : fy_null,
 		"ok", ok ? fy_true : fy_false,
 		"cause", !fy_str_empty(cause) ? fy_value(cause) : fy_null,
 		"meter", gmeter);

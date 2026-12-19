@@ -29,12 +29,26 @@
 #include "fyai_uitranscript.h"
 #include "fyai_turn.h"
 
+/*
+ * The zero-width OSC 7733 marks of a row (see FYMD_RF_ROW_MARKS and the call
+ * mark of the tool head): the mark that begins a block on the row and the one
+ * that ends it. The view removes the marks from the text of the row.
+ */
+struct view_tag {
+	char *begin;		/* "fence;LANG;H", "call;ID" */
+	char *end;		/* "/fence;F" */
+};
+
 /* Rows: owned strings, without their newlines. */
 struct view_rows {
 	char **row;
+	struct view_tag *tag;	/* a tag for each row, when any row has one */
 	size_t count;
 	size_t alloc;
 };
+
+#define VIEW_MARK_PREFIX "\033]7733;"
+#define VIEW_MARK_PREFIX_LEN 7
 
 /* One stored exchange at @width for @key: its @count rows, which @rows holds
  * when it is @rendered and a measure stands for when it is not. */
@@ -96,8 +110,14 @@ static void view_rows_clear(struct view_rows *r)
 {
 	size_t i;
 
-	for (i = 0; i < r->count; i++)
+	for (i = 0; i < r->count; i++) {
 		free(r->row[i]);
+		if (r->tag) {
+			free(r->tag[i].begin);
+			free(r->tag[i].end);
+			r->tag[i].begin = r->tag[i].end = NULL;
+		}
+	}
 	r->count = 0;
 }
 
@@ -105,38 +125,151 @@ static void view_rows_free(struct view_rows *r)
 {
 	view_rows_clear(r);
 	free(r->row);
+	free(r->tag);
 	r->row = NULL;
+	r->tag = NULL;
 	r->alloc = 0;
 }
 
-static int view_rows_push(struct view_rows *r, const char *text, size_t len)
+/*
+ * Remove the marks from @text. *@cleanp is the allocated text without them.
+ * The first mark that is not an end mark goes to *@beginp. An end mark before
+ * any text goes to *@prev_endp and ends the previous row. *@onlyp is true when
+ * @text holds nothing but marks. A mark is ESC ] 7733 ; CONTENT BEL.
+ */
+static int view_marks_take(const char *text, size_t len, char **cleanp,
+			   char **beginp, char **prev_endp, bool *onlyp)
+{
+	char *clean, *content;
+	const char *end;
+	size_t n = 0, i = 0, cl;
+
+	*beginp = *prev_endp = NULL;
+	*onlyp = true;
+	clean = malloc(len + 1);
+	if (!clean)
+		return -1;
+	while (i < len) {
+		if (len - i > VIEW_MARK_PREFIX_LEN &&
+		    !memcmp(text + i, VIEW_MARK_PREFIX, VIEW_MARK_PREFIX_LEN) &&
+		    (end = memchr(text + i, '\a', len - i))) {
+			cl = (size_t)(end - (text + i + VIEW_MARK_PREFIX_LEN));
+			content = strndup(text + i + VIEW_MARK_PREFIX_LEN, cl);
+			if (!content) {
+				free(clean);
+				return -1;
+			}
+			if (*content == '/' && !n && !*prev_endp && *onlyp) {
+				*prev_endp = content;
+			} else if (*content != '/' && !*beginp) {
+				*beginp = content;
+			} else {
+				free(content);
+			}
+			i = (size_t)(end - text) + 1;
+			continue;
+		}
+		*onlyp = false;
+		clean[n++] = text[i++];
+	}
+	clean[n] = '\0';
+	*cleanp = clean;
+	return 0;
+}
+
+static int view_rows_push_clean(struct view_rows *r, const char *text,
+				size_t len, char *begin, char *prev_end)
 {
 	char **row;
+	struct view_tag *tag;
 	size_t alloc;
 
 	if (r->count == r->alloc) {
 		alloc = r->alloc ? r->alloc * 2 : 64;
 		row = realloc(r->row, alloc * sizeof(*row));
 		if (!row)
-			return -1;
+			goto fail;
 		r->row = row;
+		if (r->tag) {
+			tag = realloc(r->tag, alloc * sizeof(*tag));
+			if (!tag)
+				goto fail;
+			memset(tag + r->alloc, 0, (alloc - r->alloc) * sizeof(*tag));
+			r->tag = tag;
+		}
 		r->alloc = alloc;
+	}
+	if ((begin || prev_end) && !r->tag) {
+		r->tag = calloc(r->alloc, sizeof(*r->tag));
+		if (!r->tag)
+			goto fail;
 	}
 	r->row[r->count] = strndup(text, len);
 	if (!r->row[r->count])
-		return -1;
+		goto fail;
+	if (r->tag) {
+		r->tag[r->count].begin = begin;
+		r->tag[r->count].end = NULL;
+		if (prev_end && r->count && !r->tag[r->count - 1].end)
+			r->tag[r->count - 1].end = prev_end;
+		else
+			free(prev_end);
+	}
 	r->count++;
 	return 0;
+fail:
+	free(begin);
+	free(prev_end);
+	return -1;
 }
+
+static int view_rows_push(struct view_rows *r, const char *text, size_t len)
+{
+	char *clean, *begin, *prev_end;
+	bool only;
+	int rc;
+
+	if (!memmem(text, len, VIEW_MARK_PREFIX, VIEW_MARK_PREFIX_LEN))
+		return view_rows_push_clean(r, text, len, NULL, NULL);
+	if (view_marks_take(text, len, &clean, &begin, &prev_end, &only))
+		return -1;
+	rc = view_rows_push_clean(r, clean, strlen(clean), begin, prev_end);
+	free(clean);
+	return rc;
+}
+
+static int view_rows_extend_text(struct view_rows *r, const char *text,
+				 size_t len);
 
 /* Continue the last row with @len bytes of @text. */
 static int view_rows_extend(struct view_rows *r, const char *text, size_t len)
 {
-	char *row;
-	size_t have;
+	char *clean = NULL, *begin, *prev_end;
+	bool only;
+	int rc;
 
 	if (!r->count)
 		return view_rows_push(r, text, len);
+	/* A row that continues the previous one keeps no marks. */
+	if (memmem(text, len, VIEW_MARK_PREFIX, VIEW_MARK_PREFIX_LEN)) {
+		if (view_marks_take(text, len, &clean, &begin, &prev_end, &only))
+			return -1;
+		free(begin);
+		free(prev_end);
+		text = clean;
+		len = strlen(clean);
+	}
+	rc = view_rows_extend_text(r, text, len);
+	free(clean);
+	return rc;
+}
+
+static int view_rows_extend_text(struct view_rows *r, const char *text,
+				 size_t len)
+{
+	char *row;
+	size_t have;
+
 	have = strlen(r->row[r->count - 1]);
 	row = realloc(r->row[r->count - 1], have + len + 1);
 	if (!row)
@@ -156,13 +289,39 @@ static int view_rows_append(struct view_rows *r, const char *text, size_t len,
 			    bool *openp, size_t *addedp)
 {
 	const char *p = text, *end = text + len, *nl;
+	char *clean, *begin, *prev_end;
 	size_t n;
+	bool only;
 	int rc;
 
 	*addedp = 0;
 	while (p < end) {
 		nl = memchr(p, '\n', (size_t)(end - p));
 		n = nl ? (size_t)(nl - p) : (size_t)(end - p);
+		if (!*openp && !nl && n &&
+		    memmem(p, n, VIEW_MARK_PREFIX, VIEW_MARK_PREFIX_LEN)) {
+			/* Marks alone at the end follow the last row: they end
+			 * it and begin no row. */
+			if (view_marks_take(p, n, &clean, &begin, &prev_end,
+					    &only))
+				return -1;
+			free(clean);
+			free(begin);
+			if (only) {
+				if (prev_end && r->count && !r->tag)
+					r->tag = calloc(r->alloc,
+							sizeof(*r->tag));
+				if (prev_end && r->count && r->tag &&
+				    !r->tag[r->count - 1].end) {
+					r->tag[r->count - 1].end = prev_end;
+					prev_end = NULL;
+				}
+				free(prev_end);
+				*openp = false;
+				break;
+			}
+			free(prev_end);
+		}
 		if (*openp) {
 			rc = view_rows_extend(r, p, n);
 		} else {
@@ -355,6 +514,136 @@ char *fyai_transcript_view_copy(struct fyai_transcript_view *v, int height,
 fail:
 	fyai_buf_free(&t);
 	return NULL;
+}
+
+/* Return the plain text of rows [@from, @to) of @rows, one line per row. */
+static char *view_plain_rows(const struct view_rows *rows, size_t from,
+			     size_t to)
+{
+	struct fyai_buf t = {0};
+	size_t i, start, have, common = SIZE_MAX, lead, k;
+	char *line, *p, *out, *w;
+
+	/* Take the text of each row without its trailing blanks. */
+	for (i = from; i < to; i++) {
+		if (i > from && fyai_buf_append_data(&t, "\n", 1))
+			goto fail;
+		start = t.len;
+		if (view_line_columns(&t, rows->row[i], 0, INT_MAX))
+			goto fail;
+		while (t.len > start && t.data[t.len - 1] == ' ')
+			t.data[--t.len] = '\0';
+	}
+	if (!t.data)
+		return strdup("");
+	/* The blanks that start every row of text are the margin. */
+	for (p = t.data; *p; ) {
+		line = p;
+		p = strchr(line, '\n');
+		have = p ? (size_t)(p - line) : strlen(line);
+		if (p)
+			p++;
+		else
+			p = line + have;
+		if (!have)
+			continue;
+		for (lead = 0; lead < have && line[lead] == ' '; lead++)
+			;
+		if (lead < common)
+			common = lead;
+	}
+	if (common && common != SIZE_MAX) {
+		out = w = t.data;
+		for (p = t.data; *p; ) {
+			line = p;
+			p = strchr(line, '\n');
+			have = p ? (size_t)(p - line) : strlen(line);
+			k = have < common ? have : common;
+			memmove(w, line + k, have - k);
+			w += have - k;
+			if (p) {
+				*w++ = '\n';
+				p++;
+			} else {
+				p = line + have;
+			}
+		}
+		*w = '\0';
+		return out;
+	}
+	return t.data;
+fail:
+	fyai_buf_free(&t);
+	return NULL;
+}
+
+void fyai_view_mark_release(struct fyai_view_mark *mark)
+{
+	if (!mark)
+		return;
+	free(mark->arg);
+	free(mark->text);
+	memset(mark, 0, sizeof(*mark));
+}
+
+bool fyai_transcript_view_mark_at(struct fyai_transcript_view *v, int height,
+				  int row, struct fyai_view_mark *mark)
+{
+	const struct view_rows *rows;
+	const struct view_tag *tag;
+	size_t first, n, in, e, last, from, to;
+	const char *begin, *semi, *flags;
+
+	memset(mark, 0, sizeof(*mark));
+	if (!v || height < 1 || row < 0)
+		return false;
+	fyai_transcript_view_scroll(v, 0, height);
+	view_span(v->stored, view_after(v), v->offset, height, &first, &n);
+	if ((size_t)row >= n || first + (size_t)row >= v->stored)
+		return false;
+	in = first + (size_t)row;
+	for (e = 0; e < v->nexchanges && in >= v->exchange[e].count; e++)
+		in -= v->exchange[e].count;
+	if (e >= v->nexchanges || !v->exchange[e].rendered)
+		return false;
+	rows = &v->exchange[e].rows;
+	if (!rows->tag || in >= rows->count || !rows->tag[in].begin)
+		return false;
+	begin = rows->tag[in].begin;
+	if (!strncmp(begin, "call;", 5)) {
+		mark->arg = strdup(begin + 5);
+		mark->kind = FYAI_VIEW_MARK_CALL;
+		return mark->arg != NULL;
+	}
+	if (strncmp(begin, "fence;", 6))
+		return false;
+	/* fence;LANG;H: LANG ends at the last ';'. H marks a header row. */
+	begin += 6;
+	semi = strrchr(begin, ';');
+	flags = semi ? semi + 1 : "-";
+	mark->arg = semi ? strndup(begin, (size_t)(semi - begin)) : strdup(begin);
+	if (!mark->arg)
+		return false;
+	/* The block ends on the row with the end mark. */
+	last = in;
+	while (last < rows->count && !rows->tag[last].end)
+		last++;
+	tag = &rows->tag[last < rows->count ? last : rows->count - 1];
+	if (last >= rows->count)
+		last = rows->count - 1;
+	from = in + (*flags == 'h' ? 1 : 0);
+	to = last + 1;
+	if (tag->end && !strcmp(tag->end, "/fence;f") && to > from)
+		to--;
+	if (to < from)
+		to = from;
+	mark->text = view_plain_rows(rows, from, to);
+	mark->kind = FYAI_VIEW_MARK_FENCE;
+	if (!mark->text) {
+		fyai_view_mark_release(mark);
+		return false;
+	}
+	return true;
 }
 
 struct fyai_transcript_view *fyai_transcript_view_create(void)
@@ -1111,6 +1400,7 @@ static int view_render_exchange(void *user, size_t index, int width,
 	transient.gb = gb;
 	view.transient = &transient;
 	cfg.render_width = width;
+	cfg.row_marks = true;
 	fp = open_memstream(textp, lenp);
 	fyai_error_check(ctx, fp, out, "cannot render the transcript view");
 	view.out->sink = fyai_sink_create_render(&view, fp);

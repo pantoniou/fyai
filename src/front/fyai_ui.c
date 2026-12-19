@@ -52,6 +52,7 @@
 #include "fyai_todo.h"
 #include "fyai_fleet_watch.h"
 #include "fyai_transcript_view.h"
+#include "fyai_call_pane.h"
 #include "fyai_browser.h"
 #include "fyai_agents.h"
 #include "fyai_chrome.h"
@@ -164,6 +165,7 @@ struct fyai_ui {
 	int clip_slot;			/* placeholder slot for clip_job */
 	int clip_req_slot;		/* 0 for /image paste; >0 for [image N] */
 	bool image_paste_wanted;	/* empty paste queued clipboard read */
+	bool keep_tile_keys;		/* a double click opened a tile this frame */
 	int paste_images;		/* [image N] count for current line */
 	struct fyai_imgconv_job *clip_job;	/* active paste-fit converter */
 	bool busy;
@@ -4262,6 +4264,36 @@ static void ui_select(struct fyai_ui *ui, const struct fytim_event *ev)
 	free(text);
 }
 
+/*
+ * Handle a double click on the transcript. On the first row of a fenced block,
+ * copy the block as the rows show it. On the title row of a tool call, show
+ * the call in full in a pane with fyai_call_pane_open().
+ */
+static void ui_double_click(struct fyai_ui *ui, const struct fytim_event *ev)
+{
+	struct fyai_view_mark mark;
+	enum fytim_result res;
+
+	if (!ev->text || ev->text_len != 10 || memcmp(ev->text, "transcript", 10))
+		return;
+	if (!fyai_transcript_view_mark_at(ui->view, ui->view_rows, ev->row,
+					  &mark))
+		return;
+	if (mark.kind == FYAI_VIEW_MARK_FENCE && mark.text) {
+		res = fytim_copy(ui->ft, mark.text, strlen(mark.text));
+		if (res != FYTIM_OK)
+			fyai_warning(fyai_ui_ctx(ui), "the terminal did not take "
+				     "the block: %s", fytim_result_string(res));
+	} else if (mark.kind == FYAI_VIEW_MARK_CALL && mark.arg) {
+		if (fyai_call_pane_open(fyai_ui_ctx(ui), mark.arg))
+			fyai_warning(fyai_ui_ctx(ui), "cannot show the call");
+		else
+			ui->keep_tile_keys = true;
+		ui->frame_pending = true;
+	}
+	fyai_view_mark_release(&mark);
+}
+
 /* The frame of the service: the size, the page, the pump and the owners. */
 static void ui_pstatus_model(void *data, enum fyai_ui_store store,
 			     unsigned long long seq, fy_generic root);
@@ -4518,7 +4550,10 @@ static void ui_event(struct fyai_ui *ui, struct fytim_event *ev)
 		(void)fyai_tools_focus_tile(fyai_ui_ctx(ui), ev->surface);
 		break;
 	case FYTIM_EVENT_FOCUS_PROMPT:
-		ui_click_off_tiles(ui, ev);
+		/* The press of the double click that opened a tile reports as a
+		 * click off the tiles: it must not take the keys back. */
+		if (!ui->keep_tile_keys)
+			ui_click_off_tiles(ui, ev);
 		break;
 	case FYTIM_EVENT_ACT:
 		ui_act(ui, ev);
@@ -4528,6 +4563,9 @@ static void ui_event(struct fyai_ui *ui, struct fytim_event *ev)
 		break;
 	case FYTIM_EVENT_SELECT:
 		ui_select(ui, ev);
+		break;
+	case FYTIM_EVENT_DOUBLE_CLICK:
+		ui_double_click(ui, ev);
 		break;
 	case FYTIM_EVENT_SURFACE_CLOSE:
 	case FYTIM_EVENT_SURFACE_SCROLL:
@@ -4574,6 +4612,7 @@ static enum fyai_event_action ui_service(struct fyai_ui *ui)
 		return act;
 	while (fytim_next_event(ui->ft, &ev))
 		ui_event(ui, &ev);
+	ui->keep_tile_keys = false;
 	ui_clip_check(ui);
 	if (ui->image_paste_wanted) {
 		ui->image_paste_wanted = false;
