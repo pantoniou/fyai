@@ -65,6 +65,8 @@ struct fyai_terminal_view {
 	struct fyvt *vt;
 	struct fyvt_screen *screen;
 	struct fyai_buf sb;	/* rows that left the top of the screen */
+	struct fyai_buf copy;	/* a clipboard set (OSC 52) that is arriving */
+	char copy_buf[1024];	/* the decode buffer of the emulator */
 	/* Scrollback rows. The view owns each row in this ring buffer. */
 	struct tty_history_row **hist;
 	int hist_max;
@@ -93,6 +95,7 @@ struct fyai_terminal_view {
 	int cursor_row;
 	int cursor_col;
 	bool cursor_visible;
+	int mouse;		/* FYVT_PROP_MOUSE_*: what the program asked for */
 	bool cursor_moved;	/* a paint must place the cursor again */
 	enum tty_screen_mode mode;
 	/*
@@ -347,11 +350,35 @@ static int tty_cb_settermprop(enum fyvt_prop prop, union fyvt_value *val,
 	if (prop == FYVT_PROP_CURSORVISIBLE) {
 		view->cursor_visible = val->boolean;
 		view->cursor_moved = true;
+	} else if (prop == FYVT_PROP_MOUSE) {
+		view->mouse = val->number;
 	}
 	return 1;
 }
 
 /* Without a moverect callback, libfyvterm damages moved rows for us. */
+/* The program set the clipboard (OSC 52): pass the text to the terminal of the
+ * user when the last fragment arrives. */
+static int tty_cb_selection_set(enum fyvt_selection_mask mask,
+				struct fyvt_string_fragment frag, void *user)
+{
+	struct fyai_terminal_view *view = user;
+
+	(void)mask;
+	if (frag.initial)
+		view->copy.len = 0;
+	if (frag.len && fyai_buf_append_data(&view->copy, frag.str, frag.len))
+		return 0;
+	if (frag.final && view->copy.len)
+		(void)fyai_ui_copy(fyai_terminal_view_ctx(view), view->copy.data,
+				   view->copy.len);
+	return 1;
+}
+
+static const struct fyvt_selection_callbacks tty_selection_callbacks = {
+	.set = tty_cb_selection_set,
+};
+
 static const struct fyvt_screen_callbacks tty_screen_callbacks = {
 	.damage = tty_cb_damage,
 	.movecursor = tty_cb_movecursor,
@@ -689,6 +716,9 @@ struct fyai_terminal_view *fyai_terminal_view_create(struct fyai_ctx *ctx,
 	 * screen layer report the same rows in more pieces.
 	 */
 	fyvt_screen_set_damage_merge(view->screen, FYVT_DAMAGE_ROW);
+	fyvt_state_set_selection_callbacks(fyvt_obtain_state(view->vt),
+					   &tty_selection_callbacks, view,
+					   view->copy_buf, sizeof(view->copy_buf));
 	fyvt_screen_reset(view->screen, 1);
 	tty_view_adopt_palette(view);
 	/* The reset damages the screen; a first paint draws all of it. */
@@ -715,6 +745,7 @@ void fyai_terminal_view_destroy(struct fyai_terminal_view *view)
 					view->hist_max]);
 	free(view->hist);
 	free(view->sb.data);
+	free(view->copy.data);
 	free(view->log.data);
 	free(view);
 }
@@ -1186,6 +1217,16 @@ int fyai_terminal_view_set_history(struct fyai_terminal_view *view, int rows)
 
 err:
 	return -1;
+}
+
+bool fyai_terminal_view_mouse(const struct fyai_terminal_view *view)
+{
+	return view && view->mouse != FYVT_PROP_MOUSE_NONE;
+}
+
+bool fyai_terminal_view_mouse_motion(const struct fyai_terminal_view *view)
+{
+	return view && view->mouse > FYVT_PROP_MOUSE_CLICK;
 }
 
 bool fyai_terminal_view_scroll_live(struct fyai_terminal_view *view)

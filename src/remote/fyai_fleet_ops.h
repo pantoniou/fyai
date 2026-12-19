@@ -148,13 +148,14 @@ int fyai_fleet_attach(struct fyai_ctx *ctx, const char *name, const char *ret,
 
 /*
  * Launch fyai with @args (a quoted command line after the program) in a
- * work-pane split tile titled @title, which gets the keys with @focus; the
+ * work-pane split tile titled @title, which gets the keys with @focus and, with @still, shows a
+ * steady mark in place of the running one; the
  * name of its terminal session (split-N) is in *@namep when known. Runs
  * unsandboxed because the shell sandbox blocks access to the server socket;
  * passes the terminal theme variant via FYAI_TERMINAL_VARIANT.
  */
 int fyai_fleet_tile(struct fyai_ctx *ctx, const char *args, const char *title,
-		    bool focus, const char **namep);
+		    bool still, bool focus, const char **namep);
 
 /*
  * Do the tile request @request of `fleet top` in this session: `open`

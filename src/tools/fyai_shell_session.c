@@ -275,7 +275,7 @@ static void fyai_shell_session_head_paint(void *owner)
 		&(struct fyai_chrome_spec){
 			.title = sess->title ? sess->title : "**shell**",
 			.command = sess->command,
-			.mark = FYAI_UI_MARK_RUNNING,
+			.mark = sess->still ? FYAI_UI_MARK_OK : FYAI_UI_MARK_RUNNING,
 			.frame = sess->animation_frame,
 		}, NULL);
 	fyai_ui_wake(fyai_shell_session_ctx(sess));
@@ -540,7 +540,8 @@ fyai_shell_session_create(struct fyai_ctx *ctx, const char *name,
 			  const char *command, const char *title,
 			  const char *description, int rows,
 			  int cols, size_t max_bytes, bool pipes,
-			  bool user_owned, const struct fyai_tools_remote *remote,
+			  bool user_owned, bool still,
+			  const struct fyai_tools_remote *remote,
 			  void *remote_data)
 {
 	struct fyai_event_loop *el;
@@ -570,6 +571,7 @@ fyai_shell_session_create(struct fyai_ctx *ctx, const char *name,
 	fyai_terminal_view_cooked(sess->view, pipes);
 	fyai_terminal_view_line_cb(sess->view, fyai_shell_session_line, sess);
 	sess->title = title ? strdup(title) : NULL;
+	sess->still = still;
 	sess->description = description ? strdup(description) : NULL;
 	sess->remote = remote;
 	sess->remote_data = remote_data;
@@ -611,7 +613,8 @@ fyai_shell_session_create(struct fyai_ctx *ctx, const char *name,
 			&(struct fyai_chrome_spec){
 				.title = sess->title ? sess->title : "**shell**",
 				.command = sess->command,
-				.mark = FYAI_UI_MARK_RUNNING,
+				.mark = sess->still ? FYAI_UI_MARK_OK :
+						    FYAI_UI_MARK_RUNNING,
 			}, &animation_ms);
 		fyai_chrome_body(ctx, sess->surface);
 		el = fyai_ctx_loop(ctx);
@@ -1968,7 +1971,7 @@ fy_generic fyai_tools_kill_all(struct fyai_ctx *ctx,
 static int fyai_tools_user_start(struct fyai_ctx *ctx, const char *command,
 				 const char *prefix, const char *what,
 				 fy_generic env_keep, bool unconfined,
-				 const char *title, int rows, int cols,
+				 const char *title, bool still, int rows, int cols,
 				 struct fyai_shell_session **sessp)
 {
 	struct fyai_tool_job *job = NULL;
@@ -2005,6 +2008,8 @@ static int fyai_tools_user_start(struct fyai_ctx *ctx, const char *command,
 			  "_fyai_user_owned", true);
 	if (fy_is_valid(args) && title)
 		args = fy_assoc(gb, args, "_fyai_title", title);
+	if (fy_is_valid(args) && still)
+		args = fy_assoc(gb, args, "_fyai_still", true);
 	/* A client of a remote session gives the size of the tile that shows
 	 * the program, as a local tile gives it. */
 	if (fy_is_valid(args) && rows > 0 && cols > 0)
@@ -2040,7 +2045,7 @@ err:
 static int fyai_tools_bang_start(struct fyai_ctx *ctx, const char *command,
 				 const char *prefix, const char *what,
 				 fy_generic env_keep, const char *title,
-				 int rows, int cols, bool focus,
+				 bool still, int rows, int cols, bool focus,
 				 const char **namep)
 {
 	struct fyai_shell_session *sess;
@@ -2049,7 +2054,7 @@ static int fyai_tools_bang_start(struct fyai_ctx *ctx, const char *command,
 		*namep = NULL;
 
 	if (fyai_tools_user_start(ctx, command, prefix, what, env_keep, false,
-				  title, rows, cols, &sess))
+				  title, still, rows, cols, &sess))
 		return -1;
 	/* A tile that stays for the user to read takes the keys, here and at
 	 * a client of the session; a pane of `fleet top` does neither. */
@@ -2058,6 +2063,10 @@ static int fyai_tools_bang_start(struct fyai_ctx *ctx, const char *command,
 	/* Titled tiles host nested fyai instances; auto-close on clean exit. */
 	if (sess && title)
 		sess->close_on_ok = true;
+	/* A viewer takes the whole pane, as a split of the terminal would. The
+	 * zoom comes first: it can move the keys. */
+	if (still && focus && sess && sess->surface)
+		(void)fyai_ui_surface_zoom(ctx, sess->surface);
 	if (focus && sess && sess->surface)
 		(void)fyai_tools_focus(ctx, sess->surface);
 	if (namep && sess)
@@ -2069,17 +2078,19 @@ int fyai_tools_bang(struct fyai_ctx *ctx, const char *command, int rows,
 		    int cols)
 {
 	return fyai_tools_bang_start(ctx, command, "bang", "bang shell",
-				     fy_invalid, NULL, rows, cols, true, NULL);
+				     fy_invalid, NULL, false, rows, cols, true,
+				     NULL);
 }
 
 int fyai_tools_split(struct fyai_ctx *ctx, const char *command,
 		     const char *title)
 {
-	return fyai_tools_split_tile(ctx, command, title, true, NULL);
+	return fyai_tools_split_tile(ctx, command, title, false, true, NULL);
 }
 
 int fyai_tools_split_tile(struct fyai_ctx *ctx, const char *command,
-			  const char *title, bool focus, const char **namep)
+			  const char *title, bool still, bool focus,
+			  const char **namep)
 {
 	struct fy_generic_builder *gb = fyai_ctx_transient_gb(ctx);
 	const char *ref = ctx->cfg->api_key_ref;
@@ -2095,7 +2106,7 @@ int fyai_tools_split_tile(struct fyai_ctx *ctx, const char *command,
 	if (gb && env)
 		keep = fy_sequence(gb, env);
 	return fyai_tools_bang_start(ctx, command, "split", "split",
-				     keep, title, 0, 0, focus, namep);
+				     keep, title, still, 0, 0, focus, namep);
 }
 
 /* The live split tile named @name, or NULL. */
@@ -2206,7 +2217,7 @@ int fyai_tools_bang_size(struct fyai_ctx *ctx, const char *command,
 	sess = fyai_shell_session_create(ctx, name, command, title, NULL,
 					 FYAI_TTY_ROWS_DEFAULT,
 					 FYAI_TTY_COLS_DEFAULT, 0, false, true,
-					 &fyai_tools_probe_ops, size);
+					 false, &fyai_tools_probe_ops, size);
 	free(title);
 	if (!sess)
 		return -1;
@@ -2242,7 +2253,7 @@ struct fyai_shell_session *fyai_tools_mirror_open(struct fyai_ctx *ctx,
 					 *title ? title : NULL, NULL,
 					 FYAI_TTY_ROWS_DEFAULT,
 					 FYAI_TTY_COLS_DEFAULT, 0, false,
-					 user_owned, remote, data);
+					 user_owned, false, remote, data);
 	fyai_error_check(ctx, sess, err, "cannot show the terminal %s", name);
 	if (rows != FYAI_TTY_ROWS_DEFAULT || cols != FYAI_TTY_COLS_DEFAULT)
 		fyai_shell_session_resized(sess, rows, cols);
@@ -2351,7 +2362,7 @@ fyai_tools_program_start(struct fyai_ctx *ctx, const char *command,
 	struct fyai_shell_session *sess;
 
 	if (fyai_tools_user_start(ctx, command, prefix, what, env_keep, true,
-				  NULL, 0, 0, &sess))
+				  NULL, false, 0, 0, &sess))
 		return NULL;
 	fyai_error_check(ctx, sess, err,
 			 "the %s was given no terminal session", what);

@@ -389,6 +389,8 @@ void fyai_ui_surface_commit(struct fyai_ctx *ctx, struct fytim_surface *sf);
 void fyai_ui_surface_retire(struct fyai_ctx *ctx, struct fytim_surface *sf);
 /* Zoom one tile to the pane; NULL restores the grid. */
 int fyai_ui_surface_zoom(struct fyai_ctx *ctx, struct fytim_surface *sf);
+/* Copy @len bytes of @text to the clipboard of the terminal. 0, or -1. */
+int fyai_ui_copy(struct fyai_ctx *ctx, const char *text, size_t len);
 
 /* Give the keys to @sf; @cb receives the bytes a terminal would send. */
 int fyai_ui_surface_keys(struct fyai_ctx *ctx, struct fytim_surface *sf,

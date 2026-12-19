@@ -149,6 +149,10 @@ bool fyai_terminal_view_scroll(struct fyai_terminal_view *view, int delta);
 int fyai_terminal_view_set_history(struct fyai_terminal_view *view, int rows);
 
 /* Show the live screen again. True when the view was scrolled back. */
+/* True while the program of @view asks for mouse reports. */
+bool fyai_terminal_view_mouse(const struct fyai_terminal_view *view);
+/* True when it asks for motion too: it wants the drag for itself. */
+bool fyai_terminal_view_mouse_motion(const struct fyai_terminal_view *view);
 bool fyai_terminal_view_scroll_live(struct fyai_terminal_view *view);
 
 /* Return the total scroll extent and the first visible row. */

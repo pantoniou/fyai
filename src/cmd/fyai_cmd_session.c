@@ -360,7 +360,7 @@ static int fleet_tile(struct fyai_cmd_call *call, const char *cmd,
 	struct fyai_ctx *ctx = fyai_cmd_call_ctx(call);
 	int rc;
 
-	rc = fyai_fleet_tile(ctx, args, title, true, NULL);
+	rc = fyai_fleet_tile(ctx, args, title, false, true, NULL);
 	fyai_error_check(ctx, !rc, out, "%s: the tile could not start", cmd);
 out:
 	return rc ? -1 : 0;

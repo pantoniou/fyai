@@ -1085,7 +1085,9 @@ static int fyai_tool_job_submit_spawn(struct fyai_ctx *ctx,
 					srows, scols,
 					user_owned ? 0 : fyai_shell_output_bytes(ctx, args),
 					!fyai_shell_tty_requested(ctx, args),
-					user_owned, NULL, NULL);
+					user_owned,
+					fy_get(args, "_fyai_still", false),
+					NULL, NULL);
 		free(session_title);
 		session_title = NULL;
 		fyai_error_check(ctx, job->session, err,
