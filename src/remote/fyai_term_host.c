@@ -128,17 +128,61 @@ int fyai_term_host_run(const char *const *argv, char **outp)
 	return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 }
 
+static char *term_first_line(char *out);
+
+/* Return true when the block @id is among the live blocks of Rex. */
+static bool term_rex_owns(const char *id)
+{
+	struct fy_generic_builder *gb;
+	fy_generic ids, item;
+	bool found = false;
+
+	gb = fy_generic_builder_create(NULL);
+	if (!gb)
+		return false;
+	if (!fyai_term_host_alive(FYAI_TERM_HOST_REX, gb, &ids))
+		fy_foreach(item, ids)
+			found = found || !strcmp(fy_castp(&item, ""), id);
+	fy_generic_builder_destroy(gb);
+	return found;
+}
+
+/* Return true when the tmux pane @pane has our terminal as its tty. */
+static bool term_tmux_owns(const char *pane)
+{
+	char *const argv[] = { "tmux", "display-message", "-p", "-t",
+			       (char *)pane, "#{pane_tty}", NULL };
+	const char *mine = ttyname(STDIN_FILENO);
+	char *out = NULL;
+	bool same;
+
+	if (!mine || fyai_term_host_run((const char *const *)argv, &out)) {
+		free(out);
+		return false;
+	}
+	same = out && !strcmp(term_first_line(out), mine);
+	free(out);
+	return same;
+}
+
 enum fyai_term_host fyai_term_host_detect(void)
 {
 	static const char *const rex[] = { "rex", "version", NULL };
 	static const char *const tmux[] = { "tmux", "-V", NULL };
-	const char *v;
+	const char *block, *pane;
 
-	v = getenv("REX_BLOCK");
-	if (v && *v && !fyai_term_host_run(rex, NULL))
+	/*
+	 * An inherited variable can name a host that this terminal is not in,
+	 * for example a gnome-terminal that started inside a Rex block. Take a
+	 * host only when it owns this terminal.
+	 */
+	block = getenv("REX_BLOCK");
+	if (block && *block && !fyai_term_host_run(rex, NULL) &&
+	    term_rex_owns(block))
 		return FYAI_TERM_HOST_REX;
-	v = getenv("TMUX");
-	if (v && *v && getenv("TMUX_PANE") && !fyai_term_host_run(tmux, NULL))
+	pane = getenv("TMUX_PANE");
+	if (!fy_str_empty(getenv("TMUX")) && pane && *pane &&
+	    !fyai_term_host_run(tmux, NULL) && term_tmux_owns(pane))
 		return FYAI_TERM_HOST_TMUX;
 	return FYAI_TERM_HOST_NONE;
 }
