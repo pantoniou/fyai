@@ -1933,7 +1933,11 @@ states is shown under the calls of every group that can change files: a patch, a
 file write, a shell, a terminal session, a sub-agent or a tool of a server. While a
 turn is tracked, `apply_patch` names its files and does not draw its own diff, so
 the change is shown one time; when the states cannot be taken the turn is not
-tracked, and a patch draws its diff as before. A sub-agent is not tracked. The diff is stored as a `tool_text`
+tracked, and a patch draws its diff as before. A sub-agent is not tracked. A diff belongs to its group and never to one call
+of it: calls that run in parallel cannot be told apart, and only a view for each
+call, or running the calls one after another, would give a diff for each. The
+fragment of a diff lists the call ids of its group (`calls`), and a pane for
+one call shows the diff of the group that holds it. The diff is stored as a `tool_text`
 fragment with the language `diff` and the tool `diff`, shown whole, and a replay
 draws it from the record with no capture. A diff of more than 256 KiB is cut
 with a note. A failure to capture stops the diffs of that turn and not the turn.

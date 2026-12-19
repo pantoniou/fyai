@@ -4,6 +4,31 @@
 
 ### Added
 
+- **The diff of a tool group is an object of the project CAS.** With
+  `view/tool_diff`, the turn stores each group diff as a BLAKE3 object in the
+  CAS next to the project files. The `tool_text` fragment of the diff records
+  its `digest` and `storage`, the call ids of the group that made it (`calls`), and the root hashes of the project states
+  before and after the group (`before`, `after`). The inline copy stays for now. Garbage
+  collection does not yet root these objects, so one is collectable after the
+  age cutoff.
+
+- **Double click in the fullscreen transcript.** A double click on the header
+  row of a fenced block copies the block, without its rules and margin. A
+  double click on the title row of a tool call shows its group whole (the
+  calls of one response that run in parallel, which share one diff), in a
+  pane of the terminal host (`display/terminal_host`, tmux or Rex) or, with
+  none, in a tile: its command or arguments as they were given, its output
+  without the preview limit, and its diff. The pane runs the hidden command
+  `fyai -b BRANCH session call CALL`, which finds the call by its `call_id`.
+  On a terminal it is a pager that draws the call again on each resize,
+  scrolls up, down, left and right, and cuts no row; it follows the size
+  through DEC mode 2048 where the terminal supports it. Without a terminal it
+  draws once and exits. libfytimui reports the double click as
+  `FYTIM_EVENT_DOUBLE_CLICK`; libfymd4c marks the rows of a fenced block
+  (`FYMD_RF_ROW_MARKS`) and the transcript view keeps the marks beside its
+  rows. The stored head fragment of a call carries its `call` id. The pty
+  driver has a `double-click: TEXT` step.
+
 - **`fleet top`, an overview of the fleet.** `fyai fleet top` lists every
   session of the fleet, those that wait on a question first, and answers,
   messages and interrupts them from one screen. It opens panes through a
