@@ -1244,7 +1244,7 @@ const char *fyai_fleet_jump_name(struct fyai_ctx *ctx,
 }
 
 int fyai_fleet_tile(struct fyai_ctx *ctx, const char *args, const char *title,
-		    bool focus, const char **namep)
+		    bool still, bool focus, const char **namep)
 {
 	struct fyai_buf line = { 0 };
 	char exe[PATH_MAX];
@@ -1262,7 +1262,7 @@ int fyai_fleet_tile(struct fyai_ctx *ctx, const char *args, const char *title,
 	     fyai_shell_quote(&line, exe) ||
 	     fyai_buf_append(&line, " ") || fyai_buf_append(&line, args);
 	fyai_error_check(ctx, !rc, out, "fleet: cannot make the command of a tile");
-	rc = fyai_tools_split_tile(ctx, line.data, title, focus, namep);
+	rc = fyai_tools_split_tile(ctx, line.data, title, still, focus, namep);
 out:
 	free(line.data);
 	return rc ? -1 : 0;
@@ -1322,7 +1322,7 @@ fy_generic fyai_fleet_tile_request(struct fyai_ctx *ctx,
 	     fyai_shell_quote(&args, name);
 	/* A pane does not take the keys: `fleet top` moves them on a key. */
 	if (!rc)
-		rc = fyai_fleet_tile(ctx, args.data, title, false, &started);
+		rc = fyai_fleet_tile(ctx, args.data, title, false, false, &started);
 	free(args.data);
 	if (rc || !started) {
 		fyai_diag_reset(fyai_ctx_diag(ctx));

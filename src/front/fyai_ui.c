@@ -4220,6 +4220,7 @@ static void ui_head_click(struct fyai_ui *ui, struct fytim_surface *sf,
  * over. */
 static void ui_select(struct fyai_ui *ui, const struct fytim_event *ev)
 {
+	struct fytim_surface *sf;
 	enum fytim_result res;
 	char *text;
 
@@ -4234,7 +4235,18 @@ static void ui_select(struct fyai_ui *ui, const struct fytim_event *ev)
 		text = fyai_transcript_view_copy(ui->popup, ui->popup_rows,
 						 ev->row, ev->col,
 						 ev->end_row, ev->end_col);
+	} else if ((sf = ui_slot_surface(ui, ev->text, ev->text_len))) {
+		/* A drag over a tile copies the cells of its screen. A program
+		 * that reads the mouse has the drag: nothing is copied. */
+		text = fyai_tools_surface_text(fyai_ui_ctx(ui), sf, ev->row,
+					       ev->col, ev->end_row,
+					       ev->end_col);
+		if (!text) {
+			fytim_selection_clear(ui->ft);
+			return;
+		}
 	} else {
+		fytim_selection_clear(ui->ft);
 		return;
 	}
 	if (!text) {
@@ -7818,6 +7830,15 @@ int fyai_ui_surface_publish(struct fytim_surface *sf,
 	fyai_terminal_view_scroll_extent(view, &total, &top);
 	(void)fytim_surface_set_scroll_extent(sf, total, top);
 	return 1;
+}
+
+int fyai_ui_copy(struct fyai_ctx *ctx, const char *text, size_t len)
+{
+	struct fyai_ui *ui = ctx ? ctx->screen->ui : NULL;
+
+	if (!ui || !ui->ft || !text || !len)
+		return -1;
+	return fytim_copy(ui->ft, text, len) == FYTIM_OK ? 0 : -1;
 }
 
 /* Zoom @sf to the full pane; NULL restores the grid. */

@@ -38,6 +38,7 @@
 #include "fyai_branch.h"
 #include "fyai_browser.h"
 #include "fyai_agents.h"
+#include <libfytimui.h>
 #include "fyai_chrome.h"
 #include "fyai_jsonrpc.h"
 #include "fyai_config.h"
@@ -204,6 +205,57 @@ static void fyai_tools_zoom_keys(void *user, const char *data, size_t len)
 	fyai_tools_zoom_write(ctx, sess, job, data, len);
 }
 
+char *fyai_tools_surface_text(struct fyai_ctx *ctx, struct fytim_surface *sf,
+			      int row0, int col0, int row1, int col1)
+{
+	struct fyai_shell_session *sess;
+	struct fyai_tool_job *job;
+	struct fyai_terminal_view *view;
+	struct fyai_term_cell cell;
+	struct fyai_buf out = { 0 };
+	size_t line;
+	int row, col, from, to, rows, cols, t, k, margin = 0;
+
+	fyai_tile_owner(ctx, sf, &sess, &job);
+	view = sess ? sess->view : job ? job->view : NULL;
+	if (!view || fyai_terminal_view_mouse_motion(view))
+		return NULL;
+	/* The cells of the region start after the margin of the tile. */
+	(void)fytim_surface_margin(sf, &margin);
+	col0 -= margin;
+	col1 -= margin;
+	if (row1 < row0 || (row1 == row0 && col1 < col0)) {
+		t = row0; row0 = row1; row1 = t;
+		t = col0; col0 = col1; col1 = t;
+	}
+	fyai_terminal_view_size(view, &rows, &cols);
+	for (row = row0; row <= row1 && row < rows; row++) {
+		from = row == row0 && col0 > 0 ? col0 : 0;
+		to = row == row1 ? col1 : cols - 1;
+		line = out.len;
+		for (col = from; col <= to && col < cols; col++) {
+			if (!fyai_terminal_view_cell(view, row, col, &cell))
+				break;
+			if (!cell.chars[0]) {
+				(void)fyai_buf_append(&out, " ");
+				continue;
+			}
+			for (k = 0; k < FYAI_TERM_CELL_CHARS && cell.chars[k]; k++)
+				(void)fyai_buf_append_utf8(&out, cell.chars[k]);
+			if (cell.width > 1)
+				col += cell.width - 1;
+		}
+		while (out.len > line && out.data[out.len - 1] == ' ')
+			out.len--;
+		if (row < row1)
+			(void)fyai_buf_append(&out, "\n");
+	}
+	if (!out.data)
+		return strdup("");
+	out.data[out.len] = '\0';
+	return out.data;
+}
+
 /* Route a surface control request to its owner. */
 void fyai_tools_surface_request(struct fyai_ctx *ctx, struct fytim_surface *sf,
 				int delta)
@@ -212,6 +264,7 @@ void fyai_tools_surface_request(struct fyai_ctx *ctx, struct fytim_surface *sf,
 	struct fyai_tool_job *job;
 	struct fytim_surface *surface;
 	struct fyai_terminal_view *view;
+	int n;
 
 	if (!ctx || !sf)
 		return;
@@ -223,6 +276,15 @@ void fyai_tools_surface_request(struct fyai_ctx *ctx, struct fytim_surface *sf,
 		fyai_tile_owner(ctx, sf, &sess, &job);
 		view = sess ? sess->view : job ? job->view : NULL;
 		surface = sess ? sess->surface : job ? job->surface : NULL;
+		/* A program that reads the mouse gets the wheel as a report,
+		 * one for each turn of three rows. */
+		if (view && fyai_terminal_view_mouse(view)) {
+			for (n = (delta < 0 ? -delta : delta) / 3 ?: 1; n; n--)
+				fyai_tools_zoom_write(ctx, sess, job,
+					delta > 0 ? "\033[<64;1;1M" :
+						    "\033[<65;1;1M", 11);
+			return;
+		}
 		if (view && surface && fyai_terminal_view_scroll(view, delta) &&
 		    fyai_ui_surface_publish(surface, view) > 0)
 			fyai_ui_wake(ctx);

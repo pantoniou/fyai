@@ -193,6 +193,8 @@ struct fyai_shell_session {
 	bool close_on_exit;
 	/* Auto-close tile on clean exit or signal (nested fyai tiles). */
 	bool close_on_ok;
+	/* The tile shows a steady mark: its program is a viewer, not live work. */
+	bool still;
 	pid_t pid;			/* the program, watched for a read */
 	bool pipes;			/* it was given no terminal */
 	struct fyai_event_source *waiter;
@@ -408,7 +410,8 @@ fyai_shell_session_create(struct fyai_ctx *ctx, const char *name,
 			  const char *command, const char *title,
 			  const char *description, int rows,
 			  int cols, size_t max_bytes, bool pipes,
-			  bool user_owned, const struct fyai_tools_remote *remote,
+			  bool user_owned, bool still,
+			  const struct fyai_tools_remote *remote,
 			  void *remote_data);
 void fyai_shell_session_start_size(struct fyai_tool_job *job,
 				   fy_generic args);

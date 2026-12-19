@@ -157,6 +157,13 @@ bool fyai_tool_surfaces_active(const struct fyai_ctx *ctx);
 
 void fyai_tool_job_cancel(struct fyai_tool_job *job);
 /* Route a surface control request to its owner. */
+/*
+ * The text of the cells (@row0,@col0) to (@row1,@col1) of the screen of the
+ * tile @sf, in reading order, without trailing blanks. NULL when the tile
+ * shows no terminal screen or its program asks for mouse motion. The caller frees it.
+ */
+char *fyai_tools_surface_text(struct fyai_ctx *ctx, struct fytim_surface *sf,
+			      int row0, int col0, int row1, int col1);
 void fyai_tools_surface_request(struct fyai_ctx *ctx, struct fytim_surface *sf,
 				int delta);
 /* Focus the named tile, or the first tile when @name is empty. */
@@ -231,10 +238,12 @@ int fyai_tools_split(struct fyai_ctx *ctx, const char *command,
  * fyai_tools_split() that, only with @focus, gives the tile the keys and
  * keeps it after its program ends, for the user to read. The name of its
  * terminal session (split-N), which the calls below take, goes to *@namep
- * when fyai knows it.
+ * when fyai knows it. With @still the tile shows a steady mark, not the
+ * animated running one: its program is a viewer.
  */
 int fyai_tools_split_tile(struct fyai_ctx *ctx, const char *command,
-			  const char *title, bool focus, const char **namep);
+			  const char *title, bool still, bool focus,
+			  const char **namep);
 /* The names of the live split tiles, as a sequence in @gb. */
 fy_generic fyai_tools_split_names(struct fyai_ctx *ctx,
 				  struct fy_generic_builder *gb);

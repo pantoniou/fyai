@@ -1489,7 +1489,7 @@ static int top_in_session(struct fyai_cmd_call *call, fy_generic *result)
 	rc = fyai_buf_append(&args, "fleet top --host tiles --tiles ") ||
 	     fyai_shell_quote(&args, self);
 	fyai_error_check(ctx, !rc, out, "fleet top: cannot make the command");
-	rc = fyai_fleet_tile(ctx, args.data, "fleet top", true, NULL);
+	rc = fyai_fleet_tile(ctx, args.data, "fleet top", false, true, NULL);
 	fyai_error_check(ctx, !rc, out, "fleet top: the tile could not start");
 	*result = fy_mapping(call->gb, "name", self);
 out:
