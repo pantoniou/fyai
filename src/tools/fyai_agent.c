@@ -295,8 +295,16 @@ int fyai_agent_persona_cfg(struct fyai_ctx *ctx, fy_generic persona,
 		 * its provider has no catalogue offering for the suffix. */
 		if (model_slash && tmp.model &&
 		    !strchr(tmp.model, '/') &&
-		    !strcmp(tmp.model, model_slash + 1))
-			tmp.model = fy_gb_intern_string(tmp.gb, model_text);
+		    !strcmp(tmp.model, model_slash + 1)) {
+			target = fyai_catalog_provider(
+				fyai_catalog_effective(tmp.catalog, tmp.gb),
+				fy_sprintfa("%.*s", (int)(model_slash - model_text),
+					    model_text));
+			if (fy_is_invalid(fyai_catalog_offering(target,
+						model_slash + 1, NULL)))
+				tmp.model = fy_gb_intern_string(tmp.gb,
+								model_text);
+		}
 	}
 	*out = tmp;
 	return 0;

@@ -121,6 +121,9 @@
 
 ### Fixed
 
+- **A persona model went to its provider with the prefix.** A persona model
+  such as `copilot/MODEL` was sent as `copilot/MODEL`, and a provider that
+  offers `MODEL` refused it. The wire id of the offering is now sent.
 - **Linux advice on macOS.** Hosts without namespace covers no longer report
   that the arena cannot be hidden or suggest AppArmor, bubblewrap or user
   namespaces. The network warnings name the limit of the host sandbox, not
