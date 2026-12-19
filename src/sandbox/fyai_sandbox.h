@@ -234,6 +234,10 @@ bool fyai_sandbox_net_restrictable(int abi);
 /* True if this build and kernel can restrict UDP bind and send; -1 probes ABI. */
 bool fyai_sandbox_udp_restrictable(int abi);
 
+/* Why the host cannot restrict TCP or UDP egress, for a diagnostic. */
+const char *fyai_sandbox_tcp_limit(void);
+const char *fyai_sandbox_udp_limit(void);
+
 /*
  * True if a seccomp filter can deny all UDP sockets: a supported architecture
  * and a kernel with seccomp. It stands in for ABI 10 when no port is permitted.

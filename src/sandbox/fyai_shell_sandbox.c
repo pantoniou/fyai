@@ -265,9 +265,12 @@ int fyai_shell_sandbox_build(struct fyai_ctx *ctx,
 		 fyai_cover_select(&ctx->scope->cover, ctx->cfg->sandbox_cover,
 				   (const char *const *)cand, cn, &holder, start, sp->tmpfs, sp->tmpfs_n);
 	fyai_error_check(ctx, !sp->tmpfs_n || sp->tmpfs_ready || method != FYAI_COVER_NONE, err_out,
+			 fyai_cover_supported() ?
 			 "sandbox: the profile requires tmpfs mounts, which need a mount "
 			 "namespace; set sandbox_cover to auto and allow user namespaces "
-			 "(doc/apparmor-userns.md)");
+			 "(doc/apparmor-userns.md)" :
+			 "sandbox: the profile requires tmpfs mounts, which this host "
+			 "cannot make");
 	for (i = 0; i < cn; i++) {
 		if (method == FYAI_COVER_USERNS ||
 		    (method == FYAI_COVER_BWRAP && fyai_cover_covers(&ctx->scope->cover, cand[i]))) {
@@ -287,9 +290,11 @@ int fyai_shell_sandbox_build(struct fyai_ctx *ctx,
 	fyai_error_check(ctx, !mounts || method != FYAI_COVER_NONE, err_out,
 			 ctx->cfg->view_project ?
 			 "sandbox: the profile makes mounts, which a view does not support yet" :
+			 fyai_cover_supported() ?
 			 "sandbox: the profile makes mounts, which need a user namespace; "
 			 "set sandbox_cover to auto and allow user namespaces (see "
-			 "doc/apparmor-userns.md)");
+			 "doc/apparmor-userns.md)" :
+			 "sandbox: the profile makes mounts, which this host cannot make");
 	if (method == FYAI_COVER_BWRAP && (sb->hide_n || mounts || sp->tmpfs_n))
 		sp->cover_holder = holder;
 
@@ -454,8 +459,9 @@ int fyai_shell_sandbox_begin(struct fyai_ctx *ctx,
 		fyai_warning(ctx, "the sandbox could not be set up (%s); the tools run "
 			     "without it because `sandbox_on_failure` is `warn`. Set "
 			     "`sandbox_on_failure: fail` to stop the tools instead, or fix the "
-			     "cause (doc/apparmor-userns.md)",
-			     len ? cause : "no cause was reported");
+			     "cause%s",
+			     len ? cause : "no cause was reported",
+			     fyai_cover_supported() ? " (doc/apparmor-userns.md)" : "");
 		ctx->scope->sandbox_warned = true;
 	}
 	free(cause);

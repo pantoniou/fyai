@@ -344,7 +344,7 @@ These parts of a profile are not available on macOS:
   request reports a warning such as this:
 
   ```text
-  config: warning: sandbox 'dev': TCP egress remains open; Landlock ABI 4 is unavailable
+  config: warning: sandbox 'dev': TCP egress remains open; the macOS sandbox does not restrict network ports
   ```
 
   `fyai sandbox show` reports the same for UDP. The warnings are correct.
@@ -359,14 +359,8 @@ These parts of a profile are not available on macOS:
   sandbox, for example one that confines its own build, fails with
   `sandbox_apply: Operation not permitted`.
 
-fyai also reports that it cannot hide the project arena in a namespace, and
-it names AppArmor and bubblewrap as the fix. These fixes are for Linux only.
-Seatbelt denies the arena, so the arena is protected. To stop this warning,
-set the cover to `none`:
-
-```sh
-fyai config set sandbox_cover none
-```
+Seatbelt denies the project arena, so fyai does not try to hide it in a
+namespace and does not report a cover.
 
 The network warnings stop only for a profile that has no `network` key, or
 with `sandbox_profile none`. `none` removes all file confinement: do not use

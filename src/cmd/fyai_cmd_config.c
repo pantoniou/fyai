@@ -1102,9 +1102,11 @@ int fyai_cmd_sandbox_policy(struct fyai_cmd_call *call, fy_generic *result)
 		return -1;
 	net = fy_get(v, "network", fy_invalid);
 	if (fyai_sandbox_udp_open(fy_get(net, "udp", fy_invalid)))
-		fyai_warning(ctx, "sandbox '%s': UDP egress remains open; Landlock ABI 10 "
-			     "is unavailable and a seccomp filter cannot permit only "
-			     "the listed ports", name);
+		fyai_warning(ctx, "sandbox '%s': UDP egress remains open; %s%s",
+			     name, fyai_sandbox_udp_limit(),
+			     fyai_sandbox_udp_deniable() ?
+			     " and a seccomp filter cannot permit only the listed ports" :
+			     "");
 	*result = v;
 	return 0;
 err:
@@ -1285,8 +1287,8 @@ int fyai_cmd_sandbox_enter(struct fyai_cmd_call *call, fy_generic *result)
 			     "egress: it stays open");
 	udp = fy_get(net, "udp", fy_invalid);
 	if (fyai_sandbox_udp_open(udp))
-		fyai_warning(ctx, "sandbox enter: UDP egress remains open; Landlock "
-			     "ABI 10 is unavailable");
+		fyai_warning(ctx, "sandbox enter: UDP egress remains open; %s",
+			     fyai_sandbox_udp_limit());
 
 	argv = calloc(argc + 2, sizeof(*argv));
 	fyai_error_check(ctx, argv, err_out, "sandbox enter: could not allocate the arguments");

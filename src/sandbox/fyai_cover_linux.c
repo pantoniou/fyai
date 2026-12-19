@@ -718,6 +718,11 @@ enum fyai_cover_method fyai_cover_select(struct fyai_cover *cover, const char *m
 	return FYAI_COVER_NONE;
 }
 
+bool fyai_cover_supported(void)
+{
+	return true;
+}
+
 void fyai_cover_probe(struct fyai_cover *cover, bool *userns, bool *bwrap)
 {
 	const char *none[1] = { NULL };
