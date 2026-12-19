@@ -32,6 +32,9 @@ struct fyai_sandbox_backend {
 	bool (*udp_deniable)(void);
 	bool (*path_visible)(const struct fyai_sandbox_spec *spec, const char *dir);
 	int (*apply)(const struct fyai_sandbox_spec *spec);
+	/* Why TCP and UDP egress stay open where they cannot be restricted. */
+	const char *tcp_limit;
+	const char *udp_limit;
 };
 
 #ifdef FYAI_SANDBOX_BACKEND_LINUX

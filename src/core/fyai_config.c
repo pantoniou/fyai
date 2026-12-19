@@ -2898,7 +2898,7 @@ static void config_cover_report(struct fyai_ctx *ctx, const char *key)
 	char path[PATH_MAX];
 	int n;
 
-	if (cfg->view_project)
+	if (cfg->view_project || !fyai_cover_supported())
 		return;
 	if (fyai_sandbox_has_tmpfs(cfg->sandbox)) {
 		/* The generic probe skips bubblewrap when user namespaces work. */
@@ -2964,8 +2964,8 @@ void fyai_config_sandbox_report(struct fyai_ctx *ctx)
 	/* UDP that stays open is reported by `sandbox show`, not by each run. */
 	tcp = fy_get(fy_get(cfg->sandbox, "network", fy_invalid), "tcp", fy_invalid);
 	if (fy_is_valid(tcp) && !fyai_sandbox_net_restrictable(-1))
-		fyai_cfg_warning(cfg, "sandbox '%s': TCP egress remains open; Landlock ABI 4 "
-				 "is unavailable", key);
+		fyai_cfg_warning(cfg, "sandbox '%s': TCP egress remains open; %s",
+				 key, fyai_sandbox_tcp_limit());
 	config_cover_report(ctx, key);
 }
 

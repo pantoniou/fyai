@@ -180,6 +180,16 @@ bool fyai_sandbox_udp_restrictable(int abi)
 	return backend->udp_restrictable(abi);
 }
 
+const char *fyai_sandbox_tcp_limit(void)
+{
+	return backend->tcp_limit;
+}
+
+const char *fyai_sandbox_udp_limit(void)
+{
+	return backend->udp_limit;
+}
+
 bool fyai_sandbox_udp_deniable(void)
 {
 	return backend->udp_deniable();

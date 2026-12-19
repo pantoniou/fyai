@@ -128,4 +128,10 @@ int fyai_cover_join(pid_t holder, const struct fyai_sandbox_mount *mount,
  */
 void fyai_cover_probe(struct fyai_cover *cover, bool *userns, bool *bwrap);
 
+/*
+ * True when this host backend can make a cover at all. Elsewhere the sandbox
+ * denies the arena itself, and the namespace setup advice does not apply.
+ */
+bool fyai_cover_supported(void);
+
 #endif
