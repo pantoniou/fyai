@@ -28,6 +28,8 @@
 #include <unistd.h>
 #include <sys/ioctl.h>
 
+#include <libfymd4c.h>
+
 #include <libfyaml/libfyaml-align.h>
 
 #include "fyai.h"
@@ -1324,4 +1326,214 @@ int fyai_kill_group(pid_t pid, int sig)
 		return -1;
 	}
 	return kill(-pid, sig);
+}
+
+/* ---- text of a terminal ---- */
+
+/* Return the columns of the longest row of @text. A tab counts as eight. */
+size_t fyai_text_width(const char *text)
+{
+	size_t best = 0, cur = 0, n;
+	unsigned int cp;
+
+	while (*text) {
+		if (*text == '\n') {
+			cur = 0;
+			text++;
+			continue;
+		}
+		if (*text == '\t') {
+			cur += 8;
+			text++;
+		} else {
+			n = fymd_utf8_decode(text, strlen(text), &cp);
+			cur += (size_t)fymd_cp_width(cp);
+			text += n ? n : 1;
+		}
+		if (cur > best)
+			best = cur;
+	}
+	return best;
+}
+
+/* Return the columns of the longest row of the strings of @v, at any depth. */
+size_t fyai_generic_text_width(fy_generic v)
+{
+	fy_generic key, item;
+	size_t w, best = 0;
+	const char *text;
+
+	if (fy_is_string(v)) {
+		text = fy_castp(&v, "");
+		return fyai_text_width(text);
+	}
+	if (fy_is_mapping(v)) {
+		fy_foreach_key_value(key, item, v) {
+			w = fyai_generic_text_width(item);
+			if (w > best)
+				best = w;
+		}
+	} else if (fy_is_sequence(v)) {
+		fy_foreach(item, v) {
+			w = fyai_generic_text_width(item);
+			if (w > best)
+				best = w;
+		}
+	}
+	return best;
+}
+
+/* Return the end of the escape sequence at @s: a CSI, an OSC or two bytes. */
+const char *fyai_ansi_end(const char *s)
+{
+	const char *p = s + 1;
+
+	if (*p == '[') {
+		for (p++; *p && !(*p >= 0x40 && *p <= 0x7e); p++)
+			;
+		return *p ? p + 1 : p;
+	}
+	if (*p == ']') {
+		for (p++; *p; p++) {
+			if (*p == '\a')
+				return p + 1;
+			if (*p == '\033' && p[1] == '\\')
+				return p + 2;
+		}
+		return p;
+	}
+	return *p ? p + 1 : p;
+}
+
+size_t fyai_ansi_text_width(const char *row)
+{
+	size_t x = 0, end = 0, n, w;
+	unsigned int cp;
+
+	while (*row) {
+		if (*row == '\033') {
+			row = fyai_ansi_end(row);
+			continue;
+		}
+		n = fymd_utf8_decode(row, strlen(row), &cp);
+		/* A tab fills to the next stop of eight columns. */
+		w = cp == '\t' ? 8 - x % 8 : (size_t)fymd_cp_width(cp);
+		x += w;
+		if (cp != ' ' && cp != '\t')
+			end = x;
+		row += n ? n : 1;
+	}
+	return end;
+}
+
+/* Append the columns [@x0, @x0 + @cols) of @row. Keep every escape sequence,
+ * so colours that start left of the window still apply in it. */
+void fyai_ansi_slice(struct fyai_buf *out, const char *row, size_t x0,
+		     size_t cols)
+{
+	size_t x = 0, n, w, i;
+	unsigned int cp;
+	const char *end;
+
+	while (*row) {
+		if (*row == '\033') {
+			end = fyai_ansi_end(row);
+			(void)fyai_buf_append_data(out, row, (size_t)(end - row));
+			row = end;
+			continue;
+		}
+		n = fymd_utf8_decode(row, strlen(row), &cp);
+		if (!n)
+			n = 1;
+		if (cp == '\t') {
+			/* A terminal tab skips cells and leaves their old
+			 * content: write the blanks of the stop instead. */
+			w = 8 - x % 8;
+			for (i = x > x0 ? x : x0; i < x + w && i < x0 + cols; i++)
+				(void)fyai_buf_append(out, " ");
+			x += w;
+			row += n;
+			continue;
+		}
+		w = (size_t)fymd_cp_width(cp);
+		if (!w && cp < 0x20) {
+			/* Drop a control: the terminal would act on it. */
+			row += n;
+			continue;
+		}
+		if (x >= x0 && x + w <= x0 + cols)
+			(void)fyai_buf_append_data(out, row, n);
+		else if (w && x + w > x0 && x < x0 + cols)
+			/* A wide glyph that straddles the edge is a blank. */
+			(void)fyai_buf_append(out, " ");
+		x += w;
+		row += n;
+	}
+}
+
+void fyai_ansi_strip(struct fyai_buf *out, const char *row)
+{
+	const char *end;
+	size_t start = out->len;
+
+	while (*row) {
+		if (*row == '\033') {
+			row = fyai_ansi_end(row);
+			continue;
+		}
+		end = row + 1;
+		while (*end && *end != '\033')
+			end++;
+		(void)fyai_buf_append_data(out, row, (size_t)(end - row));
+		row = end;
+	}
+	while (out->len > start && out->data[out->len - 1] == ' ')
+		out->len--;
+}
+
+/* Return the size of the terminal on standard output: 24 by 80 without one. */
+void fyai_term_size(int *rowsp, int *colsp)
+{
+	struct winsize ws;
+
+	*rowsp = 24;
+	*colsp = 80;
+	if (!ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) && ws.ws_row && ws.ws_col) {
+		*rowsp = ws.ws_row;
+		*colsp = ws.ws_col;
+	}
+}
+
+/*
+ * Split @text in place into rows: replace each newline, and a carriage return
+ * before it, with a NUL. *@rowsp is a malloc'd array of the row starts and
+ * *@nrowsp is its length. Return 0, or -1 when out of memory.
+ */
+int fyai_text_rows(char *text, char ***rowsp, size_t *nrowsp)
+{
+	char *c, *nl, **grown, **row = NULL;
+	size_t n = 0, cap = 0;
+
+	for (c = text; *c; ) {
+		if (n == cap) {
+			cap = cap ? cap * 2 : 64;
+			grown = realloc(row, cap * sizeof(*grown));
+			if (!grown) {
+				free(row);
+				return -1;
+			}
+			row = grown;
+		}
+		row[n++] = c;
+		nl = strchr(c, '\n');
+		if (!nl)
+			break;
+		*nl = '\0';
+		if (nl > c && nl[-1] == '\r')
+			nl[-1] = '\0';
+		c = nl + 1;
+	}
+	*rowsp = row;
+	*nrowsp = n;
+	return 0;
 }
