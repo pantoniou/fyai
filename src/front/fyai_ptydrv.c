@@ -84,6 +84,8 @@ enum step_kind {
 	STEP_TYPE,
 	STEP_WRITE,
 	STEP_CLICK,
+	STEP_DOUBLE_CLICK,
+	STEP_DRAG,
 	STEP_RESIZE,
 	STEP_TOUCH,
 	STEP_SIGNAL,
@@ -128,6 +130,8 @@ static const struct step_def step_defs[] = {
 	{ "type",		STEP_TYPE,		0, 0 },
 	{ "write",		STEP_WRITE,		0, 0 },
 	{ "click",		STEP_CLICK,		MOD_TIMEOUT, 0 },
+	{ "double-click",	STEP_DOUBLE_CLICK,	MOD_TIMEOUT, 0 },
+	{ "drag",		STEP_DRAG,		MOD_TIMEOUT, 0 },
 	{ "resize",		STEP_RESIZE,		0, 0 },
 	{ "touch",		STEP_TOUCH,		MOD_TIMEOUT, 0 },
 	{ "signal",		STEP_SIGNAL,		0, 0 },
@@ -900,7 +904,8 @@ static int run_step(struct driver *d, const struct step *st)
 	pred_fn pred = NULL;
 	const char *shown;
 	double until;
-	int row, col, rc;
+	char seq[64], seq2[128];
+	int row, col, rc, end;
 	bool ok;
 
 	if (d->cast)
@@ -909,6 +914,8 @@ static int run_step(struct driver *d, const struct step *st)
 	case STEP_TYPE:
 	case STEP_WRITE:
 	case STEP_CLICK:
+	case STEP_DOUBLE_CLICK:
+	case STEP_DRAG:
 	case STEP_RESIZE:
 		mark(d);
 		break;
@@ -931,6 +938,8 @@ static int run_step(struct driver *d, const struct step *st)
 				 strerror(errno));
 		return 0;
 	case STEP_CLICK:
+	case STEP_DOUBLE_CLICK:
+	case STEP_DRAG:
 		/* A position found on the screen does not change with the rows
 		 * around it, so wait for the text first. */
 		w.st = st;
@@ -944,13 +953,31 @@ static int run_step(struct driver *d, const struct step *st)
 				 "step %zu: '%s' is not on the screen to click; screen=%s",
 				 st->index, st->text, screen ? screen : "");
 		{
-			char seq[64];
-
+			if (st->def->kind == STEP_DRAG) {
+				/* Press on the first cell of the text, move to
+				 * its last cell, release there. */
+				end = col + (int)st->len;
+				rc = snprintf(seq, sizeof(seq),
+					      "\x1b[<0;%d;%dM\x1b[<32;%d;%dM\x1b[<0;%d;%dm",
+					      col + 1, row + 1, end, row + 1,
+					      end, row + 1);
+				rc = (int)send_keys(d, seq, (size_t)rc);
+				goto clicked;
+			}
 			rc = snprintf(seq, sizeof(seq),
 				      "\x1b[<0;%d;%dM\x1b[<0;%d;%dm", col + 1,
 				      row + 1, col + 1, row + 1);
-			rc = (int)send_keys(d, seq, (size_t)rc);
+			/* Send both clicks in one write: the program counts the
+			 * presses of one read. */
+			if (st->def->kind == STEP_DOUBLE_CLICK) {
+				memcpy(seq2, seq, (size_t)rc);
+				memcpy(seq2 + rc, seq, (size_t)rc);
+				rc = (int)send_keys(d, seq2, (size_t)rc * 2);
+			} else {
+				rc = (int)send_keys(d, seq, (size_t)rc);
+			}
 		}
+clicked:
 		fyai_error_check(driver_ctx(d), !rc, err,
 				 "step %zu: cannot click: %s", st->index,
 				 strerror(errno));
