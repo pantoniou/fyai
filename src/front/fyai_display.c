@@ -2906,7 +2906,8 @@ static int fyai_tool_view_init(struct fyai_ctx *ctx, struct fyai_tool_view *tv,
  */
 static int fyai_display_tool_head(struct fyai_ctx *ctx, const char *md,
 				  size_t len, bool ok, const char *cause,
-				  const struct fyai_tool_meter *meter);
+				  const struct fyai_tool_meter *meter,
+				  const char *call);
 
 static void fyai_render_tool_exchange_common(struct fyai_ctx *ctx,
 					     fy_generic tool_call,
@@ -2932,7 +2933,7 @@ static void fyai_render_tool_exchange_common(struct fyai_ctx *ctx,
 			if (!fy_str_empty(title))
 				(void)fyai_display_tool_head(ctx, title,
 					strlen(title), tool_ok, cause,
-					&meter);
+					&meter, NULL);
 			if (body.len)
 				(void)fyai_sink_write(ctx->out->sink,
 					FYAI_SINK_TRANSCRIPT, body.data,
@@ -3015,7 +3016,7 @@ int fyai_record_shell_screen(struct fyai_ctx *ctx, const char *description,
 	head = nl ? (size_t)(nl - md) : 0;
 	if (head && (!blocks.count || head <= blocks.item[0].start)) {
 		rc = fyai_output_add_tool_head_fragment(ctx, base, base + head,
-							"shell", ok, cause,
+							"shell", NULL, ok, cause,
 							NULL, true);
 		fyai_error_check(ctx, !rc, err,
 				 "could not record the session title");
@@ -3338,13 +3339,13 @@ int fyai_present_hosted_call(struct fyai_ctx *ctx, const char *name,
 			 "could not record the %s call", name);
 	if (head) {
 		rc = fyai_output_add_tool_head_fragment(ctx, base, base + head,
-							name, ok, cause,
+							name, NULL, ok, cause,
 							NULL, false);
 		fyai_error_check(ctx, !rc, err_resume,
 				 "could not record the %s call title", name);
 		if (ctx->cfg->markdown)
 			(void)fyai_display_tool_head(ctx, md, head, ok, cause,
-						     NULL);
+						     NULL, NULL);
 		else {
 			action = fy_get(args, "action", "");
 			verb = !strcmp(action, "open_page") ? "open page" :
@@ -3419,8 +3420,10 @@ int fyai_record_tool_exchange(struct fyai_ctx *ctx, fy_generic tool_call,
 	head = nl ? (size_t)(nl - md) : 0;
 	if (head && (!blocks.count || head <= blocks.item[0].start)) {
 		rc = fyai_output_add_tool_head_fragment(ctx, base, base + head,
-							tv.name, tool_ok,
-							cause, &meter, shown);
+							tv.name,
+							fy_get(tool_call, "call_id", ""),
+							tool_ok, cause, &meter,
+							shown);
 		fyai_error_check(ctx, !rc, err,
 				 "could not record tool head fragment");
 	}
@@ -3654,10 +3657,11 @@ out:
 /* Render a stored tool title row. */
 static int fyai_display_tool_head(struct fyai_ctx *ctx, const char *md,
 				  size_t len, bool ok, const char *cause,
-				  const struct fyai_tool_meter *meter)
+				  const struct fyai_tool_meter *meter,
+				  const char *call)
 {
 	struct fyai_buf head = {0};
-	char *margin;
+	char *margin, *mark = NULL;
 	int rc;
 
 	while (len && (md[len - 1] == '\n' || md[len - 1] == '\r'))
@@ -3672,6 +3676,16 @@ static int fyai_display_tool_head(struct fyai_ctx *ctx, const char *md,
 	if (!rc && head.len) {
 		rc = fyai_sink_unit(ctx->out->sink, FYAI_SINK_TRANSCRIPT,
 				    FYAI_FLOW_TOOL_HEAD);
+		/* The transcript view finds the call by this mark. */
+		if (!rc && ctx->cfg->row_marks && !fy_str_empty(call)) {
+			if (asprintf(&mark, "\033]7733;call;%s\007", call) < 0)
+				rc = -1;
+			else
+				rc = fyai_sink_write(ctx->out->sink,
+						     FYAI_SINK_TRANSCRIPT, mark,
+						     strlen(mark));
+			free(mark);
+		}
 		if (!rc)
 			rc = fyai_sink_write(ctx->out->sink, FYAI_SINK_TRANSCRIPT,
 					     head.data, head.len);
@@ -3750,7 +3764,7 @@ int fyai_display_recorded_head(struct fyai_ctx *ctx, const char *md,
 			       size_t len, bool ok, const char *cause,
 			       const struct fyai_tool_meter *meter)
 {
-	return fyai_display_tool_head(ctx, md, len, ok, cause, meter);
+	return fyai_display_tool_head(ctx, md, len, ok, cause, meter, NULL);
 }
 
 /* Present a body of such a call: its preview rows, or the first rows of a
@@ -3792,6 +3806,7 @@ struct fyai_fragment {
 	bool command;		/* command body: first preview_lines rows */
 	bool ok;		/* tool_head outcome */
 	const char *cause;	/* tool_head failure cause, empty if none */
+	const char *call;	/* tool_head call id, empty if none */
 	struct fyai_tool_meter meter;	/* tool_head meter */
 };
 
@@ -3884,7 +3899,7 @@ static int fyai_fragment_walk(struct fyai_ctx *ctx, fy_generic output,
 			      const struct fyai_fragment_ops *ops, void *user)
 {
 	struct fyai_cfg *cfg = ctx->cfg;
-	fy_generic fragments, fragment, gmd, glang, gtool, gcause;
+	fy_generic fragments, fragment, gmd, glang, gtool, gcause, gcall;
 	struct fyai_fragment f;
 	const char *md;
 	long long llstart, llend;
@@ -3943,6 +3958,8 @@ static int fyai_fragment_walk(struct fyai_ctx *ctx, fy_generic output,
 			gcause = fy_get(fragment, "cause");
 			f.ok = !fy_equal(fy_get(fragment, "ok"), fy_false);
 			f.cause = fy_castp(&gcause, "");
+			gcall = fy_get(fragment, "call");
+			f.call = fy_castp(&gcall, "");
 			fyai_tool_meter_parse(fy_get(fragment, "meter"),
 					      &f.meter);
 		}
@@ -4018,7 +4035,7 @@ static int render_walk_unit(void *user, const struct fyai_fragment *f)
 	switch (f->unit) {
 	case FYAI_FLOW_TOOL_HEAD:
 		rc = fyai_display_tool_head(ctx, f->md, f->len, f->ok,
-					    f->cause, &f->meter);
+					    f->cause, &f->meter, f->call);
 		fyai_error_check(ctx, !rc, out, "could not replay a tool title");
 		return 0;
 	case FYAI_FLOW_TOOL_BODY:

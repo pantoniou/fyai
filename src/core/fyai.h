@@ -316,6 +316,7 @@ struct fyai_cfg {
 	const char *markdown_mode;	/* oneshot | line | stream */
 	int markdown_update_interval_ms;
 	int render_width;		/* runtime renderer width; 0 => terminal */
+	bool row_marks;			/* mark fenced blocks and tool heads (transcript view) */
 	const char *color;		/* auto | off | on */
 	const char *theme;		/* canonical markdown theme selector */
 	const char *theme_ground;	/* display/theme_ground: theme | terminal */

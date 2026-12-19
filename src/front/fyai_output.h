@@ -56,7 +56,8 @@ int fyai_output_add_diff_fragment(struct fyai_ctx *ctx, size_t start, size_t end
 				  const char *before, const char *after,
 				  fy_generic calls);
 int fyai_output_add_tool_head_fragment(struct fyai_ctx *ctx, size_t start,
-				       size_t end, const char *tool, bool ok,
+				       size_t end, const char *tool,
+				       const char *call, bool ok,
 				       const char *cause,
 				       const struct fyai_tool_meter *meter,
 				       bool shown);

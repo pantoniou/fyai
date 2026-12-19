@@ -629,6 +629,8 @@ void markdown_renderer_cfg(struct fyai_cfg *fcfg,
 	cfg->flags = FYMD_RF_DEFAULT | FYMD_RF_TABLE_FIT | extra;
 	if (!color)
 		cfg->flags |= FYMD_RF_NO_COLOR;
+	if (fcfg->row_marks)
+		cfg->flags |= FYMD_RF_ROW_MARKS;
 	cfg->width = width > 0 ? width : FYMD_WIDTH_AUTO;
 	cfg->background = markdown_background(theme);
 	/*
