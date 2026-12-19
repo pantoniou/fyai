@@ -29,6 +29,7 @@ FYAI_TEST_ENTRY(transcript_view, stored_turn_replaces_live_rows, transcript_view
 FYAI_TEST_ENTRY(transcript_view, blocks_stand_at_their_calls, transcript_view_blocks_stand_at_their_calls)
 FYAI_TEST_ENTRY(transcript_view, block_keeps_the_scrolled_top, transcript_view_block_keeps_the_scrolled_top)
 FYAI_TEST_ENTRY(transcript_view, show_block_scrolls_to_it, transcript_view_show_block_scrolls_to_it)
+FYAI_TEST_ENTRY(transcript_view, marks_find_blocks, transcript_view_marks_find_blocks)
 
 /* Whether the @count rows of @w are @want, one row for each string. */
 static bool rows_are(const char *const *w, int count, const char *const *want,
@@ -569,6 +570,67 @@ int transcript_view_show_block_scrolls_to_it(void)
 	fyai_transcript_view_show_block(v, 2, 3);
 	w = fyai_transcript_view_window(v, 3, &n);
 	FYAI_TCHECK(rows_are(w, n, tall, 3));
+	fyai_transcript_view_destroy(v);
+	return 0;
+}
+
+/*
+ * The view removes the renderer marks (OSC 7733) from the rows and uses them
+ * to find the block that a row begins: a fence with its code, without the
+ * rules and the margin, or the title row of a call with its id.
+ */
+int transcript_view_marks_find_blocks(void)
+{
+	static const char text[] =
+		"intro\n"
+		"\033]7733;fence;python;h\007  -- python --\n"
+		"    print(1)\n"
+		"      x = 2\n"
+		"  --------\n"
+		"\033]7733;/fence;f\007\n"
+		"after\n"
+		"\033]7733;call;call_9\007* shell\n"
+		"\033]7733;fence;-\007  bare\n"
+		"  code\n"
+		"\033]7733;/fence;-\007\n";
+	struct fyai_transcript_view *v = fyai_transcript_view_create();
+	struct fyai_view_mark mark;
+	const char *const *w;
+	int n, i;
+
+	FYAI_TCHECK(v != NULL);
+	FYAI_TCHECK(!fyai_transcript_view_set_stored(v, text, sizeof(text) - 1));
+	w = fyai_transcript_view_window(v, 20, &n);
+	FYAI_TCHECK(n == 11);
+	/* No row keeps a mark. */
+	for (i = 0; i < n; i++)
+		FYAI_TCHECK(!strstr(w[i], "7733"));
+	FYAI_TCHECK(!strcmp(w[1], "  -- python --"));
+	FYAI_TCHECK(!strcmp(w[5], ""));
+
+	FYAI_TCHECK(!fyai_transcript_view_mark_at(v, 20, 0, &mark));
+	FYAI_TCHECK(mark.kind == FYAI_VIEW_MARK_NONE);
+	/* The header row of the fence: its code, without the margin that every
+	 * row shares. */
+	FYAI_TCHECK(fyai_transcript_view_mark_at(v, 20, 1, &mark));
+	FYAI_TCHECK(mark.kind == FYAI_VIEW_MARK_FENCE);
+	FYAI_TCHECK(!strcmp(mark.arg, "python"));
+	FYAI_TCHECK(!strcmp(mark.text, "print(1)\n  x = 2"));
+	fyai_view_mark_release(&mark);
+	/* A row inside the block begins nothing. */
+	FYAI_TCHECK(!fyai_transcript_view_mark_at(v, 20, 2, &mark));
+	FYAI_TCHECK(fyai_transcript_view_mark_at(v, 20, 7, &mark));
+	FYAI_TCHECK(mark.kind == FYAI_VIEW_MARK_CALL);
+	FYAI_TCHECK(!strcmp(mark.arg, "call_9"));
+	FYAI_TCHECK(mark.text == NULL);
+	fyai_view_mark_release(&mark);
+	/* A fence with no header and no footer is all code. */
+	FYAI_TCHECK(fyai_transcript_view_mark_at(v, 20, 8, &mark));
+	FYAI_TCHECK(mark.kind == FYAI_VIEW_MARK_FENCE);
+	FYAI_TCHECK(!strcmp(mark.text, "bare\ncode"));
+	fyai_view_mark_release(&mark);
+	/* Past the rows. */
+	FYAI_TCHECK(!fyai_transcript_view_mark_at(v, 20, 15, &mark));
 	fyai_transcript_view_destroy(v);
 	return 0;
 }
