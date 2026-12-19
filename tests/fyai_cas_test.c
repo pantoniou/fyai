@@ -26,6 +26,7 @@ FYAI_TEST_ENTRY(cas, digest_parse, cas_digest_parse)
 FYAI_TEST_ENTRY(cas, linked_digest, cas_linked_digest)
 FYAI_TEST_ENTRY(cas, owned_reuse, cas_owned_reuse)
 FYAI_TEST_ENTRY(cas, mapped_capture, cas_mapped_capture)
+FYAI_TEST_ENTRY(cas, put_bytes, cas_put_bytes)
 FYAI_TEST_ENTRY(cas, publication, cas_publication)
 FYAI_TEST_ENTRY(cas, corrupt_reuse, cas_corrupt_reuse)
 FYAI_TEST_ENTRY(cas, sized, cas_sized)
@@ -464,3 +465,48 @@ int cas_mapped_capture(void)
 	return 0;
 }
 #endif
+
+/*
+ * Bytes in memory publish as an object with the digest that the same bytes
+ * have as a file. A second put of them reuses the object, and the object reads
+ * back whole.
+ */
+int cas_put_bytes(void)
+{
+	static const char text[] = "diff --git a/x b/x\n+one\n";
+	char directory[] = "/tmp/fyai-cas-test-XXXXXX";
+	struct fyai_cas_blob mem, again, file;
+	char buf[64], name[FYAI_CAS_NAME_SIZE], *path;
+	int dir, source, object;
+	ssize_t n;
+
+	path = mkdtemp(directory);
+	FYAI_TCHECK(path);
+	dir = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+	FYAI_TCHECK(dir >= 0);
+	FYAI_TCHECK(!fyai_cas_put_bytes(dir, text, sizeof(text) - 1, &mem));
+	FYAI_TCHECK(mem.size == sizeof(text) - 1);
+	FYAI_TCHECK(!fyai_cas_put_bytes(dir, text, sizeof(text) - 1, &again));
+	FYAI_TCHECK(!memcmp(mem.digest, again.digest, sizeof(mem.digest)));
+	source = openat(dir, "source", O_RDWR | O_CREAT | O_EXCL, 0600);
+	FYAI_TCHECK(source >= 0);
+	FYAI_TCHECK(write(source, text, sizeof(text) - 1) == (ssize_t)sizeof(text) - 1);
+	FYAI_TCHECK(lseek(source, 0, SEEK_SET) == 0);
+	FYAI_TCHECK(!fyai_cas_put(dir, source, &file));
+	FYAI_TCHECK(!memcmp(mem.digest, file.digest, sizeof(mem.digest)));
+	FYAI_TCHECK(!fyai_cas_verify(dir, &mem));
+	object = fyai_cas_open(dir, &mem);
+	FYAI_TCHECK(object >= 0);
+	n = read(object, buf, sizeof(buf));
+	FYAI_TCHECK(n == (ssize_t)sizeof(text) - 1 && !memcmp(buf, text, (size_t)n));
+	close(object);
+	close(source);
+	FYAI_TCHECK(!unlinkat(dir, "source", 0));
+	FYAI_TCHECK(!fyai_cas_name(name, sizeof(name), &mem));
+	FYAI_TCHECK(!unlinkat(dir, name, 0));
+	FYAI_TCHECK(!cas_rmdirs(dir, &mem));
+	close(dir);
+	FYAI_TCHECK(!rmdir(path));
+	printf("ok - fyai_cas_put_bytes() publishes memory as an object\n");
+	return 0;
+}

@@ -61,6 +61,35 @@ assert_status 0
 assert_stdout_contains 'diff --git a/made.txt b/made.txt'
 assert_stdout_contains '+beta line'
 
+# The diff is also an object of the CAS of the project, and the record names it by its
+# digest.
+object=$(grep -rl 'diff --git a/made.txt b/made.txt' .fyai/objects/blake3 | head -n 1)
+[ -n "$object" ] || fail 'the diff is not in the CAS'
+digest=$(basename "$(dirname "$object")")$(basename "$object")
+run_fyai dump anchors
+assert_status 0
+assert_stdout_contains "$digest"
+# It also names the project states before and after the group, which differ.
+before=$(sed -n 's/^ *before: \(&[a-z0-9]* \)\{0,1\}//p' "$TEST_DIR/stdout" | head -n 1)
+after=$(sed -n 's/^ *after: \(&[a-z0-9]* \)\{0,1\}//p' "$TEST_DIR/stdout" | head -n 1)
+[ -n "$before" ] && [ -n "$after" ] && [ "$before" != "$after" ] ||
+	fail 'the diff does not name two project states'
+
+# No manifest names the diff object, but the record does: gc keeps it.
+run_fyai gc --grace 0
+assert_status 0
+[ -e "$object" ] || fail 'gc removed the stored diff'
+
+# A missing diff object breaks nothing: the inline copy replays, and gc runs.
+rm -f -- "$object"
+run_fyai gc --grace 0
+assert_status 0
+run_fyai history
+assert_status 0
+assert_stdout_contains 'diff --git a/made.txt b/made.txt'
+run_fyai dump anchors
+assert_status 0
+
 # display/tool_diff_view stat draws the count of each file and not the diff. The record
 # keeps the whole diff: the history shows it whole by default, counted with stat, and
 # not at all with none.
