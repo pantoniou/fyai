@@ -19,6 +19,9 @@
 /* Environment variable listing colon-separated ceiling directories. */
 #define FYAI_CEILING_ENV	"FYAI_CEILING_DIRECTORIES"
 
+/* Returns true if @dir is one of the colon-separated @ceilings (may be NULL). */
+bool fyai_fleet_is_ceiling(const char *dir, const char *ceilings);
+
 /* Returns the nearest project at or above @dir, or NULL. */
 char *fyai_fleet_project_at(const char *dir, const char *home,
 			    const char *ceilings);

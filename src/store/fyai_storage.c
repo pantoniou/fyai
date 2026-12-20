@@ -513,6 +513,13 @@ char *fyai_default_arena_dir(void)
 		return NULL;
 	memcpy(root, cwd, sizeof(root));
 	for (;;) {
+		/* The walk stops below a ceiling, as the fleet walk does. */
+		if (fyai_fleet_is_ceiling(cwd, getenv(FYAI_CEILING_ENV))) {
+			if (snprintf(probe, sizeof(probe), "%s/.fyai", root) >=
+			    (int)sizeof(probe))
+				return NULL;
+			break;
+		}
 		if (snprintf(probe, sizeof(probe), "%s/.fyai", cwd) >=
 		    (int)sizeof(probe))
 			return NULL;

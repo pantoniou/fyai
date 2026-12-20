@@ -41,6 +41,11 @@ static bool fleet_ceiling(const char *dir, const char *home, const char *ceiling
 	return false;
 }
 
+bool fyai_fleet_is_ceiling(const char *dir, const char *ceilings)
+{
+	return fleet_ceiling(dir, NULL, ceilings);
+}
+
 /* Returns true if @dir has a .fyai/arena (not just a socket or log). */
 static bool fleet_is_project(const char *dir)
 {
