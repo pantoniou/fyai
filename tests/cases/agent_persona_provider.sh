@@ -57,9 +57,9 @@ assert_stdout_contains "Delegated and done."
 assert_request 0 'r["path"] == "/openai/v1/responses"'
 assert_request 0 'r["body"]["model"] == "parent-model"'
 assert_request 0 'r["auth"] == "Bearer parent-key"'
-# The persona leg uses the other provider.
+# The persona leg uses the other provider and the wire id of its offering.
 assert_request 1 'r["path"] == "/other/v1/responses"'
-assert_request 1 'r["body"]["model"] == "otherprov/child-model"'
+assert_request 1 'r["body"]["model"] == "child-model"'
 assert_request 1 'r["auth"] == "Bearer child-key"'
 # The revived agent keeps the persona provider.
 assert_request 3 'r["path"] == "/other/v1/responses"'
