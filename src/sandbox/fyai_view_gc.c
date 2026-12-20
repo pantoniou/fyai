@@ -97,11 +97,14 @@ static int strv_order(const void *a, const void *b)
 
 static bool strv_has(struct strv *v, const char *text)
 {
+	/* An empty set has no array: qsort and bsearch need a non-null base. */
+	if (!v->count)
+		return false;
 	if (!v->sorted) {
 		qsort(v->items, v->count, sizeof(*v->items), strv_order);
 		v->sorted = true;
 	}
-	return v->count && bsearch(&text, v->items, v->count, sizeof(*v->items), strv_order);
+	return bsearch(&text, v->items, v->count, sizeof(*v->items), strv_order) != NULL;
 }
 
 static void strv_free(struct strv *v)
