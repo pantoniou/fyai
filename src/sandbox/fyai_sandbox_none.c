@@ -51,6 +51,8 @@ const struct fyai_sandbox_backend fyai_sandbox_backend_none = {
 	.udp_deniable = none_udp_deniable,
 	.path_visible = none_path_visible,
 	.apply = none_apply,
+	.tcp_limit = "this host has no sandbox",
+	.udp_limit = "this host has no sandbox",
 };
 
 #endif

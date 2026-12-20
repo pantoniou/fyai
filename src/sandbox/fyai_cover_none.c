@@ -111,4 +111,9 @@ void fyai_cover_probe(struct fyai_cover *cover, bool *userns, bool *bwrap)
 	*bwrap = false;
 }
 
+bool fyai_cover_supported(void)
+{
+	return false;
+}
+
 #endif /* !FYAI_HOST_BACKEND_LINUX */
