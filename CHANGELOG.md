@@ -121,6 +121,17 @@
 
 ### Fixed
 
+- **A persona model went to its provider with the prefix.** A persona model
+  such as `copilot/MODEL` was sent as `copilot/MODEL`, and a provider that
+  offers `MODEL` refused it. The wire id of the offering is now sent.
+- **Linux advice on macOS.** Hosts without namespace covers no longer report
+  that the arena cannot be hidden or suggest AppArmor, bubblewrap or user
+  namespaces. The network warnings name the limit of the host sandbox, not
+  Landlock.
+- **A pinned provider got the URL of another provider.** A model pinned to a
+  provider other than its canonical one, such as `openrouter/MODEL`, was sent
+  with its key to the canonical provider or to the built-in OpenAI endpoint.
+  The request now goes to the endpoint of the pinned provider.
 - **Bind mounts from a private tmpfs.** A sandbox mount whose source is below
   `/run`, `/tmp` or another private tmpfs failed with the default exchange
   scope. A proposed mount whose target does not exist is now refused.
