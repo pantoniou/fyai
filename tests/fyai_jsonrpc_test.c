@@ -244,10 +244,15 @@ static void test_cancel(void)
 				    on_complete, &cr);
 	FYAI_TCHECK(req);
 	/* No response ever arrives; cancellation finishes it immediately. */
+	FYAI_TCHECK(!strcmp(jsonrpc_request_state(req), "awaiting"));
 	jsonrpc_request_cancel(req);
 	FYAI_TCHECK(jsonrpc_request_done(req));
+	FYAI_TCHECK(!strcmp(jsonrpc_request_state(req), "cancelled"));
 	FYAI_TCHECK(cr.done);
 	FYAI_TCHECK(!cr.ok);
+	/* A final state has no way out. */
+	jsonrpc_request_cancel(req);
+	FYAI_TCHECK(!strcmp(jsonrpc_request_state(req), "cancelled"));
 	jsonrpc_request_destroy(req);
 	peer_close(&p);
 	printf("ok - a pending request can be cancelled\n");
