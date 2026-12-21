@@ -137,6 +137,9 @@ for line in sys.stdin:
             "name": "echo",
             "description": "Echo over stdio",
             "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}}},
+            **({"outputSchema": {"type": "object", "required": ["count"],
+                                 "properties": {"count": {"type": "integer"}}}}
+               if os.environ.get("MCP_RICH") else {}),
         }]}
         if os.environ.get("MCP_MANY_TOOLS"):
             result["tools"].extend({
@@ -158,6 +161,23 @@ for line in sys.stdin:
             },
             "requestState": "state-1",
         }
+    elif method == "tools/call" and os.environ.get("MCP_RICH"):
+        result = {
+            "content": [
+                {"type": "text", "text": "plain"},
+                {"type": "image", "mimeType": "image/png", "data": "AAAAAAAA"},
+                {"type": "resource_link", "uri": "test://r", "name": "R",
+                 "mimeType": "text/plain"},
+                {"type": "resource", "resource": {"uri": "test://t",
+                                                   "text": "inline body"}},
+                {"type": "text", "text": "for the user",
+                 "annotations": {"audience": ["user"]}},
+            ],
+        }
+        if os.environ["MCP_RICH"] == "bad":
+            result["structuredContent"] = {"count": "many"}
+        else:
+            result["structuredContent"] = {"count": 3}
     elif method == "tools/call":
         if os.environ.get("MCP_LIST_CHANGED"):
             # The tools change: tell the client, and answer its new tools/list
