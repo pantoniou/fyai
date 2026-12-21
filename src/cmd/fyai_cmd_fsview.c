@@ -2277,8 +2277,9 @@ int fyai_cmd_view_enter(struct fyai_cmd_call *call, fy_generic *result)
 		udp = fy_get(fy_get(fyai_cmd_call_ctx(call)->cfg->sandbox, "network", fy_invalid), "udp",
 			     fy_invalid);
 		if (fyai_sandbox_udp_open(udp))
-			fyai_warning(fyai_cmd_call_ctx(call), "view '%s': UDP egress remains open; Landlock "
-				     "ABI 10 is unavailable", name);
+			fyai_warning(fyai_cmd_call_ctx(call),
+				     "view '%s': UDP egress remains open; %s",
+				     name, fyai_sandbox_udp_limit());
 	}
 	run.spec.verify = fyai_cmd_arg_bool(call, "verify");
 	rc = view_open_run(fyai_cmd_call_ctx(call), name, &run, error, sizeof(error));

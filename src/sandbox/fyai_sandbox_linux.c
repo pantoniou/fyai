@@ -560,6 +560,8 @@ const struct fyai_sandbox_backend fyai_sandbox_backend_linux = {
 	.udp_deniable = linux_udp_deniable,
 	.path_visible = linux_path_visible,
 	.apply = linux_apply,
+	.tcp_limit = "Landlock ABI 4 is unavailable",
+	.udp_limit = "Landlock ABI 10 is unavailable",
 };
 
 #endif /* FYAI_SANDBOX_BACKEND_LINUX */

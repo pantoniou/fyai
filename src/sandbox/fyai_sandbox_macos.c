@@ -227,6 +227,8 @@ const struct fyai_sandbox_backend fyai_sandbox_backend_macos = {
 	.udp_deniable = mac_udp_deniable,
 	.path_visible = mac_path_visible,
 	.apply = mac_apply,
+	.tcp_limit = "the macOS sandbox does not restrict network ports",
+	.udp_limit = "the macOS sandbox does not restrict network ports",
 };
 
 #endif /* FYAI_SANDBOX_BACKEND_MACOS */
