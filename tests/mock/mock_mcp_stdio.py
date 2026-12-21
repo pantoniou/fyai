@@ -163,6 +163,14 @@ for line in sys.stdin:
                                                  "name": {"type": "string"}}}}}),
                   flush=True)
             record({"elicit_answer": json.loads(sys.stdin.readline())})
+        if os.environ.get("MCP_ELICIT_URL"):
+            print(json.dumps({"jsonrpc": "2.0", "id": "srv-url",
+                              "method": "elicitation/create",
+                              "params": {"mode": "url",
+                                         "message": "Sign in",
+                                         "url": os.environ["MCP_ELICIT_URL"]}}),
+                  flush=True)
+            record({"elicit_answer": json.loads(sys.stdin.readline())})
         time.sleep(float(os.environ.get("MCP_CALL_DELAY", "0")))
         result = {"content": [{"type": "text", "text": "stdio: " +
                                 request["params"]["arguments"]["text"]}]}
