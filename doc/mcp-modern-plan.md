@@ -1304,7 +1304,11 @@ changes the behaviour.
 - Run `ctest --test-dir build -j96 --repeat until-fail:5` and the full ASAN
   suite.
 
-### Step 10. Channels
+### Step 10. Channels (deferred)
+
+Deferred by decision: Claude Code channels are a research preview, legacy
+only, and carry no ids or cursors. Build the adapter only for a concrete
+channel server.
 
 - `mcp: accept Claude Code channel servers as sources` (section 10).
 - Mock: `tests/mock/mock_mcp_channel.py`.
