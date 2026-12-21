@@ -407,7 +407,7 @@ int fyai_ask_open(struct fyai_ctx *ctx, fy_generic questions, const char *from,
 	int rc;
 
 	nq = fy_is_sequence(questions) ? fy_len(questions) : 0;
-	if (!done || !nq || nq > FYAI_ASK_QUESTIONS_MAX ||
+	if (!done || !nq || nq > FYAI_ASK_FORM_MAX ||
 	    !fyai_ui_ask_available(ctx))
 		return -1;
 	e = calloc(1, sizeof(*e));

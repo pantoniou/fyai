@@ -21,7 +21,7 @@
  * Make the normalized questions of @schema, one for each property. The first
  * question carries the text of @server and @message. Returns fy_invalid and
  * writes the cause in @why for a form that fyai cannot show: more than
- * FYAI_ASK_QUESTIONS_MAX properties, or a property that is not a primitive.
+ * FYAI_ASK_FORM_MAX properties, or a property that is not a primitive.
  */
 fy_generic mcp_elicit_questions(struct fy_generic_builder *gb,
 				const char *server, const char *message,

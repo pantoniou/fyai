@@ -1401,7 +1401,7 @@ struct fyai_ask_call {
 	fy_generic result;
 	void (*notify)(void *userdata);
 	void *userdata;
-	struct fyai_ask_reply replies[FYAI_ASK_QUESTIONS_MAX];
+	struct fyai_ask_reply replies[FYAI_ASK_FORM_MAX];
 	size_t n;
 	bool done;
 	bool given;
@@ -1541,7 +1541,7 @@ static fy_generic fyai_ask_user_lines(struct fyai_ctx *ctx, fy_generic questions
 				      const char *from)
 {
 	struct fyai_cfg *cfg = ctx->cfg;
-	struct fyai_ask_reply replies[FYAI_ASK_QUESTIONS_MAX] = { 0 };
+	struct fyai_ask_reply replies[FYAI_ASK_FORM_MAX] = { 0 };
 	fy_generic question, result;
 	bool declined = false;
 	const char *a;

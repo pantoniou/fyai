@@ -54,6 +54,10 @@
 #include "fyai_shell_capture.h"
 
 #include "fyai_mcp_proto.h"
+#include "fyai_mcp_elicit.h"
+#include "fyai_ask.h"
+#include "fyai_ui.h"
+#include "fyai_agent.h"
 
 #define MCP_PREFIX "mcp__"
 #define MCP_DIRECT_TOOL_LIMIT 8
@@ -116,6 +120,8 @@ enum mcp_server_state {
 struct mcp_startup;
 struct mcp_oauth_discovery;
 struct mcp_decision;
+
+struct mcp_elicit;
 
 struct fyai_mcp_ctx {
 	struct fyai_mcp_ctx *next;
@@ -208,6 +214,7 @@ struct fyai_mcp_ctx {
 	const char *legacy_version;	/* what initialize asks for */
 	bool reprobed;			/* the probe already took a version from -32022 */
 	fy_generic roots;		/* the roots of the configuration, or invalid */
+	struct mcp_elicit *elicits;	/* forms that wait for the user */
 	char *oauth_resource_metadata;
 	const char *oauth_resource;
 	const char *oauth_issuer;
@@ -1160,14 +1167,34 @@ static struct fyai_mcp_ctx *mcp_find_detached(struct fyai_mcp *mc,
 					      const char *name);
 static void mcp_attach_ping_stop(struct fyai_mcp_ctx *mcp);
 
+/*
+ * What every request declares: the roots, and forms when a user can answer
+ * them. A session without a display (a sub-agent, -p) does not declare
+ * elicitation, so a server does not wait for it.
+ */
+static fy_generic mcp_base_capabilities(struct fyai_mcp_ctx *mcp,
+					struct fy_generic_builder *gb)
+{
+	struct fyai_ctx *ctx = fyai_mcp_state_ctx(mcp_owner(mcp));
+	fy_generic caps = fy_mapping(gb, "roots", fy_map_empty);
+
+	if (!fyai_agent_delegated(ctx) &&
+	    (fyai_ui_ask_available(ctx) ||
+	     ctx->turn->answer_next < ctx->cfg->answer_count))
+		caps = fy_assoc(gb, caps, "elicitation",
+				fy_mapping(gb, "form", fy_map_empty));
+	return caps;
+}
+
 /* What fyai offers in initialize: events, to a server allowed to send them. */
 static fy_generic mcp_client_capabilities(struct fyai_mcp_ctx *mcp,
 					  struct fy_generic_builder *gb)
 {
-	fy_generic events;
+	fy_generic events, base;
 
+	base = mcp_base_capabilities(mcp, gb);
 	if (!mcp->events_wanted)
-		return fy_mapping(gb, "roots", fy_map_empty);
+		return base;
 	events = fy_mapping(gb, "version", MCP_EVENTS_VERSION,
 			    "credits", (long long)MCP_EVENTS_CREDITS);
 	/*
@@ -1180,8 +1207,8 @@ static fy_generic mcp_client_capabilities(struct fyai_mcp_ctx *mcp,
 	if (mcp->ev.cursor)
 		events = fy_assoc(gb, events, "cursor",
 				  (const char *)mcp->ev.cursor);
-	return fy_mapping(gb, "roots", fy_map_empty, "experimental",
-			  fy_mapping(gb, MCP_EVENTS_CAP, events));
+	return fy_assoc(gb, base, "experimental",
+			fy_mapping(gb, MCP_EVENTS_CAP, events));
 }
 
 /* The answer to initialize: does the server send events, and in our version. */
@@ -2061,6 +2088,152 @@ static fy_generic mcp_roots(struct fyai_mcp_ctx *mcp,
 		"uri", fy_sprintfa("file://%s", cwd), "name", base));
 }
 
+/* A form that a server asked and the user has not answered yet. */
+struct mcp_elicit {
+	struct mcp_elicit *next;
+	struct fyai_mcp_ctx *mcp;
+	fy_generic id;		/* of the request, in the configuration builder */
+	fy_generic schema;	/* its requestedSchema, likewise */
+};
+
+static void mcp_elicit_unlink(struct mcp_elicit *e)
+{
+	struct mcp_elicit **link;
+
+	for (link = &e->mcp->elicits; *link; link = &(*link)->next)
+		if (*link == e) {
+			*link = e->next;
+			return;
+		}
+}
+
+/* The user answered, or nobody can: send the result of elicitation/create. */
+static void mcp_elicit_done(void *user, const struct fyai_ask_reply *replies,
+			    size_t n)
+{
+	struct mcp_elicit *e = user;
+	struct fyai_mcp_ctx *mcp = e->mcp;
+	struct fyai_mcp *mc = mcp_owner(mcp);
+	struct fy_generic_builder *gb = fyai_transient_get(mc->transient);
+	char why[256];
+	fy_generic result;
+
+	why[0] = '\0';
+	mcp_elicit_unlink(e);
+	if (gb && mcp->conn) {
+		result = replies ? mcp_elicit_result(gb, e->schema, replies, n,
+						     why, sizeof(why)) :
+			 fy_mapping(gb, "action", "decline");
+		if (*why)
+			fyai_diag_type(mc->diag, FYAIET_WARNING,
+				       "MCP server '%s': the form was not sent: %s",
+				       mcp->name, why);
+		(void)jsonrpc_conn_respond(mcp->conn, e->id, result, fy_invalid);
+	}
+	free(e);
+}
+
+/* Take back the forms of a server that goes away. */
+static void mcp_elicit_release(struct fyai_mcp_ctx *mcp)
+{
+	struct fyai_ctx *ctx = fyai_mcp_state_ctx(mcp_owner(mcp));
+	struct mcp_elicit *e;
+
+	while ((e = mcp->elicits)) {
+		mcp->elicits = e->next;
+		fyai_ask_close(ctx, e);
+		free(e);
+	}
+}
+
+/*
+ * A terminal with --answer values: each question takes the next one, as
+ * ask_user does. The answer is at once.
+ */
+static fy_generic mcp_elicit_canned(struct fyai_mcp_ctx *mcp, fy_generic schema,
+				    fy_generic questions,
+				    struct fy_generic_builder *gb)
+{
+	struct fyai_mcp *mc = mcp_owner(mcp);
+	struct fyai_ctx *ctx = fyai_mcp_state_ctx(mc);
+	struct fyai_ask_reply replies[FYAI_ASK_FORM_MAX] = { 0 };
+	fy_generic question, result;
+	const char *a;
+	char why[256];
+	size_t n = 0;
+
+	why[0] = '\0';
+	fy_foreach(question, questions) {
+		if (ctx->turn->answer_next >= ctx->cfg->answer_count)
+			break;
+		a = ctx->cfg->answers[ctx->turn->answer_next++];
+		fyai_report(ctx, "MCP server %s asks: %s\n> %s\n", mcp->name,
+			    fy_get(question, "header", ""), a ? a : "");
+		if (fyai_ask_reply_from_line(question, a ? a : "", &replies[n]))
+			break;
+		n++;
+	}
+	if (n != fy_len(questions)) {
+		fyai_ask_replies_free(replies, n);
+		return fy_mapping(gb, "action", "decline");
+	}
+	result = mcp_elicit_result(gb, schema, replies, n, why, sizeof(why));
+	fyai_ask_replies_free(replies, n);
+	if (*why)
+		fyai_diag_type(mc->diag, FYAIET_WARNING,
+			       "MCP server '%s': the form was not sent: %s",
+			       mcp->name, why);
+	return result;
+}
+
+/*
+ * elicitation/create. A form goes to the user through the questions of
+ * ask_user. When nobody can answer (no display, a sub-agent), the answer is
+ * decline. Returns invalid when the answer comes later.
+ */
+static fy_generic mcp_elicit_create(struct fyai_mcp_ctx *mcp, fy_generic params,
+				    fy_generic id, struct fy_generic_builder *gb)
+{
+	struct fyai_mcp *mc = mcp_owner(mcp);
+	struct fyai_ctx *ctx = fyai_mcp_state_ctx(mc);
+	const char *mode = fy_get(params, "mode", "form");
+	fy_generic schema = fy_get(params, "requestedSchema", fy_invalid);
+	fy_generic questions;
+	struct mcp_elicit *e;
+	char why[256];
+
+	if (strcmp(mode, "form") || fyai_agent_delegated(ctx))
+		return fy_mapping(gb, "action", "decline");
+	questions = mcp_elicit_questions(gb, mcp->name,
+			fy_get(params, "message", ""), schema, why, sizeof(why));
+	if (fy_is_invalid(questions)) {
+		fyai_diag_type(mc->diag, FYAIET_WARNING,
+			       "MCP server '%s' asked a form that fyai cannot "
+			       "show: %s", mcp->name, why);
+		return fy_mapping(gb, "action", "decline");
+	}
+	if (ctx->turn->answer_next < ctx->cfg->answer_count)
+		return mcp_elicit_canned(mcp, schema, questions, gb);
+	e = calloc(1, sizeof(*e));
+	if (!e)
+		return fy_mapping(gb, "action", "decline");
+	e->mcp = mcp;
+	e->id = fy_gb_internalize(mc->cfg->gb, id);
+	e->schema = fy_gb_internalize(mc->cfg->gb, schema);
+	e->next = mcp->elicits;
+	mcp->elicits = e;
+	if (fyai_ask_open(ctx, questions, mcp->name, mcp_elicit_done, e)) {
+		mcp_elicit_unlink(e);
+		free(e);
+		fyai_diag_type(mc->diag, FYAIET_WARNING,
+			       "MCP server '%s' asked the user, and nobody can "
+			       "answer: declined", mcp->name);
+		return fy_mapping(gb, "action", "decline");
+	}
+	jsonrpc_conn_defer(mcp->conn);
+	return fy_invalid;
+}
+
 /* What a stdio server sends fyai unasked: events, their kinds, and ping. */
 static fy_generic mcp_serve(struct jsonrpc_conn *conn, const char *method,
 			    fy_generic params, fy_generic id, void *userdata,
@@ -2075,6 +2248,8 @@ static fy_generic mcp_serve(struct jsonrpc_conn *conn, const char *method,
 		return fy_map_empty;
 	if (gb && !strcmp(method, "roots/list"))
 		return fy_mapping(gb, "roots", mcp_roots(mcp, gb));
+	if (gb && !strcmp(method, "elicitation/create") && fy_is_valid(id))
+		return mcp_elicit_create(mcp, params, id, gb);
 	if (gb && mcp->events_supported &&
 	    !strcmp(method, "notifications/fyai/event")) {
 		fyai_evcore_receive(&mcp->ev, gb, params);
@@ -3560,7 +3735,7 @@ static fy_generic mcp_request_params_progress(struct fyai_mcp_ctx *mcp,
 	if (!fy_is_mapping(params))
 		params = fy_map_empty;
 	info = fy_mapping(gb, "name", "fyai", "version", VERSION);
-	caps = fy_mapping(gb, "roots", fy_map_empty);
+	caps = mcp_base_capabilities(mcp, gb);
 	meta = fy_mapping(gb, MCP_META_VERSION, mcp->protocol_version,
 			  MCP_META_CAPS, caps, MCP_META_CLIENT, info);
 	return fy_assoc(gb, params, "_meta", meta);
@@ -3886,6 +4061,7 @@ static enum fyai_event_action mcp_source_restart(const struct fyai_event *ev)
 	/* An event that waits for its decision is sent again after the
 	 * cursor; the ids that were seen drop what was taken already. */
 	mcp_decisions_release(mcp);
+	mcp_elicit_release(mcp);
 	jsonrpc_conn_destroy(mcp->conn);
 	mcp->conn = NULL;
 	if (mcp->stdin_fd >= 0)
@@ -4167,6 +4343,7 @@ err_out:
 			prev->next = mcp->next;
 	}
 	mcp_events_release(mcp);
+	mcp_elicit_release(mcp);
 	jsonrpc_conn_destroy(mcp->conn);
 	if (mcp->curl)
 		curl_easy_cleanup(mcp->curl);

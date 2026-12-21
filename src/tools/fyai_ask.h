@@ -20,6 +20,11 @@
  * The user can always type an answer of their own instead of an option.
  */
 #define FYAI_ASK_QUESTIONS_MAX	4
+/*
+ * The most questions of one set. A call of the model is limited to
+ * FYAI_ASK_QUESTIONS_MAX; a form of an MCP server can have more fields.
+ */
+#define FYAI_ASK_FORM_MAX	16
 #define FYAI_ASK_OPTIONS_MAX	4
 #define FYAI_ASK_HEADER_MAX	12
 

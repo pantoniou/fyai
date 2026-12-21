@@ -102,9 +102,9 @@ fy_generic mcp_elicit_questions(struct fy_generic_builder *gb,
 		snprintf(why, why_size, "the form has no properties");
 		return fy_invalid;
 	}
-	if (fy_len(props) > FYAI_ASK_QUESTIONS_MAX) {
+	if (fy_len(props) > FYAI_ASK_FORM_MAX) {
 		snprintf(why, why_size, "the form has more than %d properties",
-			 FYAI_ASK_QUESTIONS_MAX);
+			 FYAI_ASK_FORM_MAX);
 		return fy_invalid;
 	}
 	fy_foreach_key_value(key, prop, props) {

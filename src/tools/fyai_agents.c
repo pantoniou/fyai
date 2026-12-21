@@ -152,7 +152,7 @@ struct agent_question {
 	fy_generic id, params;
 	/* The replies a terminal without a page has read so far. */
 	size_t cur;
-	struct fyai_ask_reply replies[FYAI_ASK_QUESTIONS_MAX];
+	struct fyai_ask_reply replies[FYAI_ASK_FORM_MAX];
 };
 
 /* The context that this object stands on. */
@@ -1521,7 +1521,7 @@ static void agents_settle(struct fyai_ctx *ctx, struct fyai_agents *a,
 	a->questions = q->next;
 	if (!a->questions)
 		a->question_tail = &a->questions;
-	fyai_ask_replies_free(q->replies, FYAI_ASK_QUESTIONS_MAX);
+	fyai_ask_replies_free(q->replies, FYAI_ASK_FORM_MAX);
 	fy_generic_builder_destroy(q->gb);
 	free(q);
 	fyai_ui_input_set(ctx, a->question_draft);

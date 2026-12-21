@@ -94,12 +94,12 @@ struct ui_qtext {
  */
 struct ui_question {
 	struct ui_question *next;
-	struct ui_qtext text[FYAI_ASK_QUESTIONS_MAX];
+	struct ui_qtext text[FYAI_ASK_FORM_MAX];
 	char *from;		/* the sub-agent that asks, or NULL */
 	size_t nq, cur;
-	size_t cursor[FYAI_ASK_QUESTIONS_MAX];
-	struct fyai_ask_reply replies[FYAI_ASK_QUESTIONS_MAX];
-	bool given[FYAI_ASK_QUESTIONS_MAX];
+	size_t cursor[FYAI_ASK_FORM_MAX];
+	struct fyai_ask_reply replies[FYAI_ASK_FORM_MAX];
+	bool given[FYAI_ASK_FORM_MAX];
 	char qid[32];		/* the set in the questions store */
 };
 struct ui_spool { int saved, reader; off_t off; };
@@ -2554,7 +2554,7 @@ static struct ui_question *ui_question_make(struct fyai_ctx *ctx,
 	bool copied;
 
 	nq = fy_is_sequence(questions) ? fy_len(questions) : 0;
-	fyai_error_check(ctx, nq && nq <= FYAI_ASK_QUESTIONS_MAX, err_out,
+	fyai_error_check(ctx, nq && nq <= FYAI_ASK_FORM_MAX, err_out,
 			 "a set of questions holds %zu questions", nq);
 	q = calloc(1, sizeof(*q));
 	fyai_error_check(ctx, q, err_out, "cannot allocate a question");
@@ -3431,8 +3431,8 @@ struct ui_page_frame {
 	struct fyai_page_tile tiles[FYAI_WORKPANE_TILES_MAX];
 	struct fyai_page_ask ask;
 	struct fyai_page_ask_option ask_options[FYAI_ASK_OPTIONS_MAX];
-	struct fyai_page_ask_review ask_lines[FYAI_ASK_QUESTIONS_MAX];
-	char ask_answers[FYAI_ASK_QUESTIONS_MAX][256];
+	struct fyai_page_ask_review ask_lines[FYAI_ASK_FORM_MAX];
+	char ask_answers[FYAI_ASK_FORM_MAX][256];
 	char elapsed[24], cap[512], hint_fit[256], header_fit[1024], header_row_fit[1024];
 	char *activity;
 	int cols, rows;

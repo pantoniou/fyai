@@ -2813,7 +2813,7 @@ static void sdk_respond_init(struct sdk_server *srv, fy_generic id)
  */
 static const char *sdk_model_answer(struct sdk_server *srv, fy_generic req)
 {
-	struct fyai_ask_reply replies[FYAI_ASK_QUESTIONS_MAX];
+	struct fyai_ask_reply replies[FYAI_ASK_FORM_MAX];
 	fy_generic values, reply, selected;
 	const char *qid = fy_get(req, "qid", "");
 	long long index;
@@ -2821,8 +2821,8 @@ static const char *sdk_model_answer(struct sdk_server *srv, fy_generic req)
 
 	memset(replies, 0, sizeof(replies));
 	values = fy_get(req, "replies", fy_seq_empty);
-	if (!fy_is_sequence(values) || fy_len(values) > FYAI_ASK_QUESTIONS_MAX)
-		return "replies must be a sequence of at most four";
+	if (!fy_is_sequence(values) || fy_len(values) > FYAI_ASK_FORM_MAX)
+		return "replies must be a sequence of at most sixteen";
 	fy_foreach(reply, values) {
 		fy_foreach(selected, fy_get(reply, "selected", fy_seq_empty)) {
 			index = fy_number(selected, -1LL);
