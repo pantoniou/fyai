@@ -165,6 +165,12 @@ struct fyai_event_delivery {
 	 */
 	long long received;
 	long long stale, max_age;
+	/*
+	 * The time that the source gave the event (epoch seconds, 0 when
+	 * unknown). Events of one source that are still queued are kept in
+	 * this order; an event with no time keeps its place.
+	 */
+	long long event_time;
 	void (*expire)(void *data);
 	const char *seen_source;
 	const char *seen_id;

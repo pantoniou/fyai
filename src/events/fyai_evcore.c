@@ -711,6 +711,19 @@ static void evcore_aged(struct fyai_ctx *ctx, struct fyai_event_delivery *d,
 }
 
 /*
+ * The time that the source gave the event, in epoch seconds: the RFC 3339
+ * "timestamp" of @record. 0 when it is missing or not valid.
+ */
+static long long evcore_event_time(fy_generic record)
+{
+	fy_generic ts = fy_get(record, "timestamp", fy_invalid);
+	long long at;
+
+	at = fy_is_string(ts) ? fyai_rfc3339_time(fy_castp(&ts, "")) : -1;
+	return at > 0 ? at : 0;
+}
+
+/*
  * Enqueue @record with owned @text and @ack. Durable events allocate a lane
  * sequence number and stage an inbox entry for the next publish (scheduling
  * a deferred flush). Resending sources record their event ID and cursor in
@@ -765,6 +778,7 @@ static int evcore_queue(struct fyai_evcore *core, fy_generic record,
 		d.seen_id = id;
 		d.seen_cursor = ack->cursor;
 	}
+	d.event_time = evcore_event_time(record);
 	rc = fyai_event_inject_delivered(ctx->waitq, text, evcore_ack, ack, &d);
 	if (!rc && d.lane)
 		fyai_inbox_defer(ctx);
@@ -931,6 +945,8 @@ void fyai_evcore_receive(struct fyai_evcore *core,
 		fyai_diag_tracef("event", "dropped a resend of '%s' from '%s'",
 				 id, ev_name(core));
 		core->resent++;
+		if (core->ops->duplicate)
+			core->ops->duplicate(core, gb, id);
 		return;
 	}
 	if (!core->credits) {
@@ -950,6 +966,9 @@ void fyai_evcore_receive(struct fyai_evcore *core,
 		"kind", kind_name, "id", id, "trust", trust,
 		"principal", principal ? fy_value(gb, principal) : fy_null,
 		"data", data);
+	if (fy_is_string(fy_get(params, "timestamp", fy_invalid)))
+		record = fy_assoc(gb, record, "timestamp",
+				  fy_get(params, "timestamp"));
 	rule = fy_invalid;
 	verdict = evcore_route(core, gb, record, &rule);
 	/* Reject events whose conversation pointers yield an invalid branch. */

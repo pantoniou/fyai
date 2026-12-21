@@ -96,6 +96,9 @@ struct fyai_evcore_ops {
 	 */
 	void (*handled)(struct fyai_evcore *core, struct fy_generic_builder *gb,
 			const char *id, long long credits, const char *how);
+	/* Optional: tell the source that @id is a resend that was dropped. */
+	void (*duplicate)(struct fyai_evcore *core,
+			  struct fy_generic_builder *gb, const char *id);
 	/* Push updated counters to the live view. */
 	void (*publish)(struct fyai_evcore *core);
 	/*

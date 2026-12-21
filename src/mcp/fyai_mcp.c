@@ -228,6 +228,7 @@ struct fyai_mcp_ctx {
 	bool tasks_offered;		/* the modern server declared it too */
 	bool tasks_enabled;		/* declare the tasks extension */
 	bool events_std;		/* events by the Events extension, not fyai/events */
+	bool outcomes_wanted;		/* events/outcomes: offer the delivery extension */
 	bool delivery;			/* the server takes the delivery extension's outcomes */
 	struct mcp_ev_stream *ev_streams;
 	char *oauth_resource_metadata;
@@ -1162,6 +1163,9 @@ static void mcp_ev_deliver(struct fyai_mcp_ctx *mcp, fy_generic params)
 			 "data", fy_get(params, "data", fy_null));
 	if (fy_is_string(cursor))
 		rec = fy_assoc(gb, rec, "cursor", cursor);
+	if (fy_is_string(fy_get(params, "timestamp", fy_invalid)))
+		rec = fy_assoc(gb, rec, "timestamp",
+			       fy_get(params, "timestamp"));
 	meta = fy_get(params, "_meta", fy_invalid);
 	if (fy_is_mapping(meta) && fy_is_valid(fy_get(meta,
 			MCP_META_DECISION, fy_invalid)))
@@ -2570,6 +2574,14 @@ static void mcp_ev_handled(struct fyai_evcore *core,
 			     "notifications/fyai/ack", params);
 }
 
+static void mcp_ev_duplicate(struct fyai_evcore *core,
+			     struct fy_generic_builder *gb, const char *id)
+{
+	if (mcp_of_core(core)->events_std)
+		mcp_delivery_outcome(mcp_of_core(core), gb, id, "duplicate",
+				     NULL, NULL, NULL);
+}
+
 static void mcp_ev_publish(struct fyai_evcore *core)
 {
 	mcp_sources_publish(mcp_owner(mcp_of_core(core)));
@@ -2617,6 +2629,7 @@ static const struct fyai_evcore_ops mcp_ev_ops = {
 	.ack = mcp_ev_ack,
 	.reject = mcp_ev_reject,
 	.handled = mcp_ev_handled,
+	.duplicate = mcp_ev_duplicate,
 	.publish = mcp_ev_publish,
 	.has_conv = mcp_ev_has_conv,
 	.conv_sink = mcp_ev_conv_sink,
@@ -4667,9 +4680,9 @@ static fy_generic mcp_request_params_progress(struct fyai_mcp_ctx *mcp,
 				MCP_EXT_TASKS, fy_map_empty);
 		if (mcp->events_wanted)
 			ext = fy_assoc(gb, ext,
-				"io.modelcontextprotocol/events", fy_map_empty);
-		if (mcp->events_wanted)
-			ext = fy_assoc(gb, ext, MCP_DELIVERY_EXT, fy_map_empty);
+				MCP_EXT_EVENTS, fy_map_empty);
+		if (mcp->events_wanted && mcp->outcomes_wanted)
+			ext = fy_assoc(gb, ext, MCP_EXT_DELIVERY, fy_map_empty);
 		caps = fy_assoc(gb, caps, "extensions", ext);
 	}
 	meta = fy_get(params, "_meta", fy_map_empty);
@@ -5216,6 +5229,7 @@ static int mcp_create_server(struct fyai_mcp *mc, const char *server_name,
 	mcp->ev.kinds = fy_map_empty;
 	mcp->event_relist_kinds = fy_invalid;
 	mcp->events_wanted = fy_get(config, "events", false);
+	mcp->outcomes_wanted = fy_get(config, "event_outcomes", true);
 	mcp->by_model = fy_get(config, "_fyai_by_model", false);
 	rc = fyai_evcore_policy(&mcp->ev, config);
 	fyai_diag_check(mc->diag, !rc, err_out,

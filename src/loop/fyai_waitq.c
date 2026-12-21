@@ -66,10 +66,43 @@ struct fyai_pending_event {
 	 * a publish advances their lane fence so they are not replayed.
 	 */
 	long long received, stale, max_age;
+	long long event_time;	/* the time the source gave it; 0 unknown */
 	void (*expire)(void *data);
 	bool expired;
 	char *seen_source, *seen_id, *seen_cursor;
 };
+
+/* An event that a turn or a waiter has taken is not moved across. */
+static bool waitq_event_fixed(const struct fyai_pending_event *e)
+{
+	return e->seen || e->staged || e->committed || e->waiter || e->expired;
+}
+
+/*
+ * Where @ev goes so that the events of its source are in the order of their
+ * times (section 9.9 of doc/mcp-modern-plan.md): before the first later
+ * event of the source that follows the last one that is not later. An event
+ * without a time, or one that is fixed, is not crossed. NULL: at the end.
+ */
+static struct fyai_pending_event **waitq_order_slot(struct fyai_waitq *q,
+						    const struct fyai_pending_event *ev)
+{
+	struct fyai_pending_event **link, **cand = NULL;
+	const struct fyai_pending_event *e;
+
+	for (link = &q->events; *link; link = &(*link)->next) {
+		e = *link;
+		if (!e->seen_source || strcmp(e->seen_source, ev->seen_source))
+			continue;
+		if (e->event_time > ev->event_time && !waitq_event_fixed(e)) {
+			if (!cand)
+				cand = link;
+		} else {
+			cand = NULL;
+		}
+	}
+	return cand;
+}
 
 /*
  * The context takes @text and @owner; both are freed on every path. A
@@ -84,7 +117,7 @@ static int fyai_event_inject_queue(struct fyai_waitq *q, char *text,
 				   fyai_event_ack_fn ack, void *ack_data,
 				   const struct fyai_event_delivery *d)
 {
-	struct fyai_pending_event *ev;
+	struct fyai_pending_event *ev, **at = NULL;
 
 	if (!q || !text) {
 		ev = NULL;
@@ -106,6 +139,7 @@ static int fyai_event_inject_queue(struct fyai_waitq *q, char *text,
 	ev->ack = ack;
 	ev->ack_data = ack_data;
 	ev->entry = fy_invalid;
+	ev->event_time = d ? d->event_time : 0;
 	if (d && d->lane) {
 		ev->lane = strdup(d->lane);
 		ev->seq = d->seq;
@@ -131,8 +165,15 @@ static int fyai_event_inject_queue(struct fyai_waitq *q, char *text,
 	}
 	if (!q->events_tail)
 		q->events_tail = &q->events;
-	*q->events_tail = ev;
-	q->events_tail = &ev->next;
+	if (d && d->event_time > 0 && ev->seen_source)
+		at = waitq_order_slot(q, ev);
+	if (at) {
+		ev->next = *at;
+		*at = ev;
+	} else {
+		*q->events_tail = ev;
+		q->events_tail = &ev->next;
+	}
 	fyai_waitq_kick(q);
 	return 0;
 
