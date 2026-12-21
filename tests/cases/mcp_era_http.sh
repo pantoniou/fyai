@@ -34,7 +34,7 @@ for s in mcp_era_http_legacy_400 mcp_era_http_legacy_rpc; do
 	assert_request 0 'r["body"]["method"] == "server/discover"'
 	assert_request 1 'r["body"]["method"] == "initialize" and r["mcp_protocol_version"] == ""'
 	assert_request 3 'r["body"]["method"] == "tools/list" and "_meta" not in r["body"]["params"]'
-	assert_request 5 'r["body"]["method"] == "tools/call" and "_meta" not in r["body"]["params"] and r["mcp_method"] == ""'
+	assert_request 5 'r["body"]["method"] == "tools/call" and "io.modelcontextprotocol/protocolVersion" not in r["body"]["params"].get("_meta", {}) and r["mcp_method"] == ""'
 	mock_stop 7
 done
 # -32022 on the probe: probe again once with a shared version, no fallback.

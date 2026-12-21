@@ -95,8 +95,19 @@ for line in sys.stdin:
             continue
         if not modern_check(request):
             continue
+    if method == "subscriptions/listen":
+        # A long request: acknowledge it, and answer it never.
+        listen_id = request["id"]
+        print(json.dumps({"jsonrpc": "2.0",
+                          "method": "notifications/subscriptions/acknowledged",
+                          "params": {"_meta": {META + "subscriptionId": listen_id},
+                                     "notifications":
+                                         request["params"]["notifications"]}}),
+              flush=True)
+        continue
     if method == "server/discover":
-        capabilities = {"tools": {}}
+        capabilities = {"tools": {"listChanged": True}
+                        if os.environ.get("MCP_LIST_CHANGED") else {}}
         if not os.environ.get("MCP_NO_RESOURCES"):
             capabilities["resources"] = {}
         result = {
@@ -109,7 +120,8 @@ for line in sys.stdin:
             "cacheScope": "private",
         }
     elif method == "initialize":
-        capabilities = {"tools": {}}
+        capabilities = {"tools": {"listChanged": True}
+                        if os.environ.get("MCP_LIST_CHANGED") else {}}
         if not os.environ.get("MCP_NO_RESOURCES"):
             capabilities["resources"] = {}
         result = {
@@ -147,6 +159,26 @@ for line in sys.stdin:
             "requestState": "state-1",
         }
     elif method == "tools/call":
+        if os.environ.get("MCP_LIST_CHANGED"):
+            # The tools change: tell the client, and answer its new tools/list
+            # before the result of the call.
+            params = {}
+            if ERA == "modern":
+                params = {"_meta": {META + "subscriptionId": listen_id}}
+            print(json.dumps({"jsonrpc": "2.0",
+                              "method": "notifications/tools/list_changed",
+                              "params": params}), flush=True)
+            again = json.loads(sys.stdin.readline())
+            record({"relist": again})
+            print(json.dumps({"jsonrpc": "2.0", "id": again["id"],
+                              "result": {"resultType": "complete",
+                                         "tools": [{"name": "echo2",
+                                                    "description": "New",
+                                                    "inputSchema": {"type": "object"}}]}
+                              if ERA == "modern" else
+                              {"tools": [{"name": "echo2", "description": "New",
+                                          "inputSchema": {"type": "object"}}]}}),
+                  flush=True)
         if os.environ.get("MCP_ROOTS_PROBE"):
             # Ask the client for its roots before the answer.
             print(json.dumps({"jsonrpc": "2.0", "id": "srv-roots",

@@ -26,7 +26,7 @@ assert_request 2 'r["path"] == "/mcp" and r["body"]["method"] == "tools/list" an
 assert_request 2 'r["mcp_protocol_version"] == "2024-11-05"'
 assert_request 3 'any(t["function"]["name"] == "mcp__default__echo" for t in r["body"]["tools"])'
 assert_request 3 'all(t["function"]["name"].startswith("mcp__") for t in r["body"]["tools"])'
-assert_request 4 'r["path"] == "/mcp" and r["body"]["method"] == "tools/call" and r["body"]["params"] == {"name":"echo","arguments":{"text":"hello"}}'
+assert_request 4 'r["path"] == "/mcp" and r["body"]["method"] == "tools/call" and r["body"]["params"]["name"] == "echo" and r["body"]["params"]["arguments"] == {"text":"hello"}'
 assert_request 4 'len({reqs[i]["client_port"] for i in (0,1,2,4)}) == 1'
 assert_request 5 'any(m.get("role") == "tool" and m.get("content") == "echo: hello" for m in r["body"]["messages"])'
 assert_request 6 'r["method"] == "DELETE" and r["mcp_session_id"] == "test-session"'
