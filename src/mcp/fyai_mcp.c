@@ -5553,26 +5553,123 @@ mcp_find_tool_server(struct fyai_mcp *mc, const char *name,
 	return mcp;
 }
 
-static fy_generic
-mcp_tool_output(struct fyai_mcp *mc, fy_generic result)
+/* True when a content item is meant for the user only (audience). */
+static bool mcp_item_user_only(fy_generic item)
 {
-	fy_generic content;
-	fy_generic item;
-	fy_generic output;
+	fy_generic aud = fy_get(fy_get(item, "annotations", fy_map_empty),
+				"audience", fy_invalid), a;
+
+	if (!fy_is_sequence(aud) || !fy_len(aud))
+		return false;
+	fy_foreach(a, aud)
+		if (!strcmp(fy_castp(&a, ""), "assistant"))
+			return false;
+	return true;
+}
+
+/* The outputSchema of tool @name of @mcp, or invalid. */
+static fy_generic mcp_tool_output_schema(struct fyai_mcp_ctx *mcp,
+					 const char *name)
+{
+	fy_generic tool;
+
+	if (!fy_is_sequence(mcp->tools_raw))
+		return fy_invalid;
+	fy_foreach(tool, mcp->tools_raw)
+		if (!strcmp(fy_get(tool, "name", ""), name))
+			return fy_get(tool, "outputSchema", fy_invalid);
+	return fy_invalid;
+}
+
+/*
+ * The text of a content item for the model, or NULL for none. Images, audio
+ * and binary resources are not stored yet: the model gets a note of what
+ * they are.
+ */
+static const char *mcp_item_text(struct fy_generic_builder *gb, fy_generic item)
+{
+	const char *type = fy_get(item, "type", ""), *mime, *uri;
+	struct fyai_buf b = { 0 };
+	const char *text, *out = NULL;
+
+	if (!strcmp(type, "text"))
+		return fy_get(item, "text", "");
+	mime = fy_get(item, "mimeType", "");
+	if (!strcmp(type, "image") || !strcmp(type, "audio"))
+		return fy_gb_intern_string(gb, fy_sprintfa("[%s %s, %lld bytes, not shown]", type, mime,
+				   (long long)fyai_base64_decoded_size(fy_get(item, "data", ""))));
+	if (!strcmp(type, "resource_link"))
+		return fy_gb_intern_string(gb, fy_sprintfa("[resource link: %s name=\"%s\" mime=\"%s\"]",
+				   fy_get(item, "uri", ""),
+				   fy_get(item, "name", ""),
+				   fy_get(item, "mimeType", "")));
+	if (!strcmp(type, "resource")) {
+		item = fy_get(item, "resource", fy_map_empty);
+		uri = fy_get(item, "uri", "");
+		if (fy_is_valid(fy_get(item, "text", fy_invalid))) {
+			text = fy_get(item, "text", "");
+			if (!fyai_buf_appendf(&b, "<resource uri=\"%s\">",
+					      uri) &&
+			    !mcp_append_data_text(&b, text, strlen(text)) &&
+			    !fyai_buf_append(&b, "</resource>"))
+				out = fy_gb_intern_string(gb, b.data);
+			free(b.data);
+			return out;
+		}
+		return fy_gb_intern_string(gb, fy_sprintfa("[resource %s, %s, %lld bytes, not shown]",
+				   uri, fy_get(item, "mimeType", ""),
+				   (long long)fyai_base64_decoded_size(fy_get(item, "blob", ""))));
+	}
+	return NULL;
+}
+
+/*
+ * The output of a tools/call for the model. @failp is set when the result
+ * breaks the outputSchema of its tool: the output is then the problems.
+ */
+static fy_generic
+mcp_tool_output(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp,
+		const char *tool, fy_generic result, bool *failp)
+{
+	struct fy_generic_builder *gb = mc->transient->gb;
+	fy_generic content, item, output = fy_seq_empty;
+	fy_generic structured, schema, report;
 	const char *text;
+	char *problems;
 
 	content = fy_get(result, "content", fy_seq_empty);
-	output = fy_seq_empty;
+	structured = fy_get(result, "structuredContent", fy_invalid);
+	schema = mcp_tool_output_schema(mcp, tool);
+	if (fy_is_valid(structured) && fy_is_valid(schema)) {
+		report = fyai_schema_validate(gb, schema, structured);
+		if (!fyai_schema_valid(report)) {
+			problems = fyai_schema_report_string(report);
+			*failp = true;
+			text = fy_sprintfa("tool error: MCP server '%s' sent a "
+					   "result that breaks the output schema "
+					   "of '%s': %s", mcp->name, tool,
+					   problems ? problems : "invalid");
+			free(problems);
+			return fy_value(gb, text);
+		}
+	}
 	fy_foreach(item, content) {
-		text = fy_get(item, "text", "");
-		if (*text)
-			output = fy_append(mc->transient->gb, output, text);
+		if (mcp_item_user_only(item))
+			continue;
+		text = mcp_item_text(gb, item);
+		if (text && *text)
+			output = fy_append(gb, output, text);
+	}
+	if (!fy_len(output) && fy_is_valid(structured)) {
+		text = emit_json_string(gb, structured);
+		if (text)
+			return fy_value(gb, text);
 	}
 	if (fy_len(output) == 1)
 		return fy_get(output, 0);
 	if (fy_len(output))
 		return output;
-	return fy_gb_internalize(mc->transient->gb, result);
+	return fy_gb_internalize(gb, result);
 }
 
 static void
@@ -5925,7 +6022,9 @@ static void fyai_mcp_call_req_done(struct jsonrpc_request *req, void *userdata)
 			result_error = !request->raw_result &&
 				fy_get(result, "isError", false);
 			if (!request->raw_result)
-				result = mcp_tool_output(mc, result);
+				result = mcp_tool_output(mc, request->mcp,
+							 request->tool_name,
+							 result, &result_error);
 			else {
 				encoded = emit_json_string(mc->transient->gb,
 							   result);

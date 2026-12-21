@@ -304,6 +304,16 @@ unsigned char *fyai_base64url_decode(const char *text, size_t *lenp)
 	return out;
 }
 
+size_t fyai_base64_decoded_size(const char *text)
+{
+	size_t n = strlen(text);
+
+	while (n && text[n - 1] == '=')
+		n--;
+	/* Four characters carry three bytes. */
+	return n / 4 * 3 + n % 4 * 3 / 4;
+}
+
 /*
  * Decode base64 @text in the standard or the URL alphabet, with or without
  * padding. White space is skipped. The result is a buffer that the caller
