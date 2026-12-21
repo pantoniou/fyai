@@ -17,7 +17,7 @@ set -eu
 . "$(dirname "$0")/../harness.sh"
 
 fyai_test_setup
-mock_start shell_session.json
+mock_start shell_session_held.json
 
 pty_run "$TEST_DIR/pty.out" \
     "$FYAI_BIN" -b main -k test-key --theme dark \
@@ -30,6 +30,10 @@ rows: 60
 snapshot: "${TEST_DIR}/snapshot.out"
 steps:
   - type: drive the shell
+  # The mock holds the read of the screen until the live tile shows the echo.
+  - wait-screen: "echo FROM-SESSION"
+    timeout: session
+  - touch: "${TEST_DIR}/read-screen"
   - wait-screen: done.
     timeout: session
   - wait-screen: "   shell [lines]"
@@ -119,7 +123,7 @@ if not re.search(rb"\x1b\[32m(?:\x1b\[[0-9;]*m)*\xe2\x97\x8f[^\n]*shell", data):
 EOF
 
 # The screen once /status showed: no completed session stands below it.
-cast_screen --at "step 7" --text > "$TEST_DIR/status.txt"
+cast_screen --at "step 9" --text > "$TEST_DIR/status.txt"
 "$PYTHON" - "$TEST_DIR/status.txt" <<'EOF' || fail "completed shell session remained in the work pane"
 import sys
 
@@ -160,6 +164,10 @@ timeout: 30
 rows: 60
 steps:
   - type: drive the shell
+  # The mock holds the read of the screen until the live tile shows the echo.
+  - wait-screen: "echo FROM-SESSION"
+    timeout: session
+  - touch: "${TEST_DIR}/read-screen"
   - wait-screen: done.
     timeout: session
   - wait-screen: "[] PIPE-B"

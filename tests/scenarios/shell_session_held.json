@@ -1,0 +1,159 @@
+{
+ "steps": [
+  {
+   "response": {
+    "id": "c1",
+    "object": "chat.completion",
+    "created": 1735689600,
+    "model": "mock-model",
+    "choices": [
+     {
+      "index": 0,
+      "message": {
+       "role": "assistant",
+       "content": null,
+       "tool_calls": [
+        {
+         "id": "s1",
+         "type": "function",
+         "function": {
+          "name": "exec_command",
+          "arguments": "{\"name\": \"box\", \"command\": \"sh -i\", \"description\": \"a shell\", \"tty\": true}"
+         }
+        }
+       ]
+      },
+      "finish_reason": "tool_calls"
+     }
+    ]
+   }
+  },
+  {
+   "response": {
+    "id": "c2",
+    "object": "chat.completion",
+    "created": 1735689600,
+    "model": "mock-model",
+    "choices": [
+     {
+      "index": 0,
+      "message": {
+       "role": "assistant",
+       "content": null,
+       "tool_calls": [
+        {
+         "id": "s2",
+         "type": "function",
+         "function": {
+          "name": "shell_input",
+          "arguments": "{\"name\": \"box\", \"input\": \"echo FROM-SESSION\"}"
+         }
+        }
+       ]
+      },
+      "finish_reason": "tool_calls"
+     }
+    ]
+   }
+  },
+  {
+   "wait_for": "read-screen",
+   "response": {
+    "id": "c3",
+    "object": "chat.completion",
+    "created": 1735689600,
+    "model": "mock-model",
+    "choices": [
+     {
+      "index": 0,
+      "message": {
+       "role": "assistant",
+       "content": null,
+       "tool_calls": [
+        {
+         "id": "s3",
+         "type": "function",
+         "function": {
+          "name": "shell_output",
+          "arguments": "{\"name\": \"box\", \"view\": \"all\"}"
+         }
+        }
+       ]
+      },
+      "finish_reason": "tool_calls"
+     }
+    ]
+   }
+  },
+  {
+   "response": {
+    "id": "c4",
+    "object": "chat.completion",
+    "created": 1735689600,
+    "model": "mock-model",
+    "choices": [
+     {
+      "index": 0,
+      "message": {
+       "role": "assistant",
+       "content": null,
+       "tool_calls": [
+        {
+         "id": "s4",
+         "type": "function",
+         "function": {
+          "name": "shell_close",
+          "arguments": "{\"name\": \"box\"}"
+         }
+        }
+       ]
+      },
+      "finish_reason": "tool_calls"
+     }
+    ]
+   }
+  },
+  {
+   "response": {
+    "choices": [
+     {
+      "index": 0,
+      "message": {
+       "role": "assistant",
+       "content": null,
+       "tool_calls": [
+        {
+         "id": "t5",
+         "type": "function",
+         "function": {
+          "name": "exec_command",
+          "arguments": "{\"name\": \"lines\", \"command\": \"sh -c 'printf \\\"PIPE-A\\\\nPIPE-B\\\\n\\\"; sleep 30'\", \"description\": \"a shell that writes lines\", \"tty\": true}"
+         }
+        }
+       ]
+      },
+      "finish_reason": "tool_calls"
+     }
+    ]
+   }
+  },
+  {
+   "response": {
+    "id": "c5",
+    "object": "chat.completion",
+    "created": 1735689600,
+    "model": "mock-model",
+    "choices": [
+     {
+      "index": 0,
+      "message": {
+       "role": "assistant",
+       "content": "done."
+      },
+      "finish_reason": "stop"
+     }
+    ]
+   }
+  }
+ ]
+}
