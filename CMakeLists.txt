@@ -1096,6 +1096,7 @@ int main(void) { return 0; }
 
     # Cases that need more wall clock than the common budget.
     set(FYAI_CASE_TIMEOUT_tool_terminate 120)
+    set(FYAI_CASE_TIMEOUT_nightly_mcp_sse_flood 240)
     set(FYAI_CASE_TIMEOUT_tool_timeout 120)
     set(FYAI_CASE_TIMEOUT_ui_page_layouts 240)
     set(FYAI_CASE_TIMEOUT_perf_pathological 300)
@@ -1137,9 +1138,10 @@ int main(void) { return 0; }
         endif()
         # Valgrind cases are nightly-only: memcheck multiplies startup
         # by an order of magnitude and proves nothing per push that
-        # ASAN does not already cover. CI excludes this label by
-        # default; the nightly leg runs it explicitly.
-        if(case_name MATCHES "^vg_")
+        # ASAN does not already cover. Cases that move large volumes
+        # (prefix nightly_) are too slow for every push. CI excludes
+        # this label by default; the nightly leg runs it explicitly.
+        if(case_name MATCHES "^(vg|nightly)_")
             set_tests_properties(fyai/case_${case_name} PROPERTIES
                 LABELS nightly)
         endif()
