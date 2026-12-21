@@ -2851,6 +2851,50 @@ properties:
             endpoint:
               type: string
               description: Set this MCP server's endpoint URL.
+            enabled:
+              type: boolean
+              default: true
+              description: Set false to keep the entry and not connect to it.
+            command:
+              type: string
+              description: >-
+                Run this program as a stdio server. It selects the stdio
+                transport unless transport says otherwise.
+            args:
+              type: array
+              items: {type: string}
+              description: Give these arguments to command.
+            env:
+              type: object
+              additionalProperties: {type: string}
+              description: >-
+                Set these environment variables for command. A value is
+                text; fyai does not read a secret from it.
+            cwd:
+              type: string
+              description: Run command in this directory.
+            transport:
+              type: string
+              enum: [stdio, streamable-http, http]
+              description: >-
+                Select the transport. The default is stdio when command is
+                set, else streamable-http.
+            timeout:
+              type: integer
+              minimum: 0
+              description: >-
+                Seconds to wait for one request to this server. The default
+                is mcp/timeout.
+            protocol_version:
+              type: string
+              description: >-
+                Ask this server for this protocol version, in place of
+                mcp/protocol_version.
+            auth_token:
+              type: object
+              description: >-
+                Name the bearer credential of this server, as mcp/auth_token
+                does. The value is an environment variable name, not a key.
             events:
               type: boolean
               default: false
