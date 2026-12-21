@@ -172,6 +172,7 @@ jobs:
       uses: actions/upload-artifact@v4
       with:
         name: "test-logs-${{ matrix.os }}-${{ matrix.build_type }}-${{ matrix.asan }}-${{ matrix.transport }}-${{ github.run_id }}"
+        include-hidden-files: true
         path: |
           build/Testing/Temporary/
           build/**/*.log
