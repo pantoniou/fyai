@@ -122,6 +122,22 @@ ssize_t fyai_host_executable(char *path, size_t capacity)
 	return backend->executable(path, capacity);
 }
 
+ssize_t fyai_host_executable_path(char *path, size_t capacity)
+{
+	static const char self[] = "/proc/self/exe";
+	static const char deleted[] = " (deleted)";
+	ssize_t n = fyai_host_executable(path, capacity);
+
+	if (n != (ssize_t)sizeof(self) - 1 || memcmp(path, self, (size_t)n))
+		return n;
+	/* The binary was replaced: name the file at its old path, as a rebuild left it. */
+	n = readlink(self, path, capacity);
+	if (n >= (ssize_t)sizeof(deleted) - 1 &&
+	    !memcmp(path + n - (sizeof(deleted) - 1), deleted, sizeof(deleted) - 1))
+		n -= sizeof(deleted) - 1;
+	return n;
+}
+
 int fyai_host_boot_id(char id[37])
 {
 	if (!backend->boot_id) {

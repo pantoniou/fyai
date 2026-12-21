@@ -870,7 +870,7 @@ static int remote_ui_term_external(struct fyai_remote_ui *view,
 	if (!fyai_term_host_external(host) || view->watch || t->btw ||
 	    fy_get(item, "exited", false))
 		return 0;
-	n = fyai_host_executable(exe, sizeof(exe) - 1);
+	n = fyai_host_executable_path(exe, sizeof(exe) - 1);
 	if (n <= 0 || !getcwd(cwd, sizeof(cwd)))
 		return 0;
 	/* The pane reaches the session through a server of the project: start

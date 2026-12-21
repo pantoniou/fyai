@@ -4872,7 +4872,7 @@ static void ui_resume_model(void *data, enum fyai_ui_store store,
 	branch = fy_get(v, "branch", "");
 	cwd = fy_get(v, "cwd", "");
 	/* The environment of a new terminal can differ: name the program. */
-	n = fyai_host_executable(exe, sizeof(exe) - 1);
+	n = fyai_host_executable_path(exe, sizeof(exe) - 1);
 	if (n > 0) {
 		exe[n] = '\0';
 		argv[0] = exe;

@@ -235,7 +235,7 @@ int fyai_call_pane_open(struct fyai_ctx *ctx, const char *call)
 	if (!title)
 		return -1;
 	if (fyai_term_host_external(host)) {
-		n = fyai_host_executable(exe, sizeof(exe) - 1);
+		n = fyai_host_executable_path(exe, sizeof(exe) - 1);
 		if (n > 0 && getcwd(cwd, sizeof(cwd))) {
 			exe[n] = '\0';
 			argv[0] = exe;

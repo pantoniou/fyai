@@ -50,6 +50,13 @@ int fyai_host_exec_self(const char *const argv[]);
  */
 ssize_t fyai_host_executable(char *path, size_t capacity);
 
+/*
+ * As fyai_host_executable(), for a command line that another process runs.
+ * A replaced binary gives the path it had, never "/proc/self/exe": in another
+ * process that names the process itself, not fyai.
+ */
+ssize_t fyai_host_executable_path(char *path, size_t capacity);
+
 /* Write the identity of this boot of the machine, 36 characters, and a NUL. */
 int fyai_host_boot_id(char id[37]);
 

@@ -1251,7 +1251,7 @@ int fyai_fleet_tile(struct fyai_ctx *ctx, const char *args, const char *title,
 	ssize_t n;
 	int rc = -1;
 
-	n = fyai_host_executable(exe, sizeof(exe) - 1);
+	n = fyai_host_executable_path(exe, sizeof(exe) - 1);
 	fyai_error_check(ctx, n > 0, out, "fleet: cannot find the program of fyai");
 	exe[n] = '\0';
 	/* Pass theme variant so the nested client skips terminal probing. */

@@ -1573,7 +1573,7 @@ int fyai_cmd_fleet_top(struct fyai_cmd_call *call, fy_generic *result)
 			  fyai_cmd_arg_str(call, "host") :
 			  fy_get(top, "host", "auto")))
 		goto err;
-	n = fyai_host_executable(t.exe, sizeof(t.exe) - 1);
+	n = fyai_host_executable_path(t.exe, sizeof(t.exe) - 1);
 	fyai_error_check(ctx, n > 0, err, "fleet top: cannot find the program of fyai");
 	t.exe[n] = '\0';
 	fyai_error_check(ctx, getcwd(t.cwd, sizeof(t.cwd)), err,
