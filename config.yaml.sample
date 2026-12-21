@@ -767,7 +767,7 @@ mcp:
   # Single-server endpoint, named "default" when servers is empty.
   endpoint: ""
   auth_token: { type: env, value: MCP_API_KEY }
-  protocol_version: "2024-11-05"
+  protocol_version: "2025-11-25"
   timeout: 30
   # Named Streamable HTTP or stdio servers. Server enabled, protocol_version,
   # timeout, and auth_token override group settings. HTTP uses endpoint;

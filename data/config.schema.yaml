@@ -2795,7 +2795,7 @@ properties:
   mcp:
     x-fyai-model: read
     type: object
-    default: { enabled: false, startup_wait: true, endpoint: "", auth_token: { type: env, value: MCP_API_KEY }, protocol_version: "2024-11-05", servers: {}, timeout: 30 }
+    default: { enabled: false, startup_wait: true, endpoint: "", auth_token: { type: env, value: MCP_API_KEY }, protocol_version: "2025-11-25", servers: {}, timeout: 30 }
     description: >-
       Configure Model Context Protocol (MCP) connections. MCP is disabled by default;
       set enabled: true and configure endpoint (or servers) to connect.
@@ -2835,8 +2835,8 @@ properties:
             description: Name the MCP credential environment variable or secret.
       protocol_version:
         type: string
-        default: "2024-11-05"
-        description: Set the MCP protocol version.
+        default: "2025-11-25"
+        description: Set the MCP protocol version that fyai asks for. The server may answer with an older one that fyai speaks.
       servers:
         type: object
         default: {}

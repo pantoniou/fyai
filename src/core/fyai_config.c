@@ -719,7 +719,7 @@ static void config_apply_mcp(struct fyai_cfg *cfg, fy_generic root)
 		cfg->mcp_endpoint = fy_get(v, "endpoint",
 			cfg->mcp_endpoint ? cfg->mcp_endpoint : NULL);
 		cfg->mcp_protocol_version = fy_get(v, "protocol_version",
-			cfg->mcp_protocol_version ? cfg->mcp_protocol_version : "2024-11-05");
+			cfg->mcp_protocol_version ? cfg->mcp_protocol_version : "2025-11-25");
 		cfg->mcp_timeout = (int)fy_get(v, "timeout",
 			cfg->mcp_timeout > 0 ? cfg->mcp_timeout : 30);
 		/*
@@ -3538,7 +3538,7 @@ void fyai_config_set_defaults(struct fyai_cfg *cfg)
 	cfg->mcp_endpoint = NULL;
 	cfg->mcp_auth_token = NULL;
 	cfg->mcp_auth_token_auto = true;
-	cfg->mcp_protocol_version = "2024-11-05";
+	cfg->mcp_protocol_version = "2025-11-25";
 	cfg->mcp_servers = fy_invalid;
 	cfg->mcp_controller = fy_invalid;
 	cfg->mcp_timeout = 30;

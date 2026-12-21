@@ -371,10 +371,14 @@ static int mcp_http_add_headers(void *userdata, struct fyai_ctx *ctx,
 	int rc;
 
 	(void)ctx;
-	(void)method;
 	(void)params;
-	version = make_header("MCP-Protocol-Version: ", mcp->protocol_version);
-	rc = version ? append_header(headers, version) : -1;
+	/* The version is agreed by the answer to initialize, not before. */
+	rc = 0;
+	if (!method || strcmp(method, "initialize")) {
+		version = make_header("MCP-Protocol-Version: ",
+				      mcp->protocol_version);
+		rc = version ? append_header(headers, version) : -1;
+	}
 	if (!rc && mcp->auth_token && *mcp->auth_token) {
 		auth = make_header("Authorization: Bearer ", mcp->auth_token);
 		rc = auth ? append_header(headers, auth) : -1;
@@ -387,6 +391,24 @@ static int mcp_http_add_headers(void *userdata, struct fyai_ctx *ctx,
 	free(auth);
 	free(session);
 	return rc;
+}
+
+/*
+ * The protocol versions that this client speaks. The server answers
+ * initialize with one of them; any other answer is refused.
+ */
+static const char *const mcp_legacy_versions[] = {
+	"2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05", NULL
+};
+
+static bool mcp_version_supported(const char *version)
+{
+	size_t i;
+
+	for (i = 0; mcp_legacy_versions[i]; i++)
+		if (!strcmp(version, mcp_legacy_versions[i]))
+			return true;
+	return false;
 }
 
 static void mcp_http_response_header(void *userdata, const char *line,
@@ -3128,11 +3150,19 @@ static void mcp_startup_req_done(struct jsonrpc_request *req, void *userdata)
 	switch (su->phase) {
 	case MCP_SU_INIT:
 		protocol = fy_get(result, "protocolVersion", "");
+		if (!fy_str_empty(protocol) && !mcp_version_supported(protocol)) {
+			fyai_error(fyai_mcp_state_ctx(mc),
+				   "MCP server '%s' answered with the "
+				   "unsupported protocol version '%s'",
+				   mcp->name, protocol);
+			mcp_startup_settle(su, MCP_SRV_FAILED);
+			return;
+		}
 		mcp->resources_supported = fy_is_mapping(fy_get(
 			fy_get(result, "capabilities", fy_map_empty),
 			"resources", fy_invalid));
 		mcp_events_negotiated(mcp, result);
-		if (*protocol)
+		if (!fy_str_empty(protocol))
 			mcp->protocol_version =
 				fy_gb_intern_string(mc->cfg->gb, protocol);
 		mcp_startup_enter(su, MCP_SU_NOTIFY);
@@ -4719,7 +4749,14 @@ static void fyai_mcp_call_req_done(struct jsonrpc_request *req, void *userdata)
 			return;
 		case FYAIMCS_RECOVER_INITIALIZE:
 			protocol = fy_get(result, "protocolVersion", "");
-			if (*protocol) {
+			if (!fy_str_empty(protocol) && !mcp_version_supported(protocol)) {
+				fyai_error(fyai_mcp_state_ctx(mc),
+					   "MCP server '%s' answered with the "
+					   "unsupported protocol version '%s'",
+					   request->mcp->name, protocol);
+				goto failed;
+			}
+			if (!fy_str_empty(protocol)) {
 				protocol = fy_gb_intern_string(mc->cfg->gb,
 							       protocol);
 				if (!protocol)
