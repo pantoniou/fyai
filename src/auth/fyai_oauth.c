@@ -158,6 +158,7 @@ struct fyai_oauth_flow {
 	const char *expect_state;
 
 	char *code;
+	char *iss;
 	char *client_id;
 	char *error;
 	struct fyai_httpd_conn *held;		/* the connection owed a response */
@@ -230,6 +231,7 @@ void fyai_oauth_flow_redirect(struct fyai_oauth_flow *f, const char *request)
 		return;
 	}
 	f->code = fyai_oauth_query_value(fyai_oauth_flow_ctx(f)->link->curl, request, "code");
+	f->iss = fyai_oauth_query_value(fyai_oauth_flow_ctx(f)->link->curl, request, "iss");
 	f->client_id = fyai_oauth_query_value(fyai_oauth_flow_ctx(f)->link->curl, request, "client_id");
 	oauth_settle(f, f->code && *f->code ?
 		     FYAI_OAUTH_GOT_CODE : FYAI_OAUTH_FAILED);
@@ -422,6 +424,11 @@ const char *fyai_oauth_flow_code(const struct fyai_oauth_flow *f)
 	return f ? f->code : NULL;
 }
 
+const char *fyai_oauth_flow_iss(const struct fyai_oauth_flow *f)
+{
+	return f ? f->iss : NULL;
+}
+
 void fyai_oauth_flow_finish(struct fyai_oauth_flow *f, bool ok)
 {
 	struct fyai_httpd_conn *c;
@@ -446,6 +453,7 @@ void fyai_oauth_flow_destroy(struct fyai_oauth_flow *f)
 	fyai_event_source_remove(f->timer_src);
 	fyai_httpd_close(f->httpd);
 	free(f->code);
+	free(f->iss);
 	free(f->client_id);
 	free(f->error);
 	free(f);

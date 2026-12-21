@@ -71,6 +71,8 @@ unsigned short fyai_oauth_flow_port(const struct fyai_oauth_flow *f);
 /* The authorization code, valid once the state is GOT_CODE and until the flow
  * is destroyed. */
 const char *fyai_oauth_flow_code(const struct fyai_oauth_flow *f);
+/* The `iss` of the authorization response (RFC 9207), or NULL. */
+const char *fyai_oauth_flow_iss(const struct fyai_oauth_flow *f);
 const char *fyai_oauth_flow_client_id(const struct fyai_oauth_flow *f);
 const char *fyai_oauth_flow_error(const struct fyai_oauth_flow *f);
 /* Validate a pasted callback through the same receiver as a browser redirect. */

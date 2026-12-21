@@ -228,6 +228,8 @@ struct fyai_mcp_ctx {
 	char *oauth_resource_metadata;
 	const char *oauth_resource;
 	const char *oauth_issuer;
+	bool oauth_iss_required;	/* the metadata says responses carry iss */
+	char *oauth_scope_hint;		/* scope of the challenge or scopes_supported */
 	const char *oauth_authorization_endpoint;
 	const char *oauth_token_endpoint;
 	const char *oauth_registration_endpoint;
@@ -3113,6 +3115,15 @@ static void mcp_oauth_discovery_destroy(struct mcp_oauth_discovery *od)
 	free(od);
 }
 
+/* Keep @scope (malloc'd, may be NULL) as the scope hint of the server. */
+static void mcp_oauth_hint_set(struct fyai_mcp_ctx *mcp, char *scope)
+{
+	if (!scope)
+		return;
+	free(mcp->oauth_scope_hint);
+	mcp->oauth_scope_hint = scope;
+}
+
 static char *mcp_oauth_resource_url(const char *endpoint)
 {
 	CURLU *url;
@@ -3343,7 +3354,7 @@ static void mcp_oauth_authorize_done(struct fyai_oauth_flow *flow,
 {
 	struct mcp_oauth_discovery *od;
 	struct fyai_mcp_ctx *mcp;
-	const char *code;
+	const char *code, *iss;
 	char *encoded_code;
 	char *encoded_redirect;
 	char *encoded_verifier;
@@ -3357,6 +3368,14 @@ static void mcp_oauth_authorize_done(struct fyai_oauth_flow *flow,
 	mcp = od->mcp;
 	if (fyai_oauth_flow_state(flow) != FYAI_OAUTH_GOT_CODE) {
 		mcp_oauth_discovery_fail(od, "authorization was not completed");
+		return;
+	}
+	iss = fyai_oauth_flow_iss(flow);
+	if ((iss && strcmp(iss, mcp->oauth_issuer)) ||
+	    (!iss && mcp->oauth_iss_required)) {
+		mcp_oauth_discovery_fail(od, iss ?
+			"the authorization response is from another issuer" :
+			"the authorization response has no iss");
 		return;
 	}
 	code = fyai_oauth_flow_code(flow);
@@ -3426,7 +3445,7 @@ static char *mcp_oauth_scope_param(struct fyai_mcp_ctx *mcp)
 	size_t len;
 
 	if (!mcp->oauth_scopes)
-		return strdup("");
+		return strdup(mcp->oauth_scope_hint ? mcp->oauth_scope_hint : "");
 	gb = fyai_transient_get(mcp_owner(mcp)->transient);
 	scopes = parse_json_string(gb, mcp->oauth_scopes);
 	if (!fy_is_sequence(scopes))
@@ -3496,6 +3515,7 @@ static int mcp_oauth_authorize_start(struct mcp_oauth_discovery *od)
 	char *encoded_client;
 	char *encoded_scopes;
 	char *scope_param;
+	bool scope_nonempty;
 	char *encoded_access_type;
 	char *encoded_prompt;
 	char *encoded_resource;
@@ -3512,6 +3532,7 @@ static int mcp_oauth_authorize_start(struct mcp_oauth_discovery *od)
 	encoded_client = curl_easy_escape(NULL, od->mcp->oauth_client_id, 0);
 	encoded_resource = curl_easy_escape(NULL, od->mcp->oauth_resource, 0);
 	scope_param = mcp_oauth_scope_param(od->mcp);
+	scope_nonempty = scope_param && *scope_param;
 	encoded_scopes = scope_param && *scope_param ?
 		curl_easy_escape(NULL, scope_param, 0) : NULL;
 	encoded_access_type = od->mcp->oauth_access_type &&
@@ -3521,7 +3542,8 @@ static int mcp_oauth_authorize_start(struct mcp_oauth_discovery *od)
 		curl_easy_escape(NULL, od->mcp->oauth_prompt, 0) : NULL;
 	free(scope_param);
 	if (!encoded_redirect || !encoded_client || !encoded_resource ||
-	    (od->mcp->oauth_scopes && !encoded_scopes)) {
+	    ((od->mcp->oauth_scopes || od->mcp->oauth_scope_hint) &&
+	     !encoded_scopes && scope_nonempty)) {
 		curl_free(encoded_redirect);
 		curl_free(encoded_client);
 		curl_free(encoded_scopes);
@@ -3875,6 +3897,18 @@ static void mcp_oauth_resource_complete(struct mcp_oauth_discovery *od,
 			"resource metadata has no resource identifier");
 		return;
 	}
+	if (!mcp->oauth_scope_hint &&
+	    fy_is_sequence(fy_get(doc, "scopes_supported", fy_invalid))) {
+		fy_generic sc, sl = fy_get(doc, "scopes_supported", fy_invalid);
+		struct fyai_buf sb = { 0 };
+
+		fy_foreach(sc, sl) {
+			if (sb.len)
+				(void)fyai_buf_append(&sb, " ");
+			(void)fyai_buf_append(&sb, fy_castp(&sc, ""));
+		}
+		mcp_oauth_hint_set(mcp, sb.data);	/* takes the buffer */
+	}
 	mcp->oauth_issuer = mcp_keep(mcp_owner(mcp), issuer);
 	mcp->oauth_resource = mcp_keep(mcp_owner(mcp), resource);
 	mcp_oauth_discovery_drop_http(od);
@@ -3972,6 +4006,8 @@ static void mcp_oauth_discovery_complete(
 			"fetched for");
 		return;
 	}
+	mcp->oauth_iss_required = fy_get(doc,
+		"authorization_response_iss_parameter_supported", false);
 	if (!mcp_oauth_has_s256(doc)) {
 		mcp_oauth_discovery_fail(od,
 			"authorization server does not support PKCE S256");
@@ -4049,7 +4085,8 @@ static void mcp_oauth_discovery_complete(
 		"grant_types", fy_sequence(gb, "authorization_code",
 					   "refresh_token"),
 		"response_types", fy_sequence(gb, "code"),
-		"token_endpoint_auth_method", "none"));
+		"token_endpoint_auth_method", "none",
+		"application_type", "native"));
 	if (!body) {
 		mcp_oauth_discovery_fail(od,
 			"could not build client registration");
@@ -4464,6 +4501,7 @@ static void mcp_startup_req_done(struct jsonrpc_request *req, void *userdata)
 		free(mcp->oauth_resource_metadata);
 		mcp->oauth_resource_metadata = mcp_auth_param(
 			challenge, "resource_metadata");
+		mcp_oauth_hint_set(mcp, mcp_auth_param(challenge, "scope"));
 	}
 	if (!ok) {
 		if (response_body && *response_body)
@@ -5238,6 +5276,7 @@ err_out:
 	mcp_oauth_discovery_destroy(mcp->oauth_discovery);
 	mcp_oauth_refresh_release(mcp);
 	free(mcp->oauth_resource_metadata);
+	free(mcp->oauth_scope_hint);
 	mcp_oauth_secret_free(&mcp->oauth_client_secret);
 	mcp_oauth_secret_free(&mcp->oauth_access_token);
 	mcp_oauth_secret_free(&mcp->oauth_refresh_token);
@@ -6577,6 +6616,8 @@ static void fyai_mcp_call_req_done(struct jsonrpc_request *req, void *userdata)
 		free(request->mcp->oauth_resource_metadata);
 		request->mcp->oauth_resource_metadata = mcp_auth_param(
 			challenge, "resource_metadata");
+		mcp_oauth_hint_set(request->mcp,
+				   mcp_auth_param(challenge, "scope"));
 	}
 	if (!ok) {
 		if (response_body && *response_body)
@@ -7123,6 +7164,7 @@ void fyai_mcp_stop_finish(struct fyai_mcp *mc)
 		if (mcp->curl)
 			curl_easy_cleanup(mcp->curl);
 		free(mcp->oauth_resource_metadata);
+		free(mcp->oauth_scope_hint);
 		mcp_oauth_secret_free(&mcp->oauth_client_secret);
 		mcp_oauth_secret_free(&mcp->oauth_access_token);
 		mcp_oauth_secret_free(&mcp->oauth_refresh_token);
