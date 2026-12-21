@@ -1378,3 +1378,8 @@ channel server.
   `application_type: native` in DCR. The record already carried the issuer.
 - Not built: CIMD (needs a hosted document), step-up on `insufficient_scope`,
   and tests for the OIDC fallback, missing S256 and `iss` mismatch.
+
+## Status
+
+Built, except as listed in the deviation sections above (credits, window
+pause, per-subscription cursor keys, channels adapter, CIMD, step-up).

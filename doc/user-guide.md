@@ -2064,6 +2064,43 @@ Tools are exposed as `mcp__<server>__<tool>`.
 
 Use `fyai help mcp` for the exact management and OAuth-import syntax supported by the current binary.
 
+### Protocol versions
+
+fyai speaks MCP revision 2026-07-28 first and falls back to the older
+`initialize` handshake (2025-11-25, 2025-06-18, 2025-03-26, 2024-11-05).
+`mcp/protocol` (or `mcp/servers/NAME/protocol`) is `auto` (default), `modern`
+or `legacy`; `mcp/probe_timeout` bounds the `server/discover` probe. Nothing
+about the choice is stored on disk: each run probes again.
+`mcp/protocol_version` (default `2025-11-25`) is the revision that the
+`initialize` handshake asks for. A server can answer with an older one.
+
+### Events
+
+A server entry with `events: true` is an event source. It must declare the
+Events extension (`io.modelcontextprotocol/events`), which needs the modern
+era. fyai lists the event types, subscribes to each with `events/stream` (or
+`events/poll`), resubscribes when a stream ends, and keeps the cursor of the
+last published turn. A server that also declares
+`io.github.pantoniou.fyai/delivery` learns what became of each event
+(published, dropped, rejected, duplicate, answered); `event_outcomes: false`
+turns that off. Events of one source that wait together reach the model in
+timestamp order. `fyai source lines` and `fyai source decide` serve lines and
+decisions as such a server; `cursor_file` is gone. An attached source sets
+`heartbeat` (seconds) instead of `ping`.
+
+### Other protocol features
+
+- `roots`: the paths sent to `roots/list` (default: the working directory).
+- Elicitation: a server may ask the user for a form or open a URL, with
+  consent. Sub-agents and batch runs decline unless `--answer` supplies it.
+- `tasks`: long tool calls run as tasks of the tasks extension and are polled.
+- `tools/list_changed` re-lists the tools; progress is logged.
+- Tool results: text, resources and links are shown; an image reaches a model
+  that reads images, and audio is noted by size; `structuredContent` is
+  checked against `outputSchema`.
+- OAuth follows the 2026 rules: well-known metadata probing, S256 required,
+  issuer and `iss` checks, scopes from the challenge.
+
 ### Tool search and resources
 
 When more than eight tools are discovered, fyai offers `tool_search` instead
