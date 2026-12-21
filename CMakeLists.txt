@@ -638,6 +638,7 @@ set(FYAI_SOURCES
     src/mcp/fyai_mcp_server.c
     src/mcp/fyai_mcp_elicit.c
     src/auth/fyai_mcp_oauth.c
+    src/mcp/fyai_mcp_oauth_urls.c
     src/mcp/fyai_mcp_import.c
     src/net/fyai_jsonrpc.c
     src/tools/fyai_patch.c
