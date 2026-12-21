@@ -48,6 +48,8 @@
 #include "fyai_fleet_ops.h"
 #include "fyai_fleet_watch.h"
 #include "fyai_jsonrpc.h"
+#include "fyai_mcp_proto.h"
+#include "fyai_mcp_server.h"
 #include "fyai_media.h"
 #include "fyai_output.h"
 #include "fyai_grammar.h"
@@ -276,6 +278,7 @@ struct sdk_conv_call {
 	char *rpc_id;
 	struct fyai_mcp_call_request *req;
 	bool done;
+	bool modern;		/* the client is a modern one */
 };
 
 /*
@@ -3349,27 +3352,15 @@ lost_sent:
 	return -1;
 }
 
-static fy_generic sdk_conv_result(struct fy_generic_builder *gb, fy_generic id,
-				  fy_generic result)
-{
-	return fy_mapping(gb, "jsonrpc", "2.0", "id", id, "result", result);
-}
-
-static fy_generic sdk_conv_error(struct fy_generic_builder *gb, fy_generic id,
-				 long long code, const char *text)
-{
-	return fy_mapping(gb, "jsonrpc", "2.0", "id", id, "error",
-			  fy_mapping(gb, "code", code, "message", text));
-}
-
 /* Build an MCP isError tool result so the model can see and fix the refusal. */
 static fy_generic sdk_conv_refusal(struct fy_generic_builder *gb,
-				   fy_generic id, const char *text)
+				   const char *text)
 {
-	return sdk_conv_result(gb, id, fy_mapping(gb,
-		"content", fy_sequence(gb, fy_mapping(gb, "type", "text",
-						      "text", text)),
-		"isError", true));
+	fy_generic part, content;
+
+	part = fy_mapping(gb, "type", "text", "text", text);
+	content = fy_sequence(gb, part);
+	return fy_mapping(gb, "content", content, "isError", true);
 }
 
 /* Send an MCP control response for server request @rid. */
@@ -3406,6 +3397,7 @@ static void sdk_conv_call_done(struct fyai_mcp_call_request *req, void *data)
 	fy_generic result, id;
 	const char *text;
 	bool ok = false;
+	fy_generic part, content, answer;
 
 	call->done = true;
 	if (!srv)
@@ -3415,10 +3407,11 @@ static void sdk_conv_call_done(struct fyai_mcp_call_request *req, void *data)
 	text = fy_is_string(result) ? fy_castp(&result, "") :
 	       fy_is_valid(result) ? emit_json_string(gb, result) : "";
 	id = parse_json_string(gb, call->rpc_id);
-	sdk_conv_answer(srv, fy_value(gb, call->rid), sdk_conv_result(gb, id,
-		fy_mapping(gb, "content", fy_sequence(gb, fy_mapping(gb,
-				"type", "text", "text", text ? text : "")),
-			   "isError", !ok)));
+	part = fy_mapping(gb, "type", "text", "text", text ? text : "");
+	content = fy_sequence(gb, part);
+	answer = fy_mapping(gb, "content", content, "isError", !ok);
+	sdk_conv_answer(srv, fy_value(gb, call->rid),
+			fyai_mcp_server_result(gb, id, answer, call->modern));
 }
 
 /* Reap completed member tool calls; if @all is true, cancel active ones first. */
@@ -3444,6 +3437,91 @@ static void sdk_conv_calls_reap(struct sdk_server *srv, bool all)
 	}
 }
 
+/* What the server module needs to answer one relayed MCP request. */
+struct sdk_conv_req {
+	struct sdk_server *srv;
+	fy_generic rid;
+	const char *branch;
+	const char *name;
+};
+
+static fy_generic sdk_conv_tools(void *data, struct fy_generic_builder *gb)
+{
+	struct sdk_conv_req *q = data;
+
+	return fyai_mcp_server_tools(sdk_server_ctx(q->srv)->mcp, gb, q->name);
+}
+
+/* Run a tool of the source for member @q->branch; the answer may be deferred. */
+static fy_generic sdk_conv_tool_call(void *data, struct fy_generic_builder *gb,
+				     fy_generic id, fy_generic params,
+				     bool *is_error, bool *deferred)
+{
+	struct sdk_conv_req *q = data;
+	struct sdk_server *srv = q->srv;
+	struct fyai_ctx *ctx = sdk_server_ctx(srv);
+	fy_generic args = fy_get(params, "arguments", fy_map_empty);
+	const char *tool = fy_get(params, "name", ""), *event, *json;
+	struct sdk_conv_member *m = sdk_conv_member(srv, q->branch, false);
+	struct sdk_conv_call *call;
+	char full[256];
+
+	if (!*tool || snprintf(full, sizeof(full), "mcp__%s__%s", q->name,
+			       tool) >= (int)sizeof(full)) {
+		*is_error = true;
+		return fy_mapping(gb, "code", -32601LL,
+				  "message", "method not found");
+	}
+	/*
+	 * Restrict bound-action tool calls to events dispatched to this member
+	 * so it cannot access another conversation's records. Default omitted
+	 * `event` to the member's most recent event.
+	 */
+	if (sdk_conv_takes_event(ctx, gb, q->name, tool)) {
+		event = fy_get(args, "event", (const char *)NULL);
+		if (fy_is_valid(fy_get(args, "event", fy_invalid)) &&
+		    (!event || !m || !sdk_conv_event_has(m, event)))
+			return sdk_conv_refusal(gb,
+				"that event is not of this conversation");
+		if (!event && (!m || !m->events[0]))
+			return sdk_conv_refusal(gb,
+				"this conversation has no event to answer");
+		if (!event)
+			args = fy_assoc(gb, args, "event", m->events[0]);
+	}
+	call = calloc(1, sizeof(*call));
+	json = emit_json_string(gb, id);
+	if (call) {
+		call->srv = srv;
+		call->rid = strdup(fy_castp(&q->rid, ""));
+		call->rpc_id = json ? strdup(json) : NULL;
+		call->modern = fy_is_valid(fy_get(fy_get(params, "_meta"),
+						  MCP_META_VERSION, fy_invalid));
+	}
+	if (call && call->rid && call->rpc_id)
+		call->req = fyai_mcp_call_submit(ctx->mcp, full, args,
+						 sdk_conv_call_done, call);
+	if (!call || !call->req) {
+		if (call) {
+			free(call->rid);
+			free(call->rpc_id);
+		}
+		free(call);
+		*is_error = true;
+		return fy_mapping(gb, "code", -32603LL,
+				  "message", "cannot call the tool");
+	}
+	call->next = srv->conv_calls;
+	srv->conv_calls = call;
+	*deferred = true;
+	return fy_invalid;
+}
+
+static const struct fyai_mcp_server_ops sdk_conv_ops = {
+	.tools_list = sdk_conv_tools,
+	.tools_call = sdk_conv_tool_call,
+};
+
 /*
  * Handle an MCP request relayed by the project server from conversation member
  * @branch to a source owned by this session (configured as a type=sdk server
@@ -3455,97 +3533,36 @@ static void sdk_conv_mcp(struct sdk_server *srv, fy_generic rid,
 	struct fyai_ctx *ctx = sdk_server_ctx(srv);
 	struct fy_generic_builder *gb = fyai_ctx_transient_gb(ctx);
 	fy_generic msg = fy_get(req, "message", fy_invalid);
-	fy_generic id = fy_get(msg, "id", fy_invalid);
-	fy_generic params = fy_get(msg, "params", fy_invalid);
-	fy_generic args = fy_get(params, "arguments", fy_map_empty);
-	const char *branch = fy_get(req, "branch", "");
-	const char *name = fy_get(req, "server_name", "");
-	const char *method = fy_get(msg, "method", "");
-	const char *tool = fy_get(params, "name", ""), *event, *json;
-	struct sdk_conv_member *m = sdk_conv_member(srv, branch, false);
-	struct sdk_conv_call *call;
-	char full[256];
+	fy_generic id = fy_get(msg, "id", fy_invalid), reply;
+	struct sdk_conv_req q = {
+		.srv = srv,
+		.rid = rid,
+		.branch = fy_get(req, "branch", ""),
+		.name = fy_get(req, "server_name", ""),
+	};
+	struct fyai_mcp_server *mcp;
 
 	/* JSON-RPC notifications have no payload, but the control request expects a reply. */
 	if (fy_is_invalid(id)) {
 		sdk_conv_answer(srv, rid, fy_invalid);
 		return;
 	}
-	if (!fyai_mcp_is_source(ctx->mcp, name)) {
-		sdk_conv_answer(srv, rid, sdk_conv_error(gb, id, -32602LL,
-			"no such event source"));
+	if (!fyai_mcp_is_source(ctx->mcp, q.name)) {
+		sdk_conv_answer(srv, rid, fyai_mcp_server_error(gb, id,
+			-32602LL, "no such event source"));
 		return;
 	}
-	if (!strcmp(method, "initialize")) {
-		sdk_conv_answer(srv, rid, sdk_conv_result(gb, id,
-			fy_mapping(gb, "protocolVersion",
-				   fy_get(params, "protocolVersion", "2024-11-05"),
-				   "capabilities", fy_mapping(gb, "tools",
-							      fy_map_empty),
-				   "serverInfo", fy_mapping(gb, "name", name,
-							    "version", "1"))));
+	mcp = fyai_mcp_server_create(q.name, "1", NULL, &sdk_conv_ops, &q);
+	if (!mcp) {
+		sdk_conv_answer(srv, rid, fyai_mcp_server_error(gb, id,
+			-32603LL, "out of memory"));
 		return;
 	}
-	if (!strcmp(method, "ping")) {
-		sdk_conv_answer(srv, rid, sdk_conv_result(gb, id, fy_map_empty));
-		return;
-	}
-	if (!strcmp(method, "tools/list")) {
-		sdk_conv_answer(srv, rid, sdk_conv_result(gb, id,
-			fy_mapping(gb, "tools",
-				   fyai_mcp_server_tools(ctx->mcp, gb, name))));
-		return;
-	}
-	if (strcmp(method, "tools/call") || !*tool ||
-	    snprintf(full, sizeof(full), "mcp__%s__%s", name, tool) >=
-	    (int)sizeof(full)) {
-		sdk_conv_answer(srv, rid, sdk_conv_error(gb, id, -32601LL,
-			"method not found"));
-		return;
-	}
-	/*
-	 * Restrict bound-action tool calls to events dispatched to this member
-	 * so it cannot access another conversation's records. Default omitted
-	 * `event` to the member's most recent event.
-	 */
-	if (sdk_conv_takes_event(ctx, gb, name, tool)) {
-		event = fy_get(args, "event", (const char *)NULL);
-		if (fy_is_valid(fy_get(args, "event", fy_invalid)) &&
-		    (!event || !m || !sdk_conv_event_has(m, event))) {
-			sdk_conv_answer(srv, rid, sdk_conv_refusal(gb, id,
-				"that event is not of this conversation"));
-			return;
-		}
-		if (!event && (!m || !m->events[0])) {
-			sdk_conv_answer(srv, rid, sdk_conv_refusal(gb, id,
-				"this conversation has no event to answer"));
-			return;
-		}
-		if (!event)
-			args = fy_assoc(gb, args, "event", m->events[0]);
-	}
-	call = calloc(1, sizeof(*call));
-	json = emit_json_string(gb, id);
-	if (call) {
-		call->srv = srv;
-		call->rid = strdup(fy_castp(&rid, ""));
-		call->rpc_id = json ? strdup(json) : NULL;
-	}
-	if (call && call->rid && call->rpc_id)
-		call->req = fyai_mcp_call_submit(ctx->mcp, full, args,
-						 sdk_conv_call_done, call);
-	if (!call || !call->req) {
-		if (call) {
-			free(call->rid);
-			free(call->rpc_id);
-		}
-		free(call);
-		sdk_conv_answer(srv, rid, sdk_conv_error(gb, id, -32603LL,
-			"cannot call the tool"));
-		return;
-	}
-	call->next = srv->conv_calls;
-	srv->conv_calls = call;
+	reply = fyai_mcp_server_handle(mcp, gb, msg);
+	fyai_mcp_server_destroy(mcp);
+	/* A deferred tool call is answered when its result is in. */
+	if (fy_is_valid(reply))
+		sdk_conv_answer(srv, rid, reply);
 }
 
 /* ---- attached event sources ------------------------------------------ */
