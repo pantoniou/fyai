@@ -68,6 +68,8 @@
 #define MCP_EVENTS_VERSION	1LL
 /* Events a source may send that fyai has not acknowledged yet. */
 #define MCP_EVENTS_CREDITS	FYAI_EVCORE_CREDITS
+#define MCP_DELIVERY_EXT	"io.github.pantoniou.fyai/delivery"
+#define MCP_DELIVERY_METHOD	"notifications/io.github.pantoniou.fyai/outcome"
 /*
  * A configured source over stdio whose process ends starts again: first
  * after this wait, which doubles each time up to the most. A source that
@@ -226,6 +228,7 @@ struct fyai_mcp_ctx {
 	bool tasks_offered;		/* the modern server declared it too */
 	bool tasks_enabled;		/* declare the tasks extension */
 	bool events_std;		/* events by the Events extension, not fyai/events */
+	bool delivery;			/* the server takes the delivery extension's outcomes */
 	struct mcp_ev_stream *ev_streams;
 	char *oauth_resource_metadata;
 	const char *oauth_resource;
@@ -2462,6 +2465,29 @@ static struct fyai_evcore *mcp_ev_find(void *owner, const char *name)
 	return &mcp->ev;
 }
 
+/*
+ * Tell a source that has the delivery extension what became of an event.
+ * Others are told nothing; the cursor is the authority.
+ */
+static void mcp_delivery_outcome(struct fyai_mcp_ctx *mcp,
+				 struct fy_generic_builder *gb, const char *id,
+				 const char *outcome, const char *cursor,
+				 const char *branch, const char *reason)
+{
+	fy_generic params;
+
+	if (!mcp->delivery || mcp->detached || !mcp->conn || !id)
+		return;
+	params = fy_mapping(gb, "eventId", id, "outcome", outcome);
+	if (cursor)
+		params = fy_assoc(gb, params, "cursor", cursor);
+	if (branch)
+		params = fy_assoc(gb, params, "branch", branch);
+	if (reason)
+		params = fy_assoc(gb, params, "reason", reason);
+	(void)jsonrpc_notify(mcp->conn, MCP_NOTIFY_OUTCOME, params);
+}
+
 static void mcp_ev_ack(struct fyai_evcore *core, struct fy_generic_builder *gb,
 		       const char *id, const char *cursor, const char *branch,
 		       bool published)
@@ -2470,8 +2496,11 @@ static void mcp_ev_ack(struct fyai_evcore *core, struct fy_generic_builder *gb,
 	fy_generic params = fy_mapping(gb, "credits", 1LL);
 
 	/* The Events extension has no ack: the cursor is stored, not sent. */
-	if (mcp->events_std)
+	if (mcp->events_std) {
+		mcp_delivery_outcome(mcp, gb, id, published ? "published" :
+				     "dropped", cursor, branch, NULL);
 		return;
+	}
 
 	/*
 	 * Skip notification while detached; the reconnecting generator
@@ -2493,7 +2522,19 @@ static void mcp_ev_reject(struct fyai_evcore *core,
 			  struct fy_generic_builder *gb, fy_generic params,
 			  fy_generic problems)
 {
-	if (mcp_of_core(core)->detached || mcp_of_core(core)->events_std)
+	if (mcp_of_core(core)->events_std) {
+		struct fyai_mcp_ctx *mcp = mcp_of_core(core);
+		fy_generic id = fy_get(params, "id", fy_null);
+		fy_generic out;
+
+		if (!mcp->delivery || mcp->detached || !fy_is_string(id))
+			return;
+		out = fy_mapping(gb, "eventId", id, "outcome", "rejected",
+				 "problems", problems);
+		(void)jsonrpc_notify(mcp->conn, MCP_DELIVERY_METHOD, out);
+		return;
+	}
+	if (mcp_of_core(core)->detached)
 		return;
 	(void)jsonrpc_notify(mcp_of_core(core)->conn,
 		"notifications/fyai/rejected",
@@ -2508,7 +2549,15 @@ static void mcp_ev_handled(struct fyai_evcore *core,
 {
 	fy_generic params = fy_mapping(gb, "id", id, "credits", credits);
 
-	if (mcp_of_core(core)->detached || mcp_of_core(core)->events_std)
+	if (mcp_of_core(core)->events_std) {
+		bool expired = !strcmp(how, "expired");
+
+		mcp_delivery_outcome(mcp_of_core(core), gb, id,
+				     expired ? "dropped" : how, NULL, NULL,
+				     expired ? "expired" : NULL);
+		return;
+	}
+	if (mcp_of_core(core)->detached)
 		return;
 	/* Report expired events to the source as dropped with reason. */
 	if (!strcmp(how, "expired")) {
@@ -4248,14 +4297,16 @@ static void mcp_events_std_negotiated(struct fyai_mcp_ctx *mcp,
 				      fy_generic result)
 {
 	struct fyai_mcp *mc = mcp_owner(mcp);
-	fy_generic ext;
+	fy_generic caps, exts, ext, delivery;
 
 	mcp->events_std = false;
+	mcp->delivery = false;
 	if (!mcp->events_wanted)
 		return;
-	ext = fy_get(fy_get(fy_get(result, "capabilities", fy_map_empty),
-			    "extensions", fy_map_empty),
-		     "io.modelcontextprotocol/events", fy_invalid);
+	caps = fy_get(result, "capabilities", fy_map_empty);
+	exts = fy_get(caps, "extensions", fy_map_empty);
+	ext = fy_get(exts, MCP_EXT_EVENTS, fy_invalid);
+	delivery = fy_get(exts, MCP_EXT_DELIVERY, fy_invalid);
 	if (!fy_is_mapping(ext)) {
 		fyai_diag_type(mc->diag, FYAIET_WARNING,
 			       "MCP server '%s' is configured for events, but "
@@ -4264,6 +4315,7 @@ static void mcp_events_std_negotiated(struct fyai_mcp_ctx *mcp,
 		return;
 	}
 	mcp->events_std = true;
+	mcp->delivery = fy_is_mapping(delivery);
 	mcp->events_supported = true;
 	mcp->ev.listed = false;
 	mcp->ev.kinds = fy_map_empty;
@@ -4612,10 +4664,12 @@ static fy_generic mcp_request_params_progress(struct fyai_mcp_ctx *mcp,
 		ext = fy_map_empty;
 		if (mcp->tasks_enabled)
 			ext = fy_assoc(gb, ext,
-				"io.modelcontextprotocol/tasks", fy_map_empty);
+				MCP_EXT_TASKS, fy_map_empty);
 		if (mcp->events_wanted)
 			ext = fy_assoc(gb, ext,
 				"io.modelcontextprotocol/events", fy_map_empty);
+		if (mcp->events_wanted)
+			ext = fy_assoc(gb, ext, MCP_DELIVERY_EXT, fy_map_empty);
 		caps = fy_assoc(gb, caps, "extensions", ext);
 	}
 	meta = fy_get(params, "_meta", fy_map_empty);
