@@ -566,6 +566,9 @@ static void mcp_http_response_header(void *userdata, const char *line,
 	const char key[] = "mcp-session-id:";
 	const char *p, *end;
 
+	/* The modern era has no session: a session id is not kept. */
+	if (mcp->era == MCP_ERA_MODERN)
+		return;
 	if (len < sizeof(key) - 1 || strncasecmp(line, key, sizeof(key) - 1))
 		return;
 	p = line + sizeof(key) - 1;
