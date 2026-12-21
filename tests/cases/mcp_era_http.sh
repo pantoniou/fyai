@@ -37,4 +37,10 @@ for s in mcp_era_http_legacy_400 mcp_era_http_legacy_rpc; do
 	assert_request 5 'r["body"]["method"] == "tools/call" and "_meta" not in r["body"]["params"] and r["mcp_method"] == ""'
 	mock_stop 7
 done
+# -32022 on the probe: probe again once with a shared version, no fallback.
+run_http mcp_era_http_reprobe
+assert_request 0 'r["body"]["method"] == "server/discover"'
+assert_request 1 'r["body"]["method"] == "server/discover" and r["mcp_protocol_version"] == "2026-07-28"'
+assert_request 2 'r["body"]["method"] == "tools/list" and r["mcp_session_id"] == ""'
+mock_stop 6
 pass
