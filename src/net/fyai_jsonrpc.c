@@ -161,11 +161,83 @@ static bool jsonrpc_conn_framed(const struct jsonrpc_conn *conn)
 }
 
 /* A request settles one time: PENDING moves to OK or to FAILED. */
+/*
+ * The life of a request. Every change goes through jsonrpc_req_to(), which
+ * checks it against jsonrpc_req_next[].
+ *
+ *   NEW        allocated, not yet handed to a transport
+ *   FLUSHING   a notification queued on a framed connection; it ends when
+ *              the write queue is empty or the owner carried it
+ *   AWAITING   a request sent on a framed connection; it is on conn->pending
+ *              and ends with the reply, the timeout or the close
+ *   TRANSFER   an HTTP transfer in flight; the body is gathered whole
+ *   STREAMING  an HTTP transfer whose answer is a stream of events; each
+ *              message is served as it comes
+ *   CANCELLING the owner cancelled a transfer that is still in flight; its
+ *              end is discarded
+ *   OK, FAILED, CANCELLED
+ *              final: the completion ran, nothing changes any more
+ */
 enum jsonrpc_request_state {
-	JSONRPC_REQ_PENDING,
+	JSONRPC_REQ_NEW,
+	JSONRPC_REQ_FLUSHING,
+	JSONRPC_REQ_AWAITING,
+	JSONRPC_REQ_TRANSFER,
+	JSONRPC_REQ_STREAMING,
+	JSONRPC_REQ_CANCELLING,
 	JSONRPC_REQ_OK,
 	JSONRPC_REQ_FAILED,
+	JSONRPC_REQ_CANCELLED,
 };
+
+#define JSONRPC_BIT(s)	(1u << (s))
+
+/* The states that each state may go to. */
+static const unsigned int jsonrpc_req_next[] = {
+	[JSONRPC_REQ_NEW] = JSONRPC_BIT(JSONRPC_REQ_FLUSHING) |
+		JSONRPC_BIT(JSONRPC_REQ_AWAITING) |
+		JSONRPC_BIT(JSONRPC_REQ_TRANSFER) |
+		JSONRPC_BIT(JSONRPC_REQ_FAILED),
+	[JSONRPC_REQ_FLUSHING] = JSONRPC_BIT(JSONRPC_REQ_OK) |
+		JSONRPC_BIT(JSONRPC_REQ_NEW) |
+		JSONRPC_BIT(JSONRPC_REQ_FAILED) |
+		JSONRPC_BIT(JSONRPC_REQ_CANCELLING),
+	[JSONRPC_REQ_AWAITING] = JSONRPC_BIT(JSONRPC_REQ_OK) |
+		JSONRPC_BIT(JSONRPC_REQ_NEW) |
+		JSONRPC_BIT(JSONRPC_REQ_FAILED) |
+		JSONRPC_BIT(JSONRPC_REQ_CANCELLING),
+	[JSONRPC_REQ_TRANSFER] = JSONRPC_BIT(JSONRPC_REQ_STREAMING) |
+		JSONRPC_BIT(JSONRPC_REQ_OK) | JSONRPC_BIT(JSONRPC_REQ_FAILED) |
+		JSONRPC_BIT(JSONRPC_REQ_CANCELLING),
+	[JSONRPC_REQ_STREAMING] = JSONRPC_BIT(JSONRPC_REQ_OK) |
+		JSONRPC_BIT(JSONRPC_REQ_FAILED) |
+		JSONRPC_BIT(JSONRPC_REQ_CANCELLING),
+	[JSONRPC_REQ_CANCELLING] = JSONRPC_BIT(JSONRPC_REQ_CANCELLED) |
+		JSONRPC_BIT(JSONRPC_REQ_FAILED),
+};
+
+static const char *const jsonrpc_req_names[] = {
+	[JSONRPC_REQ_NEW] = "new",
+	[JSONRPC_REQ_FLUSHING] = "flushing",
+	[JSONRPC_REQ_AWAITING] = "awaiting",
+	[JSONRPC_REQ_TRANSFER] = "transfer",
+	[JSONRPC_REQ_STREAMING] = "streaming",
+	[JSONRPC_REQ_CANCELLING] = "cancelling",
+	[JSONRPC_REQ_OK] = "ok",
+	[JSONRPC_REQ_FAILED] = "failed",
+	[JSONRPC_REQ_CANCELLED] = "cancelled",
+};
+
+static bool jsonrpc_req_final(enum jsonrpc_request_state st)
+{
+	return st >= JSONRPC_REQ_OK;
+}
+
+/* The request has been handed to a transport and has not ended. */
+static bool jsonrpc_req_active(enum jsonrpc_request_state st)
+{
+	return st > JSONRPC_REQ_NEW && st < JSONRPC_REQ_CANCELLING;
+}
 
 struct jsonrpc_request {
 	struct jsonrpc_conn *conn;
@@ -193,15 +265,12 @@ struct jsonrpc_request {
 	long status;
 	CURLcode code;
 	enum jsonrpc_request_state state;
-	/* The owner asked to cancel while a transfer was in flight. */
-	bool cancel_requested;
 
 	/*
 	 * An answer that is a stream of server-sent events: each message is
 	 * served from the loop as it comes; the message that carries the id
 	 * of the request is kept as the answer.
 	 */
-	bool sse_mode;
 	struct jsonrpc_sse sse;
 	struct jsonrpc_sse_msg *sse_inbox, **sse_tail;
 	char *sse_answer;
@@ -209,6 +278,21 @@ struct jsonrpc_request {
 
 static void jsonrpc_request_free(struct jsonrpc_request *req);
 static void jsonrpc_conn_unlink(struct jsonrpc_request *req);
+
+/* Move @req to @next. A move that the table does not allow is a bug. */
+static void jsonrpc_req_to(struct jsonrpc_request *req,
+			   enum jsonrpc_request_state next)
+{
+	if (!(jsonrpc_req_next[req->state] & JSONRPC_BIT(next))) {
+		fyai_warning(jsonrpc_conn_ctx(req->conn),
+			     "%s %s: bad request state change %s -> %s",
+			     req->conn->name, req->method,
+			     jsonrpc_req_names[req->state],
+			     jsonrpc_req_names[next]);
+		return;
+	}
+	req->state = next;
+}
 
 static void jsonrpc_log(struct jsonrpc_request *req, bool success)
 {
@@ -248,7 +332,9 @@ static void jsonrpc_stdio_sources_drop(struct jsonrpc_request *req)
 static void jsonrpc_finish(struct jsonrpc_request *req, bool ok,
 			   fy_generic result, long status, CURLcode code)
 {
-	if (req->state != JSONRPC_REQ_PENDING)
+	enum jsonrpc_request_state next;
+
+	if (jsonrpc_req_final(req->state))
 		return;
 	/* Remove the request before another frame can use its ID. */
 	jsonrpc_conn_unlink(req);
@@ -256,7 +342,10 @@ static void jsonrpc_finish(struct jsonrpc_request *req, bool ok,
 	req->result = result;
 	req->status = status;
 	req->code = code;
-	req->state = ok ? JSONRPC_REQ_OK : JSONRPC_REQ_FAILED;
+	/* A request that was cancelled stays so, whatever its answer says. */
+	next = req->state == JSONRPC_REQ_CANCELLING ? JSONRPC_REQ_CANCELLED :
+	       ok ? JSONRPC_REQ_OK : JSONRPC_REQ_FAILED;
+	jsonrpc_req_to(req, next);
 	jsonrpc_log(req, ok);
 	/* The connection is going: no completion may reach it. */
 	if (req->detach)
@@ -1059,9 +1148,11 @@ static int jsonrpc_stdio_submit(struct jsonrpc_request *req, fy_generic params)
 
 	/* Register the request before the peer can reply. */
 	if (req->notification) {
+		jsonrpc_req_to(req, JSONRPC_REQ_FLUSHING);
 		req->next = conn->flush_wait;
 		conn->flush_wait = req;
 	} else {
+		jsonrpc_req_to(req, JSONRPC_REQ_AWAITING);
 		req->next = conn->pending;
 		conn->pending = req;
 	}
@@ -1086,6 +1177,7 @@ static int jsonrpc_stdio_submit(struct jsonrpc_request *req, fy_generic params)
 err_dequeue:
 	jsonrpc_list_remove(&conn->pending, req);
 	jsonrpc_list_remove(&conn->flush_wait, req);
+	jsonrpc_req_to(req, JSONRPC_REQ_NEW);
 err_out:
 	jsonrpc_stdio_sources_drop(req);
 	return -1;
@@ -1331,11 +1423,13 @@ static fy_generic jsonrpc_http_result(struct jsonrpc_request *req)
 	gb = fyai_ctx_transient_gb(ctx);
 	fyai_error_check(ctx, gb, err_out, "%s %s could not acquire "
 			 "transient storage", req->conn->name, req->method);
-	if (req->sse_mode) {
+	if (req->state == JSONRPC_REQ_STREAMING) {
 		/* Serve what is left, in order, then take the answer. */
 		jsonrpc_sse_serve(req);
 		jsonrpc_sse_feed(&req->sse, "\n\n", 2, jsonrpc_sse_event, req);
 		jsonrpc_sse_serve(req);
+		fyai_event_defer_cancel(fyai_ctx_loop(ctx), jsonrpc_sse_serve,
+					req);
 		json = req->sse_answer ? req->sse_answer : "";
 		doc = *json ? parse_json_string(gb, json) : fy_invalid;
 	} else {
@@ -1374,7 +1468,7 @@ static void jsonrpc_http_complete(struct fyai_curl_transfer *transfer,
 	curl_easy_getinfo(req->curl, CURLINFO_RESPONSE_CODE, &req->status);
 	fyai_curl_transfer_destroy(transfer);
 	req->transfer = NULL;
-	if (req->cancel_requested) {
+	if (req->state == JSONRPC_REQ_CANCELLING) {
 		jsonrpc_finish(req, false, fy_invalid, req->status, req->code);
 		return;
 	}
@@ -1475,14 +1569,17 @@ static size_t jsonrpc_http_write(char *ptr, size_t size, size_t nmemb,
 	long status = 0;
 	const char *type;
 
-	if (!req->sse_mode) {
+	/* A cancelled transfer takes no more of its body. */
+	if (req->state == JSONRPC_REQ_CANCELLING)
+		return len;
+	if (req->state == JSONRPC_REQ_TRANSFER) {
 		curl_easy_getinfo(req->curl, CURLINFO_RESPONSE_CODE, &status);
 		type = jsonrpc_request_response_header(req, "Content-Type");
 		if (status >= 200 && status < 300 && type &&
 		    !strncasecmp(type, "text/event-stream", 17))
-			req->sse_mode = true;
+			jsonrpc_req_to(req, JSONRPC_REQ_STREAMING);
 	}
-	if (!req->sse_mode)
+	if (req->state != JSONRPC_REQ_STREAMING)
 		return write_response(ptr, size, nmemb, &req->response);
 	jsonrpc_sse_feed(&req->sse, ptr, len, jsonrpc_sse_event, req);
 	return req->sse.failed ? 0 : len;
@@ -1540,6 +1637,7 @@ static int jsonrpc_http_send(struct jsonrpc_request *req, fy_generic rpc)
 	fyai_error_check(ctx, req->transfer, err_out,
 			 "%s %s could not submit request", conn->name,
 			 req->method);
+	jsonrpc_req_to(req, JSONRPC_REQ_TRANSFER);
 	return 0;
 
 err_out:
@@ -1821,6 +1919,7 @@ static int jsonrpc_stream_open(struct jsonrpc_conn *conn)
 					 jsonrpc_stream_complete, req);
 	fyai_error_check(ctx, req->transfer, err_free,
 			 "%s could not open its stream", conn->name);
+	jsonrpc_req_to(req, JSONRPC_REQ_TRANSFER);
 	conn->stream = req;
 	return 0;
 
@@ -1986,11 +2085,14 @@ void jsonrpc_conn_destroy(struct jsonrpc_conn *conn)
 		conn->rx.data = conn->tx.data = NULL;
 		fy_generic_builder_destroy(conn->frame_gb);
 		conn->frame_gb = NULL;
-		fy_generic_builder_destroy(conn->rx_gb);
-		conn->rx_gb = NULL;
 	}
 	if (conn && conn->transport == JSONRPC_HTTP)
 		jsonrpc_stream_close(conn);
+	/* Any transport may parse its messages in this builder. */
+	if (conn) {
+		fy_generic_builder_destroy(conn->rx_gb);
+		conn->rx_gb = NULL;
+	}
 	free(conn);
 }
 
@@ -2043,9 +2145,11 @@ static int jsonrpc_tunnel_submit(struct jsonrpc_request *req, fy_generic params)
 
 	/* Register the request before the peer can reply. */
 	if (req->notification) {
+		jsonrpc_req_to(req, JSONRPC_REQ_FLUSHING);
 		req->next = conn->flush_wait;
 		conn->flush_wait = req;
 	} else {
+		jsonrpc_req_to(req, JSONRPC_REQ_AWAITING);
 		req->next = conn->pending;
 		conn->pending = req;
 	}
@@ -2066,6 +2170,7 @@ static int jsonrpc_tunnel_submit(struct jsonrpc_request *req, fy_generic params)
 
 err_dequeue:
 	jsonrpc_conn_unlink(req);
+	jsonrpc_req_to(req, JSONRPC_REQ_NEW);
 err_out:
 	return -1;
 }
@@ -2152,9 +2257,9 @@ err_out:
 
 void jsonrpc_request_cancel(struct jsonrpc_request *req)
 {
-	if (!req || req->state != JSONRPC_REQ_PENDING)
+	if (!req || !jsonrpc_req_active(req->state))
 		return;
-	req->cancel_requested = true;
+	jsonrpc_req_to(req, JSONRPC_REQ_CANCELLING);
 	if (jsonrpc_conn_framed(req->conn))
 		jsonrpc_finish(req, false, fy_invalid, 0, CURLE_OK);
 	else if (req->transfer)
@@ -2163,7 +2268,12 @@ void jsonrpc_request_cancel(struct jsonrpc_request *req)
 
 bool jsonrpc_request_done(const struct jsonrpc_request *req)
 {
-	return req && req->state != JSONRPC_REQ_PENDING;
+	return req && jsonrpc_req_final(req->state);
+}
+
+const char *jsonrpc_request_state(const struct jsonrpc_request *req)
+{
+	return req ? jsonrpc_req_names[req->state] : "";
 }
 
 bool jsonrpc_request_ok(const struct jsonrpc_request *req)
@@ -2226,7 +2336,8 @@ static void jsonrpc_request_free(struct jsonrpc_request *req)
 		return;
 	jsonrpc_conn_unlink(req);
 	jsonrpc_stdio_sources_drop(req);
-	if (req->sse_inbox && req->conn)
+	/* The serve may be queued even when the inbox is empty. */
+	if (req->conn)
 		fyai_event_defer_cancel(fyai_ctx_loop(jsonrpc_conn_ctx(req->conn)),
 					jsonrpc_sse_serve, req);
 	jsonrpc_sse_msg_free_all(req);

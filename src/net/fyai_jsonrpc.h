@@ -201,6 +201,8 @@ int jsonrpc_notify(struct jsonrpc_conn *conn, const char *method,
 void jsonrpc_request_cancel(struct jsonrpc_request *req);
 bool jsonrpc_request_done(const struct jsonrpc_request *req);
 bool jsonrpc_request_ok(const struct jsonrpc_request *req);
+/* The name of the state of @req; for tests. */
+const char *jsonrpc_request_state(const struct jsonrpc_request *req);
 /* The parsed JSON-RPC `result` (fy_null for a notification), else fy_invalid. */
 fy_generic jsonrpc_request_result(const struct jsonrpc_request *req);
 /* HTTP status and curl code of the last transfer (0/CURLE_OK for stdio). */
