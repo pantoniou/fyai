@@ -23,7 +23,8 @@ assert_request 2 \
 assert_request 3 \
 	'r["path"] == "/oauth/register" and r["body"]["client_name"] == "fyai"'
 assert_request 3 \
-	'r["body"]["token_endpoint_auth_method"] == "none"'
+	'r["body"]["token_endpoint_auth_method"] == "none" and '\
+'r["body"]["application_type"] == "native"'
 assert_request 3 \
 	'len(r["body"]["redirect_uris"]) == 1 and '\
 'r["body"]["redirect_uris"][0].startswith("http://127.0.0.1:") and '\
