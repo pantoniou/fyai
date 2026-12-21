@@ -146,6 +146,10 @@
 
 ### Fixed
 
+- **Linux advice on macOS.** Hosts without namespace covers no longer report
+  that the arena cannot be hidden or suggest AppArmor, bubblewrap or user
+  namespaces. The network warnings name the limit of the host sandbox, not
+  Landlock.
 - **A pinned provider got the URL of another provider.** A model pinned to a
   provider other than its canonical one, such as `openrouter/MODEL`, was sent
   with its key to the canonical provider or to the built-in OpenAI endpoint.
