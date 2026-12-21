@@ -1,0 +1,10 @@
+{
+  "steps": [
+    {
+      "response": {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2099-01-01","capabilities":{"tools":{}},"serverInfo":{"name":"mock-mcp","version":"1"}}}
+    },
+    {
+      "response": {"choices":[{"message":{"role":"assistant","content":"No MCP tools."},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":3,"total_tokens":13}}
+    }
+  ]
+}
