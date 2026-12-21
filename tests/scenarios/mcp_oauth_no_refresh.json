@@ -11,6 +11,7 @@
     {
       "match": {"http": "GET", "path": "/oauth/resource"},
       "response": {
+        "resource": "{{BASE_URL}}/mcp",
         "authorization_servers": ["{{BASE_URL}}/issuer"]
       }
     },
@@ -21,6 +22,7 @@
       },
       "response": {
         "issuer": "{{BASE_URL}}/issuer",
+        "code_challenge_methods_supported": ["S256"],
         "authorization_endpoint": "{{BASE_URL}}/oauth/authorize",
         "token_endpoint": "{{BASE_URL}}/oauth/token",
         "registration_endpoint": "{{BASE_URL}}/oauth/register"
