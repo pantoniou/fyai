@@ -1,9 +1,9 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
 # `fyai source lines` as an MCP event source: a line of a file that passes
-# the schema reaches the model and starts a turn, a bad line is skipped, the
-# acknowledged offset is kept in the cursor file, and the next run resumes
-# after it.
+# the schema reaches the model and starts a turn, a bad line is skipped, and
+# the next run resumes after the line that the first one published: fyai keeps
+# the cursor and gives it to the events/stream of the next run.
 set -eu
 . "$(dirname "$0")/../harness.sh"
 
@@ -14,11 +14,12 @@ cat >"$TEST_DIR/schema.json" <<'JSON'
 JSON
 printf '%s\n' '{"text": 42}' '{"text": "first message"}' >"$TEST_DIR/inbox.jsonl"
 
+
 session() {
 	pty_run "$TEST_DIR/$1.out" \
-	    "$FYAI_BIN" -k test-key --set display/stream=false \
+	    "$FYAI_BIN" -b main -k test-key --set display/stream=false \
 	    --set api=chat-completions --set mcp/enabled=true \
-	    --set "mcp/servers/inbox={transport: stdio, command: '$FYAI_BIN', args: [source, lines, --kind, message, --json, --schema, '$TEST_DIR/schema.json', --cursor-file, '$TEST_DIR/inbox.cursor', --, cat, '$TEST_DIR/inbox.jsonl'], cwd: '$TEST_DIR', events: true}" \
+	    --set "mcp/servers/inbox={transport: stdio, command: '$FYAI_BIN', args: [source, lines, --kind, message, --json, --schema, '$TEST_DIR/schema.json', --, cat, '$TEST_DIR/inbox.jsonl'], cwd: '$TEST_DIR', events: true}" \
 	    --set "api_url=$MOCK_URL/v1/chat/completions" -m mock-model -i <<PTY
 timeout: 30
 steps:
@@ -30,14 +31,10 @@ PTY
 
 # The first run: the good line starts a turn by itself.
 session run1 "First seen."
-[ "$(cat "$TEST_DIR/inbox.cursor")" = "$(wc -c <"$TEST_DIR/inbox.jsonl" | tr -d " ")" ] ||
-	fail "the cursor is not the end of the acknowledged line"
 
 # The second run skips what the first acknowledged.
 printf '%s\n' '{"text": "second message"}' >>"$TEST_DIR/inbox.jsonl"
 session run2 "Second seen."
-[ "$(cat "$TEST_DIR/inbox.cursor")" = "$(wc -c <"$TEST_DIR/inbox.jsonl" | tr -d " ")" ] ||
-	fail "the second run did not move the cursor"
 
 "$PYTHON" - "$TEST_DIR/requests.jsonl" <<'PY' || fail "the events of the lines"
 import json, sys
@@ -51,7 +48,9 @@ assert "[event 'inbox/message'] line-13" in first, first
 assert '"first message"' in first, first
 assert "42" not in first, first
 assert "[event 'inbox/message'] line-39" in second, second
-assert "first message" not in second, second
+# The branch holds the first event: the second run did not read it again.
+assert second.count('id="line-13"') == 1, second
+assert second.count('id="line-39"') == 1, second
 PY
 
 mock_stop 2

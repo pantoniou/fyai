@@ -3,10 +3,10 @@
 # The lifetime of an event source that attaches (doc/event-attach-sdd.md,
 # section 7). A generator that goes keeps the state of its name for the
 # grace: the same name that attaches again learns the cursor, in the answer of
-# the attach and in initialize, an acknowledgement that came after it went
+# the attach and in the stream, an acknowledgement that came after it went
 # counts, and a resend of an event that fyai has is dropped. After the grace
 # only the cursor stays, in the project, and the ids are gone. A generator
-# that does not answer its pings is given up and its connection closes.
+# that sends no heartbeats is given up and its connection closes.
 set -eu
 . "$(dirname "$0")/../harness.sh"
 
@@ -31,7 +31,7 @@ sources:
     grace: 1
     route: [{do: {wake: branch-per-conversation, from: template, branch: rooms}}]
   mute:
-    ping: 1
+    heartbeat: 1
     route: [{do: {wake: branch-per-conversation, from: template, branch: rooms}}]
 YAML
 cd a
@@ -70,21 +70,24 @@ def got(mode):
 
 def acks(mode, ident):
     return [m["params"] for m in got(mode)
-            if m.get("method") == "notifications/fyai/ack"
-            and m["params"].get("id") == ident]
+            if m.get("method") == "notifications/io.github.pantoniou.fyai/outcome"
+            and m["params"].get("eventId") == ident
+            and m["params"]["outcome"] in ("published", "dropped")]
 
 # resume: the first attach has no cursor; the one after the end of the
-# generator learns c5, which was acknowledged after it went; initialize says
+# generator learns c5, which was acknowledged after it went; the stream says
 # so too; e1 and e5 sent again are dropped (one ack each over both
 # connections, none of the resends), and e6 is taken.
 r = rows("resume")
-inits = [x["initialize"] for x in r if "initialize" in x]
-assert "cursor" not in inits[0], inits
+inits = [x["stream"] for x in r if "stream" in x]
+assert not inits[0].get("cursor"), inits
 assert inits[-1].get("cursor") == "c5", inits
 assert len(acks("resume", "e1")) == 1, acks("resume", "e1")
 assert len(acks("resume", "e5")) <= 1, acks("resume", "e5")
 assert acks("resume", "e6") and acks("resume", "e6")[0]["cursor"] == "c6"
-rejected = [m for m in got("resume") if m.get("method") == "notifications/fyai/rejected"]
+rejected = [m for m in got("resume") if m.get("method") ==
+            "notifications/io.github.pantoniou.fyai/outcome" and
+            m["params"]["outcome"] == "rejected"]
 assert not rejected, rejected
 
 # grace: after it the cursor is k1 (from the project), and the ids are gone:
@@ -99,7 +102,7 @@ held = {r["source"]: r["cursor"] for r in json.load(open(f"{d}/cursors.json"))}
 assert held.get("short") == "k1", held
 assert held.get("slack") == "c6", held
 
-# mute: given up after missed pings, long before the timeout of a request.
+# mute: given up after three silent heartbeats, long before the timeout of a request.
 r = rows("mute")
 gave = [x["gave_up"] for x in r if "gave_up" in x][0]
 assert 2 <= gave < 25, gave

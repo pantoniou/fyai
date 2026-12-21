@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
 # fyai source decide in front of an event source: a decider drops one event,
-# which is acknowledged to the source and never reaches the client, and
+# which is reported dropped to the source and never reaches the client, and
 # passes the other on with the decision, which the model reads after the data.
 set -eu
 . "$(dirname "$0")/../harness.sh"
@@ -46,10 +46,12 @@ woken, = events
 assert woken.startswith("[event 'src/message'] C1/1.2 from U0OWNER (owner)"), woken
 assert 'The decider triage chose wake: {"summary"' in woken, woken
 rows = [json.loads(l) for l in open(sys.argv[2])]
-acks = {r["params"]["id"]: r["params"] for r in rows
-        if r.get("method") == "notifications/fyai/ack"}
-assert acks["C1/1.1"] == {"id": "C1/1.1", "credits": 1, "dropped": True}, acks
-assert acks["C1/1.2"]["cursor"] == "c2", acks
+acks = {r["params"]["eventId"]: r["params"] for r in rows
+        if r.get("method") == "notifications/io.github.pantoniou.fyai/outcome"}
+assert acks["C1/1.1"]["outcome"] == "dropped", acks
+assert acks["C1/1.1"]["reason"] == "decider", acks
+assert acks["C1/1.2"]["outcome"] == "published" and \
+       acks["C1/1.2"]["cursor"] == "c2", acks
 PY
 
 mock_stop 3

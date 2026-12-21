@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # An event generator that attaches to the project server is an event source of
 # the root session: it says hello, attaches the source `slack`, and speaks the
-# MCP messages of the fyai/events extension in fyai_source_mcp frames. Its
+# MCP messages of the Events extension in fyai_source_mcp frames. Its
 # events pass the checks of any source (a bad one comes back rejected with the
 # reason), the route of the entry of its name sends a good one to the
 # conversation of its room, and the ack carries the cursor and the branch. A
@@ -54,20 +54,25 @@ got = [r["got"] for r in rows if "got" in r]
 # The attach is accepted, and the owner offered the extension.
 assert first("attached")["name"] == "slack", rows
 assert first("offered") is True, rows
-# The owner asked what a source asks: initialize, tools, the kinds.
+# An attached source has no configured roots: it gets the working directory.
+roots = [m for m in got if m.get("id") == "roots-1"][0]["result"]["roots"]
+assert len(roots) == 1 and roots[0]["uri"].endswith("/a"), roots
+# The owner asked what a source asks: discover, tools, the types, the stream.
 methods = [m.get("method") for m in got]
-for want in ("initialize", "tools/list", "fyai/events/list"):
+for want in ("server/discover", "tools/list", "events/list", "events/stream"):
     assert want in methods, (want, methods)
 # A bad event is rejected with its reason, and the one of a name no branch can
 # have; an unknown kind too.
-rejected = {m["params"]["id"]: m["params"]
-            for m in got if m.get("method") == "notifications/fyai/rejected"}
+OUT = "notifications/io.github.pantoniou.fyai/outcome"
+rejected = {m["params"]["eventId"]: m["params"] for m in got
+            if m.get("method") == OUT and m["params"]["outcome"] == "rejected"}
 assert set(rejected) == {"e2", "e3", "e4"}, rejected
 assert any("type" in p for p in rejected["e2"]["problems"]), rejected
 assert any("unknown kind" in p for p in rejected["e3"]["problems"]), rejected
 # The good event is acknowledged with its cursor and the branch of its room.
-acks = [m["params"] for m in got if m.get("method") == "notifications/fyai/ack"
-        and m["params"].get("id") == "e1"]
+acks = [m["params"] for m in got if m.get("method") == OUT
+        and m["params"].get("eventId") == "e1"
+        and m["params"]["outcome"] == "published"]
 assert acks and acks[0]["cursor"] == "c1" and acks[0]["branch"] == "rooms/r1", acks
 # The name is held while the first is attached, and free when it goes.
 assert "runs already" in first("duplicate")["error"], rows

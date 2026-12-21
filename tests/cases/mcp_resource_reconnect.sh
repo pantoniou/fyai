@@ -6,7 +6,7 @@ set -eu
 fyai_test_setup
 mock_start mcp_resource_reconnect.json
 run_fyai --set api=chat-completions --set display/stream=false \
-	--set mcp/enabled=true --set "mcp/endpoint='$MOCK_URL/mcp'" \
+	--set mcp/enabled=true --set mcp/protocol=legacy --set "mcp/endpoint='$MOCK_URL/mcp'" \
 	--set api_url="$MOCK_URL/v1/chat/completions" -m mock-model "list resources"
 assert_status 0
 assert_stdout_contains "Resource reconnect completed."

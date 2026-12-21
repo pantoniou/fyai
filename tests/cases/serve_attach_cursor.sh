@@ -78,7 +78,7 @@ import json, sys
 rows = [json.loads(l) for l in open(sys.argv[1])]
 att = [r["attached"] for r in rows if "attached" in r][0]
 assert att.get("cursor") == "c1", att
-init = [r["initialize"] for r in rows if "initialize" in r][0]
+init = [r["stream"] for r in rows if "stream" in r][0]
 assert init.get("cursor") == "c1", init
 assert any(r.get("done") for r in rows), rows
 PY

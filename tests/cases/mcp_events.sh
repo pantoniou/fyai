@@ -1,8 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
-# An MCP stdio server with fyai/events: the capability, the listed kinds, a
-# checked event for the model, rejections, a dropped resend, and the
-# acknowledgement after the publish.
+# A modern MCP stdio server with the Events extension: the capabilities, the
+# listed types, a checked event for the model, rejections, a dropped resend,
+# and the outcomes after the publish.
 set -eu
 . "$(dirname "$0")/../harness.sh"
 
@@ -46,26 +46,30 @@ PY
 import json, sys
 rows = [json.loads(line) for line in open(sys.argv[1])]
 methods = [r.get("method") for r in rows]
-init = rows[0]
-assert init["method"] == "initialize"
-offer = init["params"]["capabilities"]["experimental"]["fyai/events"]
-assert offer["version"] == 1 and offer["credits"] > 0, offer
-# Both pages of kinds are listed after the tools.
-lists = [r for r in rows if r.get("method") == "fyai/events/list"]
+disc = rows[0]
+assert disc["method"] == "server/discover"
+caps = disc["params"]["_meta"]["io.modelcontextprotocol/clientCapabilities"]
+assert "io.modelcontextprotocol/events" in caps["extensions"], caps
+assert "io.github.pantoniou.fyai/delivery" in caps["extensions"], caps
+# Both pages of types are listed after the tools, and each type is streamed.
+lists = [r for r in rows if r.get("method") == "events/list"]
 assert [l["params"].get("cursor") for l in lists] == [None, "page-2"], lists
-assert methods.index("tools/list") < methods.index("fyai/events/list")
-rejected = [r["params"] for r in rows
-            if r.get("method") == "notifications/fyai/rejected"]
-assert [r["id"] for r in rejected] == ["C0123/1.2", "C0123/1.3"], rejected
+assert methods.index("tools/list") < methods.index("events/list")
+streams = sorted(r["params"]["name"] for r in rows
+                 if r.get("method") == "events/stream")
+assert streams == ["message", "note"], streams
+outcomes = [r["params"] for r in rows if r.get("method") ==
+            "notifications/io.github.pantoniou.fyai/outcome"]
+rejected = [o for o in outcomes if o["outcome"] == "rejected"]
+assert [o["eventId"] for o in rejected] == ["C0123/1.2", "C0123/1.3"], rejected
 assert any("text" in p for p in rejected[0]["problems"]), rejected[0]
 assert "unknown kind" in rejected[1]["problems"][0], rejected[1]
-# The server's ping is answered.
-assert any(r.get("id") == "server-ping" and r.get("result") == {}
-           for r in rows), "the ping was not answered"
-acks = [r["params"] for r in rows if r.get("method") == "notifications/fyai/ack"]
-assert [(a.get("id"), a.get("cursor")) for a in acks] == [
-    ("C0123/1.1", "cursor-1"), ("note-1", "cursor-4")], acks
-assert all(a["credits"] == 1 for a in acks), acks
+published = [(o["eventId"], o.get("cursor")) for o in outcomes
+             if o["outcome"] == "published"]
+assert published == [("C0123/1.1", "cursor-1"), ("note-1", "cursor-4")], outcomes
+dups = [o["eventId"] for o in outcomes if o["outcome"] == "duplicate"]
+assert dups == ["C0123/1.1"], outcomes
+assert not any(m and m.startswith("notifications/fyai") for m in methods)
 assert rows[-1] == {"eof": True}
 PY
 

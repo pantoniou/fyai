@@ -58,9 +58,9 @@ path, deadline = sys.argv[1], time.monotonic() + float(sys.argv[2])
 want = {"C1/1.1", "C1/2.1", "C1/1.1-again"}
 while time.monotonic() < deadline:
     try:
-        got = {r["params"]["id"] for r in map(json.loads, open(path))
-               if r.get("method") == "notifications/fyai/ack" and
-               not r["params"].get("dropped")}
+        got = {r["params"]["eventId"] for r in map(json.loads, open(path))
+               if r.get("method") == "notifications/io.github.pantoniou.fyai/outcome"
+               and r["params"]["outcome"] == "published"}
     except FileNotFoundError:
         got = set()
     if want <= got:
@@ -82,13 +82,13 @@ grep -q "the root session on 'owner'" .fyai/logs/serve.log ||
 import json, sys
 
 rows = [json.loads(l) for l in open(sys.argv[1])]
-acks = {r["params"]["id"]: r["params"].get("branch") for r in rows
-        if r.get("method") == "notifications/fyai/ack" and
-        not r["params"].get("dropped") and "id" in r["params"]}
+acks = {r["params"]["eventId"]: r["params"].get("branch") for r in rows
+        if r.get("method") == "notifications/io.github.pantoniou.fyai/outcome"
+        and r["params"]["outcome"] == "published"}
 assert acks["C1/1.1"] == "conv/C1/1.1", acks
 assert acks["C1/2.1"] == "conv/C1/2.1", acks
 assert acks["C1/1.1-again"] == "conv/C1/1.1", acks
-inits = [r for r in rows if r.get("method") == "initialize"]
+inits = [r for r in rows if r.get("method") == "server/discover"]
 assert len(inits) == 1, inits
 PY
 

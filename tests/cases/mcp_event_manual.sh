@@ -39,9 +39,9 @@ text = "\n".join(m["content"] for r in reqs for m in r["body"]["messages"]
 assert "by hand" in text, text
 assert "no ts" not in text, text
 rows = [json.loads(l) for l in open(sys.argv[2])]
-told = [r for r in rows if r.get("method", "").startswith("notifications/fyai/")
-        and r["method"] != "notifications/fyai/ack" or
-        (r.get("method") == "notifications/fyai/ack" and "id" in r.get("params", {}))]
+told = [r for r in rows if r.get("method", "").startswith(
+            "notifications/io.github.pantoniou.fyai/")
+        and r["params"].get("eventId", "").startswith("manual-")]
 assert not told, told
 PY
 

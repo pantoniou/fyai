@@ -55,9 +55,9 @@ path, deadline = sys.argv[1], time.monotonic() + float(sys.argv[2])
 want = {"C1/1.1", "C1/2.1", "C1/1.1-again"}
 while time.monotonic() < deadline:
     try:
-        got = {r["params"]["id"] for r in map(json.loads, open(path))
-               if r.get("method") == "notifications/fyai/ack" and
-               not r["params"].get("dropped")}
+        got = {r["params"]["eventId"] for r in map(json.loads, open(path))
+               if r.get("method") == "notifications/io.github.pantoniou.fyai/outcome"
+               and r["params"]["outcome"] == "published"}
     except FileNotFoundError:
         got = set()
     if want <= got:

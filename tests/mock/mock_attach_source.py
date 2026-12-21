@@ -3,17 +3,17 @@
 """A mock event generator that attaches to the project server.
 
 It dials the unix socket of `fyai serve`, says hello, attaches the source
-`slack`, and then speaks the MCP messages of the fyai/events extension in
-fyai_source_mcp frames (doc/event-attach-sdd.md): it answers initialize,
-tools/list, fyai/events/list and ping, and sends events once the kinds were
-listed. It writes what it saw, one JSON object a line, to the log, so that the
+`slack`, and then speaks the MCP messages of the Events extension in
+fyai_source_mcp frames (doc/event-attach-sdd.md): it answers server/discover,
+tools/list, events/list and ping, and sends events once fyai started the
+events/stream of the type. It writes what it saw, one JSON object a line, to the log, so that the
 test can check it.
 
 usage: mock_attach_source.py SOCKET LOG SCALE [MODE]
 
 MODE is basic (the default: attach, events, rejections, the name held),
 resume (detach and attach again within the grace), grace (attach again after
-a grace that is over), mute (stop answering the pings), kill1 (two events,
+a grace that is over), mute (send no heartbeats), kill1 (two events,
 the second waits behind the first, and the end of the generator) or kill2
 (attach to a server that started again and send what was not acknowledged).
 """
@@ -92,25 +92,30 @@ def attach(deadline, name=NAME, held=False):
         time.sleep(0.1)
 
 
+META = "io.modelcontextprotocol/"
 KIND = {
     "name": "message",
-    "schema": {"type": "object", "required": ["room", "text"],
-               "properties": {"room": {"type": "string"},
-                              "text": {"type": "string"}}},
-    "conversation": ["/room"],
+    "delivery": ["push"],
+    "inputSchema": {"type": "object", "properties": {}},
+    "payloadSchema": {"type": "object", "required": ["room", "text"],
+                      "properties": {"room": {"type": "string"},
+                                     "text": {"type": "string"}}},
+    "_meta": {"io.github.pantoniou.fyai/kind": {"conversation": ["/room"]}},
 }
+stream = {"id": None}
 
 
 def event(p, kind, ident, cursor, data):
-    p.mcp({"jsonrpc": "2.0", "method": "notifications/fyai/event",
-           "params": {"kind": kind, "id": ident, "cursor": cursor,
-                      "data": data}})
+    p.mcp({"jsonrpc": "2.0", "method": "notifications/events/event",
+           "params": {"eventId": ident, "name": kind, "data": data,
+                      "timestamp": "2026-01-01T00:00:00Z", "cursor": cursor,
+                      "_meta": {META + "subscriptionId": stream["id"]}}})
 
 
 def serve(p, until, listed=None, mute=False, stop=None):
-    """Answer the owner; `listed` sends the events once the kinds went;
+    """Answer the owner; `listed` sends the events once the stream started;
     return when `until` says, or when `stop` does (it is asked at least
-    once a second). `mute` leaves the pings unanswered."""
+    once a second). `mute` sends no heartbeats."""
     sent = False
     while True:
         try:
@@ -135,27 +140,40 @@ def serve(p, until, listed=None, mute=False, stop=None):
             if until(m):
                 return
             continue
-        if method == "initialize":
-            exp = m["params"].get("capabilities", {}).get("experimental", {})
-            offered = "fyai/events" in exp
-            result = {"protocolVersion": "2024-11-05",
-                      "capabilities": {"tools": {}, "experimental": {
-                          "fyai/events": {"version": 1}} if offered else {}},
-                      "serverInfo": {"name": "mock-attach", "version": "1"}}
-            record(offered=offered, initialize=exp.get("fyai/events"))
+        if method == "server/discover":
+            exp = m["params"]["_meta"][META + "clientCapabilities"].get(
+                "extensions", {})
+            record(offered=META + "events" in exp,
+                   delivery="io.github.pantoniou.fyai/delivery" in exp)
+            result = {"supportedVersions": ["2026-07-28"],
+                      "capabilities": {"tools": {}, "extensions": {
+                          META + "events": {"listChanged": False},
+                          "io.github.pantoniou.fyai/delivery": {}}},
+                      "_meta": {META + "serverInfo": {"name": "mock-attach",
+                                                      "version": "1"}}}
         elif method == "tools/list":
             result = {"tools": []}
-        elif method == "fyai/events/list":
-            result = {"kinds": [KIND]}
-        elif method == "ping" and mute:
+        elif method == "events/list":
+            result = {"events": [KIND]}
+        elif method == "events/stream":
+            stream["id"] = m["id"]
+            record(stream=m["params"])
+            p.mcp({"jsonrpc": "2.0", "method": "notifications/events/active",
+                   "params": {"cursor": m["params"].get("cursor") or "0",
+                              "truncated": False, "heartbeatMs": m["params"]
+                              .get("heartbeatMs", 30000), "_meta": {
+                                  META + "subscriptionId": m["id"]}}})
+            if not sent:
+                sent = True
+                p.mcp({"jsonrpc": "2.0", "id": "roots-1",
+                       "method": "roots/list"})
+                if listed:
+                    listed(p)
             continue
         else:
             result = {}
+        result["resultType"] = "complete"
         p.mcp({"jsonrpc": "2.0", "id": m["id"], "result": result})
-        if method == "fyai/events/list" and not sent:
-            sent = True
-            if listed:
-                listed(p)
 
 
 def first_events(p):
@@ -167,8 +185,9 @@ def first_events(p):
 
 def acked_id(ident):
     def check(m):
-        return m["method"] == "notifications/fyai/ack" and \
-            m["params"].get("id") == ident
+        return m["method"] == "notifications/io.github.pantoniou.fyai/" \
+            "outcome" and m["params"].get("eventId") == ident and \
+            m["params"].get("outcome") in ("published", "dropped")
     return check
 
 
@@ -267,7 +286,7 @@ def grace():
 
 
 def mute():
-    """A generator that does not answer its pings is given up: its
+    """A generator that sends no heartbeats is given up: its
     connection closes."""
     name = "mute"
     p, r = attach(time.monotonic() + 30 * scale, name)

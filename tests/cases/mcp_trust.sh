@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # Trust and routes of an event source: the principal of a kind maps to a
 # trust level, an event of anyone but the owner is marked as data, and a
-# rule of the route drops an event, which is acknowledged without a cursor.
+# rule of the route drops an event, which is reported dropped, without a cursor.
 set -eu
 . "$(dirname "$0")/../harness.sh"
 
@@ -43,10 +43,11 @@ PY
 "$PYTHON" - "$EVENTS_LOG" <<'PY' || fail "the acknowledgements"
 import json, sys
 acks = [r["params"] for r in map(json.loads, open(sys.argv[1]))
-        if r.get("method") == "notifications/fyai/ack"]
-dropped = [a for a in acks if a.get("id") == "C0123/2.2"]
-assert dropped == [{"id": "C0123/2.2", "credits": 0, "dropped": True}], acks
-assert {a["id"] for a in acks if "cursor" in a} == {
+        if r.get("method") == "notifications/io.github.pantoniou.fyai/outcome"]
+dropped = [a for a in acks if a.get("eventId") == "C0123/2.2"]
+assert [(a["outcome"], a.get("cursor")) for a in dropped] == [
+    ("dropped", None)], acks
+assert {a["eventId"] for a in acks if a.get("cursor")} == {
     "C0123/1.1", "C0123/2.1", "note-1"}, acks
 PY
 

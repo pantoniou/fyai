@@ -7,7 +7,7 @@ fyai_test_setup
 mock_start mcp_resources.json
 STDIO_LOG="$TEST_DIR/mcp-resources.jsonl"
 run_fyai --set api=chat-completions --set display/stream=false \
-	--set mcp/enabled=true \
+	--set mcp/enabled=true --set mcp/protocol=legacy \
 	--set "mcp/servers/local={transport: stdio, command: '$PYTHON', args: ['$TESTS_DIR/mock/mock_mcp_stdio.py'], env: {MCP_STDIO_LOG: '$STDIO_LOG'}}" \
 	--set api_url="$MOCK_URL/v1/chat/completions" -m mock-model "read resources"
 assert_status 0

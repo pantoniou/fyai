@@ -49,7 +49,7 @@ PY
 "$PYTHON" - "$EVENTS_LOG" <<'PY' || fail "the source did not start again"
 import json, sys
 rows = [json.loads(line) for line in open(sys.argv[1])]
-inits = [i for i, r in enumerate(rows) if r.get("method") == "initialize"]
+inits = [i for i, r in enumerate(rows) if r.get("method") == "server/discover"]
 crash = [i for i, r in enumerate(rows) if "crash" in r]
 assert len(inits) == 2 and len(crash) == 1, rows
 assert inits[0] < crash[0] < inits[1], rows

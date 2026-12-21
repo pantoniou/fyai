@@ -78,7 +78,7 @@ class Conn:
 
     def events(self):
         return [m["params"] for m in self.messages()
-                if m.get("method") == "notifications/fyai/event"]
+                if m.get("method") == "notifications/events/event"]
 
     def wait_events(self, count):
         end = time.monotonic() + WAIT
@@ -161,20 +161,37 @@ class Server:
                 self.cond.wait(0.05)
         return self.attached[count - 1]
 
-    def start(self, conn, credits=2):
-        """What the owner does after an attach: initialize, list the kinds."""
-        conn.mcp({"id": 1, "method": "initialize", "params": {
-            "protocolVersion": "2025-06-18",
-            "capabilities": {"experimental": {
-                "fyai/events": {"version": 1, "credits": credits}}}}})
+    def start(self, conn, delivery=True, heartbeat_ms=30000, cursor=None):
+        """What the owner does after an attach: discover, list the types,
+        stream the type of the kind."""
+        conn.mcp({"id": 1, "method": "server/discover", "params": {}})
         conn.wait_answer(1)
-        conn.mcp({"id": 2, "method": "fyai/events/list", "params": {}})
-        return conn.wait_answer(2)
+        conn.mcp({"id": 2, "method": "events/list", "params": {}})
+        listed = conn.wait_answer(2)
+        ext = {"io.modelcontextprotocol/events": {}}
+        if delivery:
+            ext["io.github.pantoniou.fyai/delivery"] = {}
+        conn.mcp({"id": 3, "method": "events/stream", "params": {
+            "name": "message", "arguments": {}, "cursor": cursor,
+            "heartbeatMs": heartbeat_ms, "_meta": {
+                "io.modelcontextprotocol/clientCapabilities":
+                    {"extensions": ext}}}})
+        conn.wait(lambda f: f.get("type") == "fyai_source_mcp" and
+                  f["message"].get("method") == "notifications/events/active")
+        return listed
 
     def close(self):
         self.listener.close()
         for c in self.conns:
             c.close()
+
+
+def outcome(conn, ident, what, **more):
+    """What the owner tells a source about one event."""
+    params = {"eventId": ident, "outcome": what}
+    params.update(more)
+    conn.mcp({"method": "notifications/io.github.pantoniou.fyai/outcome",
+              "params": params})
 
 
 class Base(unittest.TestCase):
@@ -213,19 +230,25 @@ class Attach(Base):
         att = conn.wait(lambda f: f.get("type") == "control_request" and
                         f["request"]["subtype"] == "fyai_source_attach")
         self.assertEqual(att["request"]["name"], "t")
-        # initialize, tools and the kinds are answered as a source answers.
-        conn.mcp({"id": 1, "method": "initialize", "params": {
-            "protocolVersion": "2025-06-18",
-            "capabilities": {"experimental": {"fyai/events": {"credits": 5}}}}})
+        # discover, tools and the types are answered as a source answers.
+        conn.mcp({"id": 1, "method": "server/discover", "params": {}})
         r = conn.wait_answer(1)["result"]
-        self.assertEqual(r["serverInfo"]["name"], "t")
-        self.assertIn("fyai/events", r["capabilities"]["experimental"])
+        self.assertEqual(r["_meta"]["io.modelcontextprotocol/serverInfo"]
+                         ["name"], "t")
+        self.assertIn("io.modelcontextprotocol/events",
+                      r["capabilities"]["extensions"])
+        self.assertIn("io.github.pantoniou.fyai/delivery",
+                      r["capabilities"]["extensions"])
         conn.mcp({"id": 2, "method": "tools/list", "params": {}})
-        self.assertEqual(conn.wait_answer(2)["result"], {"tools": []})
-        conn.mcp({"id": 3, "method": "fyai/events/list", "params": {}})
-        self.assertEqual(conn.wait_answer(3)["result"]["kinds"], [KIND])
+        self.assertEqual(conn.wait_answer(2)["result"]["tools"], [])
+        conn.mcp({"id": 3, "method": "events/list", "params": {}})
+        types = conn.wait_answer(3)["result"]["events"]
+        self.assertEqual([t["name"] for t in types], ["message"])
+        self.assertEqual(types[0]["payloadSchema"], KIND["schema"])
+        self.assertEqual(types[0]["delivery"], ["push"])
         conn.mcp({"id": 4, "method": "ping"})
-        self.assertEqual(conn.wait_answer(4)["result"], {})
+        self.assertEqual(conn.wait_answer(4)["result"]["resultType"],
+                         "complete")
 
     def test_unhealthy_ping_is_an_error(self):
         state = {"up": True}
@@ -271,40 +294,49 @@ class Attach(Base):
 
 
 class Events(Base):
-    def test_credits_hold_events(self):
-        s = self.source()
+    def test_window_holds_events(self):
+        s = self.source(window=2)
         s.start_attach(self.server.path, timeout=WAIT)
         conn = self.server.wait_attached(1)
         for i in range(3):
             s.send("message", "e%d" % i, {"n": i})
-        self.assertEqual(conn.events(), [])          # kinds not listed yet
-        self.server.start(conn, credits=2)
+        self.assertEqual(conn.events(), [])          # no stream yet
+        self.server.start(conn)
         conn.wait_events(2)
         time.sleep(0.2)
-        self.assertEqual([e["id"] for e in conn.events()], ["e0", "e1"])
-        # An ack returns credit: the third goes.
-        conn.mcp({"method": "notifications/fyai/ack", "params": {
-            "id": "e0", "cursor": "1", "credits": 1}})
+        self.assertEqual([e["eventId"] for e in conn.events()], ["e0", "e1"])
+        self.assertEqual(conn.events()[0]["_meta"]
+                         ["io.modelcontextprotocol/subscriptionId"], 3)
+        # An outcome frees a place: the third goes.
+        outcome(conn, "e0", "published", cursor="1")
         conn.wait_events(3)
-        self.assertEqual([e["id"] for e in conn.events()], ["e0", "e1", "e2"])
+        self.assertEqual([e["eventId"] for e in conn.events()],
+                         ["e0", "e1", "e2"])
         self.assertEqual(conn.events()[0]["cursor"], "1")
+        self.assertEqual(conn.events()[0]["name"], "message")
         self.assertEqual(s.queued, ["e1", "e2"])
 
-    def test_ack_and_rejected_callbacks(self):
+    def test_no_delivery_extension_no_window(self):
+        s = self.source(window=1)
+        s.start_attach(self.server.path, timeout=WAIT)
+        conn = self.server.wait_attached(1)
+        for i in range(3):
+            s.send("message", "e%d" % i, {})
+        self.server.start(conn, delivery=False)
+        conn.wait_events(3)
+
+    def test_outcome_and_rejected_callbacks(self):
         acks, rejects = [], []
         s = self.source(on_ack=acks.append,
                         on_rejected=lambda i, why: rejects.append((i, why)))
         s.start_attach(self.server.path, timeout=WAIT)
         conn = self.server.wait_attached(1)
-        self.server.start(conn, credits=5)
+        self.server.start(conn)
         s.send("message", "a", {}, cursor="c1")
         s.send("message", "b", {})
         conn.wait_events(2)
-        conn.mcp({"method": "notifications/fyai/ack", "params": {
-            "id": "a", "cursor": "c1", "credits": 1, "branch": "rooms/r1",
-            "published": True}})
-        conn.mcp({"method": "notifications/fyai/rejected", "params": {
-            "id": "b", "problems": ["unknown kind"]}})
+        outcome(conn, "a", "published", cursor="c1", branch="rooms/r1")
+        outcome(conn, "b", "rejected", problems=["unknown kind"])
         end = time.monotonic() + WAIT
         while (not acks or not rejects) and time.monotonic() < end:
             time.sleep(0.02)
@@ -317,7 +349,7 @@ class Events(Base):
         self.assertEqual(s.queued, [])
         self.assertEqual(s.cursor, "c1")
 
-    def test_dropped_ack(self):
+    def test_dropped_and_answered(self):
         acks = []
         s = self.source(on_ack=acks.append)
         s.start_attach(self.server.path, timeout=WAIT)
@@ -325,12 +357,15 @@ class Events(Base):
         self.server.start(conn)
         s.send("message", "a", {})
         conn.wait_events(1)
-        conn.mcp({"method": "notifications/fyai/ack",
-                  "params": {"id": "a", "credits": 0, "dropped": True}})
+        outcome(conn, "a", "answered")
+        outcome(conn, "a", "dropped", reason="route")
         end = time.monotonic() + WAIT
-        while not acks and time.monotonic() < end:
+        while len(acks) < 2 and time.monotonic() < end:
             time.sleep(0.02)
-        self.assertTrue(acks[0].dropped)
+        self.assertTrue(acks[0].answered)
+        self.assertEqual(s.queued, [] if acks[1].dropped else ["a"])
+        self.assertTrue(acks[1].dropped)
+        self.assertEqual(acks[1].reason, "route")
         self.assertEqual(s.queued, [])
 
     def test_queue_is_bounded(self):
@@ -346,22 +381,47 @@ class Events(Base):
         s = self.source()
         s.start_attach(self.server.path, timeout=WAIT)
         conn = self.server.wait_attached(1)
-        self.server.start(conn, credits=10)
+        self.server.start(conn)
         for i in "abc":
             s.send("message", i, {})
         conn.wait_events(3)
         self.assertEqual(s._sent, {"a", "b", "c"})
-        conn.mcp({"method": "notifications/fyai/ack", "params": {
-            "id": "a", "credits": 1}})
-        conn.mcp({"method": "notifications/fyai/rejected", "params": {
-            "id": "b", "problems": ["unknown kind"]}})
-        conn.mcp({"method": "notifications/fyai/ack", "params": {
-            "id": "c", "credits": 1, "dropped": True}})
+        outcome(conn, "a", "published")
+        outcome(conn, "b", "rejected", problems=["unknown kind"])
+        outcome(conn, "c", "duplicate")
         end = time.monotonic() + WAIT
         while (s.queued or s._sent) and time.monotonic() < end:
             time.sleep(0.02)
         self.assertEqual(s.queued, [])
         self.assertEqual(s._sent, set())
+
+    def test_heartbeats(self):
+        s = self.source()
+        s.start_attach(self.server.path, timeout=WAIT)
+        conn = self.server.wait_attached(1)
+        self.server.start(conn, heartbeat_ms=50)
+        beats = lambda: [m for m in conn.messages() if m.get("method") ==
+                         "notifications/events/heartbeat"]
+        end = time.monotonic() + WAIT
+        while len(beats()) < 2 and time.monotonic() < end:
+            time.sleep(0.02)
+        self.assertGreaterEqual(len(beats()), 2)
+        self.assertEqual(beats()[0]["params"]["_meta"]
+                         ["io.modelcontextprotocol/subscriptionId"], 3)
+
+    def test_cursor_of_the_stream_retires_events(self):
+        s = self.source()
+        s.start_attach(self.server.path, timeout=WAIT)
+        conn = self.server.wait_attached(1)
+        for i in (1, 2, 3):
+            s.send("message", "e%d" % i, {}, cursor="c%d" % i)
+        self.server.start(conn, cursor="c2")
+        conn.wait_events(1)
+        # An event sent after that comes next: e1 and e2 are not on their way.
+        s.send("message", "e4", {}, cursor="c4")
+        conn.wait_events(2)
+        self.assertEqual([e["eventId"] for e in conn.events()], ["e3", "e4"])
+        self.assertEqual(s.queued, ["e3", "e4"])
 
 
 class Tools(Base):
@@ -468,7 +528,7 @@ class Reconnect(Base):
         s = self.source(on_resume=lambda info, ids: resumed.append((info, ids)))
         s.start_attach(self.server.path, timeout=WAIT)
         first = self.server.wait_attached(1)
-        self.server.start(first, credits=10)
+        self.server.start(first)
         for i in (1, 2, 3):
             s.send("message", "e%d" % i, {"n": i}, cursor="c%d" % i)
         first.wait_events(3)
@@ -477,10 +537,10 @@ class Reconnect(Base):
         self.server.answers = [{"cursor": "c2", "branch": "r"}]
         first.close()
         second = self.server.wait_attached(2)
-        self.server.start(second, credits=10)
+        self.server.start(second)
         second.wait_events(1)
         time.sleep(0.2)
-        self.assertEqual([e["id"] for e in second.events()], ["e3"])
+        self.assertEqual([e["eventId"] for e in second.events()], ["e3"])
         info, ids = resumed[-1]
         self.assertEqual(info["cursor"], "c2")
         self.assertEqual(ids, ["e1", "e2"])
@@ -491,31 +551,31 @@ class Reconnect(Base):
         s = self.source()
         s.start_attach(self.server.path, timeout=WAIT)
         first = self.server.wait_attached(1)
-        self.server.start(first, credits=10)
+        self.server.start(first)
         s.send("message", "a", {}, cursor="c1")
         s.send("message", "b", {}, cursor="c2")
         first.wait_events(2)
         self.server.answers = [{"cursor": "elsewhere"}]
         first.close()
         second = self.server.wait_attached(2)
-        self.server.start(second, credits=10)
+        self.server.start(second)
         second.wait_events(2)
-        self.assertEqual([e["id"] for e in second.events()], ["a", "b"])
+        self.assertEqual([e["eventId"] for e in second.events()], ["a", "b"])
 
-    def test_credits_start_over_after_a_reattach(self):
-        s = self.source()
+    def test_window_starts_over_after_a_reattach(self):
+        s = self.source(window=1)
         s.start_attach(self.server.path, timeout=WAIT)
         first = self.server.wait_attached(1)
-        self.server.start(first, credits=1)
+        self.server.start(first)
         s.send("message", "a", {})
         s.send("message", "b", {})
         first.wait_events(1)
         first.close()
         second = self.server.wait_attached(2)
-        self.server.start(second, credits=1)
+        self.server.start(second)
         second.wait_events(1)
         time.sleep(0.2)
-        self.assertEqual([e["id"] for e in second.events()], ["a"])
+        self.assertEqual([e["eventId"] for e in second.events()], ["a"])
 
 
 class Stdio(unittest.TestCase):
@@ -547,22 +607,23 @@ class Stdio(unittest.TestCase):
         def next_message():
             return json.loads(replies.readline())
 
-        say({"id": 1, "method": "initialize", "params": {
-            "protocolVersion": "2025-06-18", "capabilities": {
-                "experimental": {"fyai/events": {"credits": 1}}}}})
-        self.assertIn("fyai/events",
-                      next_message()["result"]["capabilities"]["experimental"])
+        say({"id": 1, "method": "server/discover", "params": {}})
+        self.assertIn("io.modelcontextprotocol/events",
+                      next_message()["result"]["capabilities"]["extensions"])
         s.send("message", "a", {"x": 1})
         s.send("message", "b", {"x": 2})
-        say({"id": 2, "method": "fyai/events/list", "params": {}})
-        got = [next_message(), next_message()]
-        self.assertEqual({m.get("method") or "answer" for m in got},
-                         {"answer", "notifications/fyai/event"})
-        event = next(m for m in got if "method" in m)["params"]
-        self.assertEqual(event["id"], "a")
-        say({"method": "notifications/fyai/ack",
-             "params": {"id": "a", "cursor": "1", "credits": 1}})
-        self.assertEqual(next_message()["params"]["id"], "b")
+        say({"id": 2, "method": "events/stream", "params": {
+            "name": "message", "arguments": {}, "_meta": {
+                "io.modelcontextprotocol/clientCapabilities": {"extensions": {
+                    "io.github.pantoniou.fyai/delivery": {}}}}}})
+        got = [next_message(), next_message(), next_message()]
+        self.assertEqual([m["method"] for m in got], [
+            "notifications/events/active", "notifications/events/event",
+            "notifications/events/event"])
+        self.assertEqual(got[1]["params"]["eventId"], "a")
+        say({"method": "notifications/io.github.pantoniou.fyai/outcome",
+             "params": {"eventId": "a", "outcome": "published",
+                        "cursor": "1"}})
         say({"id": 3, "method": "tools/call", "params": {
             "name": "echo", "arguments": {"text": "hi"}}})
         self.assertEqual(next_message()["result"]["content"][0]["text"], "hi")

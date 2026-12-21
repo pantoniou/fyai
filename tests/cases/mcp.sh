@@ -12,7 +12,7 @@ export MCP_TEST_TOKEN=mcp-secret-for-test
 run_fyai --set api=chat-completions --set display/stream=false \
 	--set tools=false --set builtin_shell=false \
 	--set logging/mcp=true \
-	--set mcp/enabled=true --set "mcp/endpoint='$MOCK_URL/mcp'" \
+	--set mcp/enabled=true --set mcp/protocol=legacy --set "mcp/endpoint='$MOCK_URL/mcp'" \
 	--set 'mcp/auth_token={type: env, value: MCP_TEST_TOKEN}' \
 	--set api_url="$MOCK_URL/v1/chat/completions" -m mock-model "use the MCP echo tool"
 assert_status 0

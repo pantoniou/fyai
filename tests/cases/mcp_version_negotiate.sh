@@ -11,7 +11,7 @@ mock_start mcp_version_unsupported.json
 
 run_fyai --set api=chat-completions --set display/stream=false \
 	--set tools=false --set builtin_shell=false \
-	--set mcp/enabled=true --set "mcp/endpoint='$MOCK_URL/mcp'" \
+	--set mcp/enabled=true --set mcp/protocol=legacy --set "mcp/endpoint='$MOCK_URL/mcp'" \
 	--set api_url="$MOCK_URL/v1/chat/completions" -m mock-model "hello"
 assert_status 0
 assert_stdout_contains "No MCP tools."

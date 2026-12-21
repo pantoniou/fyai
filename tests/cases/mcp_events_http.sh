@@ -1,11 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: MIT
-# An MCP server over HTTP with fyai/events: its events come on the stream that
-# fyai keeps open to it (a GET of server-sent events) and within the answer
-# of a call. fyai answers its ping with a POST, opens the stream again with
-# the id of the last event when the server closes it, rejects an event that
-# fails its schema, and acknowledges the others after the publish. A server
-# that refuses the stream sends no events.
+# A modern MCP server over HTTP with the Events extension: its events come on
+# the events/stream that fyai keeps open for each type (a POST answered with
+# server-sent events). fyai subscribes again when the server closes a stream,
+# and rejects an event that fails its schema. A server that refuses the stream
+# sends no events.
 set -eu
 . "$(dirname "$0")/../harness.sh"
 
@@ -16,6 +15,7 @@ EVENTS_LOG="$TEST_DIR/mcp-events.jsonl"
 http_server() {
 	mkfifo "$TEST_DIR/mcp-port"
 	env "$@" MCP_EVENTS_LOG="$EVENTS_LOG" MCP_HTTP_PORT="$TEST_DIR/mcp-port" \
+		MCP_CLIENT_TRACE="$TEST_DIR/trace.log" \
 		"$PYTHON" "$TESTS_DIR/mock/mock_mcp_events_http.py" &
 	server=$!
 	fyai_test_on_exit "kill $server 2>/dev/null || true"
@@ -25,6 +25,7 @@ http_server() {
 
 mock_start mcp_events.json
 http_server
+export FYAI_TRACE="$TEST_DIR/trace.log"
 pty_run "$TEST_DIR/pty.out" \
     "$FYAI_BIN" -k test-key --set display/stream=false \
     --set api=chat-completions --set mcp/enabled=true \
@@ -44,8 +45,8 @@ mock_stop 2
 "$PYTHON" - "$TEST_DIR/requests.jsonl" <<'PY' || fail "the events did not reach the model as expected"
 import json, sys
 reqs = [json.loads(l) for l in open(sys.argv[1])]
-text = "\n".join(m["content"] for m in reqs[1]["body"]["messages"]
-                 if m.get("role") == "user" and isinstance(m.get("content"), str))
+text = "\n".join(m["content"] for m in reqs[-1]["body"]["messages"]
+                 if isinstance(m.get("content"), str))
 assert "[event 'src/message'] C0123/1.1" in text, text
 assert "[event 'src/note'] note-2" in text, text
 assert "[event 'src/note'] note-3" in text, text
@@ -55,27 +56,20 @@ PY
 "$PYTHON" - "$EVENTS_LOG" <<'PY' || fail "the server did not see what it should"
 import json, sys
 rows = [json.loads(line) for line in open(sys.argv[1])]
-assert not any("timeout" in r for r in rows), rows
-gets = [r for r in rows if r.get("get")]
-# The stream opened, and opened again after the last event it delivered.
-assert len(gets) >= 2, gets
-assert all(g["accept"] == "text/event-stream" for g in gets), gets
-assert all(g["session"] == "sess-1" for g in gets), gets
-assert gets[0]["last_event_id"] is None, gets
-assert gets[1]["last_event_id"] == "3", gets
-# The stream opens once the kinds are listed.
-first_get = rows.index(gets[0])
-assert any(r.get("method") == "fyai/events/list" for r in rows[:first_get]), rows
-# Both pings were answered with a POST.
-for ping in ("server-ping", "server-ping-2"):
-    assert any(r.get("id") == ping and r.get("result") == {} for r in rows), ping
-rejected = [r["params"] for r in rows
-            if r.get("method") == "notifications/fyai/rejected"]
-assert [r["id"] for r in rejected] == ["C0123/1.2"], rejected
-acks = sorted((r["params"].get("id"), r["params"].get("cursor")) for r in rows
-              if r.get("method") == "notifications/fyai/ack")
-assert acks == [("C0123/1.1", "cursor-1"), ("note-2", "cursor-4"),
-                ("note-3", "cursor-5")], acks
+frames = [r["frame"] for r in rows]
+methods = [f.get("method") for f in frames]
+# The modern era over HTTP: no session, the version and the headers.
+assert all(r["session"] is None for r in rows), rows
+assert all(r["version"] == "2026-07-28" for r in rows), rows
+assert methods[0] == "server/discover", methods
+streams = [r for r in rows if r["frame"].get("method") == "events/stream"]
+assert all(r["mcp_method"] == "events/stream" for r in streams), streams
+assert sorted({r["mcp_name"] for r in streams}) == ["message", "note"], streams
+# The stream of `message` opened again after the server closed it.
+assert len([r for r in streams if r["mcp_name"] == "message"]) >= 2, streams
+assert methods.index("events/list") < methods.index("events/stream"), methods
+OUT = "notifications/io.github.pantoniou.fyai/outcome"
+assert OUT not in methods, methods       # the server did not ask for it
 PY
 
 # A server that refuses the stream: the session says so and goes on.

@@ -8,7 +8,7 @@ fyai_test_setup
 mock_start mcp_oauth_register.json
 
 run_fyai --set api=chat-completions --set display/stream=false \
-	--set mcp/enabled=true \
+	--set mcp/enabled=true --set mcp/protocol=legacy \
 	--set "mcp/servers/default={endpoint: '$MOCK_URL/mcp', auth: {type: oauth}}" \
 	--set api_url="$MOCK_URL/v1/chat/completions" \
 	-m mock-model "try MCP"

@@ -49,11 +49,12 @@ replies = [r["params"]["arguments"] for r in rows
            if r.get("method") == "tools/call" and r["params"]["name"] == "reply"]
 assert replies == [{"text": "Answered by the decider.", "channel": "C1",
                     "thread_ts": "1.2"}], replies
-acks = {r["params"]["id"]: r["params"] for r in rows
-        if r.get("method") == "notifications/fyai/ack"}
-assert acks["C1/1.1"] == {"id": "C1/1.1", "credits": 1, "dropped": True}, acks
-assert acks["C1/1.2"] == {"id": "C1/1.2", "credits": 1, "answered": True}, acks
-assert acks["C1/1.3"]["cursor"] == "c3", acks
+acks = {r["params"]["eventId"]: r["params"] for r in rows
+        if r.get("method") == "notifications/io.github.pantoniou.fyai/outcome"}
+assert acks["C1/1.1"]["outcome"] == "dropped", acks
+assert acks["C1/1.2"]["outcome"] == "answered", acks
+assert acks["C1/1.3"]["outcome"] == "published" and \
+       acks["C1/1.3"]["cursor"] == "c3", acks
 PY
 
 mock_stop 4

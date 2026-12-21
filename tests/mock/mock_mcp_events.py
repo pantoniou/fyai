@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""An MCP stdio server with the fyai/events extension, for functional tests.
+"""A modern MCP stdio server with the Events extension, for functional tests.
 
-It declares the capability when fyai offers it, lists its event kinds over
-two pages, and sends events while it answers a tool call: a good one, one
-that fails its schema, a resend of the good one, one of an unknown kind, and
-a ping request. Every frame it reads is logged to MCP_EVENTS_LOG.
+It declares io.modelcontextprotocol/events and the delivery extension in
+server/discover, lists its event types over two pages, and sends events on
+the stream of the type while it answers a tool call: a good one, one that
+fails its schema, a resend of the good one, and one of an unknown type.
+Every frame it reads is logged to MCP_EVENTS_LOG.
 
 With MCP_EVENTS_FIFO, it also sends one event for each line written to that
 FIFO, so a test can make an event arrive while a turn waits.
 
 With MCP_EVENTS_ON_LIST, a file of JSON lines {kind, id, cursor, data}, it
 sends those events once fyai has listed the kinds. With MCP_EVENTS_MARKER,
-it creates that file once it has an acknowledgement of each way an event
-is handled without the model, `dropped` and `answered`.
+it creates that file once it has an outcome of each way an event is
+handled without the model, `dropped` and `answered`.
 
 With MCP_EVENTS_RENDER, a JSON object, the kind `message` has it as its
 render template. With MCP_EVENTS_TEXT, the text of the good message is that,
@@ -39,6 +40,10 @@ def record(value):
         stream.write(json.dumps(value, separators=(",", ":")) + "\n")
 
 
+META = "io.modelcontextprotocol/"
+streams = {}
+
+
 def send(frame):
     frame["jsonrpc"] = "2.0"
     with out_lock:
@@ -46,15 +51,22 @@ def send(frame):
 
 
 def event(kind, ident, cursor, data):
-    send({"method": "notifications/fyai/event",
-          "params": {"kind": kind, "id": ident, "cursor": cursor,
-                     "data": data}})
+    """Send an event on the stream of its type (any stream, if unknown)."""
+    sub = streams.get(kind)
+    if sub is None and streams:
+        sub = next(iter(streams.values()))
+    send({"method": "notifications/events/event",
+          "params": {"eventId": ident, "name": kind, "data": data,
+                     "timestamp": "2026-01-01T00:00:00Z", "cursor": cursor,
+                     "_meta": {META + "subscriptionId": sub}}})
 
 
 MESSAGE = {
     "name": "message",
     "description": "A chat message addressed to the bot",
-    "schema": {
+    "delivery": ["push"],
+    "inputSchema": {"type": "object", "properties": {}},
+    "payloadSchema": {
         "type": "object",
         "required": ["user", "channel", "ts", "text"],
         "properties": {
@@ -64,15 +76,20 @@ MESSAGE = {
             "text": {"type": "string"},
         },
     },
-    "principal": "/user",
-    "conversation": ["/channel", "/ts"],
-    # The reply goes into the thread of the message, filled by fyai.
-    "actions": {"reply": {"bind": {"channel": "/channel",
-                                   "thread_ts": "/ts"}}},
+    "_meta": {"io.github.pantoniou.fyai/kind": {
+        "principal": "/user",
+        "conversation": ["/channel", "/ts"],
+        # The reply goes into the thread of the message, filled by fyai.
+        "actions": {"reply": {"bind": {"channel": "/channel",
+                                       "thread_ts": "/ts"}}},
+    }},
 }
 if os.environ.get("MCP_EVENTS_RENDER"):
-    MESSAGE["render"] = json.loads(os.environ["MCP_EVENTS_RENDER"])
-NOTE = {"name": "note", "schema": {"type": "string"}}
+    MESSAGE["_meta"]["io.github.pantoniou.fyai/kind"]["render"] = \
+        json.loads(os.environ["MCP_EVENTS_RENDER"])
+NOTE = {"name": "note", "delivery": ["push"],
+        "inputSchema": {"type": "object", "properties": {}},
+        "payloadSchema": {"type": "string"}}
 
 
 listed = threading.Event()
@@ -81,7 +98,7 @@ listed = threading.Event()
 def fifo_events(path):
     """One event for each line of the FIFO; the open blocks for a writer.
 
-    A source sends no event before fyai listed its kinds."""
+    A source sends no event before fyai started its streams."""
     listed.wait()
     n = 0
     while True:
@@ -98,30 +115,39 @@ if os.environ.get("MCP_EVENTS_FIFO"):
     threading.Thread(target=fifo_events, daemon=True,
                      args=(os.environ["MCP_EVENTS_FIFO"],)).start()
 
-offered = False
+def on_listed_events():
+    for ev in map(json.loads, open(os.environ["MCP_EVENTS_ON_LIST"])):
+        event(ev["kind"], ev["id"], ev["cursor"], ev["data"])
+
+
+def reply(frame, result):
+    result["resultType"] = "complete"
+    send({"id": frame["id"], "result": result})
+
+
 handled = set()
 for line in sys.stdin:
     frame = json.loads(line)
     record(frame)
     method = frame.get("method")
-    if method == "notifications/fyai/ack" and os.environ.get("MCP_EVENTS_MARKER"):
+    if (method == "notifications/io.github.pantoniou.fyai/outcome" and
+            os.environ.get("MCP_EVENTS_MARKER")):
         handled.update(k for k in ("dropped", "answered")
-                       if frame["params"].get(k))
+                       if frame["params"].get("outcome") == k)
         if handled == {"dropped", "answered"}:
             open(os.environ["MCP_EVENTS_MARKER"], "w").close()
     if method is None or method.startswith("notifications/"):
         continue
-    if method == "initialize":
-        caps = frame["params"].get("capabilities", {})
-        offered = "fyai/events" in caps.get("experimental", {})
-        capabilities = {"tools": {}}
-        if offered or os.environ.get("MCP_EVENTS_ALWAYS"):
-            capabilities["experimental"] = {
-                "fyai/events": {"version": 1, "listChanged": True}}
-        result = {"protocolVersion": "2024-11-05",
-                  "capabilities": capabilities,
-                  "serverInfo": {"name": "mock-events", "version": "1"}}
-    elif method == "tools/list":
+    if method == "server/discover":
+        reply(frame, {
+            "supportedVersions": ["2026-07-28"],
+            "capabilities": {"tools": {}, "extensions": {
+                META + "events": {"listChanged": False},
+                "io.github.pantoniou.fyai/delivery": {}}},
+            "_meta": {META + "serverInfo": {"name": "mock-events",
+                                            "version": "1"}}})
+        continue
+    if method == "tools/list":
         result = {"tools": [{
             "name": "echo",
             "description": "Echo, and send events meanwhile",
@@ -141,11 +167,23 @@ for line in sys.stdin:
             result["tools"].append({
                 "name": "crash", "description": "End the server",
                 "inputSchema": {"type": "object", "properties": {}}})
-    elif method == "fyai/events/list":
+    elif method == "events/list":
         if frame["params"].get("cursor") == "page-2":
-            result = {"kinds": [NOTE]}
+            result = {"events": [NOTE]}
         else:
-            result = {"kinds": [MESSAGE], "nextCursor": "page-2"}
+            result = {"events": [MESSAGE], "nextCursor": "page-2"}
+    elif method == "events/stream":
+        name = frame["params"]["name"]
+        streams[name] = frame["id"]
+        send({"method": "notifications/events/active",
+              "params": {"cursor": frame["params"].get("cursor") or "c0",
+                         "truncated": False, "heartbeatMs": 30000,
+                         "_meta": {META + "subscriptionId": frame["id"]}}})
+        if len(streams) == 2:
+            listed.set()
+            if os.environ.get("MCP_EVENTS_ON_LIST"):
+                on_listed_events()
+        continue
     elif method == "tools/call" and frame["params"]["name"] == "crash":
         record({"crash": os.getpid()})
         os._exit(3)
@@ -171,7 +209,6 @@ for line in sys.stdin:
             event("message", "C0123/2.2", "cursor-6",
                   {"user": "U0OWNER", "channel": "C0123", "ts": "2.2",
                    "text": "spam"})
-        send({"id": "server-ping", "method": "ping"})
         echoed = "echo: " + frame["params"]["arguments"]["text"]
         if os.environ.get("MCP_EVENTS_JSON_RESULT"):
             echoed = json.dumps({"echo": frame["params"]["arguments"]["text"],
@@ -183,13 +220,6 @@ for line in sys.stdin:
         result = {"content": [{"type": "text", "text": echoed}]}
     else:
         result = {}
-    send({"id": frame["id"], "result": result})
-    if method == "fyai/events/list" and frame["params"].get("cursor") == "page-2":
-        listed.set()
-    if (method == "fyai/events/list" and
-            frame["params"].get("cursor") == "page-2" and
-            os.environ.get("MCP_EVENTS_ON_LIST")):
-        for ev in map(json.loads, open(os.environ["MCP_EVENTS_ON_LIST"])):
-            event(ev["kind"], ev["id"], ev["cursor"], ev["data"])
+    reply(frame, result)
 
 record({"eof": True})
