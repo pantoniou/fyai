@@ -132,6 +132,20 @@ for line in sys.stdin:
                 "description": "Additional capability %02d" % i,
                 "inputSchema": {"type": "object", "properties": {}},
             } for i in range(16))
+    elif method == "tools/call" and os.environ.get("MCP_MRTR") and \
+            "inputResponses" not in request["params"]:
+        # Multi round-trip: ask for the roots and a form, then be called again.
+        result = {
+            "resultType": "input_required",
+            "inputRequests": {
+                "r": {"method": "roots/list"},
+                "f": {"method": "elicitation/create", "params": {
+                    "message": "Who are you?",
+                    "requestedSchema": {"type": "object", "properties": {
+                        "name": {"type": "string"}}}}},
+            },
+            "requestState": "state-1",
+        }
     elif method == "tools/call":
         if os.environ.get("MCP_ROOTS_PROBE"):
             # Ask the client for its roots before the answer.
