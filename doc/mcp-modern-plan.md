@@ -285,8 +285,9 @@ search result of that server instead.
 - `sampling/createMessage` → `-32601`, as now.
 
 To receive these requests over HTTP, the legacy client opens the GET stream
-for **every** server, not only event sources (`mcp_stream_listen`,
-`:868`). HTTP 405 on the GET is normal and gives no warning. POST answers
+for a server that declares `tools.listChanged` or `resources.listChanged`
+(step 6), and for event sources. It is not opened for every server, because
+an unused GET costs a connection per server (`mcp_stream_listen`). HTTP 405 on the GET is normal and gives no warning. POST answers
 that are SSE are read incrementally (section 7.1), so a request that the
 server sends before the answer of a `tools/call` is served while the call
 waits.
