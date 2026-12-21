@@ -635,6 +635,7 @@ set(FYAI_SOURCES
     src/events/fyai_evcore.c
     src/events/fyai_inbox.c
     src/mcp/fyai_mcp.c
+    src/mcp/fyai_mcp_server.c
     src/auth/fyai_mcp_oauth.c
     src/mcp/fyai_mcp_import.c
     src/net/fyai_jsonrpc.c
