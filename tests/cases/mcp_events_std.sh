@@ -8,13 +8,14 @@ set -eu
 . "$(dirname "$0")/../harness.sh"
 
 fyai_test_setup
+mode=push
 mock_start mcp_events.json
 LOG="$TEST_DIR/events-std.jsonl"
 
 pty_run "$TEST_DIR/pty.out" \
     "$FYAI_BIN" -k test-key --set display/stream=false \
     --set api=chat-completions --set mcp/enabled=true --set mcp/protocol=modern \
-    --set "mcp/servers/src={transport: stdio, command: '$PYTHON', args: ['$TESTS_DIR/mock/mock_mcp_events_std.py'], env: {MCP_EVENTS_LOG: '$LOG'}, cwd: '$TEST_DIR', events: true}" \
+    --set "mcp/servers/src={transport: stdio, command: '$PYTHON', args: ['$TESTS_DIR/mock/mock_mcp_events_std.py'], env: {MCP_EVENTS_LOG: '$LOG', MCP_EVENTS_MODE: '$mode'}, cwd: '$TEST_DIR', events: true}" \
     --set "api_url=$MOCK_URL/v1/chat/completions" -m mock-model -i <<'PTY'
 timeout: 30
 steps:
@@ -39,17 +40,27 @@ tool, = [t["function"] for t in reqs[0]["body"]["tools"]
 assert "EVENTS_INSTRUCTIONS" in tool["description"], tool["description"]
 PY
 
-"$PYTHON" - "$LOG" <<'PY'
+"$PYTHON" - "$LOG" "$mode" <<'PY'
 import json, sys
 rows = [json.loads(l) for l in open(sys.argv[1])]
 methods = [r["method"] for r in rows]
 disc = rows[0]
 ext = disc["params"]["_meta"]["io.modelcontextprotocol/clientCapabilities"]["extensions"]
 assert "io.modelcontextprotocol/events" in ext, ext
-assert methods.index("events/list") < methods.index("events/stream"), methods
-stream = [r for r in rows if r["method"] == "events/stream"][0]["params"]
-assert stream["name"] == "note" and stream["arguments"] == {}, stream
-assert stream["heartbeatMs"] == 30000 and stream["cursor"] is None, stream
+first = min(methods.index(m) for m in ("events/stream", "events/poll") if m in methods)
+assert methods.index("events/list") < first, methods
+mode = sys.argv[2]
+if mode == "poll":
+    assert "events/stream" not in methods, methods
+    poll = [r for r in rows if r["method"] == "events/poll"][0]["params"]
+    assert poll["name"] == "note" and poll["cursor"] is None, poll
+    assert [r["params"]["cursor"] for r in rows if r["method"] == "events/poll"][1] == "p0"
+else:
+    stream = [r for r in rows if r["method"] == "events/stream"][0]["params"]
+    assert stream["name"] == "note" and stream["arguments"] == {}, stream
+    assert stream["heartbeatMs"] == 30000 and stream["cursor"] is None, stream
+if mode == "terminate":
+    assert methods.count("events/stream") >= 2, methods
 assert not any(m.startswith("notifications/fyai") for m in methods), methods
 PY
 mock_stop 2

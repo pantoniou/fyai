@@ -17,6 +17,9 @@ import sys
 META = "io.modelcontextprotocol/"
 log_path = os.environ["MCP_EVENTS_LOG"]
 stream_id = None
+MODE = os.environ.get("MCP_EVENTS_MODE", "push")
+called = False
+pending = []
 
 
 def out(value):
@@ -33,6 +36,16 @@ def event(event_id, data, cursor):
          "params": {"eventId": event_id, "name": "note", "data": data,
                     "timestamp": "2026-01-01T00:00:00Z", "cursor": cursor,
                     "_meta": {META + "subscriptionId": stream_id}}})
+
+
+def next_request():
+    """Read, log and return the next request of the client."""
+    while True:
+        request = json.loads(sys.stdin.readline())
+        with open(log_path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(request) + "\n")
+        if "id" in request:
+            return request
 
 
 for line in sys.stdin:
@@ -57,7 +70,7 @@ for line in sys.stdin:
     elif method == "events/list":
         reply(request, {"events": [{
             "name": "note", "description": "A note",
-            "delivery": ["push"],
+            "delivery": ["poll"] if MODE == "poll" else ["push"],
             "inputSchema": {"type": "object", "properties": {}},
             "payloadSchema": {"type": "string"}}]})
     elif method == "events/stream":
@@ -66,10 +79,41 @@ for line in sys.stdin:
              "params": {"cursor": request["params"].get("cursor") or "c0",
                         "truncated": False, "heartbeatMs": 30000,
                         "_meta": {META + "subscriptionId": stream_id}}})
+    elif method == "events/poll":
+        reply(request, {"events": [], "cursor": "p0", "truncated": False,
+                        "hasMore": False, "nextPollMs": 1000})
     elif method == "tools/call":
+        if MODE == "poll":
+            # The events wait for the next poll; answer it before the call.
+            again = next_request()
+            reply(again, {"events": [
+                {"eventId": "note-1", "name": "note", "data": "first",
+                 "timestamp": "2026-01-01T00:00:00Z", "cursor": "p1"},
+                {"eventId": "note-2", "name": "note", "data": 5,
+                 "timestamp": "2026-01-01T00:00:00Z", "cursor": "p2"},
+                {"eventId": "note-1", "name": "note", "data": "first",
+                 "timestamp": "2026-01-01T00:00:00Z", "cursor": "p1"}],
+                "cursor": "p2", "truncated": False, "hasMore": False,
+                "nextPollMs": 1000})
+        elif MODE == "terminate":
+            event("note-1", "first", "c1")
+            event("note-2", 5, "c2")
+            event("note-1", "first", "c1")
+            out({"jsonrpc": "2.0",
+                 "method": "notifications/events/terminated",
+                 "params": {"reason": "test",
+                            "_meta": {META + "subscriptionId": stream_id}}})
+            # The client subscribes again; answer that before the call.
+            again = next_request()
+            stream_id = again["id"]
+            out({"jsonrpc": "2.0", "method": "notifications/events/active",
+                 "params": {"cursor": "c0", "truncated": False,
+                            "heartbeatMs": 30000,
+                            "_meta": {META + "subscriptionId": stream_id}}})
+        else:
+            event("note-1", "first", "c1")
+            event("note-2", 5, "c2")
+            event("note-1", "first", "c1")
         reply(request, {"content": [{"type": "text", "text": "echoed"}]})
-        event("note-1", "first", "c1")
-        event("note-2", 5, "c2")
-        event("note-1", "first", "c1")
     else:
         reply(request, {})
