@@ -138,6 +138,17 @@ for line in sys.stdin:
             print(json.dumps({"jsonrpc": "2.0", "id": "srv-roots",
                               "method": "roots/list"}), flush=True)
             record({"roots_answer": json.loads(sys.stdin.readline())})
+        if os.environ.get("MCP_ELICIT_PROBE"):
+            # Ask the user for a form before the answer.
+            print(json.dumps({"jsonrpc": "2.0", "id": "srv-elicit",
+                              "method": "elicitation/create",
+                              "params": {"message": "Who are you?",
+                                         "requestedSchema": {
+                                             "type": "object",
+                                             "properties": {
+                                                 "name": {"type": "string"}}}}}),
+                  flush=True)
+            record({"elicit_answer": json.loads(sys.stdin.readline())})
         time.sleep(float(os.environ.get("MCP_CALL_DELAY", "0")))
         result = {"content": [{"type": "text", "text": "stdio: " +
                                 request["params"]["arguments"]["text"]}]}

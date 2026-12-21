@@ -9,6 +9,7 @@
 
 #include <libfyaml.h>
 
+#include "fyai_buf.h"
 #include "fyai.h"
 #include "fyai_mcp_elicit.h"
 #include "fyai_test.h"
@@ -114,14 +115,24 @@ int mcp_elicit_refused_test(void)
 {
 	struct fy_generic_builder *gb = new_gb();
 	char why[128];
+	struct fyai_buf many = { 0 };
+	int i;
 
 	FYAI_TCHECK(gb);
+	/* A form can have more fields than a call of ask_user, to a limit. */
+	FYAI_TCHECK(!fyai_buf_append(&many, "{type: object, properties: {"));
+	for (i = 0; i <= FYAI_ASK_FORM_MAX; i++)
+		FYAI_TCHECK(!fyai_buf_appendf(&many, "f%d: {type: string},", i));
+	FYAI_TCHECK(!fyai_buf_append(&many, "}}"));
 	FYAI_TCHECK(fy_is_invalid(mcp_elicit_questions(gb, "s", "m",
+		parse(gb, many.data), why, sizeof(why))));
+	FYAI_TCHECK(strstr(why, "more than"));
+	fyai_buf_free(&many);
+	FYAI_TCHECK(fy_len(mcp_elicit_questions(gb, "s", "m",
 		parse(gb, "{type: object, properties: {a: {type: string}, "
 			  "b: {type: string}, c: {type: string}, "
 			  "d: {type: string}, e: {type: string}}}"),
-		why, sizeof(why))));
-	FYAI_TCHECK(strstr(why, "more than"));
+		why, sizeof(why))) == 5);
 	FYAI_TCHECK(fy_is_invalid(mcp_elicit_questions(gb, "s", "m",
 		parse(gb, "{type: object, properties: {a: {type: array}}}"),
 		why, sizeof(why))));
