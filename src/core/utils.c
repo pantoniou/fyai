@@ -98,6 +98,17 @@ size_t fyai_utf8_length(const char *s)
 	return len;
 }
 
+size_t fyai_utf8_prefix(const char *s, size_t max)
+{
+	const char *p;
+	size_t len = 0;
+
+	for (p = s; *p; p++)
+		if (((unsigned char)*p & 0xc0) != 0x80 && len++ == max)
+			break;
+	return (size_t)(p - s);
+}
+
 ssize_t fyai_utf8_scan(const unsigned char *p, size_t n)
 {
 	unsigned char lo = 0x80, hi = 0xbf;
