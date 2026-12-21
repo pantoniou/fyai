@@ -28,10 +28,23 @@
 #define MCP_META_LOG_LEVEL	MCP_META_PREFIX "logLevel"
 #define MCP_META_SUBSCRIPTION	MCP_META_PREFIX "subscriptionId"
 
+/* The other extensions that fyai speaks, and what they define. */
+#define MCP_EXT_EVENTS		MCP_META_PREFIX "events"
+#define MCP_EXT_TASKS		MCP_META_PREFIX "tasks"
+#define MCP_EXT_DELIVERY	"io.github.pantoniou.fyai/delivery"
+#define MCP_NOTIFY_OUTCOME	"notifications/io.github.pantoniou.fyai/outcome"
+#define MCP_META_KIND		"io.github.pantoniou.fyai/kind"
+#define MCP_META_DECISION	"io.github.pantoniou.fyai/decision"
+/* The experimental capability and notification of a Claude Code channel. */
+#define MCP_CHANNEL_CAP		"claude/channel"
+#define MCP_CHANNEL_NOTIFY	"notifications/claude/channel"
+
 /* Error codes of the 2026-07-28 revision. */
 #define MCP_ERR_HEADER_MISMATCH		(-32020LL)
 #define MCP_ERR_MISSING_CAPABILITY	(-32021LL)
 #define MCP_ERR_UNSUPPORTED_VERSION	(-32022LL)
+/* A legacy server wants URL pages opened before it takes the call. */
+#define MCP_ERR_URL_ELICITATION		(-32042LL)
 
 /* How a server entry picks the era: probe, or fix it. */
 enum mcp_proto_mode {

@@ -2915,6 +2915,13 @@ properties:
               description: >-
                 Ask this server for this protocol version, in place of
                 mcp/protocol_version.
+            tasks:
+              type: boolean
+              default: true
+              description: >-
+                Declare the tasks extension to this server, so that it may
+                run a long tool call as a task that fyai polls. Modern
+                protocol only.
             roots:
               x-fyai-model: read
               type: array

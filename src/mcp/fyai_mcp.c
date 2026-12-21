@@ -222,6 +222,8 @@ struct fyai_mcp_ctx {
 	const char *instructions;	/* the server text for the model, or NULL */
 	fy_generic roots;		/* the roots of the configuration, or invalid */
 	struct mcp_elicit *elicits;	/* forms that wait for the user */
+	bool tasks_offered;		/* the modern server declared it too */
+	bool tasks_enabled;		/* declare the tasks extension */
 	char *oauth_resource_metadata;
 	const char *oauth_resource;
 	const char *oauth_issuer;
@@ -537,6 +539,7 @@ static int mcp_http_add_headers(void *userdata, struct fyai_ctx *ctx,
 	char *methodh = NULL, *nameh = NULL;
 	const char *name;
 	int rc;
+	const char *target;
 
 	(void)ctx;
 	/* The version is agreed by the answer to initialize, not before. */
@@ -550,8 +553,10 @@ static int mcp_http_add_headers(void *userdata, struct fyai_ctx *ctx,
 		/* The modern era names the method and its target in headers. */
 		methodh = make_header("Mcp-Method: ", method);
 		rc = methodh ? append_header(headers, methodh) : -1;
-		name = fy_is_mapping(params) ? fy_get(params, "name",
-				fy_get(params, "uri", "")) : "";
+		target = fy_get(params, "taskId", "");
+		target = fy_get(params, "uri", target);
+		name = fy_is_mapping(params) ?
+			fy_get(params, "name", target) : "";
 		if (!rc && *name) {
 			nameh = make_header("Mcp-Name: ", name);
 			rc = nameh ? append_header(headers, nameh) : -1;
@@ -3961,6 +3966,7 @@ static void mcp_probe_fallback(struct mcp_startup *su)
 static void mcp_probe_answer(struct mcp_startup *su, fy_generic result)
 {
 	struct fyai_mcp_ctx *mcp = su->mcp;
+	fy_generic caps, exts, tasks;
 	const char *version;
 
 	version = mcp_pick_modern(mcp_owner(mcp),
@@ -3978,6 +3984,10 @@ static void mcp_probe_answer(struct mcp_startup *su, fy_generic result)
 	mcp->era = MCP_ERA_MODERN;
 	mcp->protocol_version = version;
 	mcp_keep_instructions(mcp, result);
+	caps = fy_get(result, "capabilities", fy_map_empty);
+	exts = fy_get(caps, "extensions", fy_map_empty);
+	tasks = fy_get(exts, MCP_EXT_TASKS, fy_invalid);
+	mcp->tasks_offered = fy_is_mapping(tasks);
 	mcp->tools_list_changed = fy_get(fy_get(fy_get(result, "capabilities",
 		fy_map_empty), "tools", fy_map_empty), "listChanged", false);
 	mcp->resources_supported = fy_is_mapping(fy_get(
@@ -4194,6 +4204,9 @@ static fy_generic mcp_request_params_progress(struct fyai_mcp_ctx *mcp,
 		params = fy_map_empty;
 	info = fy_mapping(gb, "name", "fyai", "version", VERSION);
 	caps = mcp_base_capabilities(mcp, gb);
+	if (mcp->tasks_enabled)
+		caps = fy_assoc(gb, caps, "extensions", fy_mapping(gb,
+			"io.modelcontextprotocol/tasks", fy_map_empty));
 	meta = fy_get(params, "_meta", fy_map_empty);
 	meta = fy_assoc(gb, meta, MCP_META_VERSION, mcp->protocol_version);
 	meta = fy_assoc(gb, meta, MCP_META_CAPS, caps);
@@ -4707,6 +4720,7 @@ static int mcp_create_server(struct fyai_mcp *mc, const char *server_name,
 	mcp->protocol_version = fy_gb_intern_string(mc->cfg->gb,
 						 protocol);
 	mcp->legacy_version = mcp->protocol_version;
+	mcp->tasks_enabled = fy_get(config, "tasks", true);
 	mcp->roots = fy_get(config, "roots", fy_invalid);
 	fyai_diag_check(mc->diag, fy_is_invalid(mcp->roots) ||
 			fy_is_sequence(mcp->roots), err_out,
@@ -5472,10 +5486,43 @@ int fyai_mcp_refresh(struct fyai_mcp *mc)
 	return 0;
 }
 
+/*
+ * The legacy -32042 retry of a call:
+ *   NONE   -- the call asks for pages -->  ASKING
+ *   ASKING -- every page was accepted -->  SENT (final)
+ */
+enum mcp_url_retry {
+	MCP_URL_NONE,
+	MCP_URL_ASKING,
+	MCP_URL_SENT,
+};
+
+/*
+ * The life of a call. The last three states are final.
+ *
+ *   from       event                              to
+ *   ---------  ---------------------------------  -----------------------
+ *   (new)      the server is not ready            WAITING
+ *   (new)      the server is ready                PRIMARY
+ *   WAITING    the server got ready               PRIMARY
+ *   PRIMARY    input_required                     INPUT
+ *   INPUT      every input was answered           PRIMARY, TASK_UPDATE
+ *   PRIMARY    the answer is a task               TASK
+ *   TASK       the poll time came                 TASK_POLL
+ *   TASK_POLL  the task still runs                TASK
+ *   TASK_POLL  the task needs input               INPUT
+ *   PRIMARY    the session is gone                RECOVER_INITIALIZE
+ *   RECOVER_*  the step was answered              RECOVER_NOTIFY, PRIMARY
+ *   any        cancel                             CANCELLING, CANCELLED
+ *   any        an answer, or a failure            COMPLETED, FAILED
+ */
 enum fyai_mcp_call_state {
 	FYAIMCS_WAITING,		/* target server not yet READY; parked */
 	FYAIMCS_PRIMARY,
 	FYAIMCS_INPUT,			/* input_required: the answers are due */
+	FYAIMCS_TASK,			/* a task runs; the next poll is timed */
+	FYAIMCS_TASK_POLL,		/* tasks/get is in flight */
+	FYAIMCS_TASK_UPDATE,		/* tasks/update is in flight */
 	FYAIMCS_RECOVER_INITIALIZE,
 	FYAIMCS_RECOVER_NOTIFY,
 	FYAIMCS_CANCELLING,		/* cancel recorded; the phase is dropped */
@@ -5512,6 +5559,9 @@ struct fyai_mcp_call_request {
 	char *request_state;		/* echoed byte for byte */
 	int rounds;
 	int pending;
+	/* A task that the server made of the call (extension tasks). */
+	char *task_id;
+	struct fyai_event_source *task_timer;
 };
 
 #define MCP_MRTR_ROUNDS 8
@@ -5695,8 +5745,13 @@ static void mcp_call_input_resume(struct fyai_mcp_call_request *request)
 {
 	struct fyai_mcp *mc = fyai_mcp_call_request_owner(request);
 
-	request->state = FYAIMCS_PRIMARY;
-	request->id = jsonrpc_conn_next_id(request->mcp->conn);
+	if (request->task_id) {
+		/* The answers of a task go by tasks/update, then it is polled. */
+		request->state = FYAIMCS_TASK_UPDATE;
+	} else {
+		request->state = FYAIMCS_PRIMARY;
+		request->id = jsonrpc_conn_next_id(request->mcp->conn);
+	}
 	if (fyai_mcp_call_submit_phase(request))
 		fyai_mcp_call_finish(request, FYAIMCS_FAILED,
 			fy_value(mc->transient->gb,
@@ -5832,6 +5887,19 @@ fyai_mcp_call_submit_phase(struct fyai_mcp_call_request *request)
 		notification = true;
 		params = fy_map_empty;
 		break;
+	case FYAIMCS_TASK_POLL:
+		method = "tasks/get";
+		id = jsonrpc_conn_next_id(request->mcp->conn);
+		params = mcp_request_params(request->mcp, mc->transient->gb,
+			fy_mapping(mc->transient->gb, "taskId", request->task_id));
+		break;
+	case FYAIMCS_TASK_UPDATE:
+		method = "tasks/update";
+		id = jsonrpc_conn_next_id(request->mcp->conn);
+		params = mcp_request_params(request->mcp, mc->transient->gb,
+			fy_mapping(mc->transient->gb, "taskId", request->task_id,
+				   "inputResponses", request->input_responses));
+		break;
 	default:
 		return -1;
 	}
@@ -5952,6 +6020,138 @@ err_out:
  * live session triggers reinitialize-then-retry; stdio never 404s, so it only
  * ever runs the PRIMARY phase.
  */
+/* The call has its result: give it to the model, or fail on isError. */
+static void mcp_call_complete(struct fyai_mcp_call_request *request,
+			      fy_generic result)
+{
+	struct fyai_mcp *mc = fyai_mcp_call_request_owner(request);
+	bool result_error;
+	const char *encoded;
+
+	result_error = !request->raw_result && fy_get(result, "isError", false);
+	if (!request->raw_result)
+		result = mcp_tool_output(mc, request->mcp, request->tool_name,
+					 result, &result_error);
+	else {
+		encoded = emit_json_string(mc->transient->gb, result);
+		if (!encoded || strlen(encoded) > 65536) {
+			result_error = true;
+			result = fy_value(mc->transient->gb,
+				"tool error: MCP resource response exceeds "
+				"64 KiB");
+		}
+	}
+	fyai_mcp_call_finish(request, result_error ? FYAIMCS_FAILED :
+			     FYAIMCS_COMPLETED, result, !result_error);
+}
+
+/* Poll the task again after @ms, between 50 ms and 30 s. */
+static enum fyai_event_action mcp_task_tick(const struct fyai_event *ev)
+{
+	struct fyai_mcp_call_request *request = ev->userdata;
+	struct fyai_mcp *mc = fyai_mcp_call_request_owner(request);
+
+	request->task_timer = NULL;
+	if (request->state != FYAIMCS_TASK)
+		return FYAIEA_CONTINUE;
+	request->state = FYAIMCS_TASK_POLL;
+	if (fyai_mcp_call_submit_phase(request))
+		fyai_mcp_call_finish(request, FYAIMCS_FAILED,
+			fy_value(mc->transient->gb,
+				 "tool error: the task could not be polled"),
+			false);
+	return FYAIEA_CONTINUE;
+}
+
+static void mcp_task_wait(struct fyai_mcp_call_request *request, long long ms)
+{
+	struct fyai_mcp *mc = fyai_mcp_call_request_owner(request);
+	struct fyai_event_loop *el = fyai_loop_get(mc->loop);
+
+	if (ms < 50)
+		ms = 50;
+	if (ms > 30000)
+		ms = 30000;
+	request->state = FYAIMCS_TASK;
+	if (!el || fyai_event_add_timer(el, (int)ms, 0, mcp_task_tick, request,
+					&request->task_timer))
+		fyai_mcp_call_finish(request, FYAIMCS_FAILED,
+			fy_value(mc->transient->gb,
+				 "tool error: the task could not be timed"),
+			false);
+}
+
+/* The server made a task of the call: remember it and poll. */
+static void mcp_task_begin(struct fyai_mcp_call_request *request,
+			   fy_generic result)
+{
+	struct fyai_mcp *mc = fyai_mcp_call_request_owner(request);
+	struct fyai_mcp_ctx *mcp = request->mcp;
+	const char *id = fy_get(result, "taskId", "");
+
+	/* No tasks/ request goes to a server without the extension. */
+	if (!*id || !mcp->tasks_enabled || mcp->era != MCP_ERA_MODERN ||
+	    !mcp->tasks_offered) {
+		fyai_mcp_call_finish(request, FYAIMCS_FAILED,
+			fy_value(mc->transient->gb,
+				 "tool error: MCP server made a task that "
+				 "fyai did not ask for"), false);
+		return;
+	}
+	free(request->task_id);
+	request->task_id = strdup(id);
+	mcp_task_wait(request, fy_get(result, "pollIntervalMs", 1000LL));
+}
+
+/* The answer to tasks/get: act on the status of the task. */
+static void mcp_task_status(struct fyai_mcp_call_request *request,
+			    fy_generic result)
+{
+	struct fyai_mcp *mc = fyai_mcp_call_request_owner(request);
+	const char *status = fy_get(result, "status", "");
+	fy_generic err;
+
+	if (!strcmp(status, "completed")) {
+		mcp_call_complete(request, fy_get(result, "result", fy_map_empty));
+	} else if (!strcmp(status, "input_required")) {
+		mcp_call_input(request, result);
+	} else if (!strcmp(status, "failed") || !strcmp(status, "cancelled")) {
+		err = fy_get(result, "error", fy_invalid);
+		fyai_mcp_call_finish(request, FYAIMCS_FAILED,
+			fy_value(mc->transient->gb, fy_sprintfa(
+				"tool error: the task %s: %s", status,
+				fy_get(err, "message",
+				       fy_get(result, "statusMessage", "")))),
+			false);
+	} else {
+		mcp_task_wait(request, fy_get(result, "pollIntervalMs", 1000LL));
+	}
+}
+
+static void mcp_task_cancel_done(struct jsonrpc_request *req, void *userdata)
+{
+	(void)userdata;
+	jsonrpc_request_destroy(req);
+}
+
+/* Tell the server that the call is cancelled: cooperative. */
+static void mcp_task_cancel(struct fyai_mcp_call_request *request)
+{
+	struct fyai_mcp *mc = fyai_mcp_call_request_owner(request);
+	struct jsonrpc_request *r;
+	fy_generic params;
+
+	if (!request->task_id || !request->mcp->conn)
+		return;
+	params = mcp_request_params(request->mcp, mc->transient->gb,
+		fy_mapping(mc->transient->gb, "taskId", request->task_id));
+	r = jsonrpc_request_submit(request->mcp->conn, "tasks/cancel", params,
+		jsonrpc_conn_next_id(request->mcp->conn), false,
+		mcp_task_cancel_done, NULL);
+	if (r)
+		jsonrpc_request_quiet(r);
+}
+
 static void fyai_mcp_call_req_done(struct jsonrpc_request *req, void *userdata)
 {
 	struct fyai_mcp_call_request *request = userdata;
@@ -5964,8 +6164,6 @@ static void fyai_mcp_call_req_done(struct jsonrpc_request *req, void *userdata)
 	const char *challenge;
 	const char *response_body;
 	const char *tool_error;
-	const char *encoded;
-	bool result_error;
 	const char *kind;
 
 	challenge = jsonrpc_request_response_header(req, "WWW-Authenticate");
@@ -6008,8 +6206,11 @@ static void fyai_mcp_call_req_done(struct jsonrpc_request *req, void *userdata)
 				mcp_call_input(request, result);
 				return;
 			}
+			if (!strcmp(kind, "task")) {
+				mcp_task_begin(request, result);
+				return;
+			}
 			if (strcmp(kind, "complete")) {
-				/* A task is not handled yet. */
 				fyai_mcp_call_finish(request, FYAIMCS_FAILED,
 					fy_value(mc->transient->gb,
 						 fy_sprintfa("tool error: MCP server "
@@ -6019,25 +6220,13 @@ static void fyai_mcp_call_req_done(struct jsonrpc_request *req, void *userdata)
 					false);
 				return;
 			}
-			result_error = !request->raw_result &&
-				fy_get(result, "isError", false);
-			if (!request->raw_result)
-				result = mcp_tool_output(mc, request->mcp,
-							 request->tool_name,
-							 result, &result_error);
-			else {
-				encoded = emit_json_string(mc->transient->gb,
-							   result);
-				if (!encoded || strlen(encoded) > 65536) {
-					result_error = true;
-					result = fy_value(mc->transient->gb,
-						"tool error: MCP resource response "
-						"exceeds 64 KiB");
-				}
-			}
-			fyai_mcp_call_finish(request,
-				result_error ? FYAIMCS_FAILED :
-				FYAIMCS_COMPLETED, result, !result_error);
+			mcp_call_complete(request, result);
+			return;
+		case FYAIMCS_TASK_POLL:
+			mcp_task_status(request, result);
+			return;
+		case FYAIMCS_TASK_UPDATE:
+			mcp_task_wait(request, 0);
 			return;
 		case FYAIMCS_RECOVER_INITIALIZE:
 			protocol = fy_get(result, "protocolVersion", "");
@@ -6182,6 +6371,19 @@ void fyai_mcp_call_cancel(struct fyai_mcp_call_request *request)
 	if (request->state == FYAIMCS_INPUT) {
 		/* Nothing is in flight: take the forms back and end. */
 		mcp_elicit_close_for(request->mcp, request);
+		mcp_task_cancel(request);
+		fyai_mcp_call_finish(request, FYAIMCS_CANCELLED,
+			fy_value(request->owner->transient->gb,
+				 "tool error: interrupted"), false);
+		return;
+	}
+	mcp_task_cancel(request);
+	if (request->state == FYAIMCS_TASK) {
+		/* No request is in flight: end the call now. */
+		if (request->task_timer) {
+			fyai_event_source_remove(request->task_timer);
+			request->task_timer = NULL;
+		}
 		fyai_mcp_call_finish(request, FYAIMCS_CANCELLED,
 			fy_value(request->owner->transient->gb,
 				 "tool error: interrupted"), false);
@@ -6213,6 +6415,9 @@ void fyai_mcp_call_destroy(struct fyai_mcp_call_request *request)
 	fyai_mcp_call_wait_disarm(request);
 	if (request->state == FYAIMCS_INPUT)
 		mcp_elicit_close_for(request->mcp, request);
+	if (request->task_timer)
+		fyai_event_source_remove(request->task_timer);
+	free(request->task_id);
 	jsonrpc_request_destroy(request->req);
 	free(request->request_state);
 	free(request->tool_name);
