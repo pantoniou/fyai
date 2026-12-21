@@ -2915,7 +2915,15 @@ properties:
               description: >-
                 Ask this server for this protocol version, in place of
                 mcp/protocol_version.
+            roots:
+              x-fyai-model: read
+              type: array
+              items: { type: string }
+              description: >-
+                List the directories that this server may see as its roots.
+                The default is the directory that fyai runs in.
             auth_token:
+              x-fyai-model: read
               type: object
               description: >-
                 Name the bearer credential of this server, as mcp/auth_token

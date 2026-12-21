@@ -13,6 +13,7 @@
 
 #include <assert.h>
 #include <ctype.h>
+#include <limits.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
@@ -206,6 +207,7 @@ struct fyai_mcp_ctx {
 	enum mcp_era era;
 	const char *legacy_version;	/* what initialize asks for */
 	bool reprobed;			/* the probe already took a version from -32022 */
+	fy_generic roots;		/* the roots of the configuration, or invalid */
 	char *oauth_resource_metadata;
 	const char *oauth_resource;
 	const char *oauth_issuer;
@@ -1165,7 +1167,7 @@ static fy_generic mcp_client_capabilities(struct fyai_mcp_ctx *mcp,
 	fy_generic events;
 
 	if (!mcp->events_wanted)
-		return fy_map_empty;
+		return fy_mapping(gb, "roots", fy_map_empty);
 	events = fy_mapping(gb, "version", MCP_EVENTS_VERSION,
 			    "credits", (long long)MCP_EVENTS_CREDITS);
 	/*
@@ -1178,7 +1180,7 @@ static fy_generic mcp_client_capabilities(struct fyai_mcp_ctx *mcp,
 	if (mcp->ev.cursor)
 		events = fy_assoc(gb, events, "cursor",
 				  (const char *)mcp->ev.cursor);
-	return fy_mapping(gb, "experimental",
+	return fy_mapping(gb, "roots", fy_map_empty, "experimental",
 			  fy_mapping(gb, MCP_EVENTS_CAP, events));
 }
 
@@ -2027,6 +2029,38 @@ static const struct fyai_evcore_ops mcp_ev_ops = {
 	.answer_line = mcp_ev_answer_line,
 };
 
+/*
+ * The roots of a server: the paths of its configuration, or the directory
+ * that fyai runs in. Each one is a file: URI of the absolute path.
+ */
+static fy_generic mcp_roots(struct fyai_mcp_ctx *mcp,
+			    struct fy_generic_builder *gb)
+{
+	fy_generic list = fy_seq_empty, item;
+	char cwd[PATH_MAX], real[PATH_MAX];
+	const char *path, *base;
+
+	if (fy_is_sequence(mcp->roots)) {
+		fy_foreach(item, mcp->roots) {
+			path = fy_castp(&item, "");
+			if (!realpath(path, real))
+				continue;
+			base = strrchr(real, '/');
+			base = base && base[1] ? base + 1 : real;
+			list = fy_append(gb, list, fy_mapping(gb,
+				"uri", fy_sprintfa("file://%s", real),
+				"name", base));
+		}
+		return list;
+	}
+	if (!getcwd(cwd, sizeof(cwd)))
+		return list;
+	base = strrchr(cwd, '/');
+	base = base && base[1] ? base + 1 : cwd;
+	return fy_sequence(gb, fy_mapping(gb,
+		"uri", fy_sprintfa("file://%s", cwd), "name", base));
+}
+
 /* What a stdio server sends fyai unasked: events, their kinds, and ping. */
 static fy_generic mcp_serve(struct jsonrpc_conn *conn, const char *method,
 			    fy_generic params, fy_generic id, void *userdata,
@@ -2039,6 +2073,8 @@ static fy_generic mcp_serve(struct jsonrpc_conn *conn, const char *method,
 	(void)conn;
 	if (!strcmp(method, "ping"))
 		return fy_map_empty;
+	if (gb && !strcmp(method, "roots/list"))
+		return fy_mapping(gb, "roots", mcp_roots(mcp, gb));
 	if (gb && mcp->events_supported &&
 	    !strcmp(method, "notifications/fyai/event")) {
 		fyai_evcore_receive(&mcp->ev, gb, params);
@@ -3524,7 +3560,7 @@ static fy_generic mcp_request_params_progress(struct fyai_mcp_ctx *mcp,
 	if (!fy_is_mapping(params))
 		params = fy_map_empty;
 	info = fy_mapping(gb, "name", "fyai", "version", VERSION);
-	caps = fy_map_empty;
+	caps = fy_mapping(gb, "roots", fy_map_empty);
 	meta = fy_mapping(gb, MCP_META_VERSION, mcp->protocol_version,
 			  MCP_META_CAPS, caps, MCP_META_CLIENT, info);
 	return fy_assoc(gb, params, "_meta", meta);
@@ -4027,6 +4063,13 @@ static int mcp_create_server(struct fyai_mcp *mc, const char *server_name,
 	mcp->protocol_version = fy_gb_intern_string(mc->cfg->gb,
 						 protocol);
 	mcp->legacy_version = mcp->protocol_version;
+	mcp->roots = fy_get(config, "roots", fy_invalid);
+	fyai_diag_check(mc->diag, fy_is_invalid(mcp->roots) ||
+			fy_is_sequence(mcp->roots), err_out,
+			"MCP server '%s': roots must be a sequence of paths",
+			server_name);
+	mcp->roots = fy_is_sequence(mcp->roots) ?
+		fy_gb_internalize(mc->cfg->gb, mcp->roots) : fy_invalid;
 	protocol = fy_get(config, "protocol", mc->cfg->mcp_protocol);
 	rc = mcp_proto_mode_parse(protocol, &mcp->proto_mode) ? 0 : -1;
 	fyai_diag_check(mc->diag, !rc, err_out,
