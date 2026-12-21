@@ -146,6 +146,9 @@
 
 ### Fixed
 
+- **A persona model went to its provider with the prefix.** A persona model
+  such as `copilot/MODEL` was sent as `copilot/MODEL`, and a provider that
+  offers `MODEL` refused it. The wire id of the offering is now sent.
 - **Bind mounts from a private tmpfs.** A sandbox mount whose source is below
   `/run`, `/tmp` or another private tmpfs failed with the default exchange
   scope. A proposed mount whose target does not exist is now refused.
