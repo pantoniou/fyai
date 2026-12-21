@@ -7,7 +7,8 @@ event type, `note` (a string payload, pushed), and answers events/stream by
 acknowledging it with notifications/events/active. A call of the tool `echo`
 puts three notifications on the stream: a good event, one whose data fails
 the payload schema, and the first one again (a resend). Every request is
-logged to MCP_EVENTS_LOG.
+logged to MCP_EVENTS_LOG. With MCP_EVENTS_DELIVERY set it also declares the
+delivery extension.
 """
 
 import json
@@ -59,8 +60,10 @@ for line in sys.stdin:
         reply(request, {
             "instructions": "EVENTS_INSTRUCTIONS",
             "supportedVersions": ["2026-07-28"],
-            "capabilities": {"tools": {}, "extensions": {
-                META + "events": {"listChanged": False}}},
+            "capabilities": {"tools": {}, "extensions": dict({
+                META + "events": {"listChanged": False}}, **(
+                    {"io.github.pantoniou.fyai/delivery": {}}
+                    if os.environ.get("MCP_EVENTS_DELIVERY") else {}))},
             "_meta": {META + "serverInfo": {"name": "mock-events-std",
                                             "version": "1"}},
         })
