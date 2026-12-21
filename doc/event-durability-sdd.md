@@ -213,6 +213,30 @@ no root holds. It replaces the file `.fyai/sources/NAME.cursor`.
   entry that the session last read or wrote, and a note not stored yet is
   newer.
 
+**After step 9 of `doc/mcp-modern-plan.md`** (plan §9.6). A source of the
+Events extension can have more than one subscription: one per pair of event
+type and arguments. The member `cursor` then maps the name of the source to a
+mapping from the subscription key to its cursor:
+
+```
+store: { ..., cursor: { SOURCE: { KEY: CURSOR } } }
+```
+
+- The key is the event type name when the arguments are `{}`, else the name,
+  `#`, and the first 12 hex digits of SHA-256 of the canonical JSON of the
+  arguments.
+- `fyai_inbox_cursor()` and `fyai_inbox_note_cursor()` take the key.
+- The stored cursor of a key is the cursor of the newest event of that
+  subscription that the published turn holds. When the turn holds no event of
+  it, it is the last heartbeat cursor that fyai saw with no event in flight.
+  An event without a cursor does not move it.
+- fyai gives the cursor back as the `cursor` of the next `events/stream` or
+  `events/poll` of that subscription, and in the attach answer. It sends no
+  acknowledgement.
+- **An old store.** A string value of a source is the cursor of its
+  subscription when the source has exactly one subscription; otherwise it is
+  dropped. The next publish writes the mapping (section 9).
+
 ## 4. Delivery to a member
 
 For a conversation event the owner today sends the text to the member's
@@ -248,6 +272,16 @@ published ack. A delivery is **published** when the fence of its lane has
 passed its seq, and the ack hands back that seq as the cursor. A source that
 needs to hear only one ack (the `fyai/events` extension, with its cursor)
 gets **published**, as today; the cursor moves then.
+
+After step 9 of `doc/mcp-modern-plan.md`, the Events extension has no ack.
+A source that declares the delivery extension (plan §9.10) still hears
+**published**, as the outcome `published` with the stored cursor. For any
+other source the **published** level stays inside fyai. It is the cursor that the publish stores
+(section 3.3), and the source learns it when fyai sends that cursor in the
+next `events/stream` or `events/poll`, or in the attach answer. The source
+keeps its events (or can replay them from a cursor) for as long as it wants
+to resend them; the id ring drops a resend that fyai has. Built-in sources
+and `session send` keep their acks.
 
 If the commit cannot be made (a branch that is not stored yet, or a store
 that refuses the write), the message is still accepted in memory and the
@@ -285,6 +319,10 @@ and the text for the model says so when it is older than a threshold (default
 one minute): `[event 'x/k'] id (received 3 h ago)`. A kind may set `max_age`;
 an older event is dropped at replay, with a trace, and the source is told
 (`dropped`). Section 17 is how it is built, and where it differs from this.
+After step 9 of `doc/mcp-modern-plan.md`, an MCP or attached source is told
+only when it declares the delivery extension (outcome `dropped`, `reason:
+expired`). The cursor still passes the event at
+the next publish, so the source does not send it again.
 
 ## 8. Cost
 
@@ -320,6 +358,12 @@ fences. The members are in the store, which carries what a fyai does not know
 through its publishes and merges, so an older fyai does not lose waiting
 deliveries; it only never replays them. The root version did not change: the
 root carries no checksum that a new member could break (section 13, item 1).
+
+The member `cursor` changes its shape at step 9 of `doc/mcp-modern-plan.md`
+(section 3.3): a string per source becomes a mapping per subscription key. A
+new fyai reads a string as the cursor of the only subscription of the
+source, or drops it when there are several. The offset cursor of a line source
+keeps its meaning, so a line source resumes across the upgrade.
 
 ## 10. Tests
 
@@ -733,6 +777,10 @@ queue before its message reached the member is told so when the message
 joins it. A message of the source `agents` (a `session send`) that expired
 tells its sender through the server: a sender that waits gets a refusal, "the
 message expired: the session took it later than events.max_age allows".
+
+After step 9 of `doc/mcp-modern-plan.md`, an MCP or attached source hears
+of an expired event only through the delivery extension (plan §9.10); the
+`fyai_event_ack` between a member and the owner does not change.
 
 **`fyai inbox`.** `inbox list` has an `AGE` column, how long ago each
 delivery was received. `inbox add` takes `--received TIME`, epoch seconds or a

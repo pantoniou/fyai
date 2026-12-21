@@ -368,6 +368,29 @@ process and the relay is a direct call.
 
 ## 5. Protocol
 
+**Change at step 9 of `doc/mcp-modern-plan.md`** (plan §13.3). The frames of
+this section do not change: `fyai_source_attach`, `fyai_source_mcp`,
+`fyai_source_detach` and `fyai_source_close`. The MCP messages inside
+`fyai_source_mcp` become modern MCP (2026-07-28) with the Events extension
+`io.modelcontextprotocol/events`:
+
+- the owner sends `server/discover`, `events/list`, `events/stream` and
+  `tools/call` for bound actions;
+- the generator answers them and sends `notifications/events/active`,
+  `notifications/events/event`, `notifications/events/heartbeat`,
+  `notifications/events/error` and `notifications/events/terminated` on the
+  stream;
+- the owner stores the cursor when it publishes and gives it back in the
+  next `events/stream`. The acks, credits and `rejected` become the
+  outcomes and credits of the delivery extension
+  (`io.github.pantoniou.fyai/delivery`, plan §9.10), which the library
+  declares;
+- `ping` goes: `sources.NAME.ping` is replaced by `sources.NAME.heartbeat`,
+  which the owner sends as `heartbeatMs`. Silence for three heartbeats
+  detaches the source;
+- the `cursor` of the attach answer becomes a mapping from the subscription
+  key to its cursor (`doc/event-durability-sdd.md`, section 3.3).
+
 ### 5.1 Connection
 
 The generator opens the socket of the server and sends the frames that every
@@ -402,24 +425,26 @@ owner answers in one of three ways:
 ### 5.2 Envelope
 
 After the attach the generator and the owner speak MCP JSON-RPC, each message
-in an envelope that the server relays by request id, as it relays
-`fyai_conv_mcp`:
+in a plain frame that the server relays, as it relays `fyai_conv_send` and
+`fyai_event_ack` (section 1.1). The frame is not a control request, because
+an MCP message has its own ids. The server names the source from the accepted
+attach, whatever a frame says.
 
 ```json
-{"type":"control_request","request_id":"fyai-source-7","request":{
-  "subtype":"fyai_source_mcp","name":"slack",
-  "message":{"jsonrpc":"2.0","method":"notifications/fyai/event",
-             "params":{"kind":"message","id":"...","data":{}}}}}
+{"type":"fyai_source_mcp","name":"slack",
+ "message":{"jsonrpc":"2.0","method":"notifications/events/event",
+            "params":{"eventId":"...","name":"message",
+                      "timestamp":"2026-12-21T10:00:00Z","data":{},
+                      "cursor":"...",
+                      "_meta":{"io.modelcontextprotocol/subscriptionId":3}}}}
 ```
 
-Both directions use it. The generator sends `initialize`'s answer,
-`fyai/events/list` answers, `notifications/fyai/event`,
-`notifications/fyai/events/list_changed` and `ping` answers. The owner sends
-`initialize`, `fyai/events/list`, `ping`, `notifications/fyai/ack`
-(including `rejected`, `dropped`, `answered` and the new `branch`), and
-`tools/call` for bound actions, the replies of the model. A started MCP
-source and an attached one are therefore the same conversation in the same
-words.
+Both directions use it. The generator sends the answers of
+`server/discover` and `events/list`, and the notifications of each
+`events/stream`. The owner sends `server/discover`, `events/list`,
+`events/stream`, `notifications/cancelled` to end a stream, and `tools/call`
+for bound actions, the replies of the model. A started MCP source and an
+attached one are therefore the same conversation in the same words.
 
 ### 5.3 Sequence
 
@@ -431,14 +456,18 @@ sequenceDiagram
     G->>S: fyai_hello, (authenticate)
     G->>S: fyai_source_attach name=slack
     S->>O: attach request (peer id)
-    O-->>S: accepted + capabilities, cursor
+    O-->>S: accepted + branch, cursors per subscription key
     S-->>G: accepted
-    O->>G: initialize / fyai/events/list (via S)
-    G-->>O: kinds
-    G->>O: notifications/fyai/event
-    O->>G: notifications/fyai/ack (cursor, credits, branch)
+    O->>G: server/discover / events/list (via S)
+    G-->>O: capabilities, event types
+    O->>G: events/stream name, arguments, cursor, heartbeatMs
+    G->>O: notifications/events/active
+    G->>O: notifications/events/event (replay after cursor, then live)
+    G->>O: notifications/events/heartbeat (cursor)
     O->>G: tools/call reply(...) (bound action)
     G-->>O: result
+    Note over O: publish stores the cursor
+    O->>G: notifications/io.github.pantoniou.fyai/outcome published (cursor, credits, branch)
     G--xS: connection closes
     S->>O: source detached
 ```
@@ -529,6 +558,10 @@ sources:
   trust ceiling of its token, or `anyone` on a socket.
 - `fyai --listen-sources PATH` opens a socket for a session that runs without
   a server (section 4).
+- At step 9 of `doc/mcp-modern-plan.md`, the key `ping` of an entry is
+  replaced by `heartbeat` (seconds, default 30): the owner sends it as
+  `heartbeatMs` of `events/stream`. A configuration that still has `ping`
+  gets an error that names the new key.
 
 ## 10. The client library
 
@@ -546,6 +579,21 @@ first because the Slack source is Python, does:
 
 The MCP server of a started source and an attached generator then differ in a
 line of setup, and a source can run either way from the same code.
+
+`python/fyai_source.py`
+speaks the Events extension:
+
+- it answers `server/discover`, `events/list` and `events/stream`;
+- `send(kind, id, data, cursor=None)` keeps its signature;
+- it keeps a replay ring of the last `history` events (default 1024). An
+  `events/stream` with a cursor replays the events after it; a cursor older
+  than the ring gives `truncated: true`;
+- it declares the delivery extension with `credits: true`. An event leaves
+  the ring at its terminal outcome, or when a stream cursor passes it, and
+  it is sent only while the subscription has credit;
+- `QueueFull` is raised when the ring is full of events with no terminal
+  outcome;
+- the `Ack` class becomes `Outcome`, and `on_ack` becomes `on_outcome`.
 
 ## 11. Over HTTP
 
@@ -581,6 +629,10 @@ Hermetic, with a mock generator over a socket pair:
 4. The Python client library, and the Slack source moved to it (the file
    that `fyai/slack-source.py` is today). Built, section 1.3.
 5. HTTPS, tokens, the trust ceiling, `fyai source token`.
+6. The inner MCP messages move to the Events extension, `ping` to
+   `heartbeat`, and the attach cursor to a mapping per subscription key, with
+   the library and the mocks (`tests/mock/mock_attach_*.py`). This is step 9
+   of `doc/mcp-modern-plan.md`.
 
 ## 14. Open questions
 

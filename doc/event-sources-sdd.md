@@ -5,6 +5,10 @@
 Design, in part implemented. It builds on `doc/events.md` and closes its
 gaps "Structured events" and "Other event sources".
 
+**The wire.** `doc/mcp-modern-plan.md` is the authority for the wire. A
+source is an MCP server with the standard Events extension
+`io.modelcontextprotocol/events` (SEP-3415) on MCP 2026-07-28.
+
 Implemented:
 
 - The wire of the extension for stdio servers and for servers over HTTP
@@ -72,188 +76,212 @@ routes it: to rules, to a small decision model, or to the agent.
 
 ## Choice: an MCP extension, not a new protocol
 
-A source is an MCP server that declares the capability
-`experimental["fyai/events"]`.
+A source is an MCP server that offers the standard Events extension,
+`io.modelcontextprotocol/events` (SEP-3415, Beta), on MCP revision
+2026-07-28. The extension needs that revision. The kind fields that only fyai
+uses (principal, conversation, actions, render, and so on) travel in
+`_meta["io.github.pantoniou.fyai/kind"]` of each event type, and the
+configuration `mcp/servers/NAME/events/kinds/TYPE` adds or overrides them, so
+a third-party server needs no fyai field.
 
 Reasons:
 
 - The MCP client already spawns, sandboxes, restarts and tears down stdio
   servers, speaks HTTP, and does OAuth (`src/mcp/fyai_mcp.c`).
-- `jsonrpc_conn_serve()` (`src/net/fyai_jsonrpc.h`) already serves inbound
-  requests and notifications. The MCP client does not use it yet.
 - A source needs actions (post a reply, add a reaction). Those are MCP tools.
   One process, one config entry, one handshake.
-- The same server keeps working as a plain MCP server in another harness:
-  a client that does not offer the capability gets the tools and no events.
+- The extension is standard. A source written for fyai works in other
+  clients (Claude Code has a client behind a flag), and fyai can use sources
+  written for them. A client that does not offer the extension gets the
+  tools and no events.
 
 The wire is newline-framed JSON on stdio, as MCP stdio is. A program that is
 not an MCP server is wrapped by a line source (see "Line sources").
 
 A standalone protocol would duplicate spawn, sandbox, auth and tool plumbing
-for no gain in expressiveness. The extension keeps every fyai-specific
-method under `fyai/`.
+for no gain in expressiveness. fyai adds no method of its own: only `_meta`
+keys under `io.github.pantoniou.fyai/`.
 
 Only the wire is the extension. Routing, trust, decisions, compaction and
 archives are policy of the client, held in fyai's config and applied to the
 stored records. A source knows nothing of them.
 
+Claude Code channels (`experimental["claude/channel"]`) are accepted too,
+through an adapter: a legacy-era server with that capability is a source with
+one event type, `channel` (plan §10).
+
 ### Why not resource subscriptions
 
 MCP has `resources/subscribe` and `notifications/resources/updated`. The
 notification carries no data, only a URI, so each event costs a
-`resources/read` round trip. It has no event identity, no cursor and no flow
-control, and a resource has no schema. The extension adds exactly those.
+`resources/read` round trip. It has no event identity, no cursor and no
+schema. The Events extension has them.
 
-## Handshake
+## Negotiation
 
-The handshake mirrors the tools of MCP: the capability says that the server
-has event kinds, and a list method returns them.
+There is no handshake in 2026-07-28 (plan §4.1, §9.1). For a server entry
+with `events` on, fyai puts `"io.modelcontextprotocol/events": {}` in
+`extensions` of the client capabilities that every request carries in
+`_meta`. The server is a source when its `server/discover` result has
+`capabilities.extensions["io.modelcontextprotocol/events"]`; with
+`listChanged: true` its list of event types can change. Otherwise the server
+is a tool server only, fyai warns "NAME offers no events", and it sends no
+`events/*` request to it. A legacy-era server gets the same warning, unless
+it is a channel.
 
-fyai offers the capability in `initialize`:
+## Event types
 
-```json
-{"method": "initialize", "params": {
-  "protocolVersion": "2025-06-18",
-  "clientInfo": {"name": "fyai", "version": "0.5.2"},
-  "capabilities": {"experimental": {"fyai/events": {
-    "version": 1,
-    "cursor": "1700000000.000100",
-    "credits": 16
-  }}}
-}}
-```
-
-- `cursor`: the last position fyai acknowledged for this source, from the
-  arena. Absent on the first start. The source resumes after it.
-- `credits`: how many unacknowledged events the source may send.
-
-The source answers that it has events, and whether the list can change:
+fyai lists the event types with `events/list`, paginated with `cursor` and
+`nextCursor` (plan §9.2). One entry:
 
 ```json
-{"capabilities": {"tools": {}, "experimental": {"fyai/events": {
-  "version": 1,
-  "listChanged": true,
-  "health": true
-}}}}
+{"name": "message",
+ "description": "A Slack message addressed to the bot",
+ "delivery": ["push", "poll"],
+ "inputSchema": {"type": "object", "properties": {}},
+ "payloadSchema": {"type": "object", "required": ["user", "channel", "ts", "text"],
+   "properties": {"user": {"type": "string"}, "channel": {"type": "string"},
+                  "ts": {"type": "string"}, "thread_ts": {"type": "string"},
+                  "text": {"type": "string", "maxLength": 40000}}},
+ "_meta": {"io.github.pantoniou.fyai/kind": {
+   "principal": "/user",
+   "conversation": ["/channel", "/thread_ts"],
+   "actions": {"reply": {"bind": {"channel": "/channel", "thread_ts": "/ts"}},
+               "react": {"bind": {"channel": "/channel", "ts": "/ts"}}}}}}
 ```
 
-After `notifications/initialized`, fyai asks for the kinds with
-`fyai/events/list`, paginated as `tools/list` is:
+An event type is a kind of the event core. Its `name` follows the rule of a
+kind name and may also contain `.` (`email.received`). fyai receives
+`notifications/events/list_changed` on its `subscriptions/listen` stream
+(`eventsListChanged: true`), lists again, stops the subscriptions whose type
+went, and starts the ones that the configuration now selects.
 
-```json
-{"kinds": [
-    {
-      "name": "message",
-      "description": "A Slack message addressed to the bot",
-      "schema": {
-        "type": "object",
-        "required": ["user", "channel", "ts", "text"],
-        "properties": {
-          "user": {"type": "string"},
-          "channel": {"type": "string"},
-          "channel_type": {"enum": ["im", "channel", "group"]},
-          "ts": {"type": "string"},
-          "thread_ts": {"type": "string"},
-          "text": {"type": "string", "maxLength": 40000}
-        }
-      },
-      "principal": "/user",
-      "conversation": ["/channel", "/thread_ts"],
-      "summary": "{user} in {channel}: {text}",
-      "actions": {
-        "reply": {"bind": {"channel": "/channel", "thread_ts": "/ts"}},
-        "react": {"bind": {"channel": "/channel", "ts": "/ts"}}
-      }
-    }
-  ],
-  "nextCursor": null
-}
-```
-
-A source with `listChanged` sends `notifications/fyai/events/list_changed`
-when it adds or removes a kind, and fyai lists again. A source sends no event
-before fyai has listed the kinds; fyai rejects an event of a kind it has not
-listed. A source that serves many channels can so add a kind per channel at
-run time, and the `initialize` reply stays small.
-
-Per kind:
+Per kind. `payloadSchema`, `inputSchema` and `delivery` come from the event
+type. The other keys come from `_meta["io.github.pantoniou.fyai/kind"]`,
+merged with `mcp/servers/NAME/events/kinds/TYPE`; the configuration wins, key
+by key.
 
 | Key | Meaning |
 |---|---|
-| `schema` | JSON Schema of `data`. Checked with `fyai_schema_validate()`. |
+| `payloadSchema` | JSON Schema of `data`. Checked with `fyai_schema_validate()`. Absent is `true`. |
+| `inputSchema` | JSON Schema of the arguments of a subscription. |
+| `delivery` | The delivery modes the type offers: `push`, `poll` (and `webhook`, which fyai does not use). |
 | `principal` | JSON Pointer to who caused the event. Config maps it to a trust level. |
 | `conversation` | Pointers whose values together name the conversation the event belongs to. Used for routing and for threads. |
-| `summary` | A template for the card and for a one-line view of the event. |
 | `render` | How the transcript draws the data of the event: see "How the user sees an event". |
 | `durable` | Whether the event is committed to the inbox on accept; see "Conversations". Built-in kinds only. |
 | `stale` | Seconds after which an event that waited says so to the model, `(received 3 h ago)`. Overrides `events.stale` (default 60); 0 never says it. |
-| `max_age` | Seconds after which an event that waited is not delivered; the source is told `dropped` with the reason `expired`. Overrides `events.max_age` (default none). |
+| `max_age` | Seconds after which an event that waited is not delivered. Overrides `events.max_age` (default none). A source with the delivery extension is told `dropped` with `reason: expired`. |
 | `actions` | Tools of this server that answer this kind, with arguments bound from the event. |
 
 A kind schema is a contract. fyai rejects a server whose schema uses a keyword
-the validator does not support, at the handshake, not at the first event.
+the validator does not support, when it lists the types, not at the first event.
+
+**Order across types** (plan §9.9). Only the events of one subscription
+keep their order on every transport. Events of different types can change
+order over HTTP, in `poll` delivery, when one subscription falls behind,
+and at a replay. So events that depend on each other (a message, its
+edits, its reactions) go in one type with a discriminator field, such as
+`slack.event` with `type: message|edit|reaction`. fyai also sorts the
+events of one source that go into one turn by `timestamp`, then by arrival.
+
+## Subscriptions
+
+A subscription is one pair of event type and arguments (plan §9.3). Its key
+is the type name when the arguments are `{}`, else the name, `#`, and the
+first 12 hex digits of SHA-256 of the canonical JSON of the arguments.
+
+- `events: true` subscribes with `arguments: {}` to each type whose
+  `inputSchema` accepts `{}`. Other types are listed and not subscribed.
+- `events: {subscribe: [{name, arguments}]}` subscribes to exactly these.
+- `events/delivery` is `auto` (push if the type offers it, else poll),
+  `push` or `poll`.
 
 ## Events
 
-The source sends a notification:
+**Push** (plan §9.4). fyai sends one long-lived request per subscription:
+`events/stream {name, arguments, cursor, maxAgeMs?, heartbeatMs}`. `cursor`
+is the stored cursor of the subscription key, or `null` on the first start.
+The server answers with notifications that carry
+`_meta["io.modelcontextprotocol/subscriptionId"]`, the id of the request:
+
+| Notification | fyai |
+|---|---|
+| `notifications/events/active {cursor, truncated, heartbeatMs}` | The subscription is live. `truncated: true` warns that events were lost. |
+| `notifications/events/event` | The event, below. |
+| `notifications/events/heartbeat {cursor}` | Restarts the silence timer; with no event in flight the cursor is kept for the next publish. |
+| `notifications/events/error` | A warning; the stream stays. |
+| `notifications/events/terminated` | The stream ended; fyai sends it again after the stream backoff. |
+
+An event:
 
 ```json
-{"method": "notifications/fyai/event", "params": {
-  "kind": "message",
-  "id": "C0123ABCD/1700000000.000100",
+{"method": "notifications/events/event", "params": {
+  "eventId": "C0123ABCD/1700000000.000100",
+  "name": "message",
+  "timestamp": "2026-01-01T00:00:00Z",
+  "data": {"user": "U0OWNER", "channel": "C0123ABCD", "ts": "...", "text": "..."},
   "cursor": "1700000000.000100",
-  "time": "2026-01-01T00:00:00Z",
-  "data": {"user": "U0OWNER", "channel": "C0123ABCD", "ts": "...", "text": "..."}
-}}
+  "_meta": {"io.modelcontextprotocol/subscriptionId": 7}}}
 ```
 
-- `id` is unique within the source. fyai drops an id it already stored, so a
-  resend after a crash is harmless.
+- `eventId` is the core `id`, with the same rules. It is unique within the
+  source. fyai drops an id it already stored, so a resend after a crash is
+  harmless.
+- `name` is the kind. `timestamp` is the record `time`; `stale` and
+  `max_age` count from it, capped at the receive time.
 - `cursor` is opaque to fyai. It is stored and given back.
-- An event that fails its schema is not delivered. fyai answers
-  `notifications/fyai/rejected` with the id and the problems, and shows a
-  diagnostic. The source author sees the mistake at once.
+- `_meta["io.github.pantoniou.fyai/decision"]` is the decision of
+  `fyai source decide`.
+- An event that fails its schema is not delivered. fyai counts it
+  `rejected` and shows a diagnostic. A source with the delivery extension
+  gets the outcome `rejected` with the problems.
 
-### Over HTTP, as built
+Over HTTP, an `events/stream` is a POST whose answer is a stream of
+server-sent events, read as the messages come (plan §7.1). There is no GET
+stream, no session id and no `Last-Event-ID`: a stream that breaks is sent
+again with the stored cursor.
 
-A server over streamable HTTP sends its events as MCP sends any message of
-its own: on the stream of server-sent events that the client opens with a
-GET, or within the stream that answers a POST.
+**Poll** (plan §9.5). `events/poll {name, arguments, cursor, maxEvents}`
+returns `{events, cursor, truncated, hasMore, nextPollMs}`. The next poll is
+at `nextPollMs`, clamped to 1 s to 5 min, or at once when `hasMore` is true.
 
-- fyai opens the GET stream (`Accept: text/event-stream`, with the session
-  id) once the kinds are listed, so no event comes before its kind is known.
-- The stream is served as stdio is: events, `list_changed`, and requests
-  such as `ping`, whose answers go back as POSTs. Rejections and
-  acknowledgements are POSTs too.
-- An answer that is a stream of events is read whole: the messages before
-  the answer are served in order, then the answer is the result.
-- A stream that ends opens again: after 100 ms when it delivered messages,
-  else after a wait from 500 ms that doubles up to 30 s, or after the
-  `retry` that the server set. It sends `Last-Event-ID` with the last id it
-  saw, so a server that keeps its events can resume after it; the ack by
-  cursor stays what fyai relies on.
-- A server that refuses the stream (405, 404, 401 or 403) is shown with a
-  warning and the state `no-events`; its tools go on.
+## Cursor and flow control
 
-## Acknowledgement and flow control
-
-fyai sends `notifications/fyai/ack {cursor, credits}` when the turn that holds
-the event is published to the arena, not when the event arrives. A crash
-before the publish resends the event on the next start; the id makes the
+The Events extension has no ack. fyai stores the cursor of each subscription key
+in the branch store when the turn that holds the event is published
+(`doc/event-durability-sdd.md`, section 3.3; plan §9.6), and gives it back in
+the next `events/stream` or `events/poll`. A crash before the publish makes
+the source send the event again from the stored cursor; the id makes the
 resend harmless. Delivery is at least once, and the record is stored once.
 
-`credits` replaces the 200-event cap. A source with no credit holds its
-events; it does not drop them. A feed that floods only fills its own buffer.
-fyai grants credit as it consumes, and grants none to a source that is
-paused (`/source pause NAME`).
+A window replaces credits: `events/window` (default 16) bounds the events of
+a subscription that are received and not yet published. When a push
+subscription reaches it, fyai cancels the stream and sends it again with the
+stored cursor once the window is half empty; the id ring drops what it has.
+A poll asks for at most the room of the window and is not sent while the
+window is full. `/source pause NAME` cancels the streams or stops the poll
+timer; `resume` starts them again.
+
+**The delivery extension** (plan §9.10). A source that declares
+`io.github.pantoniou.fyai/delivery` gets back the outcome of each event:
+the notification `notifications/io.github.pantoniou.fyai/outcome` with
+`published` (with the stored `cursor` and the conversation `branch`),
+`answered`, `dropped` (`reason`: `route`, `decider`, `expired`), `rejected`
+(with `problems`) or `duplicate`. Such a source keeps an event until its
+terminal outcome, so it is kept until fyai stored it. With `credits: true`
+it also paces itself with credits, and the window causes no replay. Our
+own sources declare it; a standard server never sees it.
 
 ## Health
 
-With `health`, fyai sends `ping` (an MCP method) on an interval. The source
-answers only when it is healthy: a Slack source answers when its socket to
-Slack is up. No answer, or the process ends, puts the source in `down`, shows
-it in the status line, and restarts it with backoff. This replaces `pgrep`
-and `{"bridge":"DOWN"}`.
+The heartbeat is the health (plan §9.4). fyai asks for `heartbeatMs`
+(`events/heartbeat`, default 30 s) in `events/stream`, and the server sends
+`notifications/events/heartbeat` while it is healthy: a Slack source sends it
+while its socket to Slack is up. No message for 3 × `heartbeatMs` puts the
+subscription down. A source over stdio is restarted with backoff; over HTTP
+or a tunnel the stream is sent again. This replaces `ping`, `pgrep` and
+`{"bridge":"DOWN"}`.
 
 **Restart, as built.** A configured source over stdio whose connection
 closes (its process ended, or it broke the protocol) starts again: after
@@ -266,7 +294,8 @@ taken; the ids that fyai saw drop a resend of what was. Events waiting
 for a decision are dropped, as the source sends them again. Its tools go
 until it is up, then come back. A source that `source_start` started is
 not restarted, nor is a source over HTTP, whose stream opens again by
-itself. `ping` on an interval is not built yet.
+itself. `ping` on an interval is not built; the heartbeat of plan step 9
+takes its place.
 
 ## Lifetime
 
@@ -983,6 +1012,9 @@ sequenceDiagram
 
 ## Requests from the source
 
+**Cancelled.** MCP 2026-07-28 deprecates sampling (SEP-2577), and fyai does
+not offer it (`doc/mcp-modern-plan.md` §1). The text below is kept as a record.
+
 A source can ask fyai for a decision with MCP sampling: `sampling/createMessage`
 with `tools` and `toolChoice`. fyai answers with the decision model of the
 source's config, under its cost cap, or asks the user when the config says
@@ -1315,9 +1347,9 @@ sources:
     schema: {type: string}
 ```
 
-fyai wraps it: each line is a record, there is no cursor, and credits pause
-reading the pipe. `monitor` becomes a model-started line source with the time
-limit it has now.
+fyai wraps it: each line is a record, there is no cursor, and a full output
+buffer pauses reading the pipe. `monitor` becomes a model-started line
+source with the time limit it has now.
 
 **As built.** A line source is an entry of `mcp/servers` with `lines`:
 
@@ -1339,12 +1371,17 @@ and `route` apply as to any source, and it starts again when it goes
 down. An inline schema goes to the verb as `--schema-json`. `monitor` is
 left as it is.
 
+`cursor_file` is removed: fyai stores the
+cursor in the branch store and gives it to the verb in `events/stream`
+(`doc/mcp-modern-plan.md` §13.2, §14).
+
 ## Verbs: adapters that are sources
 
 The line wrapper and the decision step are useful outside a session, so each
-is also a verb. Each verb is itself an `fyai/events` MCP server on stdio, so
-the verbs compose, a config entry can name them as a `command`, and another
-harness can run them.
+is also a verb. Each verb is itself an MCP server on stdio with the Events
+extension, so the verbs compose, a config entry can name them as a
+`command`, and another harness can run them. Both use the shared server
+module `src/mcp/fyai_mcp_server.c` (plan §13.1 and §13.2).
 
 ### `fyai source lines`
 
@@ -1352,23 +1389,29 @@ harness can run them.
 fyai source lines [--kind NAME] [--json] [--schema FILE] -- COMMAND...
 ```
 
-Runs COMMAND and serves its lines as events of one kind. With `--json` each
-line is parsed as JSON and checked against `--schema`; a line that fails is
-rejected, not passed on. With `--cursor-file FILE` it keeps an offset for a
-command that reads a file, so the watcher script of "Problem" becomes:
+Runs COMMAND and serves its lines as events of one type, `--kind` (default
+`line`), with `delivery: ["push", "poll"]`, `payloadSchema` from `--schema`
+or `--schema-json` (else `{type: string}`), and an `inputSchema` with no
+properties. With `--json` each line is parsed as JSON and checked against
+the schema; a line that fails is not passed on. The watcher script of
+"Problem" becomes:
 
 ```sh
 fyai source lines --json --schema slack-message.json \
-    --cursor-file inbox.offset -- tail -c +0 -F inbox.jsonl
+    -- tail -c +0 -F inbox.jsonl
 ```
 
 The cursor is a byte offset in the output of the command: the end of the
-last line that fyai acknowledged. A run skips that much output, so the
-command must print the same bytes from the start each time, as `cat` or
-`tail -c +0 -F` of an append-only file does. The id of an event is
-`line-OFFSET`, the offset of its line, so a resend has the same id. The
-command starts when fyai lists the kinds. Its end is reported as an MCP
-`notifications/message`, and the server stays until fyai goes.
+last line that fyai stored. fyai gives it in `events/stream`, and the verb
+skips that much output, so the command must print the same bytes from the
+start each time, as `cat` or `tail -c +0 -F` of an append-only file does.
+`--cursor-file` is removed. The id of an event is `line-OFFSET`, the offset
+of its line, so a resend has the same id. `events/poll` serves at most
+`maxEvents` lines. While more than 64 KiB wait to go to the client, the verb
+stops reading the pipe of the command; this replaces credits. The command
+starts when fyai lists the types. Its end is
+`notifications/events/terminated {reason}` on each stream, and the server
+stays until fyai goes.
 
 The config form `lines:` in "Line sources" is this verb, started in process.
 
@@ -1378,13 +1421,14 @@ The config form `lines:` in "Line sources" is this verb, started in process.
 fyai source decide --decider triage [--model MODEL] -- SOURCE-COMMAND...
 ```
 
-A proxy: it runs a source and passes everything between it and the client
-as it is, but for its events. Each event goes, in order, to one long-lived
-`fyai decide` child as `{kind, id, data}`. A `drop` is acknowledged
-upstream with its credit and `dropped: true`, and not passed on. Any other
-decision is passed on with `decision: {decider, decision, arguments}` beside
-`data`; fyai shows it after the data. An event whose decision fails, or
-that comes when the decider is gone, is passed on as it came.
+A proxy: it runs a modern source and passes everything between it and the
+client as it is, but for `notifications/events/event`. Each event goes, in
+order, to one long-lived `fyai decide` child as `{kind, id, data}`. A `drop`
+is swallowed: it is not passed on, and nothing is sent upstream. Any other
+decision is passed on with
+`_meta["io.github.pantoniou.fyai/decision"] = {decider, decision, arguments}`;
+fyai shows it after the data. An event whose decision fails, or that comes
+when the decider is gone, is passed on as it came.
 
 As built, the proxy calls no tool of the source for an action decision, and
 adds no `decision` kind: a route of fyai with `decide:` does both jobs inside
@@ -1502,14 +1546,21 @@ A `slack-source.py` replaces the bot, the watcher and the reply script of
 "Problem":
 
 ```python
-# Sketch: an MCP server with the fyai/events capability.
-# - initialize: read cursor, answer with 'health'.
-# - fyai/events/list: the 'message' kind.
-# - Socket Mode handler: filter as now, append to inbox.jsonl, and send
-#   notifications/fyai/event while credits > 0.
-# - notifications/fyai/ack: save the cursor, trim inbox.jsonl, add credits,
-#   swap the :eyes: reaction for :white_check_mark: when the agent answered.
-# - ping: answer only while the Socket Mode connection is up.
+# Sketch: an MCP 2026-07-28 server with io.modelcontextprotocol/events.
+# - server/discover: capabilities tools and
+#   extensions["io.modelcontextprotocol/events"].
+# - events/list: the 'message' type, delivery push, its payloadSchema, and
+#   _meta["io.github.pantoniou.fyai/kind"] with principal, conversation
+#   and actions.
+# - Socket Mode handler: filter as now, append to inbox.jsonl.
+# - events/stream {cursor}: send notifications/events/active, replay the
+#   lines of inbox.jsonl after the cursor, then send new ones as they come.
+# - notifications/events/heartbeat: send only while the Socket Mode
+#   connection is up; the cursor in it lets the source trim inbox.jsonl.
+# - declare io.github.pantoniou.fyai/delivery with credits: true.
+#   notifications/io.github.pantoniou.fyai/outcome: on published, trim
+#   inbox.jsonl to the cursor; on answered, swap the :eyes: reaction for
+#   :white_check_mark:; on dropped, mark the message as skipped.
 # - tools: reply(channel, thread_ts, text), react(channel, ts, name).
 ```
 
@@ -1520,7 +1571,7 @@ polling for liveness, and the token loading in every reply go away.
 ## Work, in order
 
 1. Record type in the event queue; text events become records of source
-   `fyai`. Cards render `summary`.
+   `fyai`.
 2. MCP client: offer `fyai/events`, serve inbound notifications through
    `jsonrpc_conn_serve()`, `fyai/events/list` and `list_changed`, validate
    kind schemas at listing and data per event, `rejected`, `ack` on publish,
@@ -1537,11 +1588,16 @@ polling for liveness, and the token loading in every reply go away.
 8. Automatic compaction that keeps open records; record archive and stubs.
 9. `source_start` (built).
 10. Branch per conversation, with idle close.
-11. Sampling requests from a source.
+11. The wire moves from `fyai/events` to the Events extension on MCP
+    2026-07-28, with the heartbeat as health and the cursor per
+    subscription key (`doc/mcp-modern-plan.md` step 9), and Claude Code
+    channel servers become sources (plan step 10). This replaced the old
+    item 11, sampling requests from a source, which is cancelled.
 12. GC beside a live session; durable hosting in `serve` or the fleet.
 
 State: 1 to 7 and 9 are built, and 2 but for `ping` on an interval
-(restart is built). Of 10, idle sessions follow their branch, and the
+(restart is built; the heartbeat of item 11 takes the place of `ping`). Of
+10, idle sessions follow their branch, and the
 conversation key, the route, the template branch and the workers are built in
 the project server, with the source in the owner session; idle close by
 `idle_branch` and views are next. 8, 11 and 12 are not started. Of 12, the
@@ -1551,7 +1607,8 @@ live server is not built.
 Gaps of what is built:
 
 - Health: no `ping` on an interval, so a source that hangs with its pipe
-  open is not found down.
+  open is not found down. Plan step 9 closes it: a subscription with no
+  message for 3 × `heartbeatMs` is down, and a stdio source restarts.
 - Records of events with bound actions live in memory, 64 per source: a
   restart of fyai forgets them ("Records").
 - `fyai source decide` calls no action of the source for a decision (see
@@ -1582,9 +1639,9 @@ the style of the existing MCP test servers.
 
 - Should the proxy act on decisions, and by default or only with `--act`?
   See "Actions in the proxy" above.
-- Ack on publish costs a resend after a crash between delivery and publish.
-  Is at least once with dedup by id acceptable everywhere, or does a kind
-  need "at most once"?
+- Resolved: delivery stays at least once with dedup by id. The cursor stored
+  on publish costs a resend after a crash between delivery and publish, and
+  the id ring drops it. The Events extension gives the same guarantee.
 - `/clear` of the session does not touch the conversation branches: they
   are found by name, and each is cleared on its own.
 - Should a source be able to declare its route defaults (a suggested
@@ -1595,6 +1652,6 @@ the style of the existing MCP test servers.
   (`doc/textual-export-format.md`) in segments?
 - Should automatic compaction exist for every session, or only for a session
   with sources?
-- Accept Claude Code channel servers (an MCP server that pushes untyped
-  messages with a channel notification) as untyped sources, so they work
-  in fyai unchanged? Check the current shape of that extension first.
+- Resolved: Claude Code channel servers are accepted through an adapter, as
+  sources with one event type, `channel`, on the legacy era
+  (`doc/mcp-modern-plan.md` §10).

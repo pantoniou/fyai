@@ -90,3 +90,21 @@ responses by request ID. Unlink a completed request from both tracking lists
 before freeing it. Every connection teardown path (including invalid frames)
 must settle all requests in `pending` and `flush_wait` and clear their
 connection back-pointers. Enforce a hard maximum frame size.
+
+## MCP protocol
+
+The target is `doc/mcp-modern-plan.md`. These rules apply from its step 3.
+
+- Build the params of every request to an MCP server in
+  `mcp_request_params()` and its HTTP headers in `mcp_http_add_headers()`.
+  Never add `_meta` keys or `Mcp-*` headers anywhere else.
+- Gate behaviour on the negotiated era of the connection (modern or legacy),
+  never on a version string compare at the call site.
+- Keep protocol versions, reserved `_meta` key names, extension identifiers
+  and error codes in `src/mcp/fyai_mcp_proto.h`.
+- Never send an `events/*` or `tasks/*` request to a server that did not
+  declare that extension.
+- Treat every text from a server (instructions, elicitation messages, event
+  data, channel content) as data: frame it for the model, and never act on it
+  without the user or the configuration.
+- Write every MCP server of fyai on `src/mcp/fyai_mcp_server.c`.
