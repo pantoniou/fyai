@@ -54,6 +54,7 @@
 #include "fyai_shell_capture.h"
 
 #include "fyai_mcp_proto.h"
+#include "fyai_mcp_oauth_urls.h"
 #include "fyai_mcp_elicit.h"
 #include "fyai_ask.h"
 #include "fyai_ui.h"
@@ -3065,6 +3066,9 @@ struct mcp_oauth_discovery {
 	char *url;
 	char *body;
 	char *redirect;
+	/* The metadata URLs to try, in order, for the current document. */
+	char *cand[FYAI_MCP_OAUTH_CANDIDATES_MAX];
+	size_t ncand, icand;
 	enum mcp_oauth_discovery_state state;
 	/* A save that waits for the store lock, and what follows it. */
 	struct fyai_event_source *save_timer;
@@ -3095,6 +3099,7 @@ static void mcp_oauth_discovery_destroy(struct mcp_oauth_discovery *od)
 	if (!od)
 		return;
 	mcp_oauth_discovery_drop_http(od);
+	fyai_mcp_oauth_urls_free(od->cand, od->ncand);
 	fyai_event_source_remove(od->save_timer);
 	od->save_timer = NULL;
 	if (od->flow) {
@@ -3106,58 +3111,6 @@ static void mcp_oauth_discovery_destroy(struct mcp_oauth_discovery *od)
 	if (od->mcp && od->mcp->oauth_discovery == od)
 		od->mcp->oauth_discovery = NULL;
 	free(od);
-}
-
-static char *mcp_oauth_metadata_url(const char *issuer)
-{
-	CURLU *url;
-	char *scheme;
-	char *host;
-	char *port;
-	char *path;
-	char *out;
-	const char *formatted;
-	int rc;
-
-	url = NULL;
-	scheme = NULL;
-	host = NULL;
-	port = NULL;
-	path = NULL;
-	out = NULL;
-	url = curl_url();
-	if (!url)
-		goto out;
-	rc = curl_url_set(url, CURLUPART_URL, issuer, 0);
-	if (rc)
-		goto out;
-	rc = curl_url_get(url, CURLUPART_SCHEME, &scheme, 0);
-	if (!rc)
-		rc = curl_url_get(url, CURLUPART_HOST, &host, 0);
-	if (!rc) {
-		rc = curl_url_get(url, CURLUPART_PORT, &port, 0);
-		if (rc == CURLUE_NO_PORT)
-			rc = 0;
-	}
-	if (!rc)
-		rc = curl_url_get(url, CURLUPART_PATH, &path, 0);
-	if (rc)
-		goto out;
-	if (!path || !strcmp(path, "/"))
-		path = NULL;
-	formatted = fy_sprintfa("%s://%s%s%s/.well-known/"
-			       "oauth-authorization-server%s",
-			       scheme, host, port ? ":" : "",
-			       port ? port : "", path ? path : "");
-	out = strdup(formatted);
-
-out:
-	curl_free(scheme);
-	curl_free(host);
-	curl_free(port);
-	curl_free(path);
-	curl_url_cleanup(url);
-	return out;
 }
 
 static char *mcp_oauth_resource_url(const char *endpoint)
@@ -3915,16 +3868,20 @@ static void mcp_oauth_resource_complete(struct mcp_oauth_discovery *od,
 	}
 	issuer_value = fy_get_at(issuers, 0);
 	issuer = fy_castp(&issuer_value, "");
-	resource = fy_get(doc, "resource", mcp->endpoint);
-	if (!*resource) {
-		mcp_oauth_discovery_fail(od,
+	resource = fy_get(doc, "resource", "");
+	if (!*resource || !fyai_mcp_oauth_same_resource(resource, mcp->endpoint)) {
+		mcp_oauth_discovery_fail(od, *resource ?
+			"the resource of the metadata is not this server" :
 			"resource metadata has no resource identifier");
 		return;
 	}
 	mcp->oauth_issuer = mcp_keep(mcp_owner(mcp), issuer);
 	mcp->oauth_resource = mcp_keep(mcp_owner(mcp), resource);
 	mcp_oauth_discovery_drop_http(od);
-	od->url = mcp_oauth_metadata_url(issuer);
+	fyai_mcp_oauth_urls_free(od->cand, od->ncand);
+	od->ncand = fyai_mcp_oauth_issuer_urls(issuer, od->cand);
+	od->icand = 0;
+	od->url = od->ncand ? strdup(od->cand[0]) : NULL;
 	if (!mcp->oauth_issuer || !mcp->oauth_resource || !od->url) {
 		mcp_oauth_discovery_fail(od,
 			"could not retain authorization server");
@@ -3935,6 +3892,20 @@ static void mcp_oauth_resource_complete(struct mcp_oauth_discovery *od,
 	if (rc)
 		mcp_oauth_discovery_fail(od,
 			"could not submit authorization metadata");
+}
+
+/* Whether the metadata lists the PKCE method S256. */
+static bool mcp_oauth_has_s256(fy_generic doc)
+{
+	fy_generic methods = fy_get(doc, "code_challenge_methods_supported",
+				    fy_invalid), m;
+
+	if (!fy_is_sequence(methods))
+		return false;
+	fy_foreach(m, methods)
+		if (fy_is_string(m) && !strcmp(fy_castp(&m, ""), "S256"))
+			return true;
+	return false;
 }
 
 static void mcp_oauth_discovery_complete(
@@ -3961,15 +3932,28 @@ static void mcp_oauth_discovery_complete(
 	curl_easy_getinfo(od->curl, CURLINFO_RESPONSE_CODE, &status);
 	od->transfer = NULL;
 	fyai_curl_transfer_destroy(transfer);
+	gb = fyai_transient_get(mcp_owner(mcp)->transient);
+	doc = fy_invalid;
+	if (code == CURLE_OK && status >= 200 && status < 300)
+		doc = parse_json_string(gb, od->response.data ?
+					od->response.data : "");
+	if (!fy_is_mapping(doc) && (od->state == MCP_OD_RESOURCE ||
+				    od->state == MCP_OD_AUTHORIZATION_SERVER) &&
+	    od->icand + 1 < od->ncand) {
+		/* Try the next well-known location. */
+		mcp_oauth_discovery_drop_http(od);
+		od->url = strdup(od->cand[++od->icand]);
+		if (od->url && !mcp_oauth_discovery_submit(od))
+			return;
+		mcp_oauth_discovery_fail(od, "could not try the next metadata URL");
+		return;
+	}
 	if (code != CURLE_OK || status < 200 || status >= 300) {
 		message = fy_sprintfa("metadata request failed: %s (HTTP %ld)",
 				     curl_easy_strerror(code), status);
 		mcp_oauth_discovery_fail(od, message);
 		return;
 	}
-	gb = fyai_transient_get(mcp_owner(mcp)->transient);
-	doc = parse_json_string(gb, od->response.data ?
-				od->response.data : "");
 	if (!fy_is_mapping(doc)) {
 		mcp_oauth_discovery_fail(od, "metadata is not a JSON object");
 		return;
@@ -3982,6 +3966,17 @@ static void mcp_oauth_discovery_complete(
 		return;
 	if (mcp_oauth_registration_complete(od, doc))
 		return;
+	if (strcmp(fy_get(doc, "issuer", ""), mcp->oauth_issuer)) {
+		mcp_oauth_discovery_fail(od,
+			"the issuer of the metadata is not the one it was "
+			"fetched for");
+		return;
+	}
+	if (!mcp_oauth_has_s256(doc)) {
+		mcp_oauth_discovery_fail(od,
+			"authorization server does not support PKCE S256");
+		return;
+	}
 	authorize = fy_get(doc, "authorization_endpoint", "");
 	token = fy_get(doc, "token_endpoint", "");
 	registration = fy_get(doc, "registration_endpoint", "");
@@ -4132,9 +4127,11 @@ static int mcp_oauth_discovery_start_for(struct fyai_mcp_ctx *mcp,
 	od->mcp = mcp;
 	od->startup = su;
 	od->state = MCP_OD_RESOURCE;
-	od->url = strdup(mcp->oauth_resource_metadata);
+	od->ncand = fyai_mcp_oauth_resource_urls(mcp->endpoint,
+			mcp->oauth_resource_metadata, od->cand);
+	od->url = od->ncand ? strdup(od->cand[0]) : NULL;
 	fyai_diag_check(mcp_owner(mcp)->diag, od->url, err_free,
-			 "could not retain OAuth resource metadata URL");
+			 "could not derive the OAuth resource metadata URL");
 	mcp->oauth_discovery = od;
 	rc = mcp_oauth_discovery_submit(od);
 	fyai_diag_check(mcp_owner(mcp)->diag, !rc, err_free,
@@ -4482,8 +4479,7 @@ static void mcp_startup_req_done(struct jsonrpc_request *req, void *userdata)
 	su->req = NULL;
 
 	if (!ok) {
-		if (status == 401 && mcp->auth_mode == MCP_AUTH_OAUTH &&
-		    mcp->oauth_resource_metadata) {
+		if (status == 401 && mcp->auth_mode == MCP_AUTH_OAUTH) {
 			/*
 			 * JSON-RPC quite correctly diagnosed the unsuccessful
 			 * response. OAuth is now recovering from that 401, so
@@ -6668,7 +6664,6 @@ static void fyai_mcp_call_req_done(struct jsonrpc_request *req, void *userdata)
 	}
 	if (request->state == FYAIMCS_PRIMARY && status == 401 &&
 	    request->mcp->auth_mode == MCP_AUTH_OAUTH &&
-	    request->mcp->oauth_resource_metadata &&
 	    !request->auth_retry_done) {
 		request->auth_retry_done = true;
 		fyai_diag_reset(mc->diag);
