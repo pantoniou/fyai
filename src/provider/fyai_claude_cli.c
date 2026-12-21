@@ -35,6 +35,8 @@
 #include "fyai_claude_cli.h"
 #include "fyai_event.h"
 #include "fyai_jsonrpc.h"
+#include "fyai_mcp_proto.h"
+#include "fyai_mcp_server.h"
 #include "fyai_shell_capture.h"
 #include "utils.h"
 
@@ -67,6 +69,7 @@ struct ccli_use {
 	char *output;		/* the result; NULL until fyai gives it */
 	fy_generic blocks;	/* its MCP content with images, in cli->gb, or invalid */
 	bool answered;
+	bool modern;		/* the request came from a modern client */
 };
 
 struct fyai_claude_cli {
@@ -85,6 +88,8 @@ struct fyai_claude_cli {
 	struct fyai_buf err;	/* the end of its standard error */
 	struct fy_generic_builder *gb;	/* the session values below */
 	fy_generic tools;	/* the tools/list result */
+	struct fyai_mcp_server *mcp;	/* answers the MCP messages of the CLI */
+	const char *mcp_request_id;	/* of the control request being served */
 	fy_generic user;	/* the user frame, sent after the check */
 	enum ccli_phase phase;
 	struct ccli_use *uses;
@@ -317,68 +322,86 @@ static void ccli_use_answer(struct fyai_claude_cli *cli, struct ccli_use *u)
 	block = fy_mapping(gb, "type", "text", "text", u->output);
 	content = fy_is_sequence(u->blocks) ? u->blocks : fy_sequence(gb, block);
 	result = fy_mapping(gb, "content", content);
-	reply = fy_mapping(gb, "jsonrpc", "2.0", "id", u->rpc_id,
-			   "result", result);
+	reply = fyai_mcp_server_result(gb, u->rpc_id, result, u->modern);
 	ccli_control_reply(cli, u->request_id,
 			   fy_mapping(gb, "mcp_response", reply), NULL);
 }
+
+static fy_generic ccli_srv_tools(void *data, struct fy_generic_builder *gb)
+{
+	struct fyai_claude_cli *cli = data;
+
+	(void)gb;
+	return cli->tools;
+}
+
+/* A tools/call runs only for a tool_use of this exchange; the answer is deferred. */
+static fy_generic ccli_srv_call(void *data, struct fy_generic_builder *gb,
+				fy_generic id, fy_generic params,
+				bool *is_error, bool *deferred)
+{
+	struct fyai_claude_cli *cli = data;
+	const char *use_id;
+	struct ccli_use *u;
+
+	use_id = fy_get(fy_get(params, "_meta"), "claudecode/toolUseId", "");
+	u = *use_id ? ccli_use_find(cli, use_id) : NULL;
+	if (u && !u->request_id) {
+		u->request_id = strdup(cli->mcp_request_id);
+		u->rpc_id = fy_gb_internalize(cli->gb, id);
+		u->modern = fy_is_valid(fy_get(fy_get(params, "_meta"),
+					       MCP_META_VERSION, fy_invalid));
+		if (!u->request_id || fy_is_invalid(u->rpc_id)) {
+			ccli_fail(cli, FYAI_CLAUDE_CLI_FAILED, 0,
+				  "out of memory");
+			*is_error = true;
+			return fy_mapping(gb, "code", -32603LL,
+					  "message", "out of memory");
+		}
+		*deferred = true;
+		ccli_use_answer(cli, u);
+		return fy_invalid;
+	}
+	/* A call that no reply of this exchange made is not run. */
+	*is_error = true;
+	return fy_mapping(gb, "code", -32602LL, "message",
+		fy_sprintfa("fyai has no tool call '%s' to run", use_id));
+}
+
+static const struct fyai_mcp_server_ops ccli_mcp_ops = {
+	.tools_list = ccli_srv_tools,
+	.tools_call = ccli_srv_call,
+};
 
 /* An MCP message of the CLI to the SDK server of fyai. */
 static void ccli_mcp(struct fyai_claude_cli *cli, const char *request_id,
 		     fy_generic msg)
 {
 	struct fy_generic_builder *gb = fyai_ctx_transient_gb(fyai_claude_cli_ctx(cli));
-	fy_generic id, params, result, error, reply;
-	const char *method, *use_id;
-	struct ccli_use *u;
+	fy_generic reply;
 
-	method = fy_get(msg, "method", "");
-	id = fy_get(msg, "id", fy_invalid);
-	params = fy_get(msg, "params", fy_map_empty);
-	result = fy_invalid;
-	error = fy_invalid;
-
-	if (fy_is_invalid(id)) {
-		/* A notification: the SDK answers each one with an empty result. */
-		reply = fy_mapping(gb, "jsonrpc", "2.0", "result", fy_map_empty);
-		ccli_control_reply(cli, request_id,
-				   fy_mapping(gb, "mcp_response", reply), NULL);
+	if (!cli->mcp)
+		cli->mcp = fyai_mcp_server_create(CCLI_SERVER, VERSION, NULL,
+						  &ccli_mcp_ops, cli);
+	if (!cli->mcp) {
+		ccli_control_reply(cli, request_id, fy_invalid,
+				   "out of memory");
 		return;
 	}
-	if (!strcmp(method, "initialize")) {
-		result = fy_mapping(gb,
-			"protocolVersion", fy_get(params, "protocolVersion",
-						  "2025-06-18"),
-			"capabilities", fy_mapping(gb, "tools", fy_map_empty),
-			"serverInfo", fy_mapping(gb, "name", CCLI_SERVER,
-						 "version", VERSION));
-	} else if (!strcmp(method, "tools/list")) {
-		result = fy_mapping(gb, "tools", cli->tools);
-	} else if (!strcmp(method, "tools/call")) {
-		use_id = fy_get(fy_get(params, "_meta"),
-				"claudecode/toolUseId", "");
-		u = *use_id ? ccli_use_find(cli, use_id) : NULL;
-		if (u && !u->request_id) {
-			u->request_id = strdup(request_id);
-			u->rpc_id = fy_gb_internalize(cli->gb, id);
-			if (!u->request_id || fy_is_invalid(u->rpc_id)) {
-				ccli_fail(cli, FYAI_CLAUDE_CLI_FAILED, 0,
-					  "out of memory");
-				return;
-			}
-			ccli_use_answer(cli, u);
-			return;
-		}
-		/* A call that no reply of this exchange made is not run. */
-		error = fy_mapping(gb, "code", -32602LL, "message",
-			fy_sprintfa("fyai has no tool call '%s' to run", use_id));
-	} else {
-		error = fy_mapping(gb, "code", -32601LL, "message",
-				   fy_sprintfa("unknown method '%s'", method));
+	cli->mcp_request_id = request_id;
+	reply = fyai_mcp_server_handle(cli->mcp, gb, msg);
+	cli->mcp_request_id = NULL;
+	if (fy_is_invalid(reply)) {
+		/*
+		 * A notification: the SDK answers each one with an empty
+		 * result. A deferred call is answered when its result is in.
+		 */
+		if (fy_is_invalid(fy_get(msg, "id", fy_invalid)))
+			ccli_control_reply(cli, request_id, fy_mapping(gb,
+				"mcp_response", fy_mapping(gb, "jsonrpc", "2.0",
+					"result", fy_map_empty)), NULL);
+		return;
 	}
-	reply = fy_is_valid(error) ?
-		fy_mapping(gb, "jsonrpc", "2.0", "id", id, "error", error) :
-		fy_mapping(gb, "jsonrpc", "2.0", "id", id, "result", result);
 	ccli_control_reply(cli, request_id,
 			   fy_mapping(gb, "mcp_response", reply), NULL);
 }
@@ -757,6 +780,7 @@ static void ccli_free(struct fyai_claude_cli *cli, bool sync)
 	free(cli->config_dir);
 	if (cli->gb)
 		fy_generic_builder_destroy(cli->gb);
+	fyai_mcp_server_destroy(cli->mcp);
 	free(cli);
 }
 
