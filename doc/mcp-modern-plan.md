@@ -1369,3 +1369,12 @@ channel server.
   cursor that fyai gives in `events/stream`. Resuming needs a stored branch.
 - A stream that ends with an error is shown once as a warning
   ("refused the stream of its events").
+
+## Deviations of Step 11 (as built)
+
+- Built: well-known probing, OIDC fallback, resource/issuer/S256 checks,
+  scope fallback (challenge `scope`, then `scopes_supported`), `iss` check of
+  the authorization response (required when the metadata says so), and
+  `application_type: native` in DCR. The record already carried the issuer.
+- Not built: CIMD (needs a hosted document), step-up on `insufficient_scope`,
+  and tests for the OIDC fallback, missing S256 and `iss` mismatch.
