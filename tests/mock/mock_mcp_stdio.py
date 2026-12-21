@@ -110,6 +110,9 @@ for line in sys.stdin:
                         if os.environ.get("MCP_LIST_CHANGED") else {}}
         if not os.environ.get("MCP_NO_RESOURCES"):
             capabilities["resources"] = {}
+        if os.environ.get("MCP_TASK", "undeclared") != "undeclared":
+            capabilities.setdefault("extensions", {})[
+                "io.modelcontextprotocol/tasks"] = {}
         result = {
             "resultType": "complete",
             "supportedVersions": [MODERN_VERSION],
@@ -161,6 +164,23 @@ for line in sys.stdin:
             },
             "requestState": "state-1",
         }
+    elif method == "tools/call" and os.environ.get("MCP_TASK"):
+        task_polls = 0
+        result = {"resultType": "task", "taskId": "T1", "status": "working",
+                  "pollIntervalMs": 50}
+    elif method == "tasks/get":
+        task_polls += 1
+        if task_polls == 1:
+            result = {"taskId": "T1", "status": "working"}
+        elif task_polls == 2:
+            result = {"taskId": "T1", "status": "input_required",
+                      "inputRequests": {"r": {"method": "roots/list"}}}
+        else:
+            result = {"taskId": "T1", "status": "completed",
+                      "result": {"content": [{"type": "text",
+                                              "text": "task done"}]}}
+    elif method == "tasks/update":
+        result = {}
     elif method == "tools/call" and os.environ.get("MCP_RICH"):
         result = {
             "content": [
