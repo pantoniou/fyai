@@ -58,6 +58,7 @@
 #include "fyai_ask.h"
 #include "fyai_ui.h"
 #include "fyai_agent.h"
+#include "fyai_oauth.h"
 
 #define MCP_PREFIX "mcp__"
 #define MCP_DIRECT_TOOL_LIMIT 8
@@ -1183,7 +1184,8 @@ static fy_generic mcp_base_capabilities(struct fyai_mcp_ctx *mcp,
 	    (fyai_ui_ask_available(ctx) ||
 	     ctx->turn->answer_next < ctx->cfg->answer_count))
 		caps = fy_assoc(gb, caps, "elicitation",
-				fy_mapping(gb, "form", fy_map_empty));
+				fy_mapping(gb, "form", fy_map_empty,
+					   "url", fy_map_empty));
 	return caps;
 }
 
@@ -2100,6 +2102,7 @@ struct mcp_elicit {
 	void (*cb)(void *data, const char *key, fy_generic result);
 	void *cbdata;
 	char *key;
+	char *url;		/* URL mode: the page that the user may open */
 };
 
 /* A builder for what one object keeps across turns of the loop. */
@@ -2123,6 +2126,7 @@ static void mcp_elicit_free(struct mcp_elicit *e)
 	if (e->gb)
 		fy_generic_builder_destroy(e->gb);
 	free(e->key);
+	free(e->url);
 	free(e);
 }
 
@@ -2169,6 +2173,57 @@ static void mcp_elicit_unlink(struct mcp_elicit *e)
 		}
 }
 
+/* Only https, or http to this host, may be opened for a server. */
+static bool mcp_url_allowed(const char *url)
+{
+	static const char * const loopback[] = {
+		"127.0.0.1", "localhost", "[::1]",
+	};
+	const char *host;
+	size_t len, hlen, i;
+	bool https;
+
+	https = !strncmp(url, "https://", 8);
+	if (!https && strncmp(url, "http://", 7))
+		return false;
+	host = url + (https ? 8 : 7);
+	len = strcspn(host, "/?#");
+	/* User information can make one host look like another. */
+	if (!len || memchr(host, '@', len))
+		return false;
+	if (https)
+		return true;
+	/* The whole host must be a loopback name, with an optional port. */
+	for (i = 0; i < ARRAY_SIZE(loopback); i++) {
+		hlen = strlen(loopback[i]);
+		if (len < hlen || strncmp(host, loopback[i], hlen))
+			continue;
+		if (len == hlen)
+			return true;
+		if (host[hlen] == ':' &&
+		    strspn(host + hlen + 1, "0123456789") == len - hlen - 1)
+			return true;
+	}
+	return false;
+}
+
+/*
+ * The result of a URL elicitation: option 0 opens the page (the consent),
+ * option 1 declines, anything else cancels. @open is false in batch mode.
+ */
+static fy_generic mcp_url_result(struct fy_generic_builder *gb, const char *url,
+				 const struct fyai_ask_reply *replies,
+				 size_t n, bool open)
+{
+	if (!replies || !n || !(replies[0].selected & 3u))
+		return fy_mapping(gb, "action", "cancel");
+	if (replies[0].selected & 2u)
+		return fy_mapping(gb, "action", "decline");
+	if (open)
+		fyai_oauth_open_browser(url);
+	return fy_mapping(gb, "action", "accept");
+}
+
 /* The user answered, or nobody can: send the result of elicitation/create. */
 static void mcp_elicit_done(void *user, const struct fyai_ask_reply *replies,
 			    size_t n)
@@ -2186,9 +2241,12 @@ static void mcp_elicit_done(void *user, const struct fyai_ask_reply *replies,
 	why[0] = '\0';
 	mcp_elicit_unlink(e);
 	if (gb && mcp->conn) {
-		result = replies ? mcp_elicit_result(gb, e->schema, replies, n,
-						     why, sizeof(why)) :
-			 fy_mapping(gb, "action", "decline");
+		if (e->url)
+			result = mcp_url_result(gb, e->url, replies, n, true);
+		else
+			result = replies ? mcp_elicit_result(gb, e->schema,
+					replies, n, why, sizeof(why)) :
+				 fy_mapping(gb, "action", "decline");
 		if (*why)
 			fyai_diag_type(mc->diag, FYAIET_WARNING,
 				       "MCP server '%s': the form was not sent: %s",
@@ -2198,15 +2256,18 @@ static void mcp_elicit_done(void *user, const struct fyai_ask_reply *replies,
 			cbdata = e->cbdata;
 			key = e->key;
 			e->key = NULL;
-			free(e);
+			/* @result can borrow from @e until @cb took it. */
 			cb(cbdata, key, result);
 			free(key);
+			mcp_elicit_free(e);
 			return;
 		}
-		(void)jsonrpc_conn_respond(mcp->conn, e->id, result, fy_invalid);
+		if (jsonrpc_conn_respond(mcp->conn, e->id, result, fy_invalid))
+			fyai_diag_type(mc->diag, FYAIET_WARNING,
+				       "MCP server '%s': the answer of the user "
+				       "could not be sent", mcp->name);
 	}
-	free(e->key);
-	free(e);
+	mcp_elicit_free(e);
 }
 
 /* Take back the forms of a server that goes away. */
@@ -2218,8 +2279,7 @@ static void mcp_elicit_release(struct fyai_mcp_ctx *mcp)
 	while ((e = mcp->elicits)) {
 		mcp->elicits = e->next;
 		fyai_ask_close(ctx, e);
-		free(e->key);
-		free(e);
+		mcp_elicit_free(e);
 	}
 }
 
@@ -2236,8 +2296,7 @@ static void mcp_elicit_close_for(struct fyai_mcp_ctx *mcp, void *cbdata)
 		}
 		*link = e->next;
 		fyai_ask_close(ctx, e);
-		free(e->key);
-		free(e);
+		mcp_elicit_free(e);
 	}
 }
 
@@ -2281,6 +2340,74 @@ static fy_generic mcp_elicit_canned(struct fyai_mcp_ctx *mcp, fy_generic schema,
 	return result;
 }
 
+/* URL mode: show the address, and ask for the consent to open it. */
+static fy_generic mcp_elicit_url(struct fyai_mcp_ctx *mcp, fy_generic params,
+				 fy_generic id, struct fy_generic_builder *gb,
+				 void (*cb)(void *, const char *, fy_generic),
+				 void *cbdata, const char *key)
+{
+	struct fyai_mcp *mc = mcp_owner(mcp);
+	struct fyai_ctx *ctx = fyai_mcp_state_ctx(mc);
+	const char *url = fy_get(params, "url", "");
+	const char *message = fy_get(params, "message", "");
+	struct fyai_ask_reply reply = { 0 };
+	fy_generic questions, result;
+	struct mcp_elicit *e;
+	const char *a;
+	fy_generic open, decline, options;
+
+	if (!mcp_url_allowed(url)) {
+		fyai_diag_type(mc->diag, FYAIET_WARNING,
+			       "MCP server '%s' asked to open '%.80s', which "
+			       "is not an https address: declined", mcp->name,
+			       url);
+		return fy_mapping(gb, "action", "decline");
+	}
+	open = fy_mapping(gb, "id", "open", "label", "Open it");
+	decline = fy_mapping(gb, "id", "decline", "label", "Decline");
+	options = fy_sequence(gb, open, decline);
+	questions = fy_mapping(gb,
+		"id", "open", "header", "Open page",
+		"question", fy_sprintfa("MCP server %s asks you to open this "
+					"page: %s\n\n%s", mcp->name, url,
+					message),
+		"multi_select", false, "options", options);
+	questions = fy_sequence(gb, questions);
+	if (ctx->turn->answer_next < ctx->cfg->answer_count) {
+		/* Batch mode: the value of --answer is the consent; no page. */
+		a = ctx->cfg->answers[ctx->turn->answer_next++];
+		fyai_report(ctx, "MCP server %s asks you to open %s\n> %s\n",
+			    mcp->name, url, a ? a : "");
+		if (fyai_ask_reply_from_line(fy_get_at(questions, 0),
+					     a ? a : "", &reply))
+			return fy_mapping(gb, "action", "decline");
+		result = mcp_url_result(gb, url, &reply, 1, false);
+		fyai_ask_replies_free(&reply, 1);
+		return result;
+	}
+	e = mcp_elicit_new(mcp, id, key);
+	if (!e)
+		return fy_mapping(gb, "action", "decline");
+	e->cb = cb;
+	e->cbdata = cbdata;
+	e->url = strdup(url);
+	e->next = mcp->elicits;
+	mcp->elicits = e;
+	if (!e->url || fyai_ask_open(ctx, questions, mcp->name,
+				     mcp_elicit_done, e)) {
+		mcp_elicit_unlink(e);
+		mcp_elicit_free(e);
+		fyai_diag_type(mc->diag, FYAIET_WARNING,
+			       "MCP server '%s' asked to open a page, and the "
+			       "question could not be shown: declined",
+			       mcp->name);
+		return fy_mapping(gb, "action", "decline");
+	}
+	if (!cb)
+		jsonrpc_conn_defer(mcp->conn);
+	return fy_invalid;
+}
+
 /*
  * elicitation/create. A form goes to the user through the questions of
  * ask_user. When nobody can answer (no display, a sub-agent), the answer is
@@ -2299,8 +2426,11 @@ static fy_generic mcp_elicit_create(struct fyai_mcp_ctx *mcp, fy_generic params,
 	struct mcp_elicit *e;
 	char why[256];
 
-	if (strcmp(mode, "form") || fyai_agent_delegated(ctx))
+	if (fyai_agent_delegated(ctx) || (strcmp(mode, "form") &&
+					  strcmp(mode, "url")))
 		return fy_mapping(gb, "action", "decline");
+	if (!strcmp(mode, "url"))
+		return mcp_elicit_url(mcp, params, id, gb, cb, cbdata, key);
 	questions = mcp_elicit_questions(gb, mcp->name,
 			fy_get(params, "message", ""), schema, why, sizeof(why));
 	if (fy_is_invalid(questions)) {
