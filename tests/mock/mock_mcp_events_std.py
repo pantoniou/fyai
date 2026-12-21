@@ -32,10 +32,10 @@ def reply(request, result):
     out({"jsonrpc": "2.0", "id": request["id"], "result": result})
 
 
-def event(event_id, data, cursor):
+def event(event_id, data, cursor, stamp="2026-01-01T00:00:00Z"):
     out({"jsonrpc": "2.0", "method": "notifications/events/event",
          "params": {"eventId": event_id, "name": "note", "data": data,
-                    "timestamp": "2026-01-01T00:00:00Z", "cursor": cursor,
+                    "timestamp": stamp, "cursor": cursor,
                     "_meta": {META + "subscriptionId": stream_id}}})
 
 
@@ -98,6 +98,14 @@ for line in sys.stdin:
                  "timestamp": "2026-01-01T00:00:00Z", "cursor": "p1"}],
                 "cursor": "p2", "truncated": False, "hasMore": False,
                 "nextPollMs": 1000})
+        elif MODE == "order":
+            # Sent out of order: the later event first.
+            event("note-1", "late", "c1", "2026-01-01T00:00:02Z")
+            event("note-2", "early", "c2", "2026-01-01T01:00:01+01:00")
+        elif MODE == "order-date":
+            # No such day: it has no time, and the order of arrival stays.
+            event("note-1", "late", "c1", "2026-02-31T00:00:00Z")
+            event("note-2", "early", "c2", "2026-03-01T00:00:00Z")
         elif MODE == "terminate":
             event("note-1", "first", "c1")
             event("note-2", 5, "c2")
