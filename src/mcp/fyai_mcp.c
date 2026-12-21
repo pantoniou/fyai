@@ -363,6 +363,7 @@ static char *mcp_auth_param(const char *challenge, const char *name)
  * assigns. These are the "extra bits" the generic transport delegates back.
  */
 static int mcp_http_add_headers(void *userdata, struct fyai_ctx *ctx,
+				const char *method, fy_generic params,
 				struct curl_slist **headers)
 {
 	struct fyai_mcp_ctx *mcp = userdata;
@@ -370,6 +371,8 @@ static int mcp_http_add_headers(void *userdata, struct fyai_ctx *ctx,
 	int rc;
 
 	(void)ctx;
+	(void)method;
+	(void)params;
 	version = make_header("MCP-Protocol-Version: ", mcp->protocol_version);
 	rc = version ? append_header(headers, version) : -1;
 	if (!rc && mcp->auth_token && *mcp->auth_token) {
@@ -3381,6 +3384,7 @@ static struct jsonrpc_conn *mcp_stdio_conn(struct fyai_mcp *mc,
 				  mcp->stdout_fd, mcp->timeout, mcp->name, "mcp");
 	if (!conn)
 		return NULL;
+	jsonrpc_conn_cancel_notify(conn, true);
 	/* Events, their kinds and ping arrive unasked. */
 	(void)jsonrpc_conn_serve(conn, mcp_serve, mcp);
 	if (fy_is_mapping(mcp->spawn_config))
@@ -4341,6 +4345,7 @@ int fyai_mcp_add_tunnel(struct fyai_mcp *mc, const char *name,
 		free(mcp);
 		goto err;
 	}
+	jsonrpc_conn_cancel_notify(mcp->conn, true);
 	tail = &mc->conns;
 	while (*tail)
 		tail = &(*tail)->next;

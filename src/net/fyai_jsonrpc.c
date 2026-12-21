@@ -106,6 +106,7 @@ struct jsonrpc_conn {
 	 */
 	bool protocol_failed;			/* peer sent an invalid frame */
 	bool closed;
+	bool cancel_notify;		/* tell the peer of a cancel */
 	bool write_failed;			/* the peer takes no more output */
 	bool peer_left;				/* a write found the peer gone */
 	unsigned int late_close_tries;		/* deferred drain count */
@@ -274,6 +275,10 @@ struct jsonrpc_request {
 	struct jsonrpc_sse sse;
 	struct jsonrpc_sse_msg *sse_inbox, **sse_tail;
 	char *sse_answer;
+
+	/* A stream request: no timeout, and the notifications that are its. */
+	jsonrpc_stream_fn on_message;
+	void *stream_data;
 };
 
 static void jsonrpc_request_free(struct jsonrpc_request *req);
@@ -439,12 +444,12 @@ static int jsonrpc_conn_reply(struct jsonrpc_conn *conn, fy_generic id,
 	if (!gb)
 		goto err;
 	if (fy_is_valid(error))
-		frame = fy_gb_mapping(gb, "jsonrpc", "2.0", "id", id,
-				      "error", error);
+		frame = fy_mapping(gb, "jsonrpc", "2.0", "id", id,
+				   "error", error);
 	else
-		frame = fy_gb_mapping(gb, "jsonrpc", "2.0", "id", id,
-				      "result", fy_is_valid(result) ?
-						result : fy_null);
+		frame = fy_mapping(gb, "jsonrpc", "2.0", "id", id,
+				   "result", fy_is_valid(result) ?
+					     result : fy_null);
 	if (conn->batch_active) {
 		conn->batch_responses = fy_append(gb, conn->batch_responses, frame);
 		if (fy_is_invalid(conn->batch_responses))
@@ -472,6 +477,38 @@ err:
 	return -1;
 }
 
+/*
+ * A notification that belongs to a stream request goes to its owner: it
+ * names the request in _meta["io.modelcontextprotocol/subscriptionId"], or
+ * carries the progressToken that is the id of the request.
+ */
+static bool jsonrpc_stream_route(struct jsonrpc_conn *conn, fy_generic doc)
+{
+	struct jsonrpc_request *req;
+	fy_generic params, meta, sub;
+	long long id;
+
+	params = fy_get(doc, "params", fy_invalid);
+	if (!fy_is_mapping(params))
+		return false;
+	meta = fy_get(params, "_meta", fy_invalid);
+	sub = fy_is_mapping(meta) ?
+		fy_get(meta, "io.modelcontextprotocol/subscriptionId",
+		       fy_invalid) : fy_invalid;
+	if (!fy_is_valid(sub))
+		sub = fy_get(params, "progressToken", fy_invalid);
+	if (!fy_is_int(sub))
+		return false;
+	id = fy_cast(sub, -1LL);
+	for (req = conn->pending; req; req = req->next) {
+		if (req->id == id && req->on_message) {
+			req->on_message(req, doc, req->stream_data);
+			return true;
+		}
+	}
+	return false;
+}
+
 /* Process one decoded frame. */
 static void jsonrpc_conn_frame(struct jsonrpc_conn *conn, fy_generic doc)
 {
@@ -489,12 +526,14 @@ static void jsonrpc_conn_frame(struct jsonrpc_conn *conn, fy_generic doc)
 			/* Reject a request when no handler is available. */
 			if (fy_is_valid(id))
 				jsonrpc_conn_reply(conn, id, fy_invalid,
-					fy_gb_mapping(
+					fy_mapping(
 					    fyai_ctx_transient_gb(ctx),
 					    "code", -32601LL,
 					    "message", "method not found"));
 			return;
 		}
+		if (!fy_is_valid(id) && jsonrpc_stream_route(conn, doc))
+			return;
 		error = fy_invalid;
 		conn->serve_deferred = false;
 		result = conn->serve(conn, name, fy_get(doc, "params", fy_null),
@@ -1165,7 +1204,7 @@ static int jsonrpc_stdio_submit(struct jsonrpc_request *req, fy_generic params)
 	rc = jsonrpc_conn_arm_read(conn);
 	fyai_error_check(ctx, !rc, err_dequeue, "could not watch stdout");
 	/* A nonpositive timeout disables the timer. */
-	if (conn->timeout_s > 0) {
+	if (conn->timeout_s > 0 && !req->on_message) {
 		rc = fyai_event_add_timer(el, conn->timeout_s * 1000, 0,
 					  jsonrpc_stdio_timeout, req,
 					  &req->timer_src);
@@ -1511,7 +1550,7 @@ static void jsonrpc_sse_serve(void *userdata)
 		req->sse_inbox = m->next;
 		if (!req->sse_inbox)
 			req->sse_tail = &req->sse_inbox;
-		doc = jsonrpc_sse_parse(conn, m->json, false);
+		doc = jsonrpc_sse_parse(conn, m->json, !!req->on_message);
 		if (fy_is_valid(doc) && jsonrpc_sse_is_answer(req, doc)) {
 			if (!req->sse_answer)
 				req->sse_answer = m->json;
@@ -1519,7 +1558,10 @@ static void jsonrpc_sse_serve(void *userdata)
 				free(m->json);
 			m->json = NULL;
 		} else if (fy_is_mapping(doc) && !conn->closed) {
-			jsonrpc_conn_frame(conn, doc);
+			if (req->on_message)
+				req->on_message(req, doc, req->stream_data);
+			else
+				jsonrpc_conn_frame(conn, doc);
 		}
 		free(m->json);
 		free(m);
@@ -1611,6 +1653,8 @@ static int jsonrpc_http_send(struct jsonrpc_request *req, fy_generic rpc)
 			 req->method);
 	if (conn->has_hooks && conn->hooks.add_headers) {
 		rc = conn->hooks.add_headers(conn->hooks.userdata, ctx,
+					     req->method,
+					     fy_get(rpc, "params", fy_invalid),
 					     &req->headers);
 		fyai_error_check(ctx, !rc, err_out,
 				 "%s %s could not add request headers",
@@ -1630,7 +1674,8 @@ static int jsonrpc_http_send(struct jsonrpc_request *req, fy_generic rpc)
 	curl_easy_setopt(req->curl, CURLOPT_WRITEDATA, req);
 	curl_easy_setopt(req->curl, CURLOPT_HEADERFUNCTION, jsonrpc_http_header);
 	curl_easy_setopt(req->curl, CURLOPT_HEADERDATA, req);
-	curl_easy_setopt(req->curl, CURLOPT_TIMEOUT, (long)conn->timeout_s);
+	curl_easy_setopt(req->curl, CURLOPT_TIMEOUT,
+			 req->on_message ? 0L : (long)conn->timeout_s);
 	curl_easy_setopt(req->curl, CURLOPT_USERAGENT, ctx->link->user_agent);
 	req->transfer = fyai_curl_submit(ctx->link, req->curl, jsonrpc_http_complete,
 					 req);
@@ -1893,8 +1938,8 @@ static int jsonrpc_stream_open(struct jsonrpc_conn *conn)
 		rc = append_header(&req->headers, last);
 	}
 	if (!rc && conn->has_hooks && conn->hooks.add_headers)
-		rc = conn->hooks.add_headers(conn->hooks.userdata, ctx,
-					     &req->headers);
+		rc = conn->hooks.add_headers(conn->hooks.userdata, ctx, NULL,
+					     fy_invalid, &req->headers);
 	fyai_error_check(ctx, !rc, err_free,
 			 "%s could not make the headers of its stream",
 			 conn->name);
@@ -2159,7 +2204,7 @@ static int jsonrpc_tunnel_submit(struct jsonrpc_request *req, fy_generic params)
 	/* A notification completes after the submit returns, as on stdio. */
 	if (req->notification)
 		return fyai_event_defer(el, jsonrpc_tunnel_flush, conn);
-	if (conn->timeout_s > 0) {
+	if (conn->timeout_s > 0 && !req->on_message) {
 		rc = fyai_event_add_timer(el, conn->timeout_s * 1000, 0,
 					  jsonrpc_stdio_timeout, req,
 					  &req->timer_src);
@@ -2220,10 +2265,11 @@ long long jsonrpc_conn_next_id(struct jsonrpc_conn *conn)
 	return ++conn->next_id;
 }
 
-struct jsonrpc_request *
-jsonrpc_request_submit(struct jsonrpc_conn *conn, const char *method,
-		       fy_generic params, long long id, bool notification,
-		       jsonrpc_complete_fn complete, void *userdata)
+static struct jsonrpc_request *
+jsonrpc_submit(struct jsonrpc_conn *conn, const char *method,
+	       fy_generic params, long long id, bool notification,
+	       jsonrpc_complete_fn complete, void *userdata,
+	       jsonrpc_stream_fn on_message)
 {
 	struct jsonrpc_request *req;
 	int rc;
@@ -2236,6 +2282,8 @@ jsonrpc_request_submit(struct jsonrpc_conn *conn, const char *method,
 	req->notification = notification;
 	req->complete = complete;
 	req->userdata = userdata;
+	req->on_message = on_message;
+	req->stream_data = userdata;
 	req->result = fy_invalid;
 	req->code = CURLE_OK;
 	clock_gettime(CLOCK_MONOTONIC, &req->started);
@@ -2255,15 +2303,48 @@ err_out:
 	return NULL;
 }
 
+struct jsonrpc_request *
+jsonrpc_request_submit(struct jsonrpc_conn *conn, const char *method,
+		       fy_generic params, long long id, bool notification,
+		       jsonrpc_complete_fn complete, void *userdata)
+{
+	return jsonrpc_submit(conn, method, params, id, notification, complete,
+			      userdata, NULL);
+}
+
+struct jsonrpc_request *
+jsonrpc_request_submit_stream(struct jsonrpc_conn *conn, const char *method,
+			      fy_generic params, long long id,
+			      jsonrpc_stream_fn on_message,
+			      jsonrpc_complete_fn done, void *userdata)
+{
+	return jsonrpc_submit(conn, method, params, id, false, done, userdata,
+			      on_message);
+}
+
+void jsonrpc_conn_cancel_notify(struct jsonrpc_conn *conn, bool on)
+{
+	if (conn)
+		conn->cancel_notify = on;
+}
+
 void jsonrpc_request_cancel(struct jsonrpc_request *req)
 {
 	if (!req || !jsonrpc_req_active(req->state))
 		return;
 	jsonrpc_req_to(req, JSONRPC_REQ_CANCELLING);
-	if (jsonrpc_conn_framed(req->conn))
+	if (jsonrpc_conn_framed(req->conn)) {
+		if (req->conn->cancel_notify && !req->notification &&
+		    !req->conn->closed)
+			(void)jsonrpc_notify(req->conn, "notifications/cancelled",
+				fy_gb_mapping(fyai_ctx_transient_gb(
+						jsonrpc_conn_ctx(req->conn)),
+					      "requestId", req->id,
+					      "reason", "cancelled by the user"));
 		jsonrpc_finish(req, false, fy_invalid, 0, CURLE_OK);
-	else if (req->transfer)
+	} else if (req->transfer) {
 		fyai_curl_cancel(req->transfer);
+	}
 }
 
 bool jsonrpc_request_done(const struct jsonrpc_request *req)

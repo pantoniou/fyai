@@ -34,12 +34,23 @@ typedef void (*jsonrpc_complete_fn)(struct jsonrpc_request *req, void *userdata)
 /* HTTP transport policy owned by the caller. */
 struct jsonrpc_http_hooks {
 	void *userdata;
-	/* Append per-request headers before the POST. Returns 0 on success. */
+	/*
+	 * Append per-request headers before the POST. @method and @params are
+	 * those of the request; the listening GET has no method (NULL) and
+	 * invalid params. Returns 0 on success.
+	 */
 	int (*add_headers)(void *userdata, struct fyai_ctx *ctx,
+			   const char *method, fy_generic params,
 			   struct curl_slist **headers);
 	/* Observe one response header line (unterminated, @len bytes). */
 	void (*response_header)(void *userdata, const char *line, size_t len);
 };
+
+/*
+ * Send notifications/cancelled for a request that the owner cancels on a
+ * framed (stdio, socket or tunnel) connection, as MCP asks. Off by default.
+ */
+void jsonrpc_conn_cancel_notify(struct jsonrpc_conn *conn, bool on);
 
 /* Create a connection. A nonpositive timeout disables request timeouts. */
 struct jsonrpc_conn *
@@ -182,6 +193,18 @@ typedef void (*jsonrpc_close_fn)(void *data);
 void jsonrpc_conn_on_close(struct jsonrpc_conn *conn, jsonrpc_close_fn fn,
 			   void *data);
 
+/*
+ * A stream request has no timeout, and the notifications that belong to it
+ * go to @on_message, not to the serve function: on HTTP, every message of
+ * the event stream that answers it; on stdio and tunnels, every notification
+ * whose _meta["io.modelcontextprotocol/subscriptionId"] or progressToken is
+ * the id of the request. @on_message gets @userdata, as @done does.
+ * @message is borrowed: on HTTP it lives in a builder that the next message
+ * resets, so @on_message copies what it keeps.
+ */
+typedef void (*jsonrpc_stream_fn)(struct jsonrpc_request *req,
+				  fy_generic message, void *userdata);
+
 /* Allocate the next request ID on this connection. */
 long long jsonrpc_conn_next_id(struct jsonrpc_conn *conn);
 
@@ -195,6 +218,12 @@ struct jsonrpc_request *
 jsonrpc_request_submit(struct jsonrpc_conn *conn, const char *method,
 		       fy_generic params, long long id, bool notification,
 		       jsonrpc_complete_fn complete, void *userdata);
+/* Submit a stream request; see jsonrpc_stream_fn. */
+struct jsonrpc_request *
+jsonrpc_request_submit_stream(struct jsonrpc_conn *conn, const char *method,
+			      fy_generic params, long long id,
+			      jsonrpc_stream_fn on_message,
+			      jsonrpc_complete_fn done, void *userdata);
 /* Submit a notification that releases itself after writing or disconnect. */
 int jsonrpc_notify(struct jsonrpc_conn *conn, const char *method,
 		   fy_generic params);
