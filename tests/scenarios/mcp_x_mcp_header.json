@@ -1,0 +1,154 @@
+{
+ "steps": [
+  {
+   "response": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "result": {
+     "resultType": "complete",
+     "supportedVersions": [
+      "2026-07-28"
+     ],
+     "capabilities": {
+      "tools": {}
+     },
+     "_meta": {
+      "io.modelcontextprotocol/serverInfo": {
+       "name": "mock-mcp",
+       "version": "1"
+      }
+     },
+     "ttlMs": 0,
+     "cacheScope": "private"
+    }
+   }
+  },
+  {
+   "response": {
+    "jsonrpc": "2.0",
+    "id": 2,
+    "result": {
+     "resultType": "complete",
+     "tools": [
+      {
+       "name": "echo",
+       "description": "Echo text",
+       "inputSchema": {
+        "type": "object",
+        "properties": {
+         "text": {
+          "type": "string",
+          "x-mcp-header": "Text"
+         },
+         "region": {
+          "type": "string",
+          "x-mcp-header": "Region"
+         }
+        },
+        "required": [
+         "text"
+        ]
+       }
+      },
+      {
+       "name": "number",
+       "description": "Echo a number",
+       "inputSchema": {
+        "type": "object",
+        "properties": {
+         "n": {
+          "type": "number",
+          "x-mcp-header": "N"
+         }
+        }
+       }
+      },
+      {
+       "name": "bad",
+       "description": "Echo text",
+       "inputSchema": {
+        "type": "object",
+        "properties": {
+         "a": {
+          "type": "string",
+          "x-mcp-header": "X"
+         },
+         "b": {
+          "type": "string",
+          "x-mcp-header": "x"
+         }
+        },
+        "required": [
+         "text"
+        ]
+       }
+      }
+     ],
+     "ttlMs": 0,
+     "cacheScope": "private"
+    }
+   }
+  },
+  {
+   "response": {
+    "choices": [
+     {
+      "message": {
+       "role": "assistant",
+       "content": null,
+       "tool_calls": [
+        {
+         "id": "call_mcp_1",
+         "type": "function",
+         "function": {
+          "name": "mcp__default__echo",
+          "arguments": "{\"text\": \"hello\", \"region\": \"caf\\u00e9\"}"
+         }
+        }
+       ]
+      },
+      "finish_reason": "tool_calls"
+     }
+    ],
+    "usage": {
+     "prompt_tokens": 10,
+     "completion_tokens": 5,
+     "total_tokens": 15
+    }
+   }
+  },
+  {
+   "response": {
+    "jsonrpc": "2.0",
+    "id": 3,
+    "result": {
+     "resultType": "complete",
+     "content": [
+      {
+       "type": "text",
+       "text": "echo: hello"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "response": {
+    "choices": [
+     {
+      "message": {
+       "role": "assistant",
+       "content": "MCP call completed."
+      },
+      "finish_reason": "stop"
+     }
+    ],
+    "usage": {
+     "prompt_tokens": 20,
+     "completion_tokens": 4,
+     "total_tokens": 24
+    }
+   }
+  }
+ ]
+}
