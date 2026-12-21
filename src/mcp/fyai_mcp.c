@@ -1108,13 +1108,129 @@ static fy_generic mcp_request_params(struct fyai_mcp_ctx *mcp,
 				     struct fy_generic_builder *gb,
 				     fy_generic params);
 
-/* One events/stream request: a subscription to a type of event. */
+/* One subscription to a type of event: an events/stream, or a poll loop. */
 struct mcp_ev_stream {
 	struct mcp_ev_stream *next;
 	struct fyai_mcp_ctx *mcp;
 	struct jsonrpc_request *req;
 	char *name;
+	bool poll;			/* events/poll on a timer, not a stream */
+	char *poll_cursor;		/* the cursor of the last poll answer */
+	long long heartbeat_ms;
+	unsigned int backoff_ms;
+	struct fyai_event_source *silence;	/* no message for 3 heartbeats */
+	struct fyai_event_source *timer;	/* the restart, or the next poll */
 };
+
+#define MCP_EV_HEARTBEAT_MS	30000LL
+#define MCP_EV_BACKOFF_FIRST	500u
+#define MCP_EV_BACKOFF_MAX	30000u
+
+static enum fyai_event_action mcp_ev_stream_silent(const struct fyai_event *ev);
+static void mcp_ev_stream_start(struct mcp_ev_stream *st);
+static void mcp_ev_poll_start(struct mcp_ev_stream *st);
+
+static void mcp_ev_stream_arm(struct mcp_ev_stream *st)
+{
+	struct fyai_event_loop *el =
+		fyai_loop_get(mcp_owner(st->mcp)->loop);
+
+	if (st->silence) {
+		fyai_event_source_remove(st->silence);
+		st->silence = NULL;
+	}
+	if (el && !st->poll)
+		if (fyai_event_add_timer(el, (int)(3 * st->heartbeat_ms), 0, mcp_ev_stream_silent, st, &st->silence))
+			fyai_diag_type(mcp_owner(st->mcp)->diag, FYAIET_WARNING,
+				       "MCP: could not watch an event stream");
+}
+
+/* Hand one event of a stream or a poll to the event core. */
+static void mcp_ev_deliver(struct fyai_mcp_ctx *mcp, fy_generic params)
+{
+	struct fyai_mcp *mc = mcp_owner(mcp);
+	struct fy_generic_builder *gb = fyai_transient_get(mc->transient);
+	fy_generic cursor = fy_get(params, "cursor", fy_invalid), rec, meta;
+
+	if (!gb)
+		return;
+	rec = fy_mapping(gb, "kind", fy_get(params, "name", ""),
+			 "id", fy_get(params, "eventId", ""),
+			 "data", fy_get(params, "data", fy_null));
+	if (fy_is_string(cursor))
+		rec = fy_assoc(gb, rec, "cursor", cursor);
+	meta = fy_get(params, "_meta", fy_invalid);
+	if (fy_is_mapping(meta) && fy_is_valid(fy_get(meta,
+			MCP_META_DECISION, fy_invalid)))
+		rec = fy_assoc(gb, rec, "decision", fy_get(meta,
+			MCP_META_DECISION));
+	fyai_evcore_receive(&mcp->ev, gb, rec);
+}
+
+/* A server that is up and wanted: a stream that ended may start again. */
+static bool mcp_ev_stream_wanted(struct mcp_ev_stream *st)
+{
+	struct fyai_mcp_ctx *mcp = st->mcp;
+
+	return !mcp_owner(mcp)->stopping && mcp->conn &&
+	       !jsonrpc_conn_closed(mcp->conn) && mcp->state == MCP_SRV_READY;
+}
+
+static enum fyai_event_action mcp_ev_stream_restart(const struct fyai_event *ev)
+{
+	struct mcp_ev_stream *st = ev->userdata;
+
+	st->timer = NULL;
+	if (mcp_ev_stream_wanted(st)) {
+		if (st->poll)
+			mcp_ev_poll_start(st);
+		else
+			mcp_ev_stream_start(st);
+	}
+	return FYAIEA_CONTINUE;
+}
+
+/* Try again after the backoff, which doubles while it fails. */
+static void mcp_ev_stream_later(struct mcp_ev_stream *st, unsigned int ms)
+{
+	struct fyai_event_loop *el =
+		fyai_loop_get(mcp_owner(st->mcp)->loop);
+
+	if (st->timer) {
+		fyai_event_source_remove(st->timer);
+		st->timer = NULL;
+	}
+	if (el && mcp_ev_stream_wanted(st))
+		if (fyai_event_add_timer(el, (int)ms, 0, mcp_ev_stream_restart, st, &st->timer))
+			fyai_diag_type(mcp_owner(st->mcp)->diag, FYAIET_WARNING,
+				       "MCP: could not start an event stream again");
+}
+
+static void mcp_ev_stream_backoff(struct mcp_ev_stream *st)
+{
+	unsigned int ms = st->backoff_ms ? st->backoff_ms :
+			  MCP_EV_BACKOFF_FIRST;
+
+	st->backoff_ms = ms * 2 > MCP_EV_BACKOFF_MAX ? MCP_EV_BACKOFF_MAX : ms * 2;
+	mcp_ev_stream_later(st, ms);
+}
+
+/* No message for three heartbeats: the stream is dead. Start it again. */
+static enum fyai_event_action mcp_ev_stream_silent(const struct fyai_event *ev)
+{
+	struct mcp_ev_stream *st = ev->userdata;
+	struct fyai_mcp *mc = mcp_owner(st->mcp);
+
+	st->silence = NULL;
+	fyai_diag_type(mc->diag, FYAIET_WARNING,
+		       "MCP server '%s': the events of '%s' went silent; "
+		       "subscribing again", st->mcp->name, st->name);
+	if (st->req)
+		jsonrpc_request_cancel(st->req);	/* its end restarts it */
+	else
+		mcp_ev_stream_backoff(st);
+	return FYAIEA_CONTINUE;
+}
 
 /* A notification on an events/stream request. */
 static void mcp_ev_stream_message(struct jsonrpc_request *req, fy_generic msg,
@@ -1123,29 +1239,18 @@ static void mcp_ev_stream_message(struct jsonrpc_request *req, fy_generic msg,
 	struct mcp_ev_stream *st = userdata;
 	struct fyai_mcp_ctx *mcp = st->mcp;
 	struct fyai_mcp *mc = mcp_owner(mcp);
-	struct fy_generic_builder *gb = fyai_transient_get(mc->transient);
 	const char *method = fy_get(msg, "method", "");
-	fy_generic params = fy_get(msg, "params", fy_map_empty), rec;
-	fy_generic cursor;
+	fy_generic params = fy_get(msg, "params", fy_map_empty);
 
 	(void)req;
-	if (!gb)
-		return;
 	if (!strcmp(method, "notifications/events/event")) {
-		cursor = fy_get(params, "cursor", fy_invalid);
-		rec = fy_mapping(gb, "kind", fy_get(params, "name", ""),
-				 "id", fy_get(params, "eventId", ""),
-				 "data", fy_get(params, "data", fy_null));
-		if (fy_is_string(cursor))
-			rec = fy_assoc(gb, rec, "cursor", cursor);
-		if (fy_is_mapping(fy_get(params, "_meta", fy_invalid)) &&
-		    fy_is_valid(fy_get(fy_get(params, "_meta"),
-				"io.github.pantoniou.fyai/decision", fy_invalid)))
-			rec = fy_assoc(gb, rec, "decision", fy_get(
-				fy_get(params, "_meta"),
-				"io.github.pantoniou.fyai/decision"));
-		fyai_evcore_receive(&mcp->ev, gb, rec);
+		mcp_ev_deliver(mcp, params);
 	} else if (!strcmp(method, "notifications/events/active")) {
+		st->backoff_ms = 0;
+		st->heartbeat_ms = fy_get(params, "heartbeatMs",
+					  MCP_EV_HEARTBEAT_MS);
+		if (st->heartbeat_ms < 1000)
+			st->heartbeat_ms = 1000;
 		if (fy_get(params, "truncated", false))
 			fyai_diag_type(mc->diag, FYAIET_WARNING,
 				       "MCP server '%s': events of '%s' were "
@@ -1155,7 +1260,13 @@ static void mcp_ev_stream_message(struct jsonrpc_request *req, fy_generic msg,
 		fyai_diag_type(mc->diag, FYAIET_WARNING,
 			       "MCP server '%s': events of '%s': %s", mcp->name,
 			       st->name, fy_get(params, "message", "error"));
+	} else if (!strcmp(method, "notifications/events/terminated")) {
+		/* The end of the request follows, or we cancel it now. */
+		if (st->req)
+			jsonrpc_request_cancel(st->req);
+		return;
 	}
+	mcp_ev_stream_arm(st);
 }
 
 static void mcp_ev_stream_done(struct jsonrpc_request *req, void *userdata)
@@ -1164,16 +1275,102 @@ static void mcp_ev_stream_done(struct jsonrpc_request *req, void *userdata)
 
 	jsonrpc_request_destroy(req);
 	st->req = NULL;
+	if (st->silence) {
+		fyai_event_source_remove(st->silence);
+		st->silence = NULL;
+	}
+	mcp_ev_stream_backoff(st);
 }
 
-/* Subscribe to each type that is pushed and takes no arguments. */
+static void mcp_ev_stream_start(struct mcp_ev_stream *st)
+{
+	struct fyai_mcp_ctx *mcp = st->mcp;
+	struct fyai_mcp *mc = mcp_owner(mcp);
+	struct fy_generic_builder *gb = fyai_transient_get(mc->transient);
+	fy_generic params;
+
+	if (!gb || st->req)
+		return;
+	params = fy_mapping(gb, "name", st->name, "arguments", fy_map_empty,
+			    "cursor", mcp->ev.cursor ? fy_value(gb,
+				(const char *)mcp->ev.cursor) : fy_null,
+			    "heartbeatMs", st->heartbeat_ms);
+	params = mcp_request_params(mcp, gb, params);
+	st->req = jsonrpc_request_submit_stream(mcp->conn, "events/stream",
+		params, jsonrpc_conn_next_id(mcp->conn),
+		mcp_ev_stream_message, mcp_ev_stream_done, st);
+	if (!st->req)
+		mcp_ev_stream_backoff(st);
+	else
+		mcp_ev_stream_arm(st);
+}
+
+static void mcp_ev_poll_done(struct jsonrpc_request *req, void *userdata)
+{
+	struct mcp_ev_stream *st = userdata;
+	struct fyai_mcp_ctx *mcp = st->mcp;
+	struct fyai_mcp *mc = mcp_owner(mcp);
+	bool ok = jsonrpc_request_ok(req);
+	fy_generic result = jsonrpc_request_result(req), ev, cursor;
+	long long next = 30000;
+
+	if (ok) {
+		fy_foreach(ev, fy_get(result, "events", fy_seq_empty))
+			mcp_ev_deliver(mcp, ev);
+		cursor = fy_get(result, "cursor", fy_invalid);
+		if (fy_is_string(cursor)) {
+			free(st->poll_cursor);
+			st->poll_cursor = strdup(fy_castp(&cursor, ""));
+		}
+		if (fy_get(result, "truncated", false))
+			fyai_diag_type(mc->diag, FYAIET_WARNING,
+				       "MCP server '%s': events of '%s' were "
+				       "lost before the cursor", mcp->name,
+				       st->name);
+		next = fy_get(result, "hasMore", false) ? 50 :
+		       fy_get(result, "nextPollMs", 5000LL);
+		if (next > 50 && next < 1000)
+			next = 1000;
+		if (next > 300000)
+			next = 300000;
+	} else {
+		fyai_diag_type(mc->diag, FYAIET_WARNING,
+			       "MCP server '%s': polling '%s' failed; trying "
+			       "again later", mcp->name, st->name);
+	}
+	jsonrpc_request_destroy(req);
+	st->req = NULL;
+	mcp_ev_stream_later(st, (unsigned int)next);
+}
+
+static void mcp_ev_poll_start(struct mcp_ev_stream *st)
+{
+	struct fyai_mcp_ctx *mcp = st->mcp;
+	struct fyai_mcp *mc = mcp_owner(mcp);
+	struct fy_generic_builder *gb = fyai_transient_get(mc->transient);
+	const char *cur = st->poll_cursor ? st->poll_cursor : mcp->ev.cursor;
+	fy_generic params;
+
+	if (!gb || st->req)
+		return;
+	params = fy_mapping(gb, "name", st->name, "arguments", fy_map_empty,
+			    "cursor", cur ? fy_value(gb, cur) : fy_null,
+			    "maxEvents", (long long)MCP_EVENTS_CREDITS);
+	params = mcp_request_params(mcp, gb, params);
+	st->req = jsonrpc_request_submit(mcp->conn, "events/poll", params,
+		jsonrpc_conn_next_id(mcp->conn), false, mcp_ev_poll_done, st);
+	if (!st->req)
+		mcp_ev_stream_later(st, 30000);
+}
+
+/* Subscribe to each type that takes no arguments: push, else poll. */
 static void mcp_events_subscribe(struct fyai_mcp_ctx *mcp)
 {
 	struct fyai_mcp *mc = mcp_owner(mcp);
 	struct fy_generic_builder *gb = fyai_transient_get(mc->transient);
-	fy_generic key, kind, delivery, item, params, in;
+	fy_generic key, kind, delivery, item, in;
 	struct mcp_ev_stream *st;
-	bool push;
+	bool push, poll;
 	char *name;
 
 	if (!gb)
@@ -1184,12 +1381,16 @@ static void mcp_events_subscribe(struct fyai_mcp_ctx *mcp)
 	fy_foreach_key_value(key, kind, mcp->ev.kinds) {
 		delivery = fy_get(kind, "delivery", fy_invalid);
 		push = !fy_is_sequence(delivery) || !fy_len(delivery);
+		poll = false;
 		if (!push)
-			fy_foreach(item, delivery)
+			fy_foreach(item, delivery) {
 				if (!strcmp(fy_castp(&item, ""), "push"))
 					push = true;
+				else if (!strcmp(fy_castp(&item, ""), "poll"))
+					poll = true;
+			}
 		in = fy_get(kind, "inputSchema", fy_invalid);
-		if (!push || (fy_is_valid(in) &&
+		if ((!push && !poll) || (fy_is_valid(in) &&
 			      !fyai_schema_valid(fyai_schema_validate(gb, in,
 							     fy_map_empty))))
 			continue;
@@ -1203,19 +1404,15 @@ static void mcp_events_subscribe(struct fyai_mcp_ctx *mcp)
 			return;
 		}
 		st->mcp = mcp;
-		st->name = strdup(fy_castp(&key, ""));
-		params = fy_mapping(gb, "name", st->name, "arguments",
-				    fy_map_empty, "cursor",
-				    mcp->ev.cursor ? fy_value(gb,
-					(const char *)mcp->ev.cursor) : fy_null,
-				    "heartbeatMs", 30000LL);
-		params = mcp_request_params(mcp, gb, params);
-		st->req = jsonrpc_request_submit_stream(mcp->conn,
-			"events/stream", params,
-			jsonrpc_conn_next_id(mcp->conn),
-			mcp_ev_stream_message, mcp_ev_stream_done, st);
+		st->name = name;
+		st->poll = !push;
+		st->heartbeat_ms = MCP_EV_HEARTBEAT_MS;
 		st->next = mcp->ev_streams;
 		mcp->ev_streams = st;
+		if (st->poll)
+			mcp_ev_poll_start(st);
+		else
+			mcp_ev_stream_start(st);
 	}
 }
 
@@ -1225,8 +1422,13 @@ static void mcp_ev_streams_release(struct fyai_mcp_ctx *mcp)
 
 	while ((st = mcp->ev_streams)) {
 		mcp->ev_streams = st->next;
+		if (st->silence)
+			fyai_event_source_remove(st->silence);
+		if (st->timer)
+			fyai_event_source_remove(st->timer);
 		if (st->req)
 			jsonrpc_request_destroy(st->req);
+		free(st->poll_cursor);
 		free(st->name);
 		free(st);
 	}
