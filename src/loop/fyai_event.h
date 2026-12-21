@@ -123,6 +123,13 @@ typedef void (*fyai_event_defer_cb)(void *userdata);
 int fyai_event_defer(struct fyai_event_loop *el, fyai_event_defer_cb cb,
 		     void *userdata);
 
+/*
+ * As fyai_event_defer(), for a @userdata that the callback owns: when the loop
+ * goes before the callback ran, @drop gets it.
+ */
+int fyai_event_defer_owned(struct fyai_event_loop *el, fyai_event_defer_cb cb,
+			   void *userdata, fyai_event_defer_cb drop);
+
 /* Drop a pending deferred (@cb, @userdata) that has not run yet. Idempotent.
  * An owner cancels its deferred work before it is freed. A callback already
  * dispatching this iteration is past cancellation. */

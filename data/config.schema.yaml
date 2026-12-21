@@ -2795,7 +2795,7 @@ properties:
   mcp:
     x-fyai-model: read
     type: object
-    default: { enabled: false, startup_wait: true, endpoint: "", auth_token: { type: env, value: MCP_API_KEY }, protocol_version: "2025-11-25", servers: {}, timeout: 30 }
+    default: { enabled: false, startup_wait: true, endpoint: "", auth_token: { type: env, value: MCP_API_KEY }, protocol_version: "2025-11-25", protocol: legacy, probe_timeout: 5, servers: {}, timeout: 30 }
     description: >-
       Configure Model Context Protocol (MCP) connections. MCP is disabled by default;
       set enabled: true and configure endpoint (or servers) to connect.
@@ -2837,6 +2837,25 @@ properties:
         type: string
         default: "2025-11-25"
         description: Set the MCP protocol version that fyai asks for. The server may answer with an older one that fyai speaks.
+      protocol:
+        x-fyai-model: read
+        type: string
+        enum: [auto, modern, legacy]
+        default: legacy
+        description: >-
+          Select the MCP protocol era. legacy uses the initialize handshake.
+          modern uses server/discover and sends the version with every
+          request (revision 2026-07-28). auto asks with server/discover
+          first and falls back to initialize when the server does not
+          know it. See doc/mcp-modern-plan.md.
+      probe_timeout:
+        x-fyai-model: read
+        type: integer
+        minimum: 1
+        default: 5
+        description: >-
+          Seconds to wait for the answer to server/discover before auto
+          takes the server for a legacy one.
       servers:
         type: object
         default: {}
@@ -2885,6 +2904,12 @@ properties:
               description: >-
                 Seconds to wait for one request to this server. The default
                 is mcp/timeout.
+            protocol:
+              type: string
+              enum: [auto, modern, legacy]
+              description: >-
+                Select the protocol era of this server, in place of
+                mcp/protocol.
             protocol_version:
               type: string
               description: >-

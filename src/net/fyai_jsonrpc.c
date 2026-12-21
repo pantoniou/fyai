@@ -161,7 +161,27 @@ static bool jsonrpc_conn_framed(const struct jsonrpc_conn *conn)
 	       conn->transport == JSONRPC_TUNNEL;
 }
 
-/* A request settles one time: PENDING moves to OK or to FAILED. */
+/*
+ * The loop cannot cancel a callback that it already took for the current
+ * batch, so it is given a token and not the request. The request drops the
+ * token's pointer when it goes; the callback always frees the token.
+ */
+struct jsonrpc_sse_token {
+	struct jsonrpc_request *req;	/* NULL once the request is gone */
+};
+
+/*
+ * The deferred serve of the messages of a streamed answer. It is queued on
+ * the loop at most once; the queued call and the unqueue both end it.
+ *
+ *   IDLE    nothing is queued on the loop
+ *   QUEUED  jsonrpc_sse_deferred() waits on the loop
+ */
+enum jsonrpc_sse_serve {
+	JSONRPC_SSE_IDLE,
+	JSONRPC_SSE_QUEUED,
+};
+
 /*
  * The life of a request. Every change goes through jsonrpc_req_to(), which
  * checks it against jsonrpc_req_next[].
@@ -266,6 +286,11 @@ struct jsonrpc_request {
 	long status;
 	CURLcode code;
 	enum jsonrpc_request_state state;
+	/* The owner reports a failure itself: no diagnostic from here. */
+	bool quiet;
+	/* The JSON-RPC error of the answer, when it had one. */
+	long long error_code;
+	fy_generic error_data;
 
 	/*
 	 * An answer that is a stream of server-sent events: each message is
@@ -274,6 +299,9 @@ struct jsonrpc_request {
 	 */
 	struct jsonrpc_sse sse;
 	struct jsonrpc_sse_msg *sse_inbox, **sse_tail;
+	enum jsonrpc_sse_serve sse_serve;
+	/* What the loop holds while QUEUED; it outlives the request. */
+	struct jsonrpc_sse_token *sse_token;
 	char *sse_answer;
 
 	/* A stream request: no timeout, and the notifications that are its. */
@@ -284,7 +312,26 @@ struct jsonrpc_request {
 static void jsonrpc_request_free(struct jsonrpc_request *req);
 static void jsonrpc_conn_unlink(struct jsonrpc_request *req);
 
-/* Move @req to @next. A move that the table does not allow is a bug. */
+/* Keep the code and data of a JSON-RPC @error for the owner of @req. */
+static void jsonrpc_req_note_error(struct jsonrpc_request *req,
+				   fy_generic error)
+{
+	struct fy_generic_builder *gb;
+	fy_generic data;
+
+	if (!fy_is_mapping(error))
+		return;
+	req->error_code = fy_get(error, "code", 0LL);
+	data = fy_get(error, "data", fy_invalid);
+	gb = fyai_ctx_transient_gb(jsonrpc_conn_ctx(req->conn));
+	req->error_data = gb && fy_is_valid(data) ?
+		fy_gb_internalize(gb, data) : fy_invalid;
+}
+
+/*
+ * Move @req to @next. A move that the table does not allow is a bug: it is
+ * reported and the state stays, so a final state has no way out.
+ */
 static void jsonrpc_req_to(struct jsonrpc_request *req,
 			   enum jsonrpc_request_state next)
 {
@@ -552,8 +599,10 @@ static void jsonrpc_conn_frame(struct jsonrpc_conn *conn, fy_generic doc)
 
 	error = fy_get(doc, "error", fy_invalid);
 	if (fy_is_valid(error)) {
-		fyai_error(ctx, "%s %s: %s", conn->name, req->method,
-			   fy_get(error, "message", "server error"));
+		jsonrpc_req_note_error(req, error);
+		if (!req->quiet)
+			fyai_error(ctx, "%s %s: %s", conn->name, req->method,
+				   fy_get(error, "message", "server error"));
 		jsonrpc_finish(req, false, fy_invalid, 0, CURLE_OK);
 		return;
 	}
@@ -1445,6 +1494,7 @@ keep:
 }
 
 static void jsonrpc_sse_serve(void *userdata);
+static void jsonrpc_sse_unqueue(struct jsonrpc_request *req);
 static void jsonrpc_sse_event(void *userdata, const char *data);
 
 /* Parse the JSON-RPC result out of an HTTP response body (JSON or SSE). */
@@ -1455,6 +1505,15 @@ static fy_generic jsonrpc_http_result(struct jsonrpc_request *req)
 	fy_generic doc, error, out;
 	const char *json;
 
+	if (req->code == CURLE_OK && !req->notification &&
+	    (req->status < 200 || req->status >= 300) && req->response.data) {
+		/* An error status may carry a JSON-RPC error body. */
+		gb = fyai_ctx_transient_gb(ctx);
+		doc = gb ? parse_json_string(gb, req->response.data) : fy_invalid;
+		if (fy_is_mapping(doc))
+			jsonrpc_req_note_error(req, fy_get(doc, "error",
+							   fy_invalid));
+	}
 	if (req->code != CURLE_OK || req->status < 200 || req->status >= 300)
 		return fy_invalid;
 	if (req->notification)
@@ -1467,8 +1526,7 @@ static fy_generic jsonrpc_http_result(struct jsonrpc_request *req)
 		jsonrpc_sse_serve(req);
 		jsonrpc_sse_feed(&req->sse, "\n\n", 2, jsonrpc_sse_event, req);
 		jsonrpc_sse_serve(req);
-		fyai_event_defer_cancel(fyai_ctx_loop(ctx), jsonrpc_sse_serve,
-					req);
+		jsonrpc_sse_unqueue(req);
 		json = req->sse_answer ? req->sse_answer : "";
 		doc = *json ? parse_json_string(gb, json) : fy_invalid;
 	} else {
@@ -1484,9 +1542,14 @@ static fy_generic jsonrpc_http_result(struct jsonrpc_request *req)
 		goto err_out;
 	}
 	error = fy_get(doc, "error");
-	fyai_error_check(ctx, fy_is_invalid(error), err_out,
-			 "%s %s: %s", req->conn->name, req->method,
-			 fy_get(error, "message", "server error"));
+	if (fy_is_valid(error)) {
+		jsonrpc_req_note_error(req, error);
+		if (!req->quiet)
+			fyai_error(ctx, "%s %s: %s", req->conn->name,
+				   req->method,
+				   fy_get(error, "message", "server error"));
+		goto err_out;
+	}
 	out = fy_get(doc, "result", fy_invalid);
 	fyai_error_check(ctx, fy_is_valid(out), err_out,
 			 "%s %s response has no result", req->conn->name,
@@ -1538,7 +1601,7 @@ static bool jsonrpc_sse_is_answer(struct jsonrpc_request *req, fy_generic doc)
 	return fy_get(doc, "id", -1LL) == req->id;
 }
 
-/* Serve the messages that came before the answer; keep the answer. */
+/* Serve the queued messages; keep the one that answers the request. */
 static void jsonrpc_sse_serve(void *userdata)
 {
 	struct jsonrpc_request *req = userdata;
@@ -1546,6 +1609,11 @@ static void jsonrpc_sse_serve(void *userdata)
 	struct jsonrpc_sse_msg *m;
 	fy_generic doc;
 
+	/* A request that left its connection has nobody to serve. */
+	if (!conn) {
+		jsonrpc_sse_msg_free_all(req);
+		return;
+	}
 	while ((m = req->sse_inbox)) {
 		req->sse_inbox = m->next;
 		if (!req->sse_inbox)
@@ -1568,11 +1636,41 @@ static void jsonrpc_sse_serve(void *userdata)
 	}
 }
 
+/* True while a deferred serve of @req waits on the loop. */
+static bool jsonrpc_sse_queued(const struct jsonrpc_request *req)
+{
+	return req->sse_serve == JSONRPC_SSE_QUEUED;
+}
+
+/* The deferred call: its queue entry is gone when it runs. */
+static void jsonrpc_sse_deferred(void *userdata)
+{
+	struct jsonrpc_sse_token *tok = userdata;
+	struct jsonrpc_request *req = tok->req;
+
+	free(tok);
+	if (!req)
+		return;
+	req->sse_token = NULL;
+	req->sse_serve = JSONRPC_SSE_IDLE;
+	jsonrpc_sse_serve(req);
+}
+
+/* Remove the queued serve, if there is one. */
+static void jsonrpc_sse_unqueue(struct jsonrpc_request *req)
+{
+	if (!jsonrpc_sse_queued(req))
+		return;
+	/* The token stays on the loop and is freed when it runs. */
+	req->sse_token->req = NULL;
+	req->sse_token = NULL;
+	req->sse_serve = JSONRPC_SSE_IDLE;
+}
+
 static void jsonrpc_sse_event(void *userdata, const char *data)
 {
 	struct jsonrpc_request *req = userdata;
 	struct jsonrpc_sse_msg *m;
-	bool armed = !!req->sse_inbox;
 
 	if (!*data)
 		return;
@@ -1587,9 +1685,22 @@ static void jsonrpc_sse_event(void *userdata, const char *data)
 		req->sse_tail = &req->sse_inbox;
 	*req->sse_tail = m;
 	req->sse_tail = &m->next;
-	if (!armed)
-		(void)fyai_event_defer(fyai_ctx_loop(jsonrpc_conn_ctx(req->conn)),
-				       jsonrpc_sse_serve, req);
+	/* One queued serve at most, so that one cancel removes it. */
+	if (!jsonrpc_sse_queued(req)) {
+		req->sse_token = calloc(1, sizeof(*req->sse_token));
+		if (!req->sse_token)
+			goto fail;
+		req->sse_token->req = req;
+		/* A loop that goes first frees the token. */
+		if (fyai_event_defer_owned(
+				fyai_ctx_loop(jsonrpc_conn_ctx(req->conn)),
+				jsonrpc_sse_deferred, req->sse_token, free)) {
+			free(req->sse_token);
+			req->sse_token = NULL;
+			goto fail;
+		}
+		req->sse_serve = JSONRPC_SSE_QUEUED;
+	}
 	return;
 fail:
 	/* The write callback ends the transfer: this is its cause. */
@@ -2322,6 +2433,22 @@ jsonrpc_request_submit_stream(struct jsonrpc_conn *conn, const char *method,
 			      on_message);
 }
 
+void jsonrpc_request_quiet(struct jsonrpc_request *req)
+{
+	if (req)
+		req->quiet = true;
+}
+
+long long jsonrpc_request_error_code(const struct jsonrpc_request *req)
+{
+	return req ? req->error_code : 0;
+}
+
+fy_generic jsonrpc_request_error_data(const struct jsonrpc_request *req)
+{
+	return req && req->error_code ? req->error_data : fy_invalid;
+}
+
 void jsonrpc_conn_cancel_notify(struct jsonrpc_conn *conn, bool on)
 {
 	if (conn)
@@ -2417,10 +2544,7 @@ static void jsonrpc_request_free(struct jsonrpc_request *req)
 		return;
 	jsonrpc_conn_unlink(req);
 	jsonrpc_stdio_sources_drop(req);
-	/* The serve may be queued even when the inbox is empty. */
-	if (req->conn)
-		fyai_event_defer_cancel(fyai_ctx_loop(jsonrpc_conn_ctx(req->conn)),
-					jsonrpc_sse_serve, req);
+	jsonrpc_sse_unqueue(req);
 	jsonrpc_sse_msg_free_all(req);
 	jsonrpc_sse_free(&req->sse);
 	free(req->sse_answer);

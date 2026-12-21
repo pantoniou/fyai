@@ -691,6 +691,8 @@ struct fyai_cfg {
 	const char *mcp_auth_token;	/* env/secret indirection (like api_key) */
 	bool mcp_auth_token_auto;
 	const char *mcp_protocol_version;
+	const char *mcp_protocol;	/* auto, modern or legacy */
+	int mcp_probe_timeout;	/* seconds to wait for server/discover */
 	fy_generic mcp_servers;		/* named server mapping (mapping generic) */
 	/* MCP servers from --mcp-config; override configured entries. */
 	fy_generic mcp_controller;

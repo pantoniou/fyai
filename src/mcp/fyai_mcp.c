@@ -52,6 +52,8 @@
 #include "utils.h"
 #include "fyai_shell_capture.h"
 
+#include "fyai_mcp_proto.h"
+
 #define MCP_PREFIX "mcp__"
 #define MCP_DIRECT_TOOL_LIMIT 8
 #define MCP_SEARCH_RESULT_LIMIT 8
@@ -199,6 +201,11 @@ struct fyai_mcp_ctx {
 	const char *endpoint;
 	const char *auth_token;
 	const char *protocol_version;
+	/* The era: fixed by the configuration or found by the probe. */
+	enum mcp_proto_mode proto_mode;
+	enum mcp_era era;
+	const char *legacy_version;	/* what initialize asks for */
+	bool reprobed;			/* the probe already took a version from -32022 */
 	char *oauth_resource_metadata;
 	const char *oauth_resource;
 	const char *oauth_issuer;
@@ -368,16 +375,28 @@ static int mcp_http_add_headers(void *userdata, struct fyai_ctx *ctx,
 {
 	struct fyai_mcp_ctx *mcp = userdata;
 	char *version = NULL, *auth = NULL, *session = NULL;
+	char *methodh = NULL, *nameh = NULL;
+	const char *name;
 	int rc;
 
 	(void)ctx;
-	(void)params;
 	/* The version is agreed by the answer to initialize, not before. */
 	rc = 0;
 	if (!method || strcmp(method, "initialize")) {
 		version = make_header("MCP-Protocol-Version: ",
 				      mcp->protocol_version);
 		rc = version ? append_header(headers, version) : -1;
+	}
+	if (!rc && method && mcp->era != MCP_ERA_LEGACY) {
+		/* The modern era names the method and its target in headers. */
+		methodh = make_header("Mcp-Method: ", method);
+		rc = methodh ? append_header(headers, methodh) : -1;
+		name = fy_is_mapping(params) ? fy_get(params, "name",
+				fy_get(params, "uri", "")) : "";
+		if (!rc && *name) {
+			nameh = make_header("Mcp-Name: ", name);
+			rc = nameh ? append_header(headers, nameh) : -1;
+		}
 	}
 	if (!rc && mcp->auth_token && *mcp->auth_token) {
 		auth = make_header("Authorization: Bearer ", mcp->auth_token);
@@ -390,25 +409,9 @@ static int mcp_http_add_headers(void *userdata, struct fyai_ctx *ctx,
 	free(version);
 	free(auth);
 	free(session);
+	free(methodh);
+	free(nameh);
 	return rc;
-}
-
-/*
- * The protocol versions that this client speaks. The server answers
- * initialize with one of them; any other answer is refused.
- */
-static const char *const mcp_legacy_versions[] = {
-	"2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05", NULL
-};
-
-static bool mcp_version_supported(const char *version)
-{
-	size_t i;
-
-	for (i = 0; mcp_legacy_versions[i]; i++)
-		if (!strcmp(version, mcp_legacy_versions[i]))
-			return true;
-	return false;
 }
 
 static void mcp_http_response_header(void *userdata, const char *line,
@@ -846,6 +849,7 @@ err_out:
 #define MCP_STARTUP_RETRIES 3
 
 enum mcp_startup_phase {
+	MCP_SU_PROBE,		/* server/discover, to find the era */
 	MCP_SU_INIT,
 	MCP_SU_NOTIFY,
 	MCP_SU_DISCOVER,
@@ -864,7 +868,24 @@ struct mcp_startup {
 	long long id;			/* current request id, reused across retry */
 	enum mcp_startup_phase phase;
 	int attempt;
+	bool probe_timed_out;		/* the probe waited the whole probe_timeout */
 };
+
+/*
+ * Where a startup begins: the probe, unless the era is fixed to legacy. The
+ * probe asks with the modern version in the headers; a fall back to legacy
+ * puts the configured version back.
+ */
+static enum mcp_startup_phase mcp_startup_first(struct fyai_mcp_ctx *mcp)
+{
+	if (mcp->era == MCP_ERA_LEGACY) {
+		mcp->protocol_version = mcp->legacy_version;
+		return MCP_SU_INIT;
+	}
+	mcp->era = MCP_ERA_UNKNOWN;
+	mcp->protocol_version = MCP_VERSION_MODERN;
+	return MCP_SU_PROBE;
+}
 
 /* Give the live view the state of the servers; defined with the rows. */
 static void mcp_sources_publish(struct fyai_mcp *mc);
@@ -960,6 +981,8 @@ static void mcp_startup_settle(struct mcp_startup *su,
 static const char *mcp_startup_phase_name(enum mcp_startup_phase phase)
 {
 	switch (phase) {
+	case MCP_SU_PROBE:
+		return "server/discover";
 	case MCP_SU_INIT:
 		return "initialize";
 	case MCP_SU_NOTIFY:
@@ -2233,7 +2256,7 @@ static void mcp_oauth_resume(struct mcp_oauth_discovery *od)
 	mcp_oauth_discovery_destroy(od);
 	mcp_oauth_refresh_schedule(mcp);
 	if (su) {
-		mcp_startup_enter(su, MCP_SU_INIT);
+		mcp_startup_enter(su, mcp_startup_first(su->mcp));
 	} else if (mcp->recovering) {
 		mcp->recovering = false;
 		mcp->state = MCP_SRV_READY;
@@ -2528,7 +2551,7 @@ static void mcp_oauth_refresh_done(struct fyai_mcp_oauth_refresh *request,
 	}
 	mcp_oauth_refresh_schedule(mcp);
 	if (su)
-		mcp_startup_enter(su, MCP_SU_INIT);
+		mcp_startup_enter(su, mcp_startup_first(su->mcp));
 	else if (mcp->recovering) {
 		mcp->recovering = false;
 		mcp->state = MCP_SRV_READY;
@@ -3079,6 +3102,119 @@ static void mcp_startup_collect(struct fyai_mcp_ctx *mcp, fy_generic result)
 	}
 }
 
+/* The newest modern version of @versions that fyai speaks, kept; or NULL. */
+static const char *mcp_pick_modern(struct fyai_mcp *mc, fy_generic versions)
+{
+	fy_generic item;
+	const char *v;
+
+	if (!fy_is_sequence(versions))
+		return NULL;
+	fy_foreach(item, versions) {
+		v = fy_castp(&item, "");
+		if (mcp_modern_version_supported(v))
+			return fy_gb_intern_string(mc->cfg->gb, v);
+	}
+	return NULL;
+}
+
+static void mcp_probe_fail(struct mcp_startup *su, const char *why)
+{
+	mcp_set_error(su->mcp, "%s", why);
+	fyai_diag_type(mcp_owner(su->mcp)->diag, FYAIET_ERROR,
+		       "MCP server '%s': %s", su->mcp->name, why);
+	mcp_startup_settle(su, MCP_SRV_FAILED);
+}
+
+/* The server is not modern: initialize it, unless the era is fixed. */
+static void mcp_probe_fallback(struct mcp_startup *su)
+{
+	struct fyai_mcp_ctx *mcp = su->mcp;
+
+	if (mcp->proto_mode == MCP_PROTO_MODERN) {
+		mcp_probe_fail(su, "does not answer server/discover, and "
+				   "protocol is modern");
+		return;
+	}
+	mcp->era = MCP_ERA_LEGACY;
+	mcp->protocol_version = mcp->legacy_version;
+	mcp_startup_enter(su, MCP_SU_INIT);
+}
+
+/* The answer to server/discover: a modern server. */
+static void mcp_probe_answer(struct mcp_startup *su, fy_generic result)
+{
+	struct fyai_mcp_ctx *mcp = su->mcp;
+	const char *version;
+
+	version = mcp_pick_modern(mcp_owner(mcp),
+				  fy_get(result, "supportedVersions",
+					 fy_invalid));
+	if (!version) {
+		/* Not a discover result: the server is not modern. */
+		if (!fy_is_sequence(fy_get(result, "supportedVersions",
+					   fy_invalid)))
+			mcp_probe_fallback(su);
+		else
+			mcp_probe_fail(su, "no protocol version in common");
+		return;
+	}
+	mcp->era = MCP_ERA_MODERN;
+	mcp->protocol_version = version;
+	mcp->resources_supported = fy_is_mapping(fy_get(
+		fy_get(result, "capabilities", fy_map_empty),
+		"resources", fy_invalid));
+	mcp_startup_enter(su, MCP_SU_DISCOVER);
+}
+
+/*
+ * The probe failed. Returns true when this took care of it: a version
+ * error (-32022) probes again with a version that both sides speak, and
+ * any other answer of a server that is up means a legacy server. A refused
+ * credential or a transfer that failed is not an answer: the caller's
+ * rules apply.
+ */
+static bool mcp_probe_failed(struct mcp_startup *su, long status,
+			     CURLcode code, long long ecode, fy_generic edata)
+{
+	struct fyai_mcp_ctx *mcp = su->mcp;
+	const char *version;
+
+	if (ecode == MCP_ERR_UNSUPPORTED_VERSION) {
+		version = mcp->reprobed ? NULL : mcp_pick_modern(
+			mcp_owner(mcp), fy_get(edata, "supported", fy_invalid));
+		if (!version) {
+			mcp_probe_fail(su, "no protocol version in common");
+			return true;
+		}
+		mcp->reprobed = true;
+		mcp->protocol_version = version;
+		mcp_startup_enter(su, MCP_SU_PROBE);
+		return true;
+	}
+	if (!su->probe_timed_out) {
+		if (status == 401 || status == 403)
+			return false;
+		if (mcp->transport == MCP_TRANSPORT_HTTP &&
+		    (code != CURLE_OK || status == 0 ||
+		     fyai_http_transient(code, status)) && status < 400)
+			return false;
+	}
+	mcp_probe_fallback(su);
+	return true;
+}
+
+static enum fyai_event_action mcp_probe_timeout(const struct fyai_event *ev)
+{
+	struct mcp_startup *su = ev->userdata;
+
+	su->timer = NULL;
+	su->probe_timed_out = true;
+	if (su->req)
+		jsonrpc_request_cancel(su->req);
+	return FYAIEA_CONTINUE;
+}
+
 static void mcp_startup_req_done(struct jsonrpc_request *req, void *userdata)
 {
 	struct mcp_startup *su = userdata;
@@ -3092,7 +3228,13 @@ static void mcp_startup_req_done(struct jsonrpc_request *req, void *userdata)
 	const char *protocol, *cursor;
 	const char *challenge;
 	const char *response_body;
+	long long ecode = jsonrpc_request_error_code(req);
+	fy_generic edata = jsonrpc_request_error_data(req);
 
+	if (su->phase == MCP_SU_PROBE && su->timer) {
+		fyai_event_source_remove(su->timer);
+		su->timer = NULL;
+	}
 	challenge = jsonrpc_request_response_header(req, "WWW-Authenticate");
 	response_body = jsonrpc_request_response_body(req);
 	if (status == 401 && challenge) {
@@ -3136,6 +3278,9 @@ static void mcp_startup_req_done(struct jsonrpc_request *req, void *userdata)
 			mcp_startup_settle(su, MCP_SRV_FAILED);
 			return;
 		}
+		if (su->phase == MCP_SU_PROBE &&
+		    mcp_probe_failed(su, status, code, ecode, edata))
+			return;
 		if (!mcp_startup_terminal(mcp, status, code) &&
 		    su->attempt + 1 < MCP_STARTUP_RETRIES) {
 			su->attempt++;
@@ -3148,9 +3293,12 @@ static void mcp_startup_req_done(struct jsonrpc_request *req, void *userdata)
 		return;
 	}
 	switch (su->phase) {
+	case MCP_SU_PROBE:
+		mcp_probe_answer(su, result);
+		break;
 	case MCP_SU_INIT:
 		protocol = fy_get(result, "protocolVersion", "");
-		if (!fy_str_empty(protocol) && !mcp_version_supported(protocol)) {
+		if (!fy_str_empty(protocol) && !mcp_legacy_version_supported(protocol)) {
 			fyai_error(fyai_mcp_state_ctx(mc),
 				   "MCP server '%s' answered with the "
 				   "unsupported protocol version '%s'",
@@ -3199,6 +3347,41 @@ static void mcp_startup_req_done(struct jsonrpc_request *req, void *userdata)
 	}
 }
 
+/*
+ * The only place that builds the params of a request to a server. In the
+ * modern era every request carries its version and what the client offers in
+ * _meta; the legacy era sends the params as they are.
+ */
+static fy_generic mcp_request_params_progress(struct fyai_mcp_ctx *mcp,
+					      struct fy_generic_builder *gb,
+					      fy_generic params,
+					      long long progress)
+{
+	fy_generic info, meta, caps;
+
+	if (progress >= 0 && fy_is_mapping(params)) {
+		meta = fy_get(params, "_meta", fy_map_empty);
+		meta = fy_assoc(gb, meta, "progressToken", progress);
+		params = fy_assoc(gb, params, "_meta", meta);
+	}
+	if (mcp->era == MCP_ERA_LEGACY)
+		return params;
+	if (!fy_is_mapping(params))
+		params = fy_map_empty;
+	info = fy_mapping(gb, "name", "fyai", "version", VERSION);
+	caps = fy_map_empty;
+	meta = fy_mapping(gb, MCP_META_VERSION, mcp->protocol_version,
+			  MCP_META_CAPS, caps, MCP_META_CLIENT, info);
+	return fy_assoc(gb, params, "_meta", meta);
+}
+
+static fy_generic mcp_request_params(struct fyai_mcp_ctx *mcp,
+				     struct fy_generic_builder *gb,
+				     fy_generic params)
+{
+	return mcp_request_params_progress(mcp, gb, params, -1);
+}
+
 /* (Re)submit the request for the current phase. The id is fixed on phase entry
  * and reused here so a retry replays with the same id, as the protocol
  * wants.
@@ -3208,6 +3391,7 @@ static void mcp_startup_step(struct mcp_startup *su)
 	struct fyai_mcp_ctx *mcp = su->mcp;
 	struct fyai_mcp *mc = mcp_owner(mcp);
 	struct fy_generic_builder *gb;
+	struct fyai_event_loop *el;
 	const char *method;
 	fy_generic params;
 	bool notification = false;
@@ -3221,6 +3405,10 @@ static void mcp_startup_step(struct mcp_startup *su)
 	}
 
 	switch (su->phase) {
+	case MCP_SU_PROBE:
+		method = "server/discover";
+		params = fy_map_empty;
+		break;
 	case MCP_SU_INIT:
 		method = "initialize";
 		params = fy_mapping(gb,
@@ -3248,10 +3436,24 @@ static void mcp_startup_step(struct mcp_startup *su)
 		mcp_startup_settle(su, MCP_SRV_FAILED);
 		return;
 	}
+	if (su->phase != MCP_SU_INIT && su->phase != MCP_SU_NOTIFY)
+		params = mcp_request_params(mcp, gb, params);
 	su->req = jsonrpc_request_submit(mcp->conn, method, params, su->id,
 			notification, mcp_startup_req_done, su);
-	if (!su->req)
+	if (!su->req) {
 		mcp_startup_settle(su, MCP_SRV_FAILED);
+		return;
+	}
+	/* A failed probe is an answer, not an error: the era falls back. */
+	if (su->phase == MCP_SU_PROBE) {
+		jsonrpc_request_quiet(su->req);
+		su->probe_timed_out = false;
+		el = fyai_loop_get(mc->loop);
+		if (el)
+			if (fyai_event_add_timer(el, mc->cfg->mcp_probe_timeout * 1000, 0, mcp_probe_timeout, su, &su->timer))
+				fyai_diag_type(mc->diag, FYAIET_WARNING,
+					       "MCP: could not limit the protocol probe");
+	}
 }
 
 /* Advance to @phase with a fresh retry budget and, for a request phase, a fresh
@@ -3278,7 +3480,7 @@ static void mcp_startup_begin(struct fyai_mcp_ctx *mcp)
 	}
 	su->mcp = mcp;
 	mcp->startup = su;
-	mcp_startup_enter(su, MCP_SU_INIT);
+	mcp_startup_enter(su, mcp_startup_first(su->mcp));
 }
 
 static int mcp_stdio_spawn(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp,
@@ -3669,6 +3871,14 @@ static int mcp_create_server(struct fyai_mcp *mc, const char *server_name,
 		mcp->endpoint = fy_gb_intern_string(mc->cfg->gb, endpoint);
 	mcp->protocol_version = fy_gb_intern_string(mc->cfg->gb,
 						 protocol);
+	mcp->legacy_version = mcp->protocol_version;
+	protocol = fy_get(config, "protocol", mc->cfg->mcp_protocol);
+	rc = mcp_proto_mode_parse(protocol, &mcp->proto_mode) ? 0 : -1;
+	fyai_diag_check(mc->diag, !rc, err_out,
+			"MCP server '%s': protocol must be auto, modern or "
+			"legacy, not '%s'", server_name, protocol);
+	if (mcp->proto_mode == MCP_PROTO_LEGACY)
+		mcp->era = MCP_ERA_LEGACY;
 	rc = token ? mcp_oauth_bearer_set(mcp, token) : 0;
 	fyai_diag_check(mc->diag, !rc, err_out,
 			 "MCP server '%s' could not keep its token", server_name);
@@ -4365,6 +4575,10 @@ int fyai_mcp_add_tunnel(struct fyai_mcp *mc, const char *name,
 	mcp->name = fy_gb_intern_string(mc->cfg->gb, name);
 	mcp->protocol_version = fy_gb_intern_string(mc->cfg->gb,
 					mc->cfg->mcp_protocol_version);
+	/* The servers that fyai hosts speak the legacy era only, for now. */
+	mcp->legacy_version = mcp->protocol_version;
+	mcp->proto_mode = MCP_PROTO_LEGACY;
+	mcp->era = MCP_ERA_LEGACY;
 	mcp->timeout = mc->cfg->mcp_timeout;
 	mcp->conn = mcp->name ? jsonrpc_conn_tunnel(fyai_mcp_state_ctx(mc), mcp->timeout,
 					mcp->name, "mcp", send, userdata) : NULL;
@@ -4542,6 +4756,9 @@ fyai_mcp_call_submit_phase(struct fyai_mcp_call_request *request)
 		id = request->id;
 		params = parse_json_string(mc->transient->gb,
 					   request->params_text);
+		if (fy_is_valid(params))
+			params = mcp_request_params(request->mcp,
+						    mc->transient->gb, params);
 		break;
 	case FYAIMCS_RECOVER_INITIALIZE:
 		method = "initialize";
@@ -4693,6 +4910,7 @@ static void fyai_mcp_call_req_done(struct jsonrpc_request *req, void *userdata)
 	const char *tool_error;
 	const char *encoded;
 	bool result_error;
+	const char *kind;
 
 	challenge = jsonrpc_request_response_header(req, "WWW-Authenticate");
 	response_body = jsonrpc_request_response_body(req);
@@ -4729,6 +4947,18 @@ static void fyai_mcp_call_req_done(struct jsonrpc_request *req, void *userdata)
 	if (ok) {
 		switch (request->state) {
 		case FYAIMCS_PRIMARY:
+			kind = fy_get(result, "resultType", "complete");
+			if (strcmp(kind, "complete")) {
+				/* input_required and task are not handled yet. */
+				fyai_mcp_call_finish(request, FYAIMCS_FAILED,
+					fy_value(mc->transient->gb,
+						 fy_sprintfa("tool error: MCP server "
+							     "answered with the result "
+							     "type '%s', which fyai does "
+							     "not handle", kind)),
+					false);
+				return;
+			}
 			result_error = !request->raw_result &&
 				fy_get(result, "isError", false);
 			if (!request->raw_result)
@@ -4749,7 +4979,7 @@ static void fyai_mcp_call_req_done(struct jsonrpc_request *req, void *userdata)
 			return;
 		case FYAIMCS_RECOVER_INITIALIZE:
 			protocol = fy_get(result, "protocolVersion", "");
-			if (!fy_str_empty(protocol) && !mcp_version_supported(protocol)) {
+			if (!fy_str_empty(protocol) && !mcp_legacy_version_supported(protocol)) {
 				fyai_error(fyai_mcp_state_ctx(mc),
 					   "MCP server '%s' answered with the "
 					   "unsupported protocol version '%s'",
@@ -5581,6 +5811,9 @@ int fyai_mcp_attach(struct fyai_mcp *mc, const char *name,
 	mcp->name = fy_gb_intern_string(mc->cfg->gb, name);
 	mcp->protocol_version = fy_gb_intern_string(mc->cfg->gb,
 					mc->cfg->mcp_protocol_version);
+	mcp->legacy_version = mcp->protocol_version;
+	mcp->proto_mode = MCP_PROTO_LEGACY;
+	mcp->era = MCP_ERA_LEGACY;
 	mcp->timeout = mc->cfg->mcp_timeout;
 	grace = fy_get(config, "grace", (long long)MCP_ATTACH_GRACE);
 	ping = fy_get(config, "ping", (long long)MCP_ATTACH_PING);

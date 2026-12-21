@@ -30,6 +30,7 @@ struct fyai_defer {
 	struct fyai_defer *next;
 	fyai_event_defer_cb cb;
 	void *userdata;
+	fyai_event_defer_cb drop;	/* gets @userdata if @cb never runs */
 };
 
 /*

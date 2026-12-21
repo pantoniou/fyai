@@ -116,6 +116,8 @@ static void fyai_event_defer_clear(struct fyai_event_loop *el)
 	while (el->defer_head) {
 		d = el->defer_head;
 		el->defer_head = d->next;
+		if (d->drop)
+			d->drop(d->userdata);
 		free(d);
 	}
 	el->defer_tail = &el->defer_head;
@@ -920,6 +922,12 @@ fyai_event_defer_dispatch(const struct fyai_event *ev)
 int fyai_event_defer(struct fyai_event_loop *el, fyai_event_defer_cb cb,
 		     void *userdata)
 {
+	return fyai_event_defer_owned(el, cb, userdata, NULL);
+}
+
+int fyai_event_defer_owned(struct fyai_event_loop *el, fyai_event_defer_cb cb,
+			   void *userdata, fyai_event_defer_cb drop)
+{
 	struct fyai_defer *d;
 	bool was_empty;
 	int rc;
@@ -941,6 +949,7 @@ int fyai_event_defer(struct fyai_event_loop *el, fyai_event_defer_cb cb,
 	fyai_event_error_check(el, d, err_out, "out of memory");
 	d->cb = cb;
 	d->userdata = userdata;
+	d->drop = drop;
 
 	was_empty = el->defer_head == NULL;
 	*el->defer_tail = d;

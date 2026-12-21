@@ -768,6 +768,9 @@ mcp:
   endpoint: ""
   auth_token: { type: env, value: MCP_API_KEY }
   protocol_version: "2025-11-25"
+  # Protocol era: legacy (initialize), modern (server/discover) or auto.
+  protocol: legacy
+  probe_timeout: 5
   timeout: 30
   # Named Streamable HTTP or stdio servers. Server enabled, protocol_version,
   # timeout, and auth_token override group settings. HTTP uses endpoint;

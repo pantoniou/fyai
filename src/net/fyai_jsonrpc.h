@@ -237,6 +237,17 @@ fy_generic jsonrpc_request_result(const struct jsonrpc_request *req);
 /* HTTP status and curl code of the last transfer (0/CURLE_OK for stdio). */
 long jsonrpc_request_http_status(const struct jsonrpc_request *req);
 CURLcode jsonrpc_request_curl_code(const struct jsonrpc_request *req);
+/*
+ * Make a submitted request report no diagnostic for an error answer: the
+ * owner decides what a failure means (a probe that falls back, for one).
+ */
+void jsonrpc_request_quiet(struct jsonrpc_request *req);
+/*
+ * The JSON-RPC error of a failed request: its code (0 when there was none)
+ * and its data. The data lives in the transient builder.
+ */
+long long jsonrpc_request_error_code(const struct jsonrpc_request *req);
+fy_generic jsonrpc_request_error_data(const struct jsonrpc_request *req);
 const char *jsonrpc_request_response_body(
 		const struct jsonrpc_request *req);
 /*
