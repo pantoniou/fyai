@@ -1349,3 +1349,19 @@ changes the behaviour.
 - Ordering (9.9) is done when the event is queued (`waitq_order_slot()`),
   not at framing: an event goes before later events of its source that no
   turn or waiter has taken. It needs the `timestamp` and a resending source.
+
+## Deviations of Step 9d (as built)
+
+- `fyai/events` is gone from the client, `fyai source lines`/`decide`,
+  `python/fyai_source.py` and the attach path. An attached source is a
+  modern server (`proto_mode` modern); `ping` is replaced by the heartbeat of
+  `events/stream` (`sources.NAME.heartbeat`; `ping` is refused with a message).
+- `mcp/protocol` now defaults to `auto`. A server configured for events that
+  speaks only the legacy protocol gets a warning and no events.
+- Without credits, a source paces itself: `fyai source lines` and the Python
+  library keep at most 16 events in flight, and count the terminal outcomes
+  of the delivery extension. A client without the extension gets no pacing.
+- `cursor_file` is removed (an error names the reason); a stream starts at the
+  cursor that fyai gives in `events/stream`. Resuming needs a stored branch.
+- A stream that ends with an error is shown once as a warning
+  ("refused the stream of its events").

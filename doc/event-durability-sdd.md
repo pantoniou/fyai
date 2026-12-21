@@ -270,7 +270,7 @@ the worker commits before it answers (`fyai_inbox_flush()` in
 `fyai_agents_source_message()`), and `session send --wait` goes on to the
 published ack. A delivery is **published** when the fence of its lane has
 passed its seq, and the ack hands back that seq as the cursor. A source that
-needs to hear only one ack (the `fyai/events` extension, with its cursor)
+needs to hear only one ack (the Events extension, with its cursor)
 gets **published**, as today; the cursor moves then.
 
 After step 9 of `doc/mcp-modern-plan.md`, the Events extension has no ack.

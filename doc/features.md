@@ -282,6 +282,6 @@ main features in recordings. The [user guide](user-guide.md) and the
 ## Experimental
 
 - Foreign session import (Claude Code, Codex).
-- Event sources: the MCP `fyai/events` extension, attached generators and
+- Event sources: the MCP Events extension, attached generators and
   the Python client library can change.
 - macOS has no session views, agent views, mounts or network limits.

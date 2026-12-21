@@ -123,7 +123,7 @@ a layer of its own: `/session sandbox layer add transport`.
   probabilities rather than free-form text. Named deciders configure options,
   instructions, and a chat-model fallback when confidence falls below
   `min_probability`.
-- **Events.** MCP servers implementing the `fyai/events` extension, external
+- **Events.** MCP servers implementing the Events extension (`io.modelcontextprotocol/events`), external
   programs, and command streams deliver events into a durable per-branch inbox
   with routing, credits, and trust levels.
 - **Servers and fleets.** `fyai serve` hosts remote and background sessions
@@ -522,7 +522,7 @@ background sessions without holding canonical state of its own.
   scan|list|create|start|search|read|attach|tasks|kill` discover and manage
   nested projects. Root sessions supervise members with the `fleet` tool,
   `/session adopt`, `/jump`, `/root`, and the live fleet panel.
-- **Events.** MCP `fyai/events` servers, external attached generators, `fyai
+- **Events.** MCP Events-extension servers, external attached generators, `fyai
   source lines -- CMD`, and `fyai source decide` feed a durable per-branch
   inbox with routes, credits, trust levels, and replay. Includes a stdlib-only
   Python client (`python/fyai_source.py`).

@@ -48,7 +48,7 @@ event source of the root session. What differs from the design below:
   the transport `tunnel` (`jsonrpc_conn_tunnel`, as the `sdk` servers of
   `--mcp-config`) with events on: `fyai_mcp_attach`,
   `fyai_mcp_attach_begin`, `fyai_mcp_attach_receive`, `fyai_mcp_detach` in
-  `src/mcp/fyai_mcp.c`. The startup (`initialize`, tools, `fyai/events/list`),
+  `src/mcp/fyai_mcp.c`. The startup (`initialize`, tools, `events/list`),
   `list_changed`, `ping`, the live view, `/mcp` and the tools that a source's
   kinds bind are the ones of a source that fyai starts. The owner answers the
   attach first and then begins the startup, so the generator hears
@@ -97,7 +97,7 @@ The lifetime of section 7, for the sources of step 1.
   the ring and the counts of the detached one (`mcp_attach_inherit`), so a
   resend of an event that fyai has is dropped (`resent`), and the cursor is in
   the answer of the attach (`{name, branch, cursor}`) and in the `initialize`
-  that follows (`experimental.fyai/events.cursor`, as for a source that fyai
+  that follows (the `cursor` of `events/stream`, as for a source that fyai
   starts). fyai cannot tell the generator that comes back from another one
   that names itself the same: **whoever attaches with the name within the
   grace resumes it**. The socket permissions are the whole authority until
@@ -327,8 +327,7 @@ Goals:
    pipeline of the event core, so schema checks, principals, routes,
    decisions, conversations and bound actions all work unchanged.
 2. One protocol. It is the MCP-shaped JSON-RPC that fyai already speaks to a
-   source (`fyai/events` negotiation, `notifications/fyai/event`,
-   `notifications/fyai/ack`), carried over the transport that sessions
+   source (the Events and delivery extensions), carried over the transport that sessions
    already use. A generator written against a started source needs no
    change but its transport.
 3. The server stays stateless about events: it relays.
@@ -342,7 +341,7 @@ sessions, a way for a generator to start sessions (a route does that).
 | Piece | Where it is | Use |
 |---|---|---|
 | Event core | `src/events/fyai_evcore.c` | The whole pipeline; the attach is another ops table. |
-| The negotiation and wire | `fyai/events` of `doc/event-sources-sdd.md` | The methods and notifications are the same. |
+| The negotiation and wire | The Events extension, `doc/mcp-modern-plan.md` | The methods and notifications are the same. |
 | Server socket | `fyai_remote.c`, `fyai_remote_server.c` | The unix socket, peers, `fyai_hello`, and the authentication of `fyai_authenticate`. |
 | HTTP and TLS | `fyai_remote_http.c`, `fyai_remote_tls.c` | The same frames over HTTPS, later. |
 | MCP over a control channel | `fyai_claude_sdk.c` (`sdk_conv_mcp`), the `sdk` server type | A client that holds an MCP server talks to a session through control requests. An attached generator is that shape, with the session as the MCP client. |
@@ -569,7 +568,7 @@ A generator should not write the framing by hand. A small library, Python
 first because the Slack source is Python, does:
 
 - connect (unix socket, later HTTPS), `fyai_hello`, `fyai_source_attach`;
-- answer `initialize`, `fyai/events/list` and `ping`;
+- answer `server/discover`, `events/list` and `events/stream`;
 - `send(kind, id, data)` that respects credits, with a bounded queue;
 - the callback for acks (cursor, credits, `branch`, rejections with their
   reasons);

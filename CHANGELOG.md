@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Changed
+
+- **Event sources use the MCP Events extension.** The `fyai/events` extension
+  of 0.5.3 is gone: a source is an MCP 2026-07-28 server with
+  `io.modelcontextprotocol/events`. The `cursor_file` and `ping` settings are
+  removed; fyai stores the cursor in the branch, and `heartbeat` sets the
+  heartbeat. `mcp/protocol` now defaults to `auto`.
+
 ### Added
 
 - Show the active subscription and its limits in the footer of the input
