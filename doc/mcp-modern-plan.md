@@ -1334,3 +1334,18 @@ changes the behaviour.
   to "As built".
 - `doc/mcp-modern-plan.md` gets status "Built" and a list of what
   differed from the plan.
+
+## Deviations of Step 9c (as built)
+
+- The outcome carries `eventId`, `outcome`, and `cursor`, `branch`, `reason`
+  or `problems` where they apply. `name` and `subscriptionId` are not sent
+  yet.
+- Credits (`_meta` credits on `events/stream`) are not built; the fixed cap
+  of 16 stays.
+- The switch is the server key `event_outcomes` (default true), not
+  `events/outcomes`: `events` is still a boolean.
+- `duplicate` comes from the new optional hook `duplicate` of
+  `struct fyai_evcore_ops`.
+- Ordering (9.9) is done when the event is queued (`waitq_order_slot()`),
+  not at framing: an event goes before later events of its source that no
+  turn or waiter has taken. It needs the `timestamp` and a resending source.
