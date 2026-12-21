@@ -133,6 +133,11 @@ for line in sys.stdin:
                 "inputSchema": {"type": "object", "properties": {}},
             } for i in range(16))
     elif method == "tools/call":
+        if os.environ.get("MCP_ROOTS_PROBE"):
+            # Ask the client for its roots before the answer.
+            print(json.dumps({"jsonrpc": "2.0", "id": "srv-roots",
+                              "method": "roots/list"}), flush=True)
+            record({"roots_answer": json.loads(sys.stdin.readline())})
         time.sleep(float(os.environ.get("MCP_CALL_DELAY", "0")))
         result = {"content": [{"type": "text", "text": "stdio: " +
                                 request["params"]["arguments"]["text"]}]}
