@@ -35,6 +35,9 @@ FYAI_TEST_ENTRY(jsonrpc, ignores_other_ids, jsonrpc_ignores_other_ids)
 FYAI_TEST_ENTRY(jsonrpc, error_response, jsonrpc_error_response)
 FYAI_TEST_ENTRY(jsonrpc, notification, jsonrpc_notification)
 FYAI_TEST_ENTRY(jsonrpc, cancel, jsonrpc_cancel)
+FYAI_TEST_ENTRY(jsonrpc, cancel_notifies, jsonrpc_cancel_notifies)
+FYAI_TEST_ENTRY(jsonrpc, stream_routes, jsonrpc_stream_routes)
+FYAI_TEST_ENTRY(jsonrpc, stream_cancel, jsonrpc_stream_cancel)
 FYAI_TEST_ENTRY(jsonrpc, serve_request, jsonrpc_serve_request)
 FYAI_TEST_ENTRY(jsonrpc, serve_notification, jsonrpc_serve_notification)
 FYAI_TEST_ENTRY(jsonrpc, serve_error, jsonrpc_serve_error)
@@ -306,6 +309,126 @@ static char *peer_recv(struct peer *p, char *buf, size_t cap)
 	}
 	buf[used] = '\0';
 	return buf;
+}
+
+/* A cancel on a connection that asks for it tells the peer. */
+static void test_cancel_notifies(void)
+{
+	struct call_result cr = {};
+	struct jsonrpc_request *req;
+	struct peer p;
+	char line[512];
+
+	peer_open(&p);
+	jsonrpc_conn_cancel_notify(p.conn, true);
+	req = jsonrpc_request_submit(p.conn, "tools/call", fy_map_empty, 1,
+				     false, on_complete, &cr);
+	FYAI_TCHECK(req);
+	FYAI_TCHECK(!fyai_event_loop_run_until(loop(), NULL, 100));
+	peer_recv(&p, line, sizeof(line));
+	FYAI_TCHECK(strstr(line, "tools/call"));
+	jsonrpc_request_cancel(req);
+	FYAI_TCHECK(cr.done && !cr.ok);
+	FYAI_TCHECK(!fyai_event_loop_run_until(loop(), NULL, 100));
+	peer_recv(&p, line, sizeof(line));
+	FYAI_TCHECK(strstr(line, "notifications/cancelled"));
+	FYAI_TCHECK(strstr(line, "requestId"));
+	FYAI_TCHECK(!strstr(line, "\"id\""));
+	jsonrpc_request_destroy(req);
+	peer_close(&p);
+	printf("ok - a cancel sends notifications/cancelled when asked\n");
+}
+
+/* Notifications of a stream request go to its owner, others to serve. */
+struct stream_seen {
+	struct call_result cr;		/* first: on_complete takes it */
+	volatile int owned;
+	volatile int served;
+};
+
+static void on_stream_message(struct jsonrpc_request *req, fy_generic msg,
+			      void *userdata)
+{
+	struct stream_seen *ss = userdata;
+
+	(void)req;
+	(void)msg;
+	ss->owned++;
+}
+
+static fy_generic on_stream_serve(struct jsonrpc_conn *conn, const char *method,
+				  fy_generic params, fy_generic id,
+				  void *userdata, fy_generic *errorp)
+{
+	struct stream_seen *ss = userdata;
+
+	(void)conn; (void)method; (void)params; (void)id; (void)errorp;
+	ss->served++;
+	return fy_invalid;
+}
+
+static void test_stream_routes(void)
+{
+	struct stream_seen ss = {};
+	struct jsonrpc_request *req;
+	struct peer p;
+
+	peer_open(&p);
+	FYAI_TCHECK(!jsonrpc_conn_serve(p.conn, on_stream_serve, &ss));
+	req = jsonrpc_request_submit_stream(p.conn, "events/stream",
+					    fy_map_empty, 5, on_stream_message,
+					    on_complete, &ss);
+	FYAI_TCHECK(req);
+	/* By subscription id, by progress token, and two that are not its. */
+	peer_send(&p, "{\"jsonrpc\":\"2.0\",\"method\":\"n\",\"params\":{\"_meta\":"
+		      "{\"io.modelcontextprotocol/subscriptionId\":5}}}\n");
+	peer_send(&p, "{\"jsonrpc\":\"2.0\",\"method\":\"n\",\"params\":"
+		      "{\"progressToken\":5}}\n");
+	peer_send(&p, "{\"jsonrpc\":\"2.0\",\"method\":\"n\",\"params\":{\"_meta\":"
+		      "{\"io.modelcontextprotocol/subscriptionId\":6}}}\n");
+	peer_send(&p, "{\"jsonrpc\":\"2.0\",\"method\":\"n\",\"params\":{}}\n");
+	FYAI_TCHECK(!fyai_event_loop_run_until(loop(), NULL, 300));
+	FYAI_TCHECK(ss.owned == 2);
+	FYAI_TCHECK(ss.served == 2);
+	/* A stream request has no timeout and ends with its answer. */
+	FYAI_TCHECK(!ss.cr.done);
+	peer_send(&p, "{\"jsonrpc\":\"2.0\",\"id\":5,\"result\":{}}\n");
+	FYAI_TCHECK(!fyai_event_loop_run_until(loop(), &ss.cr.done, TEST_BOUND_MS));
+	FYAI_TCHECK(ss.cr.ok);
+	jsonrpc_request_destroy(req);
+	peer_close(&p);
+	printf("ok - stream notifications go to the owner of the request\n");
+}
+
+/*
+ * A stream that is cancelled completes once. A message that the peer sent
+ * before, and the answer that it sends after, do not reach its owner.
+ */
+static void test_stream_cancel(void)
+{
+	struct stream_seen ss = {};
+	struct jsonrpc_request *req;
+	struct peer p;
+
+	peer_open(&p);
+	req = jsonrpc_request_submit_stream(p.conn, "events/stream",
+					    fy_map_empty, 5, on_stream_message,
+					    on_complete, &ss);
+	FYAI_TCHECK(req);
+	FYAI_TCHECK(!strcmp(jsonrpc_request_state(req), "awaiting"));
+	peer_send(&p, "{\"jsonrpc\":\"2.0\",\"method\":\"n\",\"params\":"
+		      "{\"progressToken\":5}}\n");
+	jsonrpc_request_cancel(req);
+	FYAI_TCHECK(!strcmp(jsonrpc_request_state(req), "cancelled"));
+	FYAI_TCHECK(ss.cr.done && !ss.cr.ok);
+	ss.cr.done = false;
+	peer_send(&p, "{\"jsonrpc\":\"2.0\",\"id\":5,\"result\":{}}\n");
+	FYAI_TCHECK(!fyai_event_loop_run_until(loop(), NULL, 300));
+	FYAI_TCHECK(!ss.owned && !ss.cr.done);
+	FYAI_TCHECK(!strcmp(jsonrpc_request_state(req), "cancelled"));
+	jsonrpc_request_destroy(req);
+	peer_close(&p);
+	printf("ok - a cancelled stream completes once\n");
 }
 
 static void test_serve_request(void)
@@ -911,6 +1034,21 @@ int jsonrpc_notification(void)
 int jsonrpc_cancel(void)
 {
 	return jsonrpc_run(test_cancel);
+}
+
+int jsonrpc_cancel_notifies(void)
+{
+	return jsonrpc_run(test_cancel_notifies);
+}
+
+int jsonrpc_stream_cancel(void)
+{
+	return jsonrpc_run(test_stream_cancel);
+}
+
+int jsonrpc_stream_routes(void)
+{
+	return jsonrpc_run(test_stream_routes);
 }
 
 int jsonrpc_serve_request(void)
