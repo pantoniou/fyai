@@ -106,7 +106,7 @@ int jsonrpc_conn_serve(struct jsonrpc_conn *conn, jsonrpc_serve_fn fn,
  * jsonrpc_conn_serve() serves. A stream that ends opens again, after a wait
  * that grows while it fails, and asks for the events after the last one it
  * delivered (Last-Event-ID). A server that refuses the stream (HTTP 405, 404,
- * 401 or 403) calls @refused once with the status, and the connection stops
+ * 401 or 403) calls @refused (if not NULL) once with the status, and the connection stops
  * listening; its requests go on. Returns 0, or -1 with a diagnostic.
  */
 typedef void (*jsonrpc_refused_fn)(void *data, long status);

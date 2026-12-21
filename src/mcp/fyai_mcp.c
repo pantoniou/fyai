@@ -189,6 +189,11 @@ struct fyai_mcp_ctx {
 	/* Event core state: kinds, credits, trust, and routing. */
 	struct fyai_evcore ev;
 	struct jsonrpc_request *event_relist;
+	/* The tool list again, after notifications/tools/list_changed. */
+	struct jsonrpc_request *tools_relist;
+	fy_generic tools_old, tools_raw_old;	/* restored if it fails */
+	bool tools_list_changed;	/* the server declared tools.listChanged */
+	struct jsonrpc_request *listen_req;	/* modern subscriptions/listen */
 	fy_generic event_relist_kinds;
 	/*
 	 * Raw tool definitions returned by the server, prior to binding event
@@ -1059,6 +1064,9 @@ static void mcp_stream_refused(void *data, long status)
 	struct fyai_mcp_ctx *mcp = data;
 	struct fyai_mcp *mc = mcp_owner(mcp);
 
+	/* A server that is no event source may well have no stream. */
+	if (!mcp->events_supported)
+		return;
 	fyai_diag_type(mc->diag, FYAIET_WARNING,
 		       "MCP server '%s' refused the stream of its events "
 		       "(HTTP %ld), so it sends no events", mcp->name, status);
@@ -1074,7 +1082,9 @@ static void mcp_stream_listen(struct fyai_mcp_ctx *mcp)
 {
 	struct fyai_mcp *mc = mcp_owner(mcp);
 
-	if (mcp->transport != MCP_TRANSPORT_HTTP || !mcp->events_supported ||
+	if (mcp->transport != MCP_TRANSPORT_HTTP ||
+	    !(mcp->events_supported ||
+	      (mcp->era == MCP_ERA_LEGACY && mcp->tools_list_changed)) ||
 	    jsonrpc_conn_listening(mcp->conn))
 		return;
 	if (jsonrpc_conn_listen(mcp->conn, mcp_stream_refused, mcp)) {
@@ -1083,6 +1093,51 @@ static void mcp_stream_listen(struct fyai_mcp_ctx *mcp)
 			       "its events", mcp->name);
 		mcp->events_supported = false;
 	}
+}
+
+static void mcp_tools_relist(struct fyai_mcp_ctx *mcp);
+static fy_generic mcp_request_params(struct fyai_mcp_ctx *mcp,
+				     struct fy_generic_builder *gb,
+				     fy_generic params);
+
+/* A message on the subscriptions/listen stream of a modern server. */
+static void mcp_listen_message(struct jsonrpc_request *req, fy_generic msg,
+			       void *userdata)
+{
+	struct fyai_mcp_ctx *mcp = userdata;
+
+	(void)req;
+	if (!strcmp(fy_get(msg, "method", ""), "notifications/tools/list_changed"))
+		mcp_tools_relist(mcp);
+}
+
+static void mcp_listen_done(struct jsonrpc_request *req, void *userdata)
+{
+	struct fyai_mcp_ctx *mcp = userdata;
+
+	jsonrpc_request_destroy(req);
+	mcp->listen_req = NULL;
+}
+
+/*
+ * A modern server tells its changes on one long request, not on a stream
+ * that the client opens: subscriptions/listen with the filters that the
+ * server declared.
+ */
+static void mcp_subscribe(struct fyai_mcp_ctx *mcp)
+{
+	struct fyai_mcp *mc = mcp_owner(mcp);
+	struct fy_generic_builder *gb = fyai_transient_get(mc->transient);
+	fy_generic params;
+
+	if (!gb || mcp->era != MCP_ERA_MODERN || mcp->listen_req ||
+	    !mcp->tools_list_changed)
+		return;
+	params = mcp_request_params(mcp, gb, fy_mapping(gb, "notifications",
+				fy_mapping(gb, "toolsListChanged", true)));
+	mcp->listen_req = jsonrpc_request_submit_stream(mcp->conn,
+		"subscriptions/listen", params, jsonrpc_conn_next_id(mcp->conn),
+		mcp_listen_message, mcp_listen_done, mcp);
 }
 
 static void mcp_startup_settle(struct mcp_startup *su,
@@ -1104,6 +1159,7 @@ static void mcp_startup_settle(struct mcp_startup *su,
 		mcp->last_error = NULL;
 	if (state == MCP_SRV_READY) {
 		mcp_stream_listen(mcp);
+		mcp_subscribe(mcp);
 		mcp->up_since = (long long)fyai_event_now_ms();
 	}
 	mcp->startup = NULL;
@@ -1341,6 +1397,87 @@ static void mcp_events_relist(struct fyai_mcp_ctx *mcp)
 
 
 
+static void mcp_startup_collect(struct fyai_mcp_ctx *mcp, fy_generic result);
+static fy_generic mcp_request_params(struct fyai_mcp_ctx *mcp,
+				     struct fy_generic_builder *gb,
+				     fy_generic params);
+
+static void mcp_tools_relist_submit(struct fyai_mcp_ctx *mcp,
+				    const char *cursor);
+
+static void mcp_tools_relist_done(struct jsonrpc_request *req, void *userdata)
+{
+	struct fyai_mcp_ctx *mcp = userdata;
+	struct fyai_mcp *mc = mcp_owner(mcp);
+	fy_generic result = jsonrpc_request_result(req);
+	bool ok = jsonrpc_request_ok(req);
+	char *cursor = NULL;
+
+	if (ok) {
+		mcp_startup_collect(mcp, result);
+		cursor = strdup(fy_get(result, "nextCursor", ""));
+	}
+	jsonrpc_request_destroy(req);
+	mcp->tools_relist = NULL;
+	if (ok && cursor && *cursor) {
+		mcp_tools_relist_submit(mcp, cursor);
+		free(cursor);
+		return;
+	}
+	free(cursor);
+	if (ok) {
+		if (mcp->events_supported)
+			mcp_actions_apply(mcp);
+		if (mc->cfg->mcp_logging)
+			(void)fyai_log_generic(fyai_mcp_state_ctx(mc), "mcp",
+				fy_mapping("event", "tools_changed", "server",
+					   mcp->name, "tools",
+					   (long long)fy_len(mcp->tools)));
+		fyai_mcp_publish_tools(fyai_mcp_state_ctx(mc));
+		(void)fyai_request_state_apply(fyai_mcp_state_ctx(mc));
+	} else {
+		mcp->tools = mcp->tools_old;
+		mcp->tools_raw = mcp->tools_raw_old;
+		fyai_diag_type(mc->diag, FYAIET_WARNING,
+			       "MCP server '%s' changed its tools, but they "
+			       "could not be listed; the old ones stay",
+			       mcp->name);
+	}
+	mcp->tools_old = mcp->tools_raw_old = fy_invalid;
+}
+
+static void mcp_tools_relist_submit(struct fyai_mcp_ctx *mcp,
+				    const char *cursor)
+{
+	struct fyai_mcp *mc = mcp_owner(mcp);
+	struct fy_generic_builder *gb = fyai_transient_get(mc->transient);
+	fy_generic params;
+
+	if (!gb)
+		return;
+	params = cursor ? fy_mapping(gb, "cursor", cursor) : fy_map_empty;
+	params = mcp_request_params(mcp, gb, params);
+	mcp->tools_relist = jsonrpc_request_submit(mcp->conn, "tools/list",
+		params, jsonrpc_conn_next_id(mcp->conn), false,
+		mcp_tools_relist_done, mcp);
+}
+
+/* The server changed its tools: list them again, from the first page. */
+static void mcp_tools_relist(struct fyai_mcp_ctx *mcp)
+{
+	if (mcp->tools_relist || mcp->state != MCP_SRV_READY)
+		return;
+	mcp->tools_old = mcp->tools;
+	mcp->tools_raw_old = mcp->tools_raw;
+	mcp->tools = fy_seq_empty;
+	mcp->tools_raw = fy_invalid;
+	mcp_tools_relist_submit(mcp, NULL);
+	if (!mcp->tools_relist) {
+		mcp->tools = mcp->tools_old;
+		mcp->tools_raw = mcp->tools_raw_old;
+	}
+}
+
 /* Release what the event source holds, before the connection goes. */
 static void mcp_decisions_release(struct fyai_mcp_ctx *mcp);
 
@@ -1353,6 +1490,14 @@ static void mcp_events_release_keep(struct fyai_mcp_ctx *mcp, bool keep)
 	if (mcp->event_relist) {
 		jsonrpc_request_destroy(mcp->event_relist);
 		mcp->event_relist = NULL;
+	}
+	if (mcp->tools_relist) {
+		jsonrpc_request_destroy(mcp->tools_relist);
+		mcp->tools_relist = NULL;
+	}
+	if (mcp->listen_req) {
+		jsonrpc_request_destroy(mcp->listen_req);
+		mcp->listen_req = NULL;
 	}
 	/* An event that waits for its decision is sent again next time. */
 	mcp_decisions_release(mcp);
@@ -2462,6 +2607,20 @@ static fy_generic mcp_elicit_create(struct fyai_mcp_ctx *mcp, fy_generic params,
 	return fy_invalid;
 }
 
+/* A progress notice of a call: logged; it does not extend the deadline. */
+static void mcp_progress(struct fyai_mcp_ctx *mcp, fy_generic params)
+{
+	struct fyai_mcp *mc = mcp_owner(mcp);
+
+	if (mc->cfg->mcp_logging)
+		(void)fyai_log_generic(fyai_mcp_state_ctx(mc), "mcp",
+			fy_null_filtered_mapping("event", "progress",
+				"server", mcp->name,
+				"progress", fy_get(params, "progress", 0.0),
+				"total", fy_get(params, "total", fy_invalid),
+				"message", fy_get(params, "message", "")));
+}
+
 /* What a stdio server sends fyai unasked: events, their kinds, and ping. */
 static fy_generic mcp_serve(struct jsonrpc_conn *conn, const char *method,
 			    fy_generic params, fy_generic id, void *userdata,
@@ -2474,6 +2633,14 @@ static fy_generic mcp_serve(struct jsonrpc_conn *conn, const char *method,
 	(void)conn;
 	if (!strcmp(method, "ping"))
 		return fy_map_empty;
+	if (!strcmp(method, "notifications/tools/list_changed")) {
+		mcp_tools_relist(mcp);
+		return fy_invalid;
+	}
+	if (!strcmp(method, "notifications/progress")) {
+		mcp_progress(mcp, params);
+		return fy_invalid;
+	}
 	if (gb && !strcmp(method, "roots/list"))
 		return fy_mapping(gb, "roots", mcp_roots(mcp, gb));
 	if (gb && !strcmp(method, "elicitation/create") && fy_is_valid(id))
@@ -3811,6 +3978,8 @@ static void mcp_probe_answer(struct mcp_startup *su, fy_generic result)
 	mcp->era = MCP_ERA_MODERN;
 	mcp->protocol_version = version;
 	mcp_keep_instructions(mcp, result);
+	mcp->tools_list_changed = fy_get(fy_get(fy_get(result, "capabilities",
+		fy_map_empty), "tools", fy_map_empty), "listChanged", false);
 	mcp->resources_supported = fy_is_mapping(fy_get(
 		fy_get(result, "capabilities", fy_map_empty),
 		"resources", fy_invalid));
@@ -3880,6 +4049,7 @@ static void mcp_startup_req_done(struct jsonrpc_request *req, void *userdata)
 	const char *response_body;
 	long long ecode = jsonrpc_request_error_code(req);
 	fy_generic edata = jsonrpc_request_error_data(req);
+	fy_generic caps, tools;
 
 	if (su->phase == MCP_SU_PROBE && su->timer) {
 		fyai_event_source_remove(su->timer);
@@ -3961,6 +4131,9 @@ static void mcp_startup_req_done(struct jsonrpc_request *req, void *userdata)
 			"resources", fy_invalid));
 		mcp_events_negotiated(mcp, result);
 		mcp_keep_instructions(mcp, result);
+		caps = fy_get(result, "capabilities", fy_map_empty);
+		tools = fy_get(caps, "tools", fy_map_empty);
+		mcp->tools_list_changed = fy_get(tools, "listChanged", false);
 		if (!fy_str_empty(protocol))
 			mcp->protocol_version =
 				fy_gb_intern_string(mc->cfg->gb, protocol);
@@ -4021,8 +4194,10 @@ static fy_generic mcp_request_params_progress(struct fyai_mcp_ctx *mcp,
 		params = fy_map_empty;
 	info = fy_mapping(gb, "name", "fyai", "version", VERSION);
 	caps = mcp_base_capabilities(mcp, gb);
-	meta = fy_mapping(gb, MCP_META_VERSION, mcp->protocol_version,
-			  MCP_META_CAPS, caps, MCP_META_CLIENT, info);
+	meta = fy_get(params, "_meta", fy_map_empty);
+	meta = fy_assoc(gb, meta, MCP_META_VERSION, mcp->protocol_version);
+	meta = fy_assoc(gb, meta, MCP_META_CAPS, caps);
+	meta = fy_assoc(gb, meta, MCP_META_CLIENT, info);
 	return fy_assoc(gb, params, "_meta", meta);
 }
 
@@ -4342,6 +4517,14 @@ static enum fyai_event_action mcp_source_restart(const struct fyai_event *ev)
 	if (mcp->event_relist) {
 		jsonrpc_request_destroy(mcp->event_relist);
 		mcp->event_relist = NULL;
+	}
+	if (mcp->tools_relist) {
+		jsonrpc_request_destroy(mcp->tools_relist);
+		mcp->tools_relist = NULL;
+	}
+	if (mcp->listen_req) {
+		jsonrpc_request_destroy(mcp->listen_req);
+		mcp->listen_req = NULL;
 	}
 	/* An event that waits for its decision is sent again after the
 	 * cursor; the ids that were seen drop what was taken already. */
@@ -5530,9 +5713,11 @@ fyai_mcp_call_submit_phase(struct fyai_mcp_call_request *request)
 						  "requestState",
 						  request->request_state);
 		}
+		/* A server may report progress against the id of a call. */
 		if (fy_is_valid(params))
-			params = mcp_request_params(request->mcp,
-						    mc->transient->gb, params);
+			params = mcp_request_params_progress(request->mcp,
+				mc->transient->gb, params,
+				!strcmp(method, "tools/call") ? id : -1);
 		break;
 	case FYAIMCS_RECOVER_INITIALIZE:
 		method = "initialize";
