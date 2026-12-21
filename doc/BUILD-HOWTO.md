@@ -209,7 +209,7 @@ ctest --test-dir build -R fyai/unit/oauth   # select tests by regular expression
 - A case that exits with code 77 is skipped.
 - Cases that use a PTY take the lock `fyai_pty`. They run one at a time,
   whatever the job count is.
-- Cases with the prefix `vg_` have the label `nightly`. Skip them with
+- Cases with the prefix `vg_` or `nightly_` have the label `nightly`. Skip them with
   `ctest -LE nightly`.
 - `FYAI_TIMEOUT_SCALE` multiplies every deadline. Set it when you configure,
   or export it to change one run. Use it for slow hosts. It never changes
