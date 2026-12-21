@@ -364,6 +364,149 @@ static char *mcp_auth_param(const char *challenge, const char *name)
 	return NULL;
 }
 
+/* True when @s is an HTTP token: the name of an x-mcp-header. */
+static bool mcp_header_token(const char *s)
+{
+	if (!*s)
+		return false;
+	for (; *s; s++)
+		if (!isalnum((unsigned char)*s) && !strchr("!#$%&'*+-.^_`|~", *s))
+			return false;
+	return true;
+}
+
+static bool mcp_header_primitive(fy_generic type)
+{
+	const char *t = fy_is_string(type) ? fy_castp(&type, "") : "";
+
+	/* A number is not: it has no one text form. */
+	return !strcmp(t, "string") || !strcmp(t, "integer") ||
+	       !strcmp(t, "boolean");
+}
+
+/*
+ * The x-mcp-header annotations of a tool must name a token, once each
+ * (without regard to case), on a property of a primitive type. A tool
+ * that breaks this is not offered.
+ */
+static bool mcp_tool_headers_valid(fy_generic tool)
+{
+	fy_generic props = fy_get(fy_get(tool, "inputSchema", fy_map_empty),
+				  "properties", fy_map_empty);
+	fy_generic key, prop, h;
+	char names[32][64];
+	const char *n;
+	size_t count = 0, i;
+
+	fy_foreach_key_value(key, prop, props) {
+		h = fy_get(prop, "x-mcp-header", fy_invalid);
+		if (!fy_is_valid(h))
+			continue;
+		n = fy_is_string(h) ? fy_castp(&h, "") : "";
+		if (!mcp_header_token(n) ||
+		    !mcp_header_primitive(fy_get(prop, "type", fy_invalid)) ||
+		    count == 32 || strlen(n) >= sizeof(names[0]))
+			return false;
+		for (i = 0; i < count; i++)
+			if (!strcasecmp(names[i], n))
+				return false;
+		snprintf(names[count++], sizeof(names[0]), "%s", n);
+	}
+	return true;
+}
+
+/*
+ * The text of an argument for a header, or NULL when it is not primitive. A
+ * string is taken whole; anything else has the text that the JSON body has.
+ */
+static const char *mcp_header_value(struct fy_generic_builder *gb,
+				    fy_generic v)
+{
+	if (fy_is_string(v))
+		return fy_gb_intern_string(gb, fy_castp(&v, ""));
+	if (fy_is_bool(v) || fy_is_int(v) || fy_is_float(v))
+		return emit_json_string(gb, v);
+	return NULL;
+}
+
+/*
+ * Put the Mcp-Param header of @name and @v in @line. HTTP gives a header line
+ * no maximum length and @v is an argument of any length, so the line grows. A
+ * value that is not plain printable ASCII travels as =?base64?...?=.
+ */
+static int mcp_param_line(struct fyai_buf *line, const char *name,
+			  const char *v)
+{
+	const char *p;
+	char *b64;
+	bool plain = true;
+	int rc;
+
+	for (p = v; *p; p++)
+		if (*p < 0x20 || *p > 0x7e)
+			plain = false;
+	if (*v == ' ' || *v == '\t' ||
+	    (*v && (v[strlen(v) - 1] == ' ' || v[strlen(v) - 1] == '\t')))
+		plain = false;
+
+	line->len = 0;
+	/* curl leaves out "Name:", and sends an empty one for "Name;". */
+	if (!*v)
+		return fyai_buf_appendf(line, "Mcp-Param-%s;", name);
+	if (plain)
+		return fyai_buf_appendf(line, "Mcp-Param-%s: %s", name, v);
+	b64 = fyai_base64_encode((const unsigned char *)v, strlen(v));
+	if (!b64)
+		return -1;
+	rc = fyai_buf_appendf(line, "Mcp-Param-%s: =?base64?%s?=", name, b64);
+	free(b64);
+	return rc;
+}
+
+/* Mcp-Param-NAME headers of a tools/call, from the annotations of its tool. */
+static int mcp_param_headers(struct fyai_mcp_ctx *mcp, fy_generic params,
+			     struct curl_slist **headers)
+{
+	fy_generic tool, props, key, prop, h, args, v;
+	struct fy_generic_builder *gb;
+	struct fyai_buf line = { 0 };
+	const char *name, *hn, *text;
+	int rc = 0;
+
+	name = fy_get(params, "name", "");
+	args = fy_get(params, "arguments", fy_map_empty);
+	if (!*name || !fy_is_sequence(mcp->tools_raw))
+		return 0;
+	gb = fyai_transient_get(mcp_owner(mcp)->transient);
+	if (!gb)
+		return -1;
+	fy_foreach(tool, mcp->tools_raw) {
+		if (strcmp(fy_get(tool, "name", ""), name))
+			continue;
+		props = fy_get(fy_get(tool, "inputSchema", fy_map_empty),
+			       "properties", fy_map_empty);
+		fy_foreach_key_value(key, prop, props) {
+			h = fy_get(prop, "x-mcp-header", fy_invalid);
+			v = fy_get(args, fy_castp(&key, ""), fy_invalid);
+			if (!fy_is_string(h) || !fy_is_valid(v))
+				continue;
+			text = mcp_header_value(gb, v);
+			if (!text)
+				continue;
+			hn = fy_castp(&h, "");
+			rc = mcp_param_line(&line, hn, text);
+			if (!rc)
+				rc = append_header(headers, line.data);
+			if (rc)
+				goto out;
+		}
+		break;
+	}
+out:
+	free(line.data);
+	return rc;
+}
+
 /*
  * HTTP transport policy for the server's JSON-RPC connection: the MCP auth,
  * protocol and session headers, and capturing the session id the server
@@ -397,6 +540,8 @@ static int mcp_http_add_headers(void *userdata, struct fyai_ctx *ctx,
 			nameh = make_header("Mcp-Name: ", name);
 			rc = nameh ? append_header(headers, nameh) : -1;
 		}
+		if (!rc && !strcmp(method, "tools/call"))
+			rc = mcp_param_headers(mcp, params, headers);
 	}
 	if (!rc && mcp->auth_token && *mcp->auth_token) {
 		auth = make_header("Authorization: Bearer ", mcp->auth_token);
@@ -3086,6 +3231,13 @@ static void mcp_startup_collect(struct fyai_mcp_ctx *mcp, fy_generic result)
 		tool_name = fy_get(tool, "name", "");
 		if (!*tool_name)
 			continue;
+		if (mcp->era == MCP_ERA_MODERN && !mcp_tool_headers_valid(tool)) {
+			fyai_diag_type(mc->diag, FYAIET_WARNING,
+				       "MCP server '%s': tool '%s' has an invalid "
+				       "x-mcp-header and is not offered",
+				       mcp->name, tool_name);
+			continue;
+		}
 		/* Each level is built apart: a nested builder call expands to
 		 * megabytes. */
 		dflt = fy_mapping("type", "object");

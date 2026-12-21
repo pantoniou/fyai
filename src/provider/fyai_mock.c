@@ -112,6 +112,8 @@ struct mock_fields {
 	const char *user_agent;
 	const char *mcp_method;	/* the Mcp-Method header */
 	const char *mcp_name;	/* the Mcp-Name header */
+	const char *mcp_param_text;	/* the Mcp-Param-Text header */
+	const char *mcp_param_region;	/* the Mcp-Param-Region header */
 	const char *body;
 	fy_generic last;	/* the last conversation item, or fy_invalid */
 	const char *last_role;
@@ -930,6 +932,8 @@ static int mock_handle(struct mock_conn *c, const struct fyai_http_request *r)
 	f.user_agent = user_agent;
 	f.mcp_method = post ? hdr(r, "Mcp-Method") : "";
 	f.mcp_name = post ? hdr(r, "Mcp-Name") : "";
+	f.mcp_param_text = post ? hdr(r, "Mcp-Param-Text") : "";
+	f.mcp_param_region = post ? hdr(r, "Mcp-Param-Region") : "";
 	f.body = post ? r->body : "";
 	f.last = post ? request_last_item(parsed) : fy_invalid;
 	/* A Responses item without a role names itself by its type. */
@@ -955,6 +959,8 @@ static int mock_handle(struct mock_conn *c, const struct fyai_http_request *r)
 			"mcp_protocol_version", proto,
 			"mcp_method", f.mcp_method,
 			"mcp_name", f.mcp_name,
+			"mcp_param_text", f.mcp_param_text,
+			"mcp_param_region", f.mcp_param_region,
 			"client_port", (long long)c->peer_port,
 			"content_type", ctype,
 			"body", fy_is_valid(parsed) && !fy_is_null(parsed) ?
