@@ -10,6 +10,38 @@ import time
 
 log_path = os.environ["MCP_STDIO_LOG"]
 
+# MCP_ERA picks the protocol era of the server:
+#   legacy (default): initialize handshake; server/discover is an unknown
+#                     method (-32601).
+#   modern:           2026-07-28; server/discover, no initialize, and every
+#                     request carries its version in _meta.
+#   silent:           a legacy server that ignores server/discover.
+ERA = os.environ.get("MCP_ERA", "legacy")
+MODERN_VERSION = "2026-07-28"
+META = "io.modelcontextprotocol/"
+
+
+def error(request, code, message, data=None):
+    body = {"code": code, "message": message}
+    if data is not None:
+        body["data"] = data
+    print(json.dumps({"jsonrpc": "2.0", "id": request["id"], "error": body}),
+          flush=True)
+
+
+def modern_check(request):
+    """Return True when a modern request is well formed, else answer it."""
+    meta = request.get("params", {}).get("_meta", {})
+    version = meta.get(META + "protocolVersion")
+    if version is None or META + "clientCapabilities" not in meta:
+        error(request, -32602, "missing request metadata")
+        return False
+    if version != MODERN_VERSION:
+        error(request, -32022, "Unsupported protocol version",
+              {"supported": [MODERN_VERSION], "requested": version})
+        return False
+    return True
+
 
 def record(value):
     with open(log_path, "a", encoding="utf-8") as stream:
@@ -50,9 +82,33 @@ for line in sys.stdin:
         "extra_fds": extra_fds(),
     })
     method = request["method"]
-    if method == "notifications/initialized":
+    if method.startswith("notifications/"):
         continue
-    if method == "initialize":
+    if method == "server/discover" and ERA == "silent":
+        continue
+    if ERA == "legacy" and method == "server/discover":
+        error(request, -32601, "Method not found")
+        continue
+    if ERA == "modern":
+        if method == "initialize":
+            error(request, -32601, "Method not found")
+            continue
+        if not modern_check(request):
+            continue
+    if method == "server/discover":
+        capabilities = {"tools": {}}
+        if not os.environ.get("MCP_NO_RESOURCES"):
+            capabilities["resources"] = {}
+        result = {
+            "resultType": "complete",
+            "supportedVersions": [MODERN_VERSION],
+            "capabilities": capabilities,
+            "_meta": {META + "serverInfo": {"name": "mock-stdio",
+                                            "version": "1"}},
+            "ttlMs": 0,
+            "cacheScope": "private",
+        }
+    elif method == "initialize":
         capabilities = {"tools": {}}
         if not os.environ.get("MCP_NO_RESOURCES"):
             capabilities["resources"] = {}
@@ -93,6 +149,8 @@ for line in sys.stdin:
                                 "mimeType": "text/plain", "text": "resource body"}]}
     else:
         result = {}
+    if ERA == "modern":
+        result.setdefault("resultType", "complete")
     print(json.dumps({"jsonrpc": "2.0", "id": request["id"], "result": result}),
           flush=True)
     if method == "tools/list" and os.environ.get("MCP_EXIT_AFTER_LIST"):

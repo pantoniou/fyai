@@ -110,6 +110,8 @@ struct mock_fields {
 	const char *session;
 	const char *opencode_session;
 	const char *user_agent;
+	const char *mcp_method;	/* the Mcp-Method header */
+	const char *mcp_name;	/* the Mcp-Name header */
 	const char *body;
 	fy_generic last;	/* the last conversation item, or fy_invalid */
 	const char *last_role;
@@ -420,6 +422,10 @@ static const char *field_value(const struct mock_fields *f, const char *key)
 		return f->opencode_session;
 	if (!strcmp(key, "user_agent"))
 		return f->user_agent;
+	if (!strcmp(key, "mcp_method"))
+		return f->mcp_method;
+	if (!strcmp(key, "mcp_name"))
+		return f->mcp_name;
 	return "";
 }
 
@@ -922,6 +928,8 @@ static int mock_handle(struct mock_conn *c, const struct fyai_http_request *r)
 	f.session = post || del ? session : "";
 	f.opencode_session = opencode_session;
 	f.user_agent = user_agent;
+	f.mcp_method = post ? hdr(r, "Mcp-Method") : "";
+	f.mcp_name = post ? hdr(r, "Mcp-Name") : "";
 	f.body = post ? r->body : "";
 	f.last = post ? request_last_item(parsed) : fy_invalid;
 	/* A Responses item without a role names itself by its type. */
@@ -945,6 +953,8 @@ static int mock_handle(struct mock_conn *c, const struct fyai_http_request *r)
 			"x_opencode_session", opencode_session,
 			"user_agent", user_agent,
 			"mcp_protocol_version", proto,
+			"mcp_method", f.mcp_method,
+			"mcp_name", f.mcp_name,
 			"client_port", (long long)c->peer_port,
 			"content_type", ctype,
 			"body", fy_is_valid(parsed) && !fy_is_null(parsed) ?
