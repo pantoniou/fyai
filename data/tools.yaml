@@ -403,7 +403,7 @@
   function:
     name: source_start
     description: >-
-      Start an event source: a program that speaks MCP with the fyai/events extension on its
+      Start an event source: a program that speaks MCP with the Events extension (io.modelcontextprotocol/events) on its
       standard input and output, such as `fyai source lines -- tail -F app.log`. Its events reach
       you between your tool calls, each framed as data, and the actions it offers become tools
       once it is up. It runs under the same sandbox as your shell commands and lives for the

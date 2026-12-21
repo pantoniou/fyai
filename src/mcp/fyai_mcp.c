@@ -63,9 +63,7 @@
 #define MCP_PREFIX "mcp__"
 #define MCP_DIRECT_TOOL_LIMIT 8
 #define MCP_SEARCH_RESULT_LIMIT 8
-/* The fyai/events extension: see doc/event-sources-sdd.md. */
-#define MCP_EVENTS_CAP		"fyai/events"
-#define MCP_EVENTS_VERSION	1LL
+/* The Events extension: see doc/event-sources-sdd.md. */
 /* Events a source may send that fyai has not acknowledged yet. */
 #define MCP_EVENTS_CREDITS	FYAI_EVCORE_CREDITS
 #define MCP_DELIVERY_EXT	"io.github.pantoniou.fyai/delivery"
@@ -84,12 +82,11 @@
 #define MCP_DEFER_MAX		(24 * 3600)
 /*
  * Defaults for attached event sources: state retention grace period (seconds)
- * after disconnect, ping interval (seconds), and consecutive missed pings
- * before disconnecting the generator.
+ * after disconnect, and the heartbeat of its events (seconds). A source that
+ * is silent for three heartbeats is detached.
  */
 #define MCP_ATTACH_GRACE	300
-#define MCP_ATTACH_PING		30
-#define MCP_ATTACH_MISSES	3
+#define MCP_ATTACH_HEARTBEAT	30
 
 enum mcp_transport {
 	MCP_TRANSPORT_HTTP,
@@ -167,17 +164,14 @@ struct fyai_mcp_ctx {
 	 * grace period is still active. Removed from active lookups, but
 	 * retains cursor, seen IDs, and counters so a reconnecting generator
 	 * resumes state and late acknowledgements still apply. @grace_s and
-	 * @ping_s come from the source config entry (in seconds).
+	 * @heartbeat_s come from the source config entry (in seconds).
 	 */
 	bool detached;
 	void (*lost)(void *userdata);
 	void *lost_data;
 	long long grace_s;
-	long long ping_s;
-	unsigned int ping_missed;
+	long long heartbeat_s;		/* the heartbeat of events/stream */
 	struct fyai_event_source *grace_timer;
-	struct fyai_event_source *ping_timer;
-	struct jsonrpc_request *ping_req;
 	struct fyai_scope_pin pin;
 	/*
 	 * A configured source over stdio is started again when its process
@@ -225,10 +219,9 @@ struct fyai_mcp_ctx {
 	const char *instructions;	/* the server text for the model, or NULL */
 	fy_generic roots;		/* the roots of the configuration, or invalid */
 	struct mcp_elicit *elicits;	/* forms that wait for the user */
-	bool tasks_offered;		/* the modern server declared it too */
 	bool tasks_enabled;		/* declare the tasks extension */
-	bool events_std;		/* events by the Events extension, not fyai/events */
-	bool outcomes_wanted;		/* events/outcomes: offer the delivery extension */
+	bool tasks_offered;		/* the modern server declared it too */
+	bool outcomes_wanted;		/* event_outcomes: offer the delivery extension */
 	bool delivery;			/* the server takes the delivery extension's outcomes */
 	struct mcp_ev_stream *ev_streams;
 	char *oauth_resource_metadata;
@@ -1029,11 +1022,11 @@ enum mcp_startup_phase {
 	MCP_SU_INIT,
 	MCP_SU_NOTIFY,
 	MCP_SU_DISCOVER,
-	MCP_SU_EVENTS,		/* fyai/events/list, when the server has events */
+	MCP_SU_EVENTS,		/* events/list, when the server has events */
 };
 
 /* One server's asynchronous startup handshake: initialize, initialized,
- * paginated tools/list, then paginated fyai/events/list for an event source.
+ * paginated tools/list, then paginated events/list for an event source.
  * It settles the server READY or FAILED and drives the next step from each
  * request completion. */
 struct mcp_startup {
@@ -1070,41 +1063,23 @@ static void mcp_startup_step(struct mcp_startup *su);
 static void mcp_startup_enter(struct mcp_startup *su,
 			      enum mcp_startup_phase phase);
 
-/* A server over HTTP that has no stream sends no events. */
-static void mcp_stream_refused(void *data, long status)
-{
-	struct fyai_mcp_ctx *mcp = data;
-	struct fyai_mcp *mc = mcp_owner(mcp);
-
-	/* A server that is no event source may well have no stream. */
-	if (!mcp->events_supported)
-		return;
-	fyai_diag_type(mc->diag, FYAIET_WARNING,
-		       "MCP server '%s' refused the stream of its events "
-		       "(HTTP %ld), so it sends no events", mcp->name, status);
-	mcp->events_supported = false;
-	mcp_sources_publish(mc);
-}
-
 /*
- * The events of a server over HTTP come on its stream, which opens once the
- * kinds are listed: a source sends no event before that.
+ * A legacy server over HTTP can send its requests and notifications on a GET
+ * stream; a server that has none refuses it. (The events of the Events
+ * extension have their own requests: see mcp_events_subscribe().)
  */
 static void mcp_stream_listen(struct fyai_mcp_ctx *mcp)
 {
 	struct fyai_mcp *mc = mcp_owner(mcp);
 
 	if (mcp->transport != MCP_TRANSPORT_HTTP ||
-	    !(mcp->events_supported ||
-	      (mcp->era == MCP_ERA_LEGACY && mcp->tools_list_changed)) ||
+	    mcp->era != MCP_ERA_LEGACY ||
 	    jsonrpc_conn_listening(mcp->conn))
 		return;
-	if (jsonrpc_conn_listen(mcp->conn, mcp_stream_refused, mcp)) {
+	if (jsonrpc_conn_listen(mcp->conn, NULL, NULL))
 		fyai_diag_type(mc->diag, FYAIET_WARNING,
-			       "MCP server '%s' could not open the stream of "
-			       "its events", mcp->name);
-		mcp->events_supported = false;
-	}
+			       "MCP server '%s' could not open its stream of "
+			       "notifications", mcp->name);
 }
 
 static void mcp_tools_relist(struct fyai_mcp_ctx *mcp);
@@ -1112,9 +1087,21 @@ static fy_generic mcp_request_params(struct fyai_mcp_ctx *mcp,
 				     struct fy_generic_builder *gb,
 				     fy_generic params);
 
-/* One subscription to a type of event: an events/stream, or a poll loop. */
+/* How the request of a stream may end, and whether its failure was told. */
+enum mcp_ev_end {
+	MCP_EVEND_OPEN,		/* the request runs, or ended by the server */
+	MCP_EVEND_CANCELLED,	/* fyai cancelled it: its end is no failure */
+};
+
+enum mcp_ev_report {
+	MCP_EVREP_NONE,
+	MCP_EVREP_TOLD,		/* the refusal was shown; not again */
+};
+
 struct mcp_ev_stream {
 	struct mcp_ev_stream *next;
+	enum mcp_ev_end end;
+	enum mcp_ev_report report;
 	struct fyai_mcp_ctx *mcp;
 	struct jsonrpc_request *req;
 	char *name;
@@ -1222,6 +1209,33 @@ static void mcp_ev_stream_backoff(struct mcp_ev_stream *st)
 	mcp_ev_stream_later(st, ms);
 }
 
+/*
+ * An attached source that is silent for three heartbeats is gone: tell its
+ * owner to close the connection, and detach it.
+ */
+static void mcp_attach_lost(struct fyai_mcp_ctx *mcp)
+{
+	struct fyai_mcp *mc = mcp_owner(mcp);
+	void (*lost)(void *) = mcp->lost;
+	void *lost_data = mcp->lost_data;
+	char *name;
+
+	if (mcp->removed || mc->stopping || !mcp->conn ||
+	    jsonrpc_conn_closed(mcp->conn))
+		return;
+	fyai_diag_type(mc->diag, FYAIET_WARNING,
+		       "source '%s' sent nothing for three heartbeats: it is "
+		       "detached", mcp->name);
+	name = strdup(mcp->name);
+	if (!name)
+		return;
+	/* Notify owner to close the generator's connection. */
+	if (lost)
+		lost(lost_data);
+	fyai_mcp_detach(mc, name);
+	free(name);
+}
+
 /* No message for three heartbeats: the stream is dead. Start it again. */
 static enum fyai_event_action mcp_ev_stream_silent(const struct fyai_event *ev)
 {
@@ -1229,13 +1243,19 @@ static enum fyai_event_action mcp_ev_stream_silent(const struct fyai_event *ev)
 	struct fyai_mcp *mc = mcp_owner(st->mcp);
 
 	st->silence = NULL;
+	if (st->mcp->attached) {
+		mcp_attach_lost(st->mcp);
+		return FYAIEA_CONTINUE;
+	}
 	fyai_diag_type(mc->diag, FYAIET_WARNING,
 		       "MCP server '%s': the events of '%s' went silent; "
 		       "subscribing again", st->mcp->name, st->name);
-	if (st->req)
+	if (st->req) {
+		st->end = MCP_EVEND_CANCELLED;
 		jsonrpc_request_cancel(st->req);	/* its end restarts it */
-	else
+	} else {
 		mcp_ev_stream_backoff(st);
+	}
 	return FYAIEA_CONTINUE;
 }
 
@@ -1269,8 +1289,10 @@ static void mcp_ev_stream_message(struct jsonrpc_request *req, fy_generic msg,
 			       st->name, fy_get(params, "message", "error"));
 	} else if (!strcmp(method, "notifications/events/terminated")) {
 		/* The end of the request follows, or we cancel it now. */
-		if (st->req)
+		if (st->req) {
+			st->end = MCP_EVEND_CANCELLED;
 			jsonrpc_request_cancel(st->req);
+		}
 		return;
 	}
 	mcp_ev_stream_arm(st);
@@ -1280,6 +1302,15 @@ static void mcp_ev_stream_done(struct jsonrpc_request *req, void *userdata)
 {
 	struct mcp_ev_stream *st = userdata;
 
+	if (st->end == MCP_EVEND_OPEN && !jsonrpc_request_ok(req) &&
+	    st->report == MCP_EVREP_NONE && !mcp_owner(st->mcp)->stopping) {
+		st->report = MCP_EVREP_TOLD;
+		fyai_diag_type(mcp_owner(st->mcp)->diag, FYAIET_WARNING,
+			       "MCP server '%s' refused the stream of its events "
+			       "'%s'; it tries again later", st->mcp->name,
+			       st->name);
+	}
+	st->end = MCP_EVEND_OPEN;
 	jsonrpc_request_destroy(req);
 	st->req = NULL;
 	if (st->silence) {
@@ -1413,7 +1444,8 @@ static void mcp_events_subscribe(struct fyai_mcp_ctx *mcp)
 		st->mcp = mcp;
 		st->name = name;
 		st->poll = !push;
-		st->heartbeat_ms = MCP_EV_HEARTBEAT_MS;
+		st->heartbeat_ms = mcp->heartbeat_s > 0 ? mcp->heartbeat_s * 1000 :
+				   MCP_EV_HEARTBEAT_MS;
 		st->next = mcp->ev_streams;
 		mcp->ev_streams = st;
 		if (st->poll)
@@ -1546,25 +1578,25 @@ static const char *mcp_startup_phase_name(enum mcp_startup_phase phase)
 	case MCP_SU_DISCOVER:
 		return "tools/list";
 	case MCP_SU_EVENTS:
-		return "fyai/events/list";
+		return "events/list";
 	}
 	return "startup";
 }
 
 /*
- * The event source: the fyai/events extension of MCP. A server that the
- * configuration lets send events declares the capability, lists its kinds,
- * and sends each event as notifications/fyai/event. fyai checks the event
- * against the schema of its kind and queues it for the model. When the turn
- * that takes it is published, fyai acknowledges it with the cursor that the
- * server gave and returns the credit. See doc/event-sources-sdd.md.
+ * The event source: the Events extension of MCP (SEP-3415). A server that the
+ * configuration lets send events declares the extension in server/discover,
+ * lists its event types, and sends each event on an events/stream. fyai
+ * checks the event against the payload schema of its type and queues it for
+ * the model. When the turn that takes it is published, fyai stores the
+ * cursor, and tells a server with the delivery extension. See
+ * doc/event-sources-sdd.md.
  */
 
 static struct fyai_mcp_ctx *mcp_find_server(struct fyai_mcp *mc,
 					    const char *name);
 static struct fyai_mcp_ctx *mcp_find_detached(struct fyai_mcp *mc,
 					      const char *name);
-static void mcp_attach_ping_stop(struct fyai_mcp_ctx *mcp);
 
 /*
  * What every request declares: the roots, and forms when a user can answer
@@ -1586,67 +1618,26 @@ static fy_generic mcp_base_capabilities(struct fyai_mcp_ctx *mcp,
 	return caps;
 }
 
-/* What fyai offers in initialize: events, to a server allowed to send them. */
+/* What fyai offers in initialize: the base. Events need the modern era. */
 static fy_generic mcp_client_capabilities(struct fyai_mcp_ctx *mcp,
 					  struct fy_generic_builder *gb)
 {
-	fy_generic events, base;
-
-	base = mcp_base_capabilities(mcp, gb);
-	if (!mcp->events_wanted)
-		return base;
-	events = fy_mapping(gb, "version", MCP_EVENTS_VERSION,
-			    "credits", (long long)MCP_EVENTS_CREDITS);
-	/*
-	 * Seed the cursor from the newest published turn stored by the root
-	 * session for this source.
-	 */
-	if (!mcp->ev.cursor && mcp->name)
-		mcp->ev.cursor = fyai_inbox_cursor(
-			fyai_mcp_state_ctx(mcp_owner(mcp)), mcp->name);
-	if (mcp->ev.cursor)
-		events = fy_assoc(gb, events, "cursor",
-				  (const char *)mcp->ev.cursor);
-	return fy_assoc(gb, base, "experimental",
-			fy_mapping(gb, MCP_EVENTS_CAP, events));
+	return mcp_base_capabilities(mcp, gb);
 }
 
-/* The answer to initialize: does the server send events, and in our version. */
-static void mcp_events_negotiated(struct fyai_mcp_ctx *mcp, fy_generic result)
+/* The answer to initialize: a legacy server sends no events. */
+static void mcp_events_negotiated(struct fyai_mcp_ctx *mcp)
 {
-	struct fyai_mcp *mc = mcp_owner(mcp);
-	fy_generic caps, events;
-	long long version;
-
 	mcp->events_supported = false;
 	mcp->ev.listed = false;
 	mcp->ev.kinds = fy_map_empty;
-	if (!mcp->events_wanted)
-		return;
-	caps = fy_get(fy_get(result, "capabilities", fy_map_empty),
-		      "experimental", fy_map_empty);
-	events = fy_get(caps, MCP_EVENTS_CAP, fy_invalid);
-	if (!fy_is_mapping(events)) {
-		fyai_diag_type(mc->diag, FYAIET_WARNING,
-			       "MCP server '%s' is configured for events, "
-			       "but it does not declare %s", mcp->name,
-			       MCP_EVENTS_CAP);
-		return;
-	}
-	version = fy_get(events, "version", 0LL);
-	if (version != MCP_EVENTS_VERSION) {
-		fyai_diag_type(mc->diag, FYAIET_WARNING,
-			       "MCP server '%s' speaks %s version %lld; fyai "
-			       "speaks %lld, so it sends no events", mcp->name,
-			       MCP_EVENTS_CAP, version, MCP_EVENTS_VERSION);
-		return;
-	}
-	mcp->events_supported = true;
-	mcp->ev.credits = MCP_EVENTS_CREDITS;
+	if (mcp->events_wanted)
+		fyai_diag_type(mcp_owner(mcp)->diag, FYAIET_WARNING,
+			       "MCP server '%s' is configured for events, but "
+			       "it speaks only the legacy protocol; the Events "
+			       "extension needs 2026-07-28", mcp->name);
 }
 
-
-/* Add the kinds of one page of fyai/events/list to @kinds. */
 /*
  * A type of the Events extension as a kind of the event core: payloadSchema
  * is the schema; the fyai members of _meta (principal, conversation,
@@ -1677,17 +1668,15 @@ static fy_generic mcp_events_collect(struct fyai_mcp_ctx *mcp,
 	fy_generic list, kind, schema, gname;
 	const char *name;
 
-	list = fy_get(result, mcp->events_std ? "events" : "kinds",
-		      fy_seq_empty);
+	list = fy_get(result, "events", fy_seq_empty);
 	fy_foreach(kind, list) {
 		/* A short string lives in its generic: keep it in scope. */
 		gname = fy_get(kind, "name", fy_invalid);
 		name = fy_is_string(gname) ? fy_castp(&gname, "") : "";
-		if (mcp->events_std)
-			kind = mcp_event_type_kind(mc, kind);
+		kind = mcp_event_type_kind(mc, kind);
 		schema = fy_get(kind, "schema", fy_invalid);
 		if (!fyai_evcore_word_valid(name, FYAI_EVCORE_KIND_MAX,
-					    mcp->events_std ? "-_." : "-_") ||
+					    "-_.") ||
 		    !(fy_is_mapping(schema) || fy_is_bool(schema))) {
 			fyai_diag_type(mc->diag, FYAIET_WARNING,
 				       "MCP server '%s' lists an event kind "
@@ -1748,8 +1737,9 @@ static void mcp_events_relist_submit(struct fyai_mcp_ctx *mcp,
 	if (!gb)
 		return;
 	params = cursor ? fy_mapping(gb, "cursor", cursor) : fy_map_empty;
+	params = mcp_request_params(mcp, gb, params);
 	mcp->event_relist = jsonrpc_request_submit(mcp->conn,
-		"fyai/events/list", params, jsonrpc_conn_next_id(mcp->conn),
+		"events/list", params, jsonrpc_conn_next_id(mcp->conn),
 		false, mcp_events_relist_done, mcp);
 }
 
@@ -2496,90 +2486,40 @@ static void mcp_ev_ack(struct fyai_evcore *core, struct fy_generic_builder *gb,
 		       const char *id, const char *cursor, const char *branch,
 		       bool published)
 {
-	struct fyai_mcp_ctx *mcp = mcp_of_core(core);
-	fy_generic params = fy_mapping(gb, "credits", 1LL);
-
-	/* The Events extension has no ack: the cursor is stored, not sent. */
-	if (mcp->events_std) {
-		mcp_delivery_outcome(mcp, gb, id, published ? "published" :
-				     "dropped", cursor, branch, NULL);
-		return;
-	}
-
-	/*
-	 * Skip notification while detached; the reconnecting generator
-	 * receives the updated cursor on attach.
-	 */
-	if (mcp->detached)
-		return;
-	if (published) {
-		params = fy_assoc(gb, params, "id", id);
-		if (cursor)
-			params = fy_assoc(gb, params, "cursor", cursor);
-		if (branch)
-			params = fy_assoc(gb, params, "branch", branch);
-	}
-	(void)jsonrpc_notify(mcp->conn, "notifications/fyai/ack", params);
+	/* The cursor is stored, not sent; the source may be told the outcome. */
+	mcp_delivery_outcome(mcp_of_core(core), gb, id, published ?
+			     "published" : "dropped", cursor, branch, NULL);
 }
 
 static void mcp_ev_reject(struct fyai_evcore *core,
 			  struct fy_generic_builder *gb, fy_generic params,
 			  fy_generic problems)
 {
-	if (mcp_of_core(core)->events_std) {
-		struct fyai_mcp_ctx *mcp = mcp_of_core(core);
-		fy_generic id = fy_get(params, "id", fy_null);
-		fy_generic out;
+	struct fyai_mcp_ctx *mcp = mcp_of_core(core);
+	fy_generic id = fy_get(params, "id", fy_null);
 
-		if (!mcp->delivery || mcp->detached || !fy_is_string(id))
-			return;
-		out = fy_mapping(gb, "eventId", id, "outcome", "rejected",
-				 "problems", problems);
-		(void)jsonrpc_notify(mcp->conn, MCP_DELIVERY_METHOD, out);
+	if (!mcp->delivery || mcp->detached || !fy_is_string(id))
 		return;
-	}
-	if (mcp_of_core(core)->detached)
-		return;
-	(void)jsonrpc_notify(mcp_of_core(core)->conn,
-		"notifications/fyai/rejected",
-		fy_mapping(gb, "id", fy_get(params, "id", fy_null),
-			   "kind", fy_get(params, "kind", fy_null),
-			   "problems", problems));
+	(void)jsonrpc_notify(mcp->conn, MCP_NOTIFY_OUTCOME, fy_mapping(gb,
+		"eventId", id, "outcome", "rejected", "problems", problems));
 }
 
 static void mcp_ev_handled(struct fyai_evcore *core,
 			   struct fy_generic_builder *gb, const char *id,
 			   long long credits, const char *how)
 {
-	fy_generic params = fy_mapping(gb, "id", id, "credits", credits);
+	bool expired = !strcmp(how, "expired");
 
-	if (mcp_of_core(core)->events_std) {
-		bool expired = !strcmp(how, "expired");
-
-		mcp_delivery_outcome(mcp_of_core(core), gb, id,
-				     expired ? "dropped" : how, NULL, NULL,
-				     expired ? "expired" : NULL);
-		return;
-	}
-	if (mcp_of_core(core)->detached)
-		return;
-	/* Report expired events to the source as dropped with reason. */
-	if (!strcmp(how, "expired")) {
-		params = fy_assoc(gb, params, "dropped", fy_true);
-		params = fy_assoc(gb, params, "reason", "expired");
-	} else {
-		params = fy_assoc(gb, params, how, fy_true);
-	}
-	(void)jsonrpc_notify(mcp_of_core(core)->conn,
-			     "notifications/fyai/ack", params);
+	(void)credits;
+	mcp_delivery_outcome(mcp_of_core(core), gb, id, expired ? "dropped" :
+			     how, NULL, NULL, expired ? "expired" : NULL);
 }
 
 static void mcp_ev_duplicate(struct fyai_evcore *core,
 			     struct fy_generic_builder *gb, const char *id)
 {
-	if (mcp_of_core(core)->events_std)
-		mcp_delivery_outcome(mcp_of_core(core), gb, id, "duplicate",
-				     NULL, NULL, NULL);
+	mcp_delivery_outcome(mcp_of_core(core), gb, id, "duplicate", NULL, NULL,
+			     NULL);
 }
 
 static void mcp_ev_publish(struct fyai_evcore *core)
@@ -3078,13 +3018,8 @@ static fy_generic mcp_serve(struct jsonrpc_conn *conn, const char *method,
 		return fy_mapping(gb, "roots", mcp_roots(mcp, gb));
 	if (gb && !strcmp(method, "elicitation/create") && fy_is_valid(id))
 		return mcp_elicit_create(mcp, params, id, gb, NULL, NULL, NULL);
-	if (gb && mcp->events_supported &&
-	    !strcmp(method, "notifications/fyai/event")) {
-		fyai_evcore_receive(&mcp->ev, gb, params);
-		return fy_invalid;
-	}
 	if (mcp->events_supported &&
-	    !strcmp(method, "notifications/fyai/events/list_changed")) {
+	    !strcmp(method, "notifications/events/list_changed")) {
 		mcp_events_relist(mcp);
 		return fy_invalid;
 	}
@@ -4303,8 +4238,8 @@ static void mcp_startup_collect(struct fyai_mcp_ctx *mcp, fy_generic result)
 
 /*
  * Events of the Events extension (SEP-3415): the server declares it in
- * server/discover. The event core takes them as it takes those of
- * fyai/events; the stream of each type is started when the types are listed.
+ * server/discover. The event core takes them; the stream of each type is
+ * started when the types are listed.
  */
 static void mcp_events_std_negotiated(struct fyai_mcp_ctx *mcp,
 				      fy_generic result)
@@ -4312,7 +4247,6 @@ static void mcp_events_std_negotiated(struct fyai_mcp_ctx *mcp,
 	struct fyai_mcp *mc = mcp_owner(mcp);
 	fy_generic caps, exts, ext, delivery;
 
-	mcp->events_std = false;
 	mcp->delivery = false;
 	if (!mcp->events_wanted)
 		return;
@@ -4327,7 +4261,6 @@ static void mcp_events_std_negotiated(struct fyai_mcp_ctx *mcp,
 			       mcp->name);
 		return;
 	}
-	mcp->events_std = true;
 	mcp->delivery = fy_is_mapping(delivery);
 	mcp->events_supported = true;
 	mcp->ev.listed = false;
@@ -4447,10 +4380,6 @@ static void mcp_probe_answer(struct mcp_startup *su, fy_generic result)
 	mcp->era = MCP_ERA_MODERN;
 	mcp->protocol_version = version;
 	mcp_keep_instructions(mcp, result);
-	caps = fy_get(result, "capabilities", fy_map_empty);
-	exts = fy_get(caps, "extensions", fy_map_empty);
-	tasks = fy_get(exts, MCP_EXT_TASKS, fy_invalid);
-	mcp->tasks_offered = fy_is_mapping(tasks);
 	caps = fy_get(result, "capabilities", fy_map_empty);
 	exts = fy_get(caps, "extensions", fy_map_empty);
 	tasks = fy_get(exts, MCP_EXT_TASKS, fy_invalid);
@@ -4606,7 +4535,7 @@ static void mcp_startup_req_done(struct jsonrpc_request *req, void *userdata)
 		mcp->resources_supported = fy_is_mapping(fy_get(
 			fy_get(result, "capabilities", fy_map_empty),
 			"resources", fy_invalid));
-		mcp_events_negotiated(mcp, result);
+		mcp_events_negotiated(mcp);
 		mcp_keep_instructions(mcp, result);
 		caps = fy_get(result, "capabilities", fy_map_empty);
 		tools = fy_get(caps, "tools", fy_map_empty);
@@ -4643,8 +4572,7 @@ static void mcp_startup_req_done(struct jsonrpc_request *req, void *userdata)
 		}
 		mcp->ev.listed = true;
 		mcp_actions_apply(mcp);
-		if (mcp->events_std)
-			mcp_events_subscribe(mcp);
+		mcp_events_subscribe(mcp);
 		mcp_startup_settle(su, MCP_SRV_READY);
 		break;
 	}
@@ -4745,7 +4673,7 @@ static void mcp_startup_step(struct mcp_startup *su)
 				"cursor", su->cursor) : fy_map_empty;
 		break;
 	case MCP_SU_EVENTS:
-		method = mcp->events_std ? "events/list" : "fyai/events/list";
+		method = "events/list";
 		params = su->cursor ? fy_mapping(gb,
 				"cursor", su->cursor) : fy_map_empty;
 		break;
@@ -5095,9 +5023,10 @@ static fy_generic mcp_lines_config(struct fyai_mcp *mc, const char *name,
 		fyai_diag_check(mc->diag, fy_is_invalid(schema), err,
 				"line source '%s': schema is a schema or a file",
 				name);
-	v = fy_get(config, "cursor_file", fy_invalid);
-	if (fy_is_string(v))
-		args = fy_append(gb, args, "--cursor-file", v);
+	fyai_diag_check(mc->diag, fy_is_invalid(fy_get(config, "cursor_file",
+			fy_invalid)), err, "line source '%s': cursor_file is "
+			"gone: fyai keeps the cursor of the events it published",
+			name);
 	v = fy_get(config, "conversation", fy_invalid);
 	if (fy_is_string(v))
 		v = fy_sequence(gb, v);
@@ -7153,7 +7082,6 @@ int fyai_mcp_stop(struct fyai_mcp *mc)
 			fyai_event_source_remove(mcp->grace_timer);
 			mcp->grace_timer = NULL;
 		}
-		mcp_attach_ping_stop(mcp);
 		if (mcp->oauth_refresh_timer) {
 			fyai_event_source_remove(mcp->oauth_refresh_timer);
 			mcp->oauth_refresh_timer = NULL;
@@ -7248,7 +7176,7 @@ void fyai_mcp_state_init(struct fyai_mcp *mcp, struct fyai_loop *loop,
 
 /*
  * source_start: the model starts an event source, an MCP server with the
- * fyai/events extension on standard input and output. Its command runs
+ * Events extension on standard input and output. Its command runs
  * through /bin/sh under the tool sandbox, in @workdir, and lives for the
  * session; cancel stops it.
  */
@@ -7305,7 +7233,6 @@ static void mcp_remove_keep(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp,
 {
 	struct fyai_ctx *ctx = fyai_mcp_state_ctx(mc);
 
-	mcp_attach_ping_stop(mcp);
 	/* An event that waits for its decision is not taken. */
 	mcp_events_release_keep(mcp, keep);
 	if (mcp->startup) {
@@ -7403,83 +7330,6 @@ static void mcp_attach_inherit(struct fyai_mcp_ctx *mcp,
 	old->detached = false;
 }
 
-/* Ping response callback: reset the missed-ping counter. */
-static void mcp_attach_pong(struct jsonrpc_request *req, void *userdata)
-{
-	struct fyai_mcp_ctx *mcp = userdata;
-
-	if (jsonrpc_request_ok(req))
-		mcp->ping_missed = 0;
-	jsonrpc_request_destroy(req);
-	mcp->ping_req = NULL;
-}
-
-/*
- * Periodic liveness check (every @ping_s seconds). Counts an unanswered ping
- * as a miss; after MCP_ATTACH_MISSES consecutive misses, disconnects and
- * detaches the source. Otherwise sends the next ping.
- */
-static enum fyai_event_action mcp_attach_ping_tick(const struct fyai_event *ev)
-{
-	struct fyai_mcp_ctx *mcp = ev->userdata;
-	struct fyai_mcp *mc = mcp_owner(mcp);
-	void (*lost)(void *) = mcp->lost;
-	void *lost_data = mcp->lost_data;
-	char *name;
-
-	if (mcp->removed || mc->stopping || !mcp->conn ||
-	    jsonrpc_conn_closed(mcp->conn))
-		return FYAIEA_CONTINUE;
-	if (mcp->ping_req) {
-		jsonrpc_request_destroy(mcp->ping_req);
-		mcp->ping_req = NULL;
-		mcp->ping_missed++;
-	}
-	if (mcp->ping_missed >= MCP_ATTACH_MISSES) {
-		fyai_diag_type(mc->diag, FYAIET_WARNING,
-			       "source '%s' did not answer %d pings: it is "
-			       "detached", mcp->name, MCP_ATTACH_MISSES);
-		name = strdup(mcp->name);
-		if (!name)
-			return FYAIEA_CONTINUE;
-		/* Notify owner to close the generator's connection. */
-		if (lost)
-			lost(lost_data);
-		fyai_mcp_detach(mc, name);
-		free(name);
-		return FYAIEA_CONTINUE;
-	}
-	mcp->ping_req = jsonrpc_request_submit(mcp->conn, "ping", fy_map_empty,
-					       jsonrpc_conn_next_id(mcp->conn),
-					       false, mcp_attach_pong, mcp);
-	return FYAIEA_CONTINUE;
-}
-
-static void mcp_attach_ping_start(struct fyai_mcp_ctx *mcp)
-{
-	struct fyai_event_loop *el = fyai_loop_get(mcp_owner(mcp)->loop);
-
-	if (!mcp->ping_s || !el || mcp->ping_timer)
-		return;
-	if (fyai_event_add_timer(el, mcp->ping_s * 1000, mcp->ping_s * 1000,
-				 mcp_attach_ping_tick, mcp, &mcp->ping_timer))
-		fyai_diag_type(mcp_owner(mcp)->diag, FYAIET_WARNING,
-			       "source '%s' cannot be pinged", mcp->name);
-}
-
-static void mcp_attach_ping_stop(struct fyai_mcp_ctx *mcp)
-{
-	if (mcp->ping_timer) {
-		fyai_event_source_remove(mcp->ping_timer);
-		mcp->ping_timer = NULL;
-	}
-	if (mcp->ping_req) {
-		jsonrpc_request_destroy(mcp->ping_req);
-		mcp->ping_req = NULL;
-	}
-	mcp->ping_missed = 0;
-}
-
 /*
  * Attach an external event source under @name. Outbound frames use @send;
  * the caller feeds inbound frames to fyai_mcp_attach_receive(). First claim
@@ -7509,7 +7359,7 @@ int fyai_mcp_attach(struct fyai_mcp *mc, const char *name,
 	fy_generic entry, listed;
 	struct fyai_mcp_ctx *mcp, *old, **tail;
 	const char *mode;
-	long long grace, ping;
+	long long grace, heartbeat;
 
 	*whyp = NULL;
 	if (!mcp_server_name_valid(name)) {
@@ -7550,6 +7400,11 @@ int fyai_mcp_attach(struct fyai_mcp *mc, const char *name,
 			return -1;
 		}
 	}
+	if (fy_is_valid(fy_get(config, "ping", fy_invalid))) {
+		*whyp = "`ping` is gone: the source sends heartbeats; set "
+			"`heartbeat` (seconds) instead";
+		return -1;
+	}
 	mcp = calloc(1, sizeof(*mcp));
 	if (!mcp) {
 		*whyp = "out of memory";
@@ -7558,6 +7413,11 @@ int fyai_mcp_attach(struct fyai_mcp *mc, const char *name,
 	mcp->owner = mc;
 	fyai_evcore_init(&mcp->ev, &mcp_ev_ops, mc);
 	mcp->tools = fy_seq_empty;
+	mcp->tools_raw = fy_invalid;
+	mcp->tools_old = fy_invalid;
+	mcp->tools_raw_old = fy_invalid;
+	mcp->spawn_config = fy_invalid;
+	mcp->roots = fy_invalid;
 	mcp->state = MCP_SRV_CONNECTING;
 	mcp->pid = -1;
 	mcp->stdin_fd = -1;
@@ -7572,13 +7432,13 @@ int fyai_mcp_attach(struct fyai_mcp *mc, const char *name,
 	mcp->protocol_version = fy_gb_intern_string(mc->cfg->gb,
 					mc->cfg->mcp_protocol_version);
 	mcp->legacy_version = mcp->protocol_version;
-	mcp->proto_mode = MCP_PROTO_LEGACY;
-	mcp->era = MCP_ERA_LEGACY;
+	mcp->proto_mode = MCP_PROTO_MODERN;
+	mcp->era = MCP_ERA_UNKNOWN;
 	mcp->timeout = mc->cfg->mcp_timeout;
 	grace = fy_get(config, "grace", (long long)MCP_ATTACH_GRACE);
-	ping = fy_get(config, "ping", (long long)MCP_ATTACH_PING);
+	heartbeat = fy_get(config, "heartbeat", (long long)MCP_ATTACH_HEARTBEAT);
 	mcp->grace_s = grace < 0 ? 0 : grace;
-	mcp->ping_s = ping < 0 ? 0 : ping;
+	mcp->heartbeat_s = heartbeat < 1 ? MCP_ATTACH_HEARTBEAT : heartbeat;
 	mcp->lost = lost;
 	mcp->lost_data = userdata;
 	if (mcp->name && mcp->protocol_version && !fyai_evcore_policy(&mcp->ev,
@@ -7622,7 +7482,6 @@ void fyai_mcp_attach_begin(struct fyai_mcp *mc, const char *name)
 	if (!mcp || !mcp->attached || mcp->startup)
 		return;
 	mcp_startup_begin(mcp);
-	mcp_attach_ping_start(mcp);
 }
 
 /* Deliver an inbound JSON-RPC frame from attached source @name. */

@@ -2795,7 +2795,7 @@ properties:
   mcp:
     x-fyai-model: read
     type: object
-    default: { enabled: false, startup_wait: true, endpoint: "", auth_token: { type: env, value: MCP_API_KEY }, protocol_version: "2025-11-25", protocol: legacy, probe_timeout: 5, servers: {}, timeout: 30 }
+    default: { enabled: false, startup_wait: true, endpoint: "", auth_token: { type: env, value: MCP_API_KEY }, protocol_version: "2025-11-25", protocol: auto, probe_timeout: 5, servers: {}, timeout: 30 }
     description: >-
       Configure Model Context Protocol (MCP) connections. MCP is disabled by default;
       set enabled: true and configure endpoint (or servers) to connect.
@@ -2841,7 +2841,7 @@ properties:
         x-fyai-model: read
         type: string
         enum: [auto, modern, legacy]
-        default: legacy
+        default: auto
         description: >-
           Select the MCP protocol era. legacy uses the initialize handshake.
           modern uses server/discover and sends the version with every
@@ -2939,11 +2939,20 @@ properties:
               type: boolean
               default: false
               description: >-
-                Let this server send events with the fyai/events
-                extension: a stdio server on its output, an HTTP server on
+                Let this server send events with the Events
+                extension (io.modelcontextprotocol/events): a stdio server on its output, an HTTP server on
                 the stream that fyai keeps open to it. Each event that
                 passes the schema of its kind reaches the model as external
                 data and can start a turn. See doc/event-sources-sdd.md.
+            event_outcomes:
+              x-fyai-model: read
+              type: boolean
+              default: true
+              description: >-
+                For a server with events: offer it the delivery extension
+                (io.github.pantoniou.fyai/delivery), so that it learns what
+                became of each event (published, dropped, rejected,
+                duplicate, answered). Standard servers ignore it.
             attach:
               type: boolean
               default: false
@@ -2963,14 +2972,15 @@ properties:
                 went, so that a generator that attaches again with the name
                 goes on where fyai got to. After the grace only the cursor
                 stays, in the project. See doc/event-attach-sdd.md.
-            ping:
+            heartbeat:
+              x-fyai-model: read
               type: integer
-              minimum: 0
+              minimum: 1
               default: 30
               description: >-
-                For a source that attaches: every this many seconds fyai
-                pings the generator, and a generator that misses three pings
-                in a row is detached. Zero never pings.
+                For a source that attaches: the seconds between the heartbeats
+                that fyai asks of the generator on its events/stream. A generator
+                that is silent for three heartbeats is detached.
             lines:
               type: string
               description: >-
@@ -2990,12 +3000,6 @@ properties:
               description: >-
                 The JSON Schema that each JSON line of a line source must
                 match: a schema, or the path of a file that holds one.
-            cursor_file:
-              type: string
-              description: >-
-                Keep the acknowledged offset of the output of a line source
-                in this file, so that a command that prints its input from
-                the start resumes after it.
             conversation:
               description: >-
                 Name the conversation of each JSON line of a line source by
@@ -3178,14 +3182,15 @@ properties:
             went, so that a generator that attaches again with the name
             goes on where fyai got to. After the grace only the cursor
             stays, in the project. See doc/event-attach-sdd.md.
-        ping:
+        heartbeat:
+          x-fyai-model: read
           type: integer
-          minimum: 0
+          minimum: 1
           default: 30
           description: >-
-            For a source that attaches: every this many seconds fyai
-            pings the generator, and a generator that misses three pings
-            in a row is detached. Zero never pings.
+            For a source that attaches: the seconds between the heartbeats
+            that fyai asks of the generator on its events/stream. A generator
+            that is silent for three heartbeats is detached.
         principals:
           type: object
           description: >-

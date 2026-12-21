@@ -1,9 +1,12 @@
 # SPDX-License-Identifier: MIT
 """Client library for fyai event sources (doc/event-attach-sdd.md).
 
-Implements the MCP `fyai/events` protocol extension so an event generator can
-list event kinds, emit events with credit-based flow control, handle tool
-callbacks bound to events, and run in either attach or stdio mode:
+Implements the MCP Events extension (`io.modelcontextprotocol/events`, revision
+2026-07-28) and the fyai delivery extension
+(`io.github.pantoniou.fyai/delivery`) so an event generator can list event
+types, stream events with at most `window` of them in flight, learn what
+became of each one, handle tool callbacks bound to events, and run in either
+attach or stdio mode:
 
     src = Source("slack", [KIND], tools=[...])
 
@@ -46,7 +49,13 @@ from collections import OrderedDict
 __all__ = ["Source", "AttachRefused", "QueueFull", "find_socket"]
 
 PROTOCOL = 1                    # fyai_hello protocol version
-EVENTS_VERSION = 1              # fyai/events extension version
+META = "io.modelcontextprotocol/"
+EVENTS_EXT = META + "events"
+DELIVERY_EXT = "io.github.pantoniou.fyai/delivery"
+OUTCOME = "notifications/io.github.pantoniou.fyai/outcome"
+KIND_META = "io.github.pantoniou.fyai/kind"
+WINDOW = 16                     # events in flight at fyai, as fyai allows
+HEARTBEAT_MS = 30000
 BACKOFF_FIRST = 0.5             # initial reconnect delay in seconds
 BACKOFF_MAX = 30.0
 QUEUE_MAX = 10000
@@ -66,11 +75,11 @@ class QueueFull(RuntimeError):
 
 
 class Ack(dict):
-    """Payload of `notifications/fyai/ack`.
+    """Payload of an outcome of the delivery extension.
 
-    Exposes `id`, `cursor`, `credits`, `branch`, and optional flags
-    `dropped`, `answered`, and `published` via dict lookup or attribute
-    access (returning None when absent).
+    Exposes `id` (the event id), `outcome`, `cursor`, `branch`, `reason`,
+    and the flags `published`, `dropped`, `answered`, `duplicate`, via dict
+    lookup or attribute access (returning None when absent).
     """
 
     def __getattr__(self, name):
@@ -112,25 +121,31 @@ class _Down(Exception):
 
 
 class Source:
-    """MCP `fyai/events` source client.
+    """MCP Events source client.
 
     Args:
         name: Source identifier used by routes, principals, and logs.
-        kinds: List of event-kind dicts returned by `fyai/events/list`.
+        kinds: List of event-kind dicts: `name`, `description`, `schema`
+            (the payload schema), and the fyai members `principal`,
+            `conversation`, `actions`, `render`. They are listed as the
+            event types of `events/list`.
         tools: Initial MCP tool schema dicts (`name`, `description`,
             `inputSchema`); additional tools can be registered with `tool()`.
-        on_ack: Called with an `Ack` when fyai acknowledges an event.
+        on_ack: Called with an `Ack` when fyai reports the outcome of an
+            event (published, dropped, answered, duplicate).
         on_rejected: Called with `(id, problems)` when fyai rejects an event.
+        window: Events in flight at fyai, when it reports outcomes.
         on_resume: Called after attach with `(info, retired_ids)` where
             `retired_ids` are queued IDs covered by `info["cursor"]`.
         on_attached: Called with attach response `info` once connected.
         healthy: Zero-arg predicate; returning False fails MCP `ping`
-            requests so fyai detects upstream health failures.
+            requests and stops the heartbeats, so fyai detects upstream
+            health failures.
     """
 
     def __init__(self, name, kinds, tools=(), *, on_ack=None,
                  on_rejected=None, on_resume=None, on_attached=None,
-                 healthy=None, queue_max=QUEUE_MAX, backoff=BACKOFF_FIRST,
+                 healthy=None, window=WINDOW, queue_max=QUEUE_MAX, backoff=BACKOFF_FIRST,
                  backoff_max=BACKOFF_MAX, log=_log, version="1"):
         self.name = name
         self.kinds = list(kinds)
@@ -140,6 +155,7 @@ class Source:
         self.on_resume, self.on_attached = on_resume, on_attached
         self.healthy = healthy or (lambda: True)
         self.queue_max = queue_max
+        self.window = window
         self.backoff, self.backoff_max = backoff, backoff_max
         self.log = log
         self.version = version
@@ -149,8 +165,10 @@ class Source:
         self._wlock = threading.Lock()
         self._pending = OrderedDict()   # id -> event params, in send order
         self._sent = set()              # ids sent on this connection
-        self._credits = 0
-        self._listed = False
+        self._credits = None            # None: fyai reports no outcomes
+        self._streams = {}              # type name -> subscription id
+        self._beats = {}                # type name -> heartbeat seconds
+        self._conn_done = threading.Event()
         self._seq = 0
         self._out = None                # active frame writer, or None
         self._stop = threading.Event()
@@ -185,12 +203,15 @@ class Source:
         return register
 
     def send(self, kind, id, data, cursor=None, **extra):
-        """Queue an event and transmit it once kinds are listed and credits
-        are available.
+        """Queue an event and transmit it once its type is streamed and the
+        window has room.
 
-        `cursor` defaults to a monotonic counter string; `extra` keys (such
-        as `time`) are merged into the event params. Returns the assigned
-        cursor. Raises QueueFull if the pending queue reaches `queue_max`.
+        `cursor` defaults to a monotonic counter string; `extra` keys: a
+        `timestamp` (RFC 3339; default: now) and any others go in the `_meta`
+        of the event. Events that depend on each other belong in one kind,
+        with a field that tells them apart, so that they keep their order.
+        Returns the assigned cursor. Raises QueueFull if the pending queue
+        reaches `queue_max`.
         """
         with self._lock:
             if id in self._pending:
@@ -200,8 +221,8 @@ class Source:
             if cursor is None:
                 self._seq += 1
                 cursor = str(self._seq)
-            event = {"kind": kind, "id": id, "cursor": cursor, "data": data}
-            event.update(extra)
+            event = {"kind": kind, "id": id, "cursor": cursor, "data": data,
+                     "extra": extra}
             self._pending[id] = event
         self._pump()
         return cursor
@@ -222,21 +243,39 @@ class Source:
                 raise _Down()
             out(message)
 
+    def _wire_event(self, event, sub):
+        """The notification of an event on the stream @sub."""
+        extra = dict(event["extra"])
+        stamp = extra.pop("timestamp", None) or time.strftime(
+            "%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        meta = {META + "subscriptionId": sub}
+        meta.update(extra)
+        return {"method": "notifications/events/event", "params": {
+            "eventId": event["id"], "name": event["kind"], "data":
+            event["data"], "timestamp": stamp, "cursor": event["cursor"],
+            "_meta": meta}}
+
     def _pump(self):
-        """Transmit queued events while credits are available."""
+        """Transmit queued events whose type is streamed, while the window
+        has room."""
         with self._lock:
-            if not self._listed or self._out is None:
+            if self._out is None:
                 return
             for event in list(self._pending.values()):
-                if self._credits <= 0:
+                if self._credits is not None and self._credits <= 0:
                     return
-                if event["id"] in self._sent:
+                sub = self._streams.get(event["kind"])
+                if sub is None and self._streams and not any(
+                        k["name"] == event["kind"] for k in self.kinds):
+                    # Not a type of ours: fyai refuses it, and says why.
+                    sub = next(iter(self._streams.values()))
+                if sub is None or event["id"] in self._sent:
                     continue
                 self._sent.add(event["id"])
-                self._credits -= 1
+                if self._credits is not None:
+                    self._credits -= 1
                 try:
-                    self._send({"method": "notifications/fyai/event",
-                                "params": event})
+                    self._send(self._wire_event(event, sub))
                 except (_Down, OSError):
                     return
 
@@ -244,13 +283,29 @@ class Source:
         """Reset per-connection state so queued events resend after attach."""
         with self._lock:
             self._sent.clear()
-            self._credits = 0
-            self._listed = False
+            self._credits = None
+            self._streams.clear()
+            self._beats.clear()
+            self._conn_done.set()
+            self._conn_done = threading.Event()
 
     def _forget(self, ident):
         with self._lock:
             self._sent.discard(ident)
             return self._pending.pop(ident, None) is not None
+
+    def _retire(self, cursor):
+        """Retire queued events up to @cursor; return their ids."""
+        done = []
+        with self._lock:
+            for i, event in enumerate(self._pending.values()):
+                if event["cursor"] == cursor:
+                    done = list(self._pending)[:i + 1]
+                    break
+            for ident in done:
+                del self._pending[ident]
+                self._sent.discard(ident)
+        return done
 
     def _resume(self, info):
         """Retire queued events up to the server's resumed cursor."""
@@ -260,20 +315,114 @@ class Source:
             self.info = info
             if cursor is not None:
                 self.cursor = cursor
-                for i, event in enumerate(self._pending.values()):
-                    if event["cursor"] == cursor:
-                        done = list(self._pending)[:i + 1]
-                        break
-            for ident in done:
-                del self._pending[ident]
-                self._sent.discard(ident)
+        if cursor is not None:
+            done = self._retire(cursor)
         if self.on_resume:
             self.on_resume(info, done)
+
+    def _types(self):
+        """The event types that `events/list` gives: one for each kind."""
+        types = []
+        for kind in self.kinds:
+            extra = {k: v for k, v in kind.items()
+                     if k not in ("name", "description", "schema")}
+            t = {"name": kind["name"], "delivery": ["push"],
+                 "inputSchema": {"type": "object", "properties": {}},
+                 "payloadSchema": kind.get("schema", True)}
+            if kind.get("description"):
+                t["description"] = kind["description"]
+            if extra:
+                t["_meta"] = {KIND_META: extra}
+            types.append(t)
+        return types
+
+    def _stream(self, fid, p):
+        """events/stream: the answer comes when the stream ends, so none is
+        sent here."""
+        name = p.get("name")
+        if not any(k["name"] == name for k in self.kinds):
+            self._answer(fid, error={"code": -32602,
+                                     "message": "unknown event type %s" %
+                                     name})
+            return
+        caps = ((p.get("_meta") or {}).get(META + "clientCapabilities") or {})
+        offered = DELIVERY_EXT in (caps.get("extensions") or {})
+        beat = int(p.get("heartbeatMs") or HEARTBEAT_MS)
+        cursor = p.get("cursor")
+        if cursor is not None:
+            with self._lock:
+                self.cursor = cursor
+            done = self._retire(cursor)
+            if done and self.on_resume:
+                self.on_resume({"cursor": cursor}, done)
+        with self._lock:
+            self._streams[name] = fid
+            self._beats[name] = beat / 1000.0
+            if offered and self._credits is None:
+                self._credits = self.window - len(self._sent)
+            first = len(self._streams) == 1
+        self._send({"method": "notifications/events/active", "params": {
+            "cursor": cursor or self.cursor or "0", "truncated": False,
+            "heartbeatMs": beat, "_meta": {META + "subscriptionId": fid}}})
+        if first:
+            threading.Thread(target=self._beat, daemon=True,
+                             args=(self._conn_done,)).start()
+        self._pump()
+
+    def _beat(self, done):
+        """Send a heartbeat on each stream until the connection ends."""
+        while True:
+            with self._lock:
+                waits = list(self._beats.values())
+            if done.wait(min(waits) if waits else HEARTBEAT_MS / 1000.0):
+                return
+            if not self.healthy():
+                continue
+            with self._lock:
+                streams = dict(self._streams)
+            for sub in streams.values():
+                try:
+                    self._send({"method": "notifications/events/heartbeat",
+                                "params": {"cursor": self.cursor or "0",
+                                           "_meta": {META +
+                                                     "subscriptionId": sub}}})
+                except (_Down, OSError):
+                    return
+
+    def _outcome(self, p):
+        """A report of fyai on one event."""
+        what = p.get("outcome")
+        ack = Ack(id=p.get("eventId"), outcome=what)
+        for k in ("cursor", "branch", "reason"):
+            if p.get(k) is not None:
+                ack[k] = p[k]
+        ack[what] = True
+        if what == "answered":
+            if self.on_ack:
+                self.on_ack(ack)
+            return
+        self._forget(ack.id)
+        with self._lock:
+            if self._credits is not None:
+                self._credits = min(self._credits + 1, self.window)
+            if ack.cursor is not None:
+                self.cursor = ack.cursor
+        if what == "rejected":
+            why = p.get("problems") or []
+            if self.on_rejected:
+                self.on_rejected(ack.id, why)
+            else:
+                self.log("fyai rejected", ack.id, why)
+        elif self.on_ack:
+            self.on_ack(ack)
+        self._pump()
 
     def _answer(self, fid, result=None, error=None):
         if error is not None:
             self._send({"id": fid, "error": error})
         else:
+            if isinstance(result, dict):
+                result = dict(result, resultType="complete")
             self._send({"id": fid, "result": result})
 
     def handle(self, message):
@@ -283,39 +432,24 @@ class Source:
         p = message.get("params") or {}
         if method is None:
             return          # ignore unsolicited responses
-        if method == "notifications/fyai/ack":
-            ack = Ack(p)
-            self._forget(ack.id)
+        if method == OUTCOME:
+            self._outcome(p)
+        elif method == "notifications/cancelled":
             with self._lock:
-                self._credits += int(ack.credits or 0)
-                if ack.cursor is not None:
-                    self.cursor = ack.cursor
-            if self.on_ack:
-                self.on_ack(ack)
-            self._pump()
-        elif method == "notifications/fyai/rejected":
-            self._forget(p.get("id"))
-            why = p.get("problems") or []
-            if self.on_rejected:
-                self.on_rejected(p.get("id"), why)
-            else:
-                self.log("fyai rejected", p.get("id"), why)
+                for name, sub in list(self._streams.items()):
+                    if sub == p.get("requestId"):
+                        del self._streams[name]
+                        del self._beats[name]
         elif method.startswith("notifications/"):
             pass
-        elif method == "initialize":
-            offer = ((p.get("capabilities") or {}).get("experimental") or
-                     {}).get("fyai/events")
-            with self._lock:
-                self._credits = int((offer or {}).get("credits", 0))
-            caps = {"tools": {}}
-            if offer:
-                caps["experimental"] = {"fyai/events": {
-                    "version": EVENTS_VERSION, "listChanged": False,
-                    "health": True}}
+        elif method == "server/discover":
             self._answer(fid, {
-                "protocolVersion": p.get("protocolVersion", "2025-06-18"),
-                "capabilities": caps,
-                "serverInfo": {"name": self.name, "version": self.version}})
+                "supportedVersions": ["2026-07-28"],
+                "capabilities": {"tools": {}, "extensions": {
+                    EVENTS_EXT: {"listChanged": False},
+                    DELIVERY_EXT: {}}},
+                "_meta": {META + "serverInfo": {"name": self.name,
+                                                "version": self.version}}})
         elif method == "ping":
             if self.healthy():
                 self._answer(fid, {})
@@ -324,11 +458,10 @@ class Source:
                                          "message": "the source is down"})
         elif method == "tools/list":
             self._answer(fid, {"tools": self.tools})
-        elif method == "fyai/events/list":
-            self._answer(fid, {"kinds": self.kinds, "nextCursor": None})
-            with self._lock:
-                self._listed = True
-            self._pump()
+        elif method == "events/list":
+            self._answer(fid, {"events": self._types()})
+        elif method == "events/stream":
+            self._stream(fid, p)
         elif method == "tools/call":
             with self._calls_done:
                 self._calls += 1
@@ -389,6 +522,7 @@ class Source:
         finally:
             with self._lock:
                 self._out = None
+            self._conn_done.set()
 
     # ---- Unix socket attach transport ----
 
@@ -465,6 +599,7 @@ class Source:
             with self._lock:
                 self._out = None
                 self._sock = None
+            self._conn_done.set()
             self._attached.clear()
 
     def run_attach(self, socket_path=None, project=None):

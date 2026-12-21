@@ -912,6 +912,13 @@ static int mock_handle(struct mock_conn *c, const struct fyai_http_request *r)
 				sizeof(msg) - 1);
 	}
 
+	/*
+	 * The mock has no stream of server messages, as a server may: it
+	 * refuses the GET of one, which takes no step.
+	 */
+	if (get && strstr(hdr(r, "Accept"), "text/event-stream"))
+		return op_reply(c, 405, "application/json", NULL, "{}", 2);
+
 	parsed = fy_invalid;
 	if (post) {
 		parsed = parse_json_string_size(m->gb, r->body, r->body_len);

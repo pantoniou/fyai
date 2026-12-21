@@ -1,14 +1,16 @@
 /*
  * fyai_cmd_source.c - the source verbs: adapters that are event sources
  *
- * `fyai source lines -- COMMAND...` is an MCP server on standard input and
- * output with the fyai/events extension (doc/event-sources-sdd.md). It runs
- * COMMAND and serves each line that the command prints as an event of one
- * kind. With --json a line is parsed as JSON and checked against --schema.
- * With --cursor-file the offset of the output that fyai acknowledged is kept
- * in a file, and a run skips that much of the output of the command, so a
- * command that prints a file from its start resumes where the last run was
- * acknowledged.
+ * `fyai source lines -- COMMAND...` is a modern (2026-07-28) MCP server on
+ * standard input and output with the Events extension
+ * (doc/event-sources-sdd.md). It runs COMMAND when the client starts an
+ * events/stream and serves each line that the command prints as an event of
+ * one type. With --json a line is parsed as JSON and checked against
+ * --schema. The cursor of an event is the offset of the output after its
+ * line; a stream that starts at a cursor skips that much of the output, so a
+ * command that prints a file from its start resumes where the client was.
+ * A client that offers the delivery extension gets at most 16 events in
+ * flight: the server waits for the outcome of each.
  *
  * The verb has a loop of its own, on poll(): it owns two descriptors and a
  * child, and it serves one client.
@@ -28,13 +30,17 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "fyai.h"
 #include "fyai_buf.h"
 #include "fyai_cmd.h"
 #include "fyai_cmd_int.h"
+#include "fyai_event.h"
 #include "fyai_host.h"
+#include "fyai_mcp_proto.h"
+#include "fyai_mcp_server.h"
 #include "fyai_schema.h"
 #include "utils.h"
 
@@ -43,14 +49,25 @@
 /* A frame of the client longer than this ends the session. */
 #define SOURCE_FRAME_MAX	(16 * 1024 * 1024)
 #define SOURCE_KIND_MAX		64
+/* Events in flight at a client that reports outcomes: the window of fyai. */
+#define SOURCE_WINDOW		16
+#define SOURCE_HEARTBEAT_MS	30000LL
+/* The time that the command has to end after SIGTERM. */
+#define SOURCE_STOP_MS		2000
+
+/* The life of the one stream of the client. */
+enum source_stream {
+	SOURCE_STREAM_IDLE,		/* no events/stream, or it was cancelled */
+	SOURCE_STREAM_ACTIVE,		/* the command runs and its lines go out */
+};
 
 struct source_lines {
 	struct fyai_ctx *ctx;
+	struct fyai_mcp_server *server;	/* answers the requests */
 	const char *kind;
 	bool json;
 	fy_generic schema;		/* of the kind; in @keep */
 	fy_generic conversation;	/* JSON pointers; in @keep or invalid */
-	const char *cursor_file;
 	char **argv;
 	struct fy_generic_builder *keep; /* what lives for the run */
 	struct fy_generic_builder *gb;	/* one frame; reset for each */
@@ -61,10 +78,11 @@ struct source_lines {
 	long long consumed;		/* offset of the start of @out */
 	long long skip;			/* the output before this is served */
 	bool discarding;		/* inside an oversized JSON line */
-	long long saved;		/* the cursor in the cursor file */
-	unsigned long long credits;
-	bool offered;			/* the client speaks fyai/events */
-	bool listed;			/* the client has the kinds */
+	unsigned long long credits;	/* events that may go out now */
+	enum source_stream stream;
+	fy_generic stream_id;		/* the id of the events/stream; in @keep */
+	long long heartbeat_ms;
+	long long next_beat;		/* monotonic ms of the next heartbeat */
 	bool ended;			/* the command ended and was reported */
 	bool failed;			/* the client is gone */
 };
@@ -117,54 +135,6 @@ static void source_log(struct source_lines *s, const char *level,
 	source_notify(s, "notifications/message", fy_mapping(s->gb,
 		"level", level, "logger", "fyai-source",
 		"data", fy_value(s->gb, text)));
-}
-
-/* The cursor in the cursor file, or -1. */
-static long long source_cursor_load(const char *path)
-{
-	char buf[64];
-	long long v;
-	ssize_t n;
-	int fd;
-
-	fd = open(path, O_RDONLY | O_CLOEXEC);
-	if (fd < 0)
-		return -1;
-	n = read(fd, buf, sizeof(buf) - 1);
-	close(fd);
-	if (n <= 0)
-		return -1;
-	buf[n] = '\0';
-	if (sscanf(buf, "%lld", &v) != 1 || v < 0)
-		return -1;
-	return v;
-}
-
-/* Keep @cursor in the cursor file: a new file in its place, then a rename. */
-static void source_cursor_save(struct source_lines *s, long long cursor)
-{
-	char *tmp = NULL;
-	FILE *f;
-
-	if (!s->cursor_file || cursor <= s->saved)
-		return;
-	if (asprintf(&tmp, "%s.tmp", s->cursor_file) < 0)
-		return;
-	f = fopen(tmp, "we");
-	if (!f || fprintf(f, "%lld\n", cursor) < 0 || fflush(f) ||
-	    fsync(fileno(f))) {
-		if (f)
-			fclose(f);
-		fyai_warning(source_lines_ctx(s), "source: could not write %s", tmp);
-		free(tmp);
-		return;
-	}
-	if (fclose(f) || rename(tmp, s->cursor_file))
-		fyai_warning(source_lines_ctx(s), "source: could not keep the cursor in %s",
-			     s->cursor_file);
-	else
-		s->saved = cursor;
-	free(tmp);
 }
 
 static int source_spawn(struct source_lines *s)
@@ -231,7 +201,9 @@ static void source_line(struct source_lines *s, const char *line, size_t len,
 			long long start, size_t end)
 {
 	fy_generic data, report;
-	char *problems;
+	char *problems, stamp[32];
+	time_t now = time(NULL);
+	struct tm tm;
 	long long next = start + (long long)len + (long long)end;
 
 	fy_generic_builder_reset(s->gb);
@@ -254,11 +226,16 @@ static void source_line(struct source_lines *s, const char *line, size_t len,
 		free(problems);
 		return;
 	}
-	source_notify(s, "notifications/fyai/event", fy_mapping(s->gb,
-		"kind", s->kind,
-		"id", fy_stringf(s->gb, "line-%lld", start),
+	gmtime_r(&now, &tm);
+	strftime(stamp, sizeof(stamp), "%Y-%m-%dT%H:%M:%SZ", &tm);
+	source_notify(s, "notifications/events/event", fy_mapping(s->gb,
+		"eventId", fy_stringf(s->gb, "line-%lld", start),
+		"name", s->kind,
+		"timestamp", stamp,
 		"cursor", fy_stringf(s->gb, "%lld", next),
-		"data", data));
+		"data", data,
+		"_meta", fy_mapping(s->gb, MCP_META_SUBSCRIPTION,
+				    s->stream_id)));
 	s->credits--;
 }
 
@@ -337,73 +314,179 @@ static bool source_line_waits(const struct source_lines *s)
 			      s->out.len > SOURCE_LINE_MAX);
 }
 
-static fy_generic source_initialize(struct source_lines *s, fy_generic params)
+static fy_generic source_capabilities(void *data, struct fy_generic_builder *gb)
 {
-	fy_generic events, cursor;
-	long long from_client = -1, credits;
+	fy_generic events, extensions;
 
-	events = fy_get(fy_get(fy_get(params, "capabilities", fy_map_empty),
-			       "experimental", fy_map_empty),
-			"fyai/events", fy_invalid);
-	s->offered = fy_is_mapping(events) &&
-		     fy_get(events, "version", 0LL) == 1;
-	if (s->offered) {
-		credits = fy_get(events, "credits", 0LL);
-		s->credits = credits > 0 ? (unsigned long long)credits : 0;
-		cursor = fy_get(events, "cursor", fy_invalid);
-		if (fy_is_string(cursor))
-			(void)sscanf(fy_castp(&cursor, ""), "%lld",
-				     &from_client);
-	}
-	/* The file outlives the client; the client is the fallback. */
-	s->skip = s->saved >= 0 ? s->saved : from_client > 0 ? from_client : 0;
-	return fy_mapping(s->gb,
-		"protocolVersion", fy_get(params, "protocolVersion",
-					  "2024-11-05"),
-		"capabilities", fy_mapping(s->gb,
-			"tools", fy_map_empty,
-			"experimental", fy_mapping(s->gb, "fyai/events",
-				fy_mapping(s->gb, "version", 1LL,
-					   "listChanged", fy_false))),
-		"serverInfo", fy_mapping(s->gb, "name", "fyai-source-lines",
-					 "version", VERSION));
+	(void)data;
+	events = fy_mapping(gb, "listChanged", fy_false);
+	extensions = fy_mapping(gb, MCP_EXT_EVENTS, events,
+				MCP_EXT_DELIVERY, fy_map_empty);
+	return fy_mapping(gb, "tools", fy_map_empty, "extensions", extensions);
 }
 
-/* The kinds: the one kind of the lines. Listing it starts the command. */
-static fy_generic source_kinds(struct source_lines *s)
+/* The one event type of the lines. */
+static fy_generic source_types(struct source_lines *s,
+			       struct fy_generic_builder *gb)
 {
-	fy_generic kind;
+	fy_generic type, input, meta, kind;
 
-	if (!s->listed && s->offered) {
-		s->listed = true;
-		if (source_spawn(s))
-			fyai_warning(source_lines_ctx(s), "source: cannot start %s: %s",
-				     s->argv[0], strerror(errno));
+	input = fy_mapping(gb, "type", "object", "properties", fy_map_empty);
+	type = fy_mapping(gb, "name", s->kind,
+		"description", fy_stringf(gb, "A line of %s", s->argv[0]),
+		"delivery", fy_sequence(gb, "push"),
+		"inputSchema", input,
+		"payloadSchema", s->schema);
+	if (fy_is_sequence(s->conversation)) {
+		kind = fy_mapping(gb, "conversation", s->conversation);
+		meta = fy_mapping(gb, MCP_META_KIND, kind);
+		type = fy_assoc(gb, type, "_meta", meta);
 	}
-	kind = fy_mapping(s->gb, "name", s->kind,
-		"description", fy_stringf(s->gb, "A line of %s", s->argv[0]),
-		"schema", s->schema);
-	if (fy_is_sequence(s->conversation))
-		kind = fy_assoc(s->gb, kind, "conversation", s->conversation);
-	return fy_mapping(s->gb, "kinds", fy_sequence(s->gb, kind));
+	return fy_mapping(gb, "events", fy_sequence(gb, type));
 }
 
-static void source_ack(struct source_lines *s, fy_generic params)
+/* End the command and all that it started, and take its status. */
+static void source_end_command(struct source_lines *s)
 {
-	fy_generic cursor = fy_get(params, "cursor", fy_invalid);
-	long long credits = fy_get(params, "credits", 0LL), at;
+	struct pollfd pfd = { .events = POLLIN };
+	fyai_event_ms_t until;
+	int status;
 
-	if (credits > 0)
-		s->credits += (unsigned long long)credits;
+	if (s->pid <= 0)
+		return;
+	(void)fyai_kill_group(s->pid, SIGTERM);
+	pfd.fd = fyai_host_pidfd_open(s->pid);
+	if (pfd.fd >= 0) {
+		while (poll(&pfd, 1, SOURCE_STOP_MS) < 0 && errno == EINTR)
+			;
+		close(pfd.fd);
+	} else {
+		/* With no pidfd, look for its end until the time is up. */
+		until = fyai_event_now_ms() + SOURCE_STOP_MS;
+		while (fyai_event_now_ms() < until &&
+		       waitpid(s->pid, &status, WNOHANG) == 0)
+			(void)poll(NULL, 0, 10);
+	}
+	/* What ignored SIGTERM, the command or one that it started, goes. */
+	(void)fyai_kill_group(s->pid, SIGKILL);
+	while (waitpid(s->pid, &status, 0) < 0 && errno == EINTR)
+		;
+	s->pid = -1;
+}
+
+/* End the stream: the command goes, and what it printed is forgotten. */
+static void source_stop(struct source_lines *s)
+{
+	s->stream = SOURCE_STREAM_IDLE;
+	source_end_command(s);
+	if (s->out_fd >= 0)
+		close(s->out_fd);
+	s->out_fd = -1;
+	s->out.len = 0;
+	s->consumed = 0;
+	s->discarding = false;
+	s->ended = false;
+	s->credits = 0;
+}
+
+/*
+ * events/stream: run the command from the cursor of the client. The answer
+ * is not sent: the stream lasts until the client cancels it.
+ */
+static void source_stream_start(struct source_lines *s, fy_generic id,
+				fy_generic params)
+{
+	fy_generic cursor = fy_get(params, "cursor", fy_invalid), caps, exts;
+	long long from = 0, hb = fy_get(params, "heartbeatMs", 0LL);
+
+	source_stop(s);
 	if (fy_is_string(cursor) &&
-	    sscanf(fy_castp(&cursor, ""), "%lld", &at) == 1)
-		source_cursor_save(s, at);
+	    sscanf(fy_castp(&cursor, ""), "%lld", &from) != 1)
+		from = 0;
+	s->skip = from > 0 ? from : 0;
+	s->stream_id = fy_gb_internalize(s->keep, id);
+	s->heartbeat_ms = hb >= 1000 ? hb : SOURCE_HEARTBEAT_MS;
+	caps = fy_get(fy_get(params, "_meta", fy_map_empty),
+		      MCP_META_CAPS, fy_map_empty);
+	exts = fy_get(caps, "extensions", fy_map_empty);
+	/* Pace only a client that reports outcomes; others get all. */
+	s->credits = fy_is_mapping(fy_get(exts, MCP_EXT_DELIVERY, fy_invalid)) ?
+		     SOURCE_WINDOW : ~0ULL;
+	if (source_spawn(s)) {
+		fyai_warning(source_lines_ctx(s), "source: cannot start %s: %s",
+			     s->argv[0], strerror(errno));
+		source_write(s, fyai_mcp_server_error(s->gb, id, -32603LL,
+					"cannot start the command"));
+		return;
+	}
+	s->stream = SOURCE_STREAM_ACTIVE;
+	s->next_beat = fyai_event_now_ms() + s->heartbeat_ms;
+	source_notify(s, "notifications/events/active", fy_mapping(s->gb,
+		"cursor", fy_stringf(s->gb, "%lld", s->skip),
+		"truncated", fy_false, "heartbeatMs", s->heartbeat_ms,
+		"_meta", fy_mapping(s->gb, MCP_META_SUBSCRIPTION, id)));
 }
+
+/* An outcome of the delivery extension: one more event may go out. */
+static void source_outcome(struct source_lines *s, fy_generic params)
+{
+	const char *outcome = fy_get(params, "outcome", "");
+
+	if (strcmp(outcome, "answered") && s->credits != ~0ULL &&
+	    s->credits < SOURCE_WINDOW)
+		s->credits++;
+}
+
+static void source_heartbeat(struct source_lines *s)
+{
+	long long now = fyai_event_now_ms();
+
+	if (s->stream != SOURCE_STREAM_ACTIVE || now < s->next_beat)
+		return;
+	s->next_beat = now + s->heartbeat_ms;
+	source_notify(s, "notifications/events/heartbeat", fy_mapping(s->gb,
+		"cursor", fy_stringf(s->gb, "%lld", s->consumed > s->skip ?
+				     s->consumed : s->skip),
+		"_meta", fy_mapping(s->gb, MCP_META_SUBSCRIPTION,
+				    s->stream_id)));
+}
+
+/* The tools of the source: it has none. */
+static fy_generic source_tools(void *data, struct fy_generic_builder *gb)
+{
+	(void)data;
+	(void)gb;
+	return fy_seq_empty;
+}
+
+/* The methods of the Events extension. */
+static fy_generic source_request(void *data, struct fy_generic_builder *gb,
+				 fy_generic id, const char *method,
+				 fy_generic params, bool *is_error,
+				 bool *deferred)
+{
+	struct source_lines *s = data;
+
+	(void)is_error;
+	if (!strcmp(method, "events/list"))
+		return source_types(s, gb);
+	if (!strcmp(method, "events/stream")) {
+		*deferred = true;
+		source_stream_start(s, id, params);
+	}
+	return fy_invalid;
+}
+
+static const struct fyai_mcp_server_ops source_server_ops = {
+	.tools_list = source_tools,
+	.capabilities = source_capabilities,
+	.request = source_request,
+};
 
 /* One frame of the client. */
 static void source_frame(struct source_lines *s, const char *line, size_t len)
 {
-	fy_generic doc, id, params, result = fy_invalid, error = fy_invalid;
+	fy_generic doc, params, answer;
 	const char *method;
 
 	fy_generic_builder_reset(s->gb);
@@ -411,30 +494,23 @@ static void source_frame(struct source_lines *s, const char *line, size_t len)
 	if (!fy_is_mapping(doc))
 		return;
 	method = fy_get(doc, "method", "");
-	id = fy_get(doc, "id", fy_invalid);
 	params = fy_get(doc, "params", fy_map_empty);
 	if (!*method)
 		return;		/* a reply: the verb asks nothing */
-	if (!strcmp(method, "notifications/fyai/ack")) {
-		source_ack(s, params);
+	if (!strcmp(method, MCP_NOTIFY_OUTCOME)) {
+		source_outcome(s, params);
 		return;
 	}
-	if (fy_is_invalid(id))
-		return;		/* another notification */
-	if (!strcmp(method, "initialize"))
-		result = source_initialize(s, params);
-	else if (!strcmp(method, "ping"))
-		result = fy_map_empty;
-	else if (!strcmp(method, "tools/list"))
-		result = fy_mapping(s->gb, "tools", fy_seq_empty);
-	else if (!strcmp(method, "fyai/events/list"))
-		result = source_kinds(s);
-	else
-		error = fy_mapping(s->gb, "code", -32601LL,
-				   "message", "method not found");
-	source_write(s, fy_is_valid(error) ?
-		fy_mapping(s->gb, "id", id, "error", error) :
-		fy_mapping(s->gb, "id", id, "result", result));
+	if (!strcmp(method, "notifications/cancelled")) {
+		if (s->stream == SOURCE_STREAM_ACTIVE &&
+		    fy_equal(fy_get(params, "requestId", fy_invalid),
+			     s->stream_id))
+			source_stop(s);
+		return;
+	}
+	answer = fyai_mcp_server_handle(s->server, s->gb, doc);
+	if (fy_is_valid(answer))
+		source_write(s, answer);
 }
 
 /* Read what the client sent and serve each complete frame. */
@@ -482,10 +558,15 @@ static int source_lines_run(struct source_lines *s)
 	struct pollfd pfd[2];
 	nfds_t nfds;
 	bool eof = false;
+	int timeout;
 
 	while (!s->failed) {
+		/* A new stream starts with a new command: its end is its own. */
+		if (s->stream == SOURCE_STREAM_IDLE)
+			eof = false;
 		/* Serve what credit allows before reading more. */
-		source_drain(s, eof);
+		if (s->stream == SOURCE_STREAM_ACTIVE)
+			source_drain(s, eof);
 		if (eof && !s->out.len)
 			source_reap(s);
 		pfd[0].fd = STDIN_FILENO;
@@ -497,7 +578,13 @@ static int source_lines_run(struct source_lines *s)
 			pfd[1].events = POLLIN;
 			nfds = 2;
 		}
-		if (poll(pfd, nfds, -1) < 0) {
+		timeout = -1;
+		if (s->stream == SOURCE_STREAM_ACTIVE) {
+			timeout = (int)(s->next_beat - fyai_event_now_ms());
+			if (timeout < 0)
+				timeout = 0;
+		}
+		if (poll(pfd, nfds, timeout) < 0) {
 			if (errno == EINTR)
 				continue;
 			return -1;
@@ -506,6 +593,7 @@ static int source_lines_run(struct source_lines *s)
 			break;		/* the client is gone: so is the source */
 		if (nfds > 1 && pfd[1].revents && source_read_command(s))
 			eof = true;
+		source_heartbeat(s);
 	}
 	return 0;
 }
@@ -517,14 +605,14 @@ int fyai_cmd_source_lines(struct fyai_cmd_call *call, fy_generic *result)
 		.flags = FYGBCF_SCOPE_LEADER | FYGBCF_DEDUP_ENABLED,
 	};
 	struct source_lines s = {
-		.ctx = ctx, .pid = -1, .out_fd = -1, .saved = -1,
+		.ctx = ctx, .pid = -1, .out_fd = -1,
 	};
 	fy_generic command = fy_get(call->args, "command", fy_seq_empty);
 	fy_generic schema;
 	const char *schema_file, *schema_json, *arg;
 	char *text = NULL;
 	size_t argc = fy_len(command), i = 0;
-	int status, rc = -1;
+	int rc = -1;
 	FILE *f;
 
 	(void)result;
@@ -532,7 +620,6 @@ int fyai_cmd_source_lines(struct fyai_cmd_call *call, fy_generic *result)
 	if (!s.kind || !*s.kind)
 		s.kind = "line";
 	s.json = fy_get(call->args, "json", false);
-	s.cursor_file = fyai_cmd_arg_str(call, "cursor_file");
 	schema_file = fyai_cmd_arg_str(call, "schema");
 	schema_json = fyai_cmd_arg_str(call, "schema_json");
 	fyai_error_check(ctx, !schema_file || !schema_json, out,
@@ -548,7 +635,9 @@ int fyai_cmd_source_lines(struct fyai_cmd_call *call, fy_generic *result)
 	s.keep = fy_generic_builder_create(&cfg);
 	s.gb = fy_generic_builder_create(&cfg);
 	s.argv = calloc(argc + 1, sizeof(*s.argv));
-	fyai_error_check(ctx, s.keep && s.gb && s.argv, out,
+	s.server = fyai_mcp_server_create("fyai-source-lines", VERSION, NULL,
+					  &source_server_ops, &s);
+	fyai_error_check(ctx, s.keep && s.gb && s.argv && s.server, out,
 			 "source lines: out of memory");
 	fy_foreach(arg, command)
 		s.argv[i++] = (char *)arg;
@@ -591,8 +680,6 @@ int fyai_cmd_source_lines(struct fyai_cmd_call *call, fy_generic *result)
 		s.schema = s.json ? fy_true :
 			   fy_mapping(s.keep, "type", "string");
 	}
-	if (s.cursor_file)
-		s.saved = source_cursor_load(s.cursor_file);
 	/* --conversation extracts conversation keys from JSON fields. */
 	s.conversation = fy_get(call->args, "conversation", fy_invalid);
 	if (fy_is_sequence(s.conversation) && fy_len(s.conversation)) {
@@ -606,14 +693,11 @@ int fyai_cmd_source_lines(struct fyai_cmd_call *call, fy_generic *result)
 
 	(void)signal(SIGPIPE, SIG_IGN);
 	rc = source_lines_run(&s);
-	if (s.pid > 0) {
-		(void)fyai_kill_group(s.pid, SIGTERM);
-		while (waitpid(s.pid, &status, 0) < 0 && errno == EINTR)
-			;
-	}
+	source_end_command(&s);
 	if (s.out_fd >= 0)
 		close(s.out_fd);
 out:
+	fyai_mcp_server_destroy(s.server);
 	free(text);
 	free(s.argv);
 	free(s.in.data);

@@ -29,7 +29,7 @@
 #include "utils.h"
 
 /*
- * Event source core for MCP fyai/events servers and built-in sources.
+ * Event source core for MCP Events-extension servers and built-in sources.
  * Validates incoming events against kind schemas, resolves principal trust,
  * evaluates routing rules, and dispatches accepted events to the model queue
  * or a conversation sink. Publishing the consuming turn acknowledges the
@@ -905,7 +905,7 @@ static const char *evcore_decision_line(struct fy_generic_builder *gb,
 			   fy_castp(&what, ""), args ? args : "{}"));
 }
 
-/* Handle one notifications/fyai/event: validate, route, and dispatch. */
+/* Handle one event of a source: validate, route, and dispatch. */
 void fyai_evcore_receive(struct fyai_evcore *core,
 			 struct fy_generic_builder *gb, fy_generic params)
 {
@@ -1013,6 +1013,7 @@ void fyai_evcore_receive(struct fyai_evcore *core,
 	core->received++;
 	evcore_last_set(core, gb, kind_name, data);
 	core->ops->publish(core);
+	fyai_diag_tracef("event", "took '%s' of '%s'", id, ev_name(core));
 	if (verdict == FYAI_EVCORE_CONVERSATION &&
 	    !evcore_deliver_conversation(core, gb, record, cursor, rule,
 					 branch))

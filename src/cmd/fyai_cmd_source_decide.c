@@ -4,10 +4,11 @@
  * `fyai source decide --decider NAME -- SOURCE...` is an event source that
  * runs another one, SOURCE, and passes everything between it and the client
  * as it is, but for its events. Each event goes, in order, to one long-lived
- * `fyai decide NAME` child as {kind, id, data}. A `drop` is acknowledged to
- * SOURCE with its credit and `dropped: true`, and the client never sees it;
- * any other decision is passed on with `decision: {decider, decision,
- * arguments}` beside the data. An event whose decision fails, or that comes
+ * `fyai decide NAME` child as {kind, id, data}. A `drop` is reported to
+ * SOURCE as the outcome `dropped` (reason `decider`) of the delivery
+ * extension, and the client never sees it; any other decision is passed on
+ * in `_meta["io.github.pantoniou.fyai/decision"]` of the event as {decider,
+ * decision, arguments}. An event whose decision fails, or that comes
  * when the decider is gone, is passed on as it came.
  *
  * The verb has a loop of its own, on poll(): it serves one client.
@@ -34,6 +35,7 @@
 #include "fyai_cmd.h"
 #include "fyai_cmd_int.h"
 #include "fyai_host.h"
+#include "fyai_mcp_proto.h"
 #include "utils.h"
 
 /* A line of a peer longer than this ends the proxy. */
@@ -174,8 +176,8 @@ static void proxy_pump(struct source_proxy *p)
 		fy_generic_builder_reset(p->gb);
 		frame = parse_json_string(p->gb, ev->line);
 		params = fy_get(frame, "params", fy_invalid);
-		input = fy_mapping(p->gb, "kind", fy_get(params, "kind", fy_null),
-				   "id", fy_get(params, "id", fy_null),
+		input = fy_mapping(p->gb, "kind", fy_get(params, "name", fy_null),
+				   "id", fy_get(params, "eventId", fy_null),
 				   "data", fy_get(params, "data", fy_null));
 		line = p->decider_gone ? NULL : emit_json_string(p->gb, input);
 		if (line && !proxy_write_line(p->decide.to_fd, line)) {
@@ -197,7 +199,8 @@ static void proxy_pump(struct source_proxy *p)
 static void proxy_decided(struct source_proxy *p, const char *line)
 {
 	struct proxy_event *ev = p->queue;
-	fy_generic answer, choice, frame, params, error;
+	fy_generic answer, choice, frame, params, error, meta;
+	fy_generic event_id, name, outcome, arguments, decision;
 
 	if (!ev || !p->deciding)
 		return;
@@ -212,16 +215,23 @@ static void proxy_decided(struct source_proxy *p, const char *line)
 	params = fy_get(frame, "params", fy_invalid);
 	if (fy_equal(choice, "drop")) {
 		/* Handled: its credit goes back, and no cursor passes it. */
+		event_id = fy_get(params, "eventId", fy_null);
+		name = fy_get(params, "name", fy_null);
+		outcome = fy_mapping(p->gb, "eventId", event_id, "name", name,
+				     "outcome", "dropped", "reason", "decider");
 		(void)proxy_write_frame(p, p->source.to_fd, fy_mapping(p->gb,
-			"method", "notifications/fyai/ack",
-			"params", fy_mapping(p->gb,
-				"id", fy_get(params, "id", fy_null),
-				"credits", 1LL, "dropped", fy_true)));
+			"method", MCP_NOTIFY_OUTCOME, "params", outcome));
 		p->dropped++;
 	} else if (fy_is_string(choice) && fy_is_mapping(params)) {
-		params = fy_assoc(p->gb, params, "decision", fy_mapping(p->gb,
-			"decider", p->decider, "decision", choice,
-			"arguments", fy_get(answer, "arguments", fy_map_empty)));
+		meta = fy_get(params, "_meta", fy_map_empty);
+		if (!fy_is_mapping(meta))
+			meta = fy_map_empty;
+		arguments = fy_get(answer, "arguments", fy_map_empty);
+		decision = fy_mapping(p->gb, "decider", p->decider,
+				      "decision", choice,
+				      "arguments", arguments);
+		meta = fy_assoc(p->gb, meta, MCP_META_DECISION, decision);
+		params = fy_assoc(p->gb, params, "_meta", meta);
 		(void)proxy_write_frame(p, STDOUT_FILENO,
 			fy_assoc(p->gb, frame, "params", params));
 		p->passed++;
@@ -248,7 +258,7 @@ static void proxy_source_line(struct source_proxy *p, const char *line)
 	fy_generic_builder_reset(p->gb);
 	frame = parse_json_string(p->gb, line);
 	if (!fy_equal(fy_get(frame, "method", fy_invalid),
-		      "notifications/fyai/event")) {
+		      "notifications/events/event")) {
 		(void)proxy_write_line(STDOUT_FILENO, line);
 		return;
 	}

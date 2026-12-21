@@ -738,7 +738,7 @@ display:
 # in to `fyai serve`, or to the socket of --listen-sources or sources_listen,
 # and names its source. An entry lists a name and gives the principals, trust
 # and route of its events, and how long the state of the source stays after
-# its generator went (grace) and how often fyai pings it (ping). A name with
+# its generator went (grace) and the heartbeat that fyai asks of it (heartbeat). A name with
 # no entry attaches only where sources_attach is any.
 sources: {}
 # sources:
@@ -747,7 +747,7 @@ sources: {}
 #     trust: anyone
 #     route: []
 #     grace: 300   # seconds the state is kept after the generator went
-#     ping: 30     # seconds between pings; 3 missed detach the source
+#     heartbeat: 30  # seconds between heartbeats; 3 missed detach the source
 sources_attach: listed
 # The unix socket where generators attach to a session that no server runs
 # (--listen-sources); empty listens on nothing.
@@ -769,7 +769,7 @@ mcp:
   auth_token: { type: env, value: MCP_API_KEY }
   protocol_version: "2025-11-25"
   # Protocol era: legacy (initialize), modern (server/discover) or auto.
-  protocol: legacy
+  protocol: auto
   probe_timeout: 5
   timeout: 30
   # Named Streamable HTTP or stdio servers. Server enabled, protocol_version,
