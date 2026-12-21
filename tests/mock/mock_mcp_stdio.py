@@ -179,6 +179,9 @@ for line in sys.stdin:
                                 "mimeType": "text/plain", "text": "resource body"}]}
     else:
         result = {}
+    if method in ("initialize", "server/discover") and \
+            os.environ.get("MCP_INSTRUCTIONS"):
+        result["instructions"] = os.environ["MCP_INSTRUCTIONS"]
     if ERA == "modern":
         result.setdefault("resultType", "complete")
     print(json.dumps({"jsonrpc": "2.0", "id": request["id"], "result": result}),
