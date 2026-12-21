@@ -146,6 +146,11 @@
 
 ### Fixed
 
+- **A pinned provider got the URL of another provider.** A model pinned to a
+  provider other than its canonical one, such as `openrouter/MODEL`, was sent
+  with its key to the canonical provider or to the built-in OpenAI endpoint.
+  The request now goes to the endpoint of the pinned provider. A URL that the
+  catalogue derived for another provider is replaced, with a notice.
 - **A persona model went to its provider with the prefix.** A persona model
   such as `copilot/MODEL` was sent as `copilot/MODEL`, and a provider that
   offers `MODEL` refused it. The wire id of the offering is now sent.
