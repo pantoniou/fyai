@@ -3393,6 +3393,22 @@ static void remote_adopt(struct fyai_remote_peer *peer, fy_generic id,
 	for (session = server->sessions; session; session = session->next)
 		if (remote_session_live(session) && session->branch &&
 		    !strcmp(session->branch, branch)) {
+			/*
+			 * The worker registered itself while its handoff was
+			 * still in flight: the handoff replaces the registration
+			 * of the same process, which holds no turn of its own.
+			 */
+			if (session->driven && session->adopted &&
+			    !fy_get(request, "driven", false) &&
+			    session->pid == (pid_t)pid) {
+				session->exited = true;
+				server->dirty = true;
+				remote_session_ended(session);
+				remote_log(server, "client %lu: replaced the "
+					   "registration of the worker %ld on "
+					   "'%s'", peer->id, (long)pid, branch);
+				continue;
+			}
 			remote_log(server, "client %lu: refused: a worker runs "
 				   "'%s'", peer->id, branch);
 			remote_reply(peer, id, "a worker runs the branch",
