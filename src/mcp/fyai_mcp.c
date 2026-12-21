@@ -2092,9 +2092,70 @@ static fy_generic mcp_roots(struct fyai_mcp_ctx *mcp,
 struct mcp_elicit {
 	struct mcp_elicit *next;
 	struct fyai_mcp_ctx *mcp;
-	fy_generic id;		/* of the request, in the configuration builder */
-	fy_generic schema;	/* its requestedSchema, likewise */
+	struct fy_generic_builder *gb;	/* holds @id and @schema */
+	fy_generic id;		/* of the request */
+	fy_generic schema;	/* its requestedSchema */
+	/* An input request of a call (MRTR): the result goes to @cb. */
+	void (*cb)(void *data, const char *key, fy_generic result);
+	void *cbdata;
+	char *key;
 };
+
+/* A builder for what one object keeps across turns of the loop. */
+static struct fy_generic_builder *mcp_object_builder(struct fyai_mcp *mc)
+{
+	struct fy_generic_builder_cfg cfg = {
+		.flags = FYGBCF_SCOPE_LEADER | FYGBCF_DEDUP_ENABLED,
+	};
+	struct fy_generic_builder *gb;
+
+	gb = fy_generic_builder_create(&cfg);
+	fyai_diag_check(mc->diag, gb, err,
+			 "could not create the builder of an MCP request");
+	return gb;
+err:
+	return NULL;
+}
+
+static void mcp_elicit_free(struct mcp_elicit *e)
+{
+	if (e->gb)
+		fy_generic_builder_destroy(e->gb);
+	free(e->key);
+	free(e);
+}
+
+/* A waiting elicitation of the request @id, or NULL with a diagnostic. */
+static struct mcp_elicit *mcp_elicit_new(struct fyai_mcp_ctx *mcp,
+					 fy_generic id, const char *key)
+{
+	struct fyai_mcp *mc = mcp_owner(mcp);
+	struct mcp_elicit *e;
+
+	e = calloc(1, sizeof(*e));
+	fyai_diag_check(mc->diag, e, err,
+			 "MCP server '%s': out of memory for its question",
+			 mcp->name);
+	e->mcp = mcp;
+	e->id = fy_invalid;
+	e->schema = fy_invalid;
+	e->gb = mcp_object_builder(mc);
+	if (!e->gb)
+		goto err;
+	if (fy_is_valid(id))
+		e->id = fy_gb_internalize(e->gb, id);
+	if (key) {
+		e->key = strdup(key);
+		fyai_diag_check(mc->diag, e->key, err,
+				 "MCP server '%s': out of memory for its question",
+				 mcp->name);
+	}
+	return e;
+err:
+	if (e)
+		mcp_elicit_free(e);
+	return NULL;
+}
 
 static void mcp_elicit_unlink(struct mcp_elicit *e)
 {
@@ -2117,6 +2178,9 @@ static void mcp_elicit_done(void *user, const struct fyai_ask_reply *replies,
 	struct fy_generic_builder *gb = fyai_transient_get(mc->transient);
 	char why[256];
 	fy_generic result;
+	void (*cb)(void *, const char *, fy_generic);
+	void *cbdata;
+	char *key;
 
 	why[0] = '\0';
 	mcp_elicit_unlink(e);
@@ -2128,8 +2192,19 @@ static void mcp_elicit_done(void *user, const struct fyai_ask_reply *replies,
 			fyai_diag_type(mc->diag, FYAIET_WARNING,
 				       "MCP server '%s': the form was not sent: %s",
 				       mcp->name, why);
+		if (e->cb) {
+			cb = e->cb;
+			cbdata = e->cbdata;
+			key = e->key;
+			e->key = NULL;
+			free(e);
+			cb(cbdata, key, result);
+			free(key);
+			return;
+		}
 		(void)jsonrpc_conn_respond(mcp->conn, e->id, result, fy_invalid);
 	}
+	free(e->key);
 	free(e);
 }
 
@@ -2142,6 +2217,25 @@ static void mcp_elicit_release(struct fyai_mcp_ctx *mcp)
 	while ((e = mcp->elicits)) {
 		mcp->elicits = e->next;
 		fyai_ask_close(ctx, e);
+		free(e->key);
+		free(e);
+	}
+}
+
+/* Take back the forms that the call @cbdata waits for. */
+static void mcp_elicit_close_for(struct fyai_mcp_ctx *mcp, void *cbdata)
+{
+	struct fyai_ctx *ctx = fyai_mcp_state_ctx(mcp_owner(mcp));
+	struct mcp_elicit **link = &mcp->elicits, *e;
+
+	while ((e = *link)) {
+		if (e->cbdata != cbdata || !e->cb) {
+			link = &e->next;
+			continue;
+		}
+		*link = e->next;
+		fyai_ask_close(ctx, e);
+		free(e->key);
 		free(e);
 	}
 }
@@ -2192,7 +2286,9 @@ static fy_generic mcp_elicit_canned(struct fyai_mcp_ctx *mcp, fy_generic schema,
  * decline. Returns invalid when the answer comes later.
  */
 static fy_generic mcp_elicit_create(struct fyai_mcp_ctx *mcp, fy_generic params,
-				    fy_generic id, struct fy_generic_builder *gb)
+				    fy_generic id, struct fy_generic_builder *gb,
+				    void (*cb)(void *, const char *, fy_generic),
+				    void *cbdata, const char *key)
 {
 	struct fyai_mcp *mc = mcp_owner(mcp);
 	struct fyai_ctx *ctx = fyai_mcp_state_ctx(mc);
@@ -2214,23 +2310,24 @@ static fy_generic mcp_elicit_create(struct fyai_mcp_ctx *mcp, fy_generic params,
 	}
 	if (ctx->turn->answer_next < ctx->cfg->answer_count)
 		return mcp_elicit_canned(mcp, schema, questions, gb);
-	e = calloc(1, sizeof(*e));
+	e = mcp_elicit_new(mcp, id, key);
 	if (!e)
 		return fy_mapping(gb, "action", "decline");
-	e->mcp = mcp;
-	e->id = fy_gb_internalize(mc->cfg->gb, id);
-	e->schema = fy_gb_internalize(mc->cfg->gb, schema);
+	e->cb = cb;
+	e->cbdata = cbdata;
+	e->schema = fy_gb_internalize(e->gb, schema);
 	e->next = mcp->elicits;
 	mcp->elicits = e;
 	if (fyai_ask_open(ctx, questions, mcp->name, mcp_elicit_done, e)) {
 		mcp_elicit_unlink(e);
-		free(e);
+		mcp_elicit_free(e);
 		fyai_diag_type(mc->diag, FYAIET_WARNING,
 			       "MCP server '%s' asked the user, and nobody can "
 			       "answer: declined", mcp->name);
 		return fy_mapping(gb, "action", "decline");
 	}
-	jsonrpc_conn_defer(mcp->conn);
+	if (!cb)
+		jsonrpc_conn_defer(mcp->conn);
 	return fy_invalid;
 }
 
@@ -2249,7 +2346,7 @@ static fy_generic mcp_serve(struct jsonrpc_conn *conn, const char *method,
 	if (gb && !strcmp(method, "roots/list"))
 		return fy_mapping(gb, "roots", mcp_roots(mcp, gb));
 	if (gb && !strcmp(method, "elicitation/create") && fy_is_valid(id))
-		return mcp_elicit_create(mcp, params, id, gb);
+		return mcp_elicit_create(mcp, params, id, gb, NULL, NULL, NULL);
 	if (gb && mcp->events_supported &&
 	    !strcmp(method, "notifications/fyai/event")) {
 		fyai_evcore_receive(&mcp->ev, gb, params);
@@ -5007,6 +5104,7 @@ int fyai_mcp_refresh(struct fyai_mcp *mc)
 enum fyai_mcp_call_state {
 	FYAIMCS_WAITING,		/* target server not yet READY; parked */
 	FYAIMCS_PRIMARY,
+	FYAIMCS_INPUT,			/* input_required: the answers are due */
 	FYAIMCS_RECOVER_INITIALIZE,
 	FYAIMCS_RECOVER_NOTIFY,
 	FYAIMCS_CANCELLING,		/* cancel recorded; the phase is dropped */
@@ -5037,7 +5135,15 @@ struct fyai_mcp_call_request {
 	bool auth_retry_done;
 	char *bind_error;	/* a bound action that cannot be called */
 	char *event_id;		/* the event that a bound action answers */
+	/* Multi round-trip request: the answers so far, and what is due. */
+	struct fy_generic_builder *gb;	/* holds what the rounds keep */
+	fy_generic input_responses;	/* key -> result, in the config builder */
+	char *request_state;		/* echoed byte for byte */
+	int rounds;
+	int pending;
 };
+
+#define MCP_MRTR_ROUNDS 8
 
 /* The component that this request stands on. */
 static inline struct fyai_mcp *fyai_mcp_call_request_owner(const struct fyai_mcp_call_request *o)
@@ -5114,6 +5220,101 @@ fyai_mcp_call_finish(struct fyai_mcp_call_request *request,
 }
 
 static void fyai_mcp_call_req_done(struct jsonrpc_request *req, void *userdata);
+static int fyai_mcp_call_submit_phase(struct fyai_mcp_call_request *request);
+
+/* All answers are in: send the request again, with a new id. */
+static void mcp_call_input_resume(struct fyai_mcp_call_request *request)
+{
+	struct fyai_mcp *mc = fyai_mcp_call_request_owner(request);
+
+	request->state = FYAIMCS_PRIMARY;
+	request->id = jsonrpc_conn_next_id(request->mcp->conn);
+	if (fyai_mcp_call_submit_phase(request))
+		fyai_mcp_call_finish(request, FYAIMCS_FAILED,
+			fy_value(mc->transient->gb,
+				 "tool error: MCP call could not be sent again"),
+			false);
+}
+
+static void mcp_call_input_put(struct fyai_mcp_call_request *request,
+			       const char *key, fy_generic result)
+{
+	struct fyai_mcp *mc = fyai_mcp_call_request_owner(request);
+	struct fy_generic_builder *gb;
+
+	if (!request->gb)
+		request->gb = mcp_object_builder(mc);
+	gb = request->gb;
+	if (!gb)
+		return;
+	request->input_responses = fy_assoc(gb, request->input_responses,
+		fy_gb_intern_string(gb, key), fy_gb_internalize(gb, result));
+}
+
+/* A form of the call was answered by the user. */
+static void mcp_call_input_answer(void *data, const char *key, fy_generic result)
+{
+	struct fyai_mcp_call_request *request = data;
+
+	if (request->state != FYAIMCS_INPUT)
+		return;
+	mcp_call_input_put(request, key, result);
+	if (!--request->pending)
+		mcp_call_input_resume(request);
+}
+
+/*
+ * The server wants input (resultType input_required). Answer each input
+ * request: roots at once, a form through the user. When all are in, the
+ * call goes again (section 5.2 of doc/mcp-modern-plan.md).
+ */
+static void mcp_call_input(struct fyai_mcp_call_request *request,
+			   fy_generic result)
+{
+	struct fyai_mcp *mc = fyai_mcp_call_request_owner(request);
+	struct fyai_mcp_ctx *mcp = request->mcp;
+	struct fy_generic_builder *gb = mc->transient->gb;
+	fy_generic inputs = fy_get(result, "inputRequests", fy_invalid);
+	fy_generic key, ir, answer;
+	const char *k, *method, *rs;
+
+	if (++request->rounds > MCP_MRTR_ROUNDS || !fy_is_mapping(inputs)) {
+		fyai_mcp_call_finish(request, FYAIMCS_FAILED,
+			fy_value(gb, request->rounds > MCP_MRTR_ROUNDS ?
+				 "tool error: MCP server asked for input too "
+				 "many times" :
+				 "tool error: MCP server sent input_required "
+				 "without inputRequests"), false);
+		return;
+	}
+	rs = fy_get(result, "requestState", (const char *)NULL);
+	free(request->request_state);
+	request->request_state = rs ? strdup(rs) : NULL;
+	request->input_responses = fy_map_empty;
+	request->state = FYAIMCS_INPUT;
+	request->pending = 1;	/* held until the loop is done */
+	fy_foreach_key_value(key, ir, inputs) {
+		k = fy_gb_intern_string(gb, fy_castp(&key, ""));
+		method = fy_get(ir, "method", "");
+		if (!strcmp(method, "roots/list")) {
+			answer = fy_mapping(gb, "roots", mcp_roots(mcp, gb));
+		} else if (!strcmp(method, "elicitation/create")) {
+			request->pending++;
+			answer = mcp_elicit_create(mcp, fy_get(ir, "params",
+					fy_map_empty), fy_invalid, gb,
+					mcp_call_input_answer, request, k);
+			if (fy_is_invalid(answer))
+				continue;
+			request->pending--;
+		} else {
+			answer = fy_mapping(gb, "error", fy_mapping(gb,
+				"code", -32601LL, "message", "not supported"));
+		}
+		mcp_call_input_put(request, k, answer);
+	}
+	if (!--request->pending)
+		mcp_call_input_resume(request);
+}
 
 /* Submit the request for the current call phase. */
 static int
@@ -5131,6 +5332,16 @@ fyai_mcp_call_submit_phase(struct fyai_mcp_call_request *request)
 		id = request->id;
 		params = parse_json_string(mc->transient->gb,
 					   request->params_text);
+		if (fy_is_valid(params) &&
+		    fy_is_mapping(request->input_responses)) {
+			params = fy_assoc(mc->transient->gb, params,
+					  "inputResponses",
+					  request->input_responses);
+			if (request->request_state)
+				params = fy_assoc(mc->transient->gb, params,
+						  "requestState",
+						  request->request_state);
+		}
 		if (fy_is_valid(params))
 			params = mcp_request_params(request->mcp,
 						    mc->transient->gb, params);
@@ -5323,8 +5534,12 @@ static void fyai_mcp_call_req_done(struct jsonrpc_request *req, void *userdata)
 		switch (request->state) {
 		case FYAIMCS_PRIMARY:
 			kind = fy_get(result, "resultType", "complete");
+			if (!strcmp(kind, "input_required")) {
+				mcp_call_input(request, result);
+				return;
+			}
 			if (strcmp(kind, "complete")) {
-				/* input_required and task are not handled yet. */
+				/* A task is not handled yet. */
 				fyai_mcp_call_finish(request, FYAIMCS_FAILED,
 					fy_value(mc->transient->gb,
 						 fy_sprintfa("tool error: MCP server "
@@ -5492,6 +5707,14 @@ void fyai_mcp_call_cancel(struct fyai_mcp_call_request *request)
 {
 	if (!request || fyai_mcp_call_state_final(request->state))
 		return;
+	if (request->state == FYAIMCS_INPUT) {
+		/* Nothing is in flight: take the forms back and end. */
+		mcp_elicit_close_for(request->mcp, request);
+		fyai_mcp_call_finish(request, FYAIMCS_CANCELLED,
+			fy_value(request->owner->transient->gb,
+				 "tool error: interrupted"), false);
+		return;
+	}
 	request->state = FYAIMCS_CANCELLING;
 	if (request->req)
 		jsonrpc_request_cancel(request->req);
@@ -5516,11 +5739,16 @@ void fyai_mcp_call_destroy(struct fyai_mcp_call_request *request)
 	if (!request)
 		return;
 	fyai_mcp_call_wait_disarm(request);
+	if (request->state == FYAIMCS_INPUT)
+		mcp_elicit_close_for(request->mcp, request);
 	jsonrpc_request_destroy(request->req);
+	free(request->request_state);
 	free(request->tool_name);
 	free(request->params_text);
 	free(request->bind_error);
 	free(request->event_id);
+	if (request->gb)
+		fy_generic_builder_destroy(request->gb);
 	free(request);
 }
 
