@@ -195,6 +195,16 @@ struct jsonrpc_request {
 	enum jsonrpc_request_state state;
 	/* The owner asked to cancel while a transfer was in flight. */
 	bool cancel_requested;
+
+	/*
+	 * An answer that is a stream of server-sent events: each message is
+	 * served from the loop as it comes; the message that carries the id
+	 * of the request is kept as the answer.
+	 */
+	bool sse_mode;
+	struct jsonrpc_sse sse;
+	struct jsonrpc_sse_msg *sse_inbox, **sse_tail;
+	char *sse_answer;
 };
 
 static void jsonrpc_request_free(struct jsonrpc_request *req);
@@ -1269,6 +1279,43 @@ static fy_generic jsonrpc_http_sse_answer(struct jsonrpc_request *req,
 	return answer;
 }
 
+/*
+ * Parse one message of an event stream. A message that is used only during
+ * the call that serves it (progress, a log line, or a message that goes to a
+ * stream owner) is parsed in a builder of the connection that is reset for
+ * each message, so that a long stream does not grow the transient builder,
+ * which lives as long as the exchange. Any other message may be kept by its
+ * handler (an event), so it goes to the transient builder.
+ */
+static fy_generic jsonrpc_sse_parse(struct jsonrpc_conn *conn, const char *json,
+				    bool owned)
+{
+	struct fy_generic_builder *gb;
+	fy_generic doc, method;
+	const char *name;
+
+	if (!conn->rx_gb)
+		conn->rx_gb = fy_generic_builder_create(NULL);
+	else
+		fy_generic_builder_reset(conn->rx_gb);
+	doc = conn->rx_gb ? parse_json_string(conn->rx_gb, json) : fy_invalid;
+	if (!fy_is_mapping(doc))
+		goto keep;
+	if (owned)
+		return doc;
+	method = fy_get(doc, "method", fy_invalid);
+	name = fy_is_valid(method) ? fy_castp(&method, "") : "";
+	if (!strcmp(name, "notifications/progress") ||
+	    !strcmp(name, "notifications/message"))
+		return doc;
+keep:
+	gb = fyai_ctx_transient_gb(jsonrpc_conn_ctx(conn));
+	return gb ? parse_json_string(gb, json) : fy_invalid;
+}
+
+static void jsonrpc_sse_serve(void *userdata);
+static void jsonrpc_sse_event(void *userdata, const char *data);
+
 /* Parse the JSON-RPC result out of an HTTP response body (JSON or SSE). */
 static fy_generic jsonrpc_http_result(struct jsonrpc_request *req)
 {
@@ -1284,10 +1331,19 @@ static fy_generic jsonrpc_http_result(struct jsonrpc_request *req)
 	gb = fyai_ctx_transient_gb(ctx);
 	fyai_error_check(ctx, gb, err_out, "%s %s could not acquire "
 			 "transient storage", req->conn->name, req->method);
-	json = req->response.data ? req->response.data : "";
-	doc = jsonrpc_http_is_sse(req, json) ?
-		jsonrpc_http_sse_answer(req, gb, json) :
-		parse_json_string(gb, json);
+	if (req->sse_mode) {
+		/* Serve what is left, in order, then take the answer. */
+		jsonrpc_sse_serve(req);
+		jsonrpc_sse_feed(&req->sse, "\n\n", 2, jsonrpc_sse_event, req);
+		jsonrpc_sse_serve(req);
+		json = req->sse_answer ? req->sse_answer : "";
+		doc = *json ? parse_json_string(gb, json) : fy_invalid;
+	} else {
+		json = req->response.data ? req->response.data : "";
+		doc = jsonrpc_http_is_sse(req, json) ?
+			jsonrpc_http_sse_answer(req, gb, json) :
+			parse_json_string(gb, json);
+	}
 	if (!fy_is_valid(doc)) {
 		parse_diag_report(ctx, doc, "malformed JSON",
 			fy_sprintfa("%s %s returned invalid JSON",
@@ -1325,6 +1381,111 @@ static void jsonrpc_http_complete(struct fyai_curl_transfer *transfer,
 	result = jsonrpc_http_result(req);
 	jsonrpc_finish(req, fy_is_valid(result), result, req->status,
 		       req->code);
+}
+
+static void jsonrpc_sse_msg_free_all(struct jsonrpc_request *req)
+{
+	struct jsonrpc_sse_msg *m;
+
+	while ((m = req->sse_inbox)) {
+		req->sse_inbox = m->next;
+		free(m->json);
+		free(m);
+	}
+	req->sse_tail = &req->sse_inbox;
+}
+
+/* True when @doc is the answer of @req: its id, or a value that is no message. */
+static bool jsonrpc_sse_is_answer(struct jsonrpc_request *req, fy_generic doc)
+{
+	if (!fy_is_mapping(doc))
+		return true;
+	if (fy_is_valid(fy_get(doc, "method", fy_invalid)))
+		return false;
+	return fy_get(doc, "id", -1LL) == req->id;
+}
+
+/* Serve the messages that came before the answer; keep the answer. */
+static void jsonrpc_sse_serve(void *userdata)
+{
+	struct jsonrpc_request *req = userdata;
+	struct jsonrpc_conn *conn = req->conn;
+	struct jsonrpc_sse_msg *m;
+	fy_generic doc;
+
+	while ((m = req->sse_inbox)) {
+		req->sse_inbox = m->next;
+		if (!req->sse_inbox)
+			req->sse_tail = &req->sse_inbox;
+		doc = jsonrpc_sse_parse(conn, m->json, false);
+		if (fy_is_valid(doc) && jsonrpc_sse_is_answer(req, doc)) {
+			if (!req->sse_answer)
+				req->sse_answer = m->json;
+			else
+				free(m->json);
+			m->json = NULL;
+		} else if (fy_is_mapping(doc) && !conn->closed) {
+			jsonrpc_conn_frame(conn, doc);
+		}
+		free(m->json);
+		free(m);
+	}
+}
+
+static void jsonrpc_sse_event(void *userdata, const char *data)
+{
+	struct jsonrpc_request *req = userdata;
+	struct jsonrpc_sse_msg *m;
+	bool armed = !!req->sse_inbox;
+
+	if (!*data)
+		return;
+	m = calloc(1, sizeof(*m));
+	if (m)
+		m->json = strdup(data);
+	if (!m || !m->json) {
+		free(m);
+		goto fail;
+	}
+	if (!req->sse_tail)
+		req->sse_tail = &req->sse_inbox;
+	*req->sse_tail = m;
+	req->sse_tail = &m->next;
+	if (!armed)
+		(void)fyai_event_defer(fyai_ctx_loop(jsonrpc_conn_ctx(req->conn)),
+				       jsonrpc_sse_serve, req);
+	return;
+fail:
+	/* The write callback ends the transfer: this is its cause. */
+	fyai_error(jsonrpc_conn_ctx(req->conn),
+		   "%s %s: could not queue a message of the answer",
+		   req->conn->name, req->method);
+	req->sse.failed = true;
+}
+
+/*
+ * The body of a POST answer. A body of server-sent events is split into
+ * messages as it arrives; any other body is gathered whole.
+ */
+static size_t jsonrpc_http_write(char *ptr, size_t size, size_t nmemb,
+				 void *userdata)
+{
+	struct jsonrpc_request *req = userdata;
+	size_t len = size * nmemb;
+	long status = 0;
+	const char *type;
+
+	if (!req->sse_mode) {
+		curl_easy_getinfo(req->curl, CURLINFO_RESPONSE_CODE, &status);
+		type = jsonrpc_request_response_header(req, "Content-Type");
+		if (status >= 200 && status < 300 && type &&
+		    !strncasecmp(type, "text/event-stream", 17))
+			req->sse_mode = true;
+	}
+	if (!req->sse_mode)
+		return write_response(ptr, size, nmemb, &req->response);
+	jsonrpc_sse_feed(&req->sse, ptr, len, jsonrpc_sse_event, req);
+	return req->sse.failed ? 0 : len;
 }
 
 /* POST the frame @rpc for @req. */
@@ -1368,8 +1529,8 @@ static int jsonrpc_http_send(struct jsonrpc_request *req, fy_generic rpc)
 	curl_easy_setopt(req->curl, CURLOPT_URL, conn->endpoint);
 	curl_easy_setopt(req->curl, CURLOPT_HTTPHEADER, req->headers);
 	curl_easy_setopt(req->curl, CURLOPT_POSTFIELDS, req->body);
-	curl_easy_setopt(req->curl, CURLOPT_WRITEFUNCTION, write_response);
-	curl_easy_setopt(req->curl, CURLOPT_WRITEDATA, &req->response);
+	curl_easy_setopt(req->curl, CURLOPT_WRITEFUNCTION, jsonrpc_http_write);
+	curl_easy_setopt(req->curl, CURLOPT_WRITEDATA, req);
 	curl_easy_setopt(req->curl, CURLOPT_HEADERFUNCTION, jsonrpc_http_header);
 	curl_easy_setopt(req->curl, CURLOPT_HEADERDATA, req);
 	curl_easy_setopt(req->curl, CURLOPT_TIMEOUT, (long)conn->timeout_s);
@@ -1442,15 +1603,13 @@ static void jsonrpc_stream_drain(void *userdata)
 {
 	struct jsonrpc_conn *conn = userdata;
 	struct jsonrpc_sse_msg *m;
-	struct fy_generic_builder *gb;
 	fy_generic doc;
 
 	while ((m = conn->inbox) && !conn->closed) {
 		conn->inbox = m->next;
 		if (!conn->inbox)
 			conn->inbox_tail = &conn->inbox;
-		gb = fyai_ctx_transient_gb(jsonrpc_conn_ctx(conn));
-		doc = gb ? parse_json_string(gb, m->json) : fy_invalid;
+		doc = jsonrpc_sse_parse(conn, m->json, false);
 		if (fy_is_mapping(doc))
 			jsonrpc_conn_frame(conn, doc);
 		else
@@ -1491,6 +1650,9 @@ static void jsonrpc_stream_event(void *userdata, const char *data)
 		m->json = strdup(data);
 	if (!m || !m->json) {
 		free(m);
+		fyai_error(jsonrpc_conn_ctx(conn),
+			   "%s could not queue a message of its stream",
+			   conn->name);
 		conn->sse.failed = true;
 		return;
 	}
@@ -1499,9 +1661,12 @@ static void jsonrpc_stream_event(void *userdata, const char *data)
 	*conn->inbox_tail = m;
 	conn->inbox_tail = &m->next;
 	conn->stream_delivered = true;
-	if (!armed)
-		(void)fyai_event_defer(fyai_ctx_loop(jsonrpc_conn_ctx(conn)),
-				       jsonrpc_stream_drain, conn);
+	if (!armed &&
+	    fyai_event_defer(fyai_ctx_loop(jsonrpc_conn_ctx(conn)),
+			     jsonrpc_stream_drain, conn))
+		fyai_warning(jsonrpc_conn_ctx(conn),
+			     "%s cannot serve the messages of its stream",
+			     conn->name);
 }
 
 static size_t jsonrpc_stream_write(char *ptr, size_t size, size_t nmemb,
@@ -2061,6 +2226,12 @@ static void jsonrpc_request_free(struct jsonrpc_request *req)
 		return;
 	jsonrpc_conn_unlink(req);
 	jsonrpc_stdio_sources_drop(req);
+	if (req->sse_inbox && req->conn)
+		fyai_event_defer_cancel(fyai_ctx_loop(jsonrpc_conn_ctx(req->conn)),
+					jsonrpc_sse_serve, req);
+	jsonrpc_sse_msg_free_all(req);
+	jsonrpc_sse_free(&req->sse);
+	free(req->sse_answer);
 	if (req->transfer)
 		fyai_curl_transfer_destroy(req->transfer);
 	curl_easy_cleanup(req->curl);
