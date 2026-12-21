@@ -213,6 +213,7 @@ struct fyai_mcp_ctx {
 	enum mcp_era era;
 	const char *legacy_version;	/* what initialize asks for */
 	bool reprobed;			/* the probe already took a version from -32022 */
+	const char *instructions;	/* the server text for the model, or NULL */
 	fy_generic roots;		/* the roots of the configuration, or invalid */
 	struct mcp_elicit *elicits;	/* forms that wait for the user */
 	char *oauth_resource_metadata;
@@ -3536,7 +3537,7 @@ static void mcp_startup_collect(struct fyai_mcp_ctx *mcp, fy_generic result)
 	struct fyai_mcp *mc = mcp_owner(mcp);
 	fy_generic tools = fy_get(result, "tools", fy_seq_empty), tool;
 	fy_generic dflt, fn, entry;
-	const char *tool_name;
+	const char *tool_name, *desc;
 
 	fy_foreach(tool, tools) {
 		tool_name = fy_get(tool, "name", "");
@@ -3552,10 +3553,15 @@ static void mcp_startup_collect(struct fyai_mcp_ctx *mcp, fy_generic result)
 		/* Each level is built apart: a nested builder call expands to
 		 * megabytes. */
 		dflt = fy_mapping("type", "object");
+		desc = fy_get(tool, "description", "");
+		/* The instructions go with the first tool of the server. */
+		if (mcp->instructions && !fy_len(mcp->tools)) {
+			desc = fy_sprintfa("%s\n\n%s", desc, mcp->instructions);
+		}
 		fn = fy_mapping(mc->arena->gb,
 			"name", fy_sprintfa(MCP_PREFIX "%s__%s", mcp->name,
 					    tool_name),
-			"description", fy_get(tool, "description", ""),
+			"description", desc,
 			"parameters", fy_get(tool, "inputSchema", dflt));
 		entry = fy_mapping(mc->arena->gb, "type", "function", "function", fn);
 		mcp->tools = fy_append(mc->arena->gb, mcp->tools, entry);
@@ -3579,6 +3585,56 @@ static const char *mcp_pick_modern(struct fyai_mcp *mc, fy_generic versions)
 			return fy_gb_intern_string(mc->cfg->gb, v);
 	}
 	return NULL;
+}
+
+#define MCP_INSTRUCTIONS_MAX 4096
+
+/*
+ * Append @n bytes of a text of a server, with "</" written as "<\/" so that
+ * it cannot close the frame that holds it. 0, or -1.
+ */
+static int mcp_append_data_text(struct fyai_buf *b, const char *text, size_t n)
+{
+	size_t i;
+
+	for (i = 0; i < n; i++) {
+		if (text[i] == '<' && i + 1 < n && text[i + 1] == '/') {
+			if (fyai_buf_append(b, "<\\"))
+				return -1;
+			continue;
+		}
+		if (fyai_buf_append_data(b, text + i, 1))
+			return -1;
+	}
+	return 0;
+}
+
+/*
+ * Keep the instructions of a server, framed as data for the model: at most
+ * MCP_INSTRUCTIONS_MAX bytes, with "</" written as "<\/" so that the text
+ * cannot close its frame.
+ */
+static void mcp_keep_instructions(struct fyai_mcp_ctx *mcp, fy_generic result)
+{
+	const char *text = fy_get(result, "instructions", "");
+	struct fyai_buf b = { 0 };
+	size_t n = strlen(text);
+
+	mcp->instructions = NULL;
+	if (!n)
+		return;
+	if (n > MCP_INSTRUCTIONS_MAX)
+		n = MCP_INSTRUCTIONS_MAX;
+	if (fyai_buf_append(&b, fy_sprintfa("<mcp-instructions server=\"%s\">\n",
+					    mcp->name)))
+		goto out;
+	if (mcp_append_data_text(&b, text, n))
+		goto out;
+	if (fyai_buf_append(&b, "\n</mcp-instructions>"))
+		goto out;
+	mcp->instructions = fy_gb_intern_string(mcp_owner(mcp)->cfg->gb, b.data);
+out:
+	free(b.data);
 }
 
 static void mcp_probe_fail(struct mcp_startup *su, const char *why)
@@ -3624,6 +3680,7 @@ static void mcp_probe_answer(struct mcp_startup *su, fy_generic result)
 	}
 	mcp->era = MCP_ERA_MODERN;
 	mcp->protocol_version = version;
+	mcp_keep_instructions(mcp, result);
 	mcp->resources_supported = fy_is_mapping(fy_get(
 		fy_get(result, "capabilities", fy_map_empty),
 		"resources", fy_invalid));
@@ -3773,6 +3830,7 @@ static void mcp_startup_req_done(struct jsonrpc_request *req, void *userdata)
 			fy_get(result, "capabilities", fy_map_empty),
 			"resources", fy_invalid));
 		mcp_events_negotiated(mcp, result);
+		mcp_keep_instructions(mcp, result);
 		if (!fy_str_empty(protocol))
 			mcp->protocol_version =
 				fy_gb_intern_string(mc->cfg->gb, protocol);
