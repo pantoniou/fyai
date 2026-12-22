@@ -642,6 +642,9 @@ set(FYAI_SOURCES
     src/mcp/fyai_mcp_elicit.c
     src/mcp/fyai_mcp_skills.c
     src/auth/fyai_mcp_oauth.c
+    src/auth/fyai_jose.c
+    src/auth/fyai_dpop.c
+    src/mcp/fyai_mcp_grant.c
     src/mcp/fyai_mcp_oauth_urls.c
     src/mcp/fyai_mcp_import.c
     src/net/fyai_jsonrpc.c
