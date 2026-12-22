@@ -107,6 +107,7 @@ struct jsonrpc_conn {
 	bool protocol_failed;			/* peer sent an invalid frame */
 	bool closed;
 	bool cancel_notify;		/* tell the peer of a cancel */
+	bool cancel_post;		/* HTTP: tell it with a POST too */
 	bool write_failed;			/* the peer takes no more output */
 	bool peer_left;				/* a write found the peer gone */
 	unsigned int late_close_tries;		/* deferred drain count */
@@ -2455,6 +2456,25 @@ void jsonrpc_conn_cancel_notify(struct jsonrpc_conn *conn, bool on)
 		conn->cancel_notify = on;
 }
 
+void jsonrpc_conn_cancel_post(struct jsonrpc_conn *conn, bool on)
+{
+	if (conn)
+		conn->cancel_post = on;
+}
+
+/* Tell the peer that @req is not wanted any more. */
+static void jsonrpc_notify_cancelled(struct jsonrpc_request *req)
+{
+	struct fy_generic_builder *gb;
+
+	gb = fyai_ctx_transient_gb(jsonrpc_conn_ctx(req->conn));
+	/* jsonrpc_notify() records its own failure. */
+	if (gb)
+		(void)jsonrpc_notify(req->conn, "notifications/cancelled",
+			fy_mapping(gb, "requestId", req->id,
+				   "reason", "cancelled by the user"));
+}
+
 void jsonrpc_request_cancel(struct jsonrpc_request *req)
 {
 	if (!req || !jsonrpc_req_active(req->state))
@@ -2463,14 +2483,21 @@ void jsonrpc_request_cancel(struct jsonrpc_request *req)
 	if (jsonrpc_conn_framed(req->conn)) {
 		if (req->conn->cancel_notify && !req->notification &&
 		    !req->conn->closed)
+			jsonrpc_notify_cancelled(req);
+		jsonrpc_finish(req, false, fy_invalid, 0, CURLE_OK);
+	} else if (req->transfer) {
+		fyai_curl_cancel(req->transfer);
+		/*
+		 * A legacy HTTP server does not take the end of the
+		 * connection for a cancel: tell it with a notification.
+		 */
+		if (req->conn->cancel_post && !req->notification &&
+		    !req->conn->closed)
 			(void)jsonrpc_notify(req->conn, "notifications/cancelled",
 				fy_gb_mapping(fyai_ctx_transient_gb(
 						jsonrpc_conn_ctx(req->conn)),
 					      "requestId", req->id,
 					      "reason", "cancelled by the user"));
-		jsonrpc_finish(req, false, fy_invalid, 0, CURLE_OK);
-	} else if (req->transfer) {
-		fyai_curl_cancel(req->transfer);
 	}
 }
 

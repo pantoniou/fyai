@@ -4546,6 +4546,7 @@ static void mcp_probe_fallback(struct mcp_startup *su)
 		return;
 	}
 	mcp->era = MCP_ERA_LEGACY;
+	jsonrpc_conn_cancel_post(mcp->conn, true);
 	mcp->protocol_version = mcp->legacy_version;
 	mcp_startup_enter(su, MCP_SU_INIT);
 }
@@ -5403,6 +5404,8 @@ static int mcp_create_server(struct fyai_mcp *mc, const char *server_name,
 		/* A server can send messages within its answers too. */
 		if (mcp->conn)
 			(void)jsonrpc_conn_serve(mcp->conn, mcp_serve, mcp);
+		if (mcp->conn && mcp->era == MCP_ERA_LEGACY)
+			jsonrpc_conn_cancel_post(mcp->conn, true);
 	}
 	fyai_diag_check(mc->diag, mcp->conn, err_out,
 			 "MCP server '%s' could not create connection",

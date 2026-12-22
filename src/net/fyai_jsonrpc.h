@@ -51,6 +51,8 @@ struct jsonrpc_http_hooks {
  * framed (stdio, socket or tunnel) connection, as MCP asks. Off by default.
  */
 void jsonrpc_conn_cancel_notify(struct jsonrpc_conn *conn, bool on);
+/* On an HTTP connection: also POST notifications/cancelled (legacy era). */
+void jsonrpc_conn_cancel_post(struct jsonrpc_conn *conn, bool on);
 
 /* Create a connection. A nonpositive timeout disables request timeouts. */
 struct jsonrpc_conn *
