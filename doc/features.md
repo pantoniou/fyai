@@ -141,6 +141,7 @@ main features in recordings. The [user guide](user-guide.md) and the
 - **Run a skill**: `/NAME ARGS`, `fyai "/NAME ARGS"`, `skill exec`; Tab completes. Use: slash.
 - **Forked skills**: `context: fork` runs as a sub-agent with its persona/model/tools, optionally isolated/background/timeout. Use: front matter.
 - **Enable/disable/remove/export/files**: `skill enable|disable|remove|export|files`.
+- **MCP server skills**: `SERVER:NAME`, loaded only after approval, files checked against digests; forked and dynamic skills, directory reads. Use: `/SERVER:NAME`, `skill import mcp:SERVER:NAME`, `mcp/servers/NAME/skills`.
 - **Argument substitution**: `$ARGUMENTS`, `$N`, `${CLAUDE_SKILL_DIR}`, `${CLAUDE_SESSION_ID}`.
 
 ## Interactive terminal UI

@@ -310,7 +310,8 @@ mcp:
 
 ## Not supported
 
-- Discovery of skills at run time. Import them explicitly.
+- Discovery of skills in the file system. Import them explicitly. Only a
+  configured MCP server offers skills at run time (see above).
 - `!`command`` preprocessing of the body. A skill does not run a program
   before the model reads it.
 - `model` and `allowed-tools` for an inline skill.

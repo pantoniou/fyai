@@ -128,7 +128,7 @@ configuration 33 times.
 | `terminal` | the size of the real terminal, the pseudo-terminal session, the resize source, the `stdout_tty` fact | `loop`, `diag` |
 | `jobs` | the tool jobs, the control channel to a tool child, the background runs of sub-agents, side questions and monitors, the shell sessions, the live shell stream, the patch display | `loop`, `diag`, `transient`, `scope`, `terminal`, `ui` (a callback set), `turn` (a callback set) |
 | `toolspec` | the tool specification and its generation, the allow list | the registry, `skills`, the configuration |
-| `skills` | the directory that the skills are written to, the skill trees, the settings export directory | `transient`, `arena` (reads the branch skills) |
+| `skills` | the directory that the skills are written to, the skill trees, the settings export directory, the approvals and loads of MCP server skills in this invocation | `transient`, `arena` (reads the branch skills) |
 
 `jobs` has the widest list of users (118 reads of the configuration, 79 of
 `transient`, 67 of the UI). Most UI reads are presentation: they become the

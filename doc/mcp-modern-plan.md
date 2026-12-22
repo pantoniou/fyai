@@ -1390,7 +1390,8 @@ channel server.
 
 Built, except as listed in the deviation sections (real credits on
 `events/stream`, the `events` mapping with the `kinds` merge, the channels
-adapter, CIMD). MCP skills are the next work and are not part of this plan.
+adapter, CIMD). MCP skills are not part of this plan: see
+`doc/mcp-skills-plan.md`.
 
 Verified at the end of the batch: the full suite passes in the normal build
 (1595 cases, 3 skipped for missing tools) and in the ASAN build; a PTY case

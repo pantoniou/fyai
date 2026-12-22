@@ -255,6 +255,8 @@ This document gives the owner of each source file and of each shared component. 
   the clipboard helper (`doc/media.md`). `fyai_image.*` is something else:
   the prebuilt embedded YAML images.
 - `src/tools/fyai_skill.c`: branch-stored skills and the `skill` tool.
+- `src/mcp/fyai_mcp_skills.c`: the skills of MCP servers: their catalogue,
+  approval, verified reads and import (`doc/mcp-skills-plan.md`).
 - `src/tools/fyai_settings.c`: the `settings` tool, which reads, selects and
   exports the configuration by the `x-fyai-model` access of each key, and
   the catalogue. Its exports go to a private `mkdtemp()` directory that

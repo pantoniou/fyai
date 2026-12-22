@@ -2139,6 +2139,14 @@ Servers that declare the MCP resources capability also expose `mcp_resource`:
 `list` and `templates` return one page with any `nextCursor`, and `read`
 accepts a concrete URI. Resource responses are limited to 64 KiB.
 
+### Server skills
+
+A modern server can serve skills (the extension
+`io.modelcontextprotocol/skills`). They are listed as `SERVER:NAME`. fyai asks
+you before one loads; when nobody can answer, it does not load. While such a
+skill is in the context, a resource read from another server also asks. See
+[Skills](#skills) and `mcp/servers/NAME/skills`.
+
 
 ## 11. Observability and maintenance
 

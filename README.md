@@ -465,7 +465,8 @@ background sessions without holding canonical state of its own.
 - **Skills.** Stored on the branch in Agent Skills format (`SKILL.md` plus
   supporting files) via explicit `fyai skill import` (from directories or
   Claude Code); no ambient filesystem scanning. Run directly as `/NAME ARGS`,
-  or as a forked sub-agent when `context: fork` is set.
+  or as a forked sub-agent when `context: fork` is set. Configured MCP servers
+  can serve skills too, named `SERVER:NAME` and loaded only after approval.
 
 ### Sandbox and project views
 
