@@ -198,6 +198,7 @@ struct fyai_mcp_ctx {
 	fy_generic tools_old, tools_raw_old;	/* restored if it fails */
 	bool tools_list_changed;	/* the server declared tools.listChanged */
 	struct jsonrpc_request *listen_req;	/* modern subscriptions/listen */
+	struct fyai_mcp_call_request *task_calls;	/* calls that wait on a task */
 	fy_generic event_relist_kinds;
 	fy_generic event_policy;	/* per kind settings of the user */
 	/*
@@ -1541,15 +1542,23 @@ static void mcp_ev_streams_release(struct fyai_mcp_ctx *mcp)
 	}
 }
 
+static void mcp_task_notified(struct fyai_mcp_ctx *mcp, const char *task_id);
+static fy_generic mcp_task_ids(struct fyai_mcp_ctx *mcp,
+			       struct fy_generic_builder *gb);
+
 /* A message on the subscriptions/listen stream of a modern server. */
 static void mcp_listen_message(struct jsonrpc_request *req, fy_generic msg,
 			       void *userdata)
 {
 	struct fyai_mcp_ctx *mcp = userdata;
+	const char *method = fy_get(msg, "method", "");
 
 	(void)req;
-	if (!strcmp(fy_get(msg, "method", ""), "notifications/tools/list_changed"))
+	if (!strcmp(method, "notifications/tools/list_changed"))
 		mcp_tools_relist(mcp);
+	else if (!strncmp(method, "notifications/tasks", 19))
+		mcp_task_notified(mcp, fy_get(fy_get(msg, "params",
+					fy_map_empty), "taskId", ""));
 }
 
 static void mcp_listen_done(struct jsonrpc_request *req, void *userdata)
@@ -1569,13 +1578,20 @@ static void mcp_subscribe(struct fyai_mcp_ctx *mcp)
 {
 	struct fyai_mcp *mc = mcp_owner(mcp);
 	struct fy_generic_builder *gb = fyai_transient_get(mc->transient);
-	fy_generic params;
+	fy_generic params, filters = fy_map_empty, tasks;
 
-	if (!gb || mcp->era != MCP_ERA_MODERN || mcp->listen_req ||
-	    !mcp->tools_list_changed)
+	if (!gb || mcp->era != MCP_ERA_MODERN || mcp->listen_req)
 		return;
+	tasks = mcp_task_ids(mcp, gb);
+	if (!mcp->tools_list_changed && !fy_len(tasks))
+		return;
+	if (mcp->tools_list_changed)
+		filters = fy_assoc(gb, filters, "toolsListChanged", true);
+	/* The tasks that calls wait on tell their status here. */
+	if (fy_len(tasks))
+		filters = fy_assoc(gb, filters, "taskIds", tasks);
 	params = mcp_request_params(mcp, gb, fy_mapping(gb, "notifications",
-				fy_mapping(gb, "toolsListChanged", true)));
+							filters));
 	mcp->listen_req = jsonrpc_request_submit_stream(mcp->conn,
 		"subscriptions/listen", params, jsonrpc_conn_next_id(mcp->conn),
 		mcp_listen_message, mcp_listen_done, mcp);
@@ -6240,6 +6256,8 @@ struct fyai_mcp_call_request {
 	/* A task that the server made of the call (extension tasks). */
 	char *task_id;
 	struct fyai_event_source *task_timer;
+	struct fyai_mcp_call_request *task_next;	/* mcp->task_calls */
+	bool task_tracked;
 };
 
 /* The component that this request stands on. */
@@ -6469,6 +6487,8 @@ mcp_tool_output(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp,
 	return fy_gb_internalize(gb, result);
 }
 
+static void mcp_task_untrack(struct fyai_mcp_call_request *request);
+
 static void
 fyai_mcp_call_finish(struct fyai_mcp_call_request *request,
 		     enum fyai_mcp_call_state state,
@@ -6477,6 +6497,7 @@ fyai_mcp_call_finish(struct fyai_mcp_call_request *request,
 	request->state = state;
 	request->result = result;
 	request->result_ok = ok;
+	mcp_task_untrack(request);
 	if (state == FYAIMCS_COMPLETED && ok && request->event_id)
 		mcp_event_answered(request->owner, request->mcp->name,
 				   request->event_id);
@@ -6853,6 +6874,8 @@ static enum fyai_event_action mcp_task_tick(const struct fyai_event *ev)
 	return FYAIEA_CONTINUE;
 }
 
+static void mcp_task_track(struct fyai_mcp_call_request *request);
+
 static void mcp_task_wait(struct fyai_mcp_call_request *request, long long ms)
 {
 	struct fyai_mcp *mc = fyai_mcp_call_request_owner(request);
@@ -6869,6 +6892,80 @@ static void mcp_task_wait(struct fyai_mcp_call_request *request, long long ms)
 			fy_value(mc->transient->gb,
 				 "tool error: the task could not be timed"),
 			false);
+}
+
+/* The listen stream is sent again with the tasks that calls wait on. */
+static void mcp_listen_restart(struct fyai_mcp_ctx *mcp)
+{
+	if (mcp->listen_req) {
+		jsonrpc_request_destroy(mcp->listen_req);
+		mcp->listen_req = NULL;
+	}
+	mcp_subscribe(mcp);
+}
+
+static fy_generic mcp_task_ids(struct fyai_mcp_ctx *mcp,
+			       struct fy_generic_builder *gb)
+{
+	struct fyai_mcp_call_request *r;
+	fy_generic ids = fy_seq_empty;
+
+	for (r = mcp->task_calls; r; r = r->task_next)
+		if (r->task_id)
+			ids = fy_append(gb, ids, fy_value(gb, r->task_id));
+	return ids;
+}
+
+static void mcp_task_track(struct fyai_mcp_call_request *request)
+{
+	struct fyai_mcp_ctx *mcp = request->mcp;
+
+	if (request->task_tracked || mcp->era != MCP_ERA_MODERN)
+		return;
+	request->task_tracked = true;
+	request->task_next = mcp->task_calls;
+	mcp->task_calls = request;
+	mcp_listen_restart(mcp);
+}
+
+static void mcp_task_untrack(struct fyai_mcp_call_request *request)
+{
+	struct fyai_mcp_ctx *mcp = request->mcp;
+	struct fyai_mcp_call_request **link;
+
+	if (!request->task_tracked)
+		return;
+	for (link = &mcp->task_calls; *link; link = &(*link)->task_next)
+		if (*link == request) {
+			*link = request->task_next;
+			break;
+		}
+	request->task_tracked = false;
+	request->task_next = NULL;
+	mcp_listen_restart(mcp);
+}
+
+/* A task of the server changed: poll it now, not at the next interval. */
+static void mcp_task_notified(struct fyai_mcp_ctx *mcp, const char *task_id)
+{
+	struct fyai_mcp_call_request *r;
+
+	for (r = mcp->task_calls; r; r = r->task_next) {
+		if (!r->task_id || strcmp(r->task_id, task_id) ||
+		    r->state != FYAIMCS_TASK)
+			continue;
+		if (r->task_timer) {
+			fyai_event_source_remove(r->task_timer);
+			r->task_timer = NULL;
+		}
+		r->state = FYAIMCS_TASK_POLL;
+		if (fyai_mcp_call_submit_phase(r))
+			fyai_mcp_call_finish(r, FYAIMCS_FAILED,
+				fy_value(mcp_owner(mcp)->transient->gb,
+					 "tool error: the task could not be "
+					 "polled"), false);
+		return;
+	}
 }
 
 /* The server made a task of the call: remember it and poll. */
@@ -6890,6 +6987,7 @@ static void mcp_task_begin(struct fyai_mcp_call_request *request,
 	}
 	free(request->task_id);
 	request->task_id = strdup(id);
+	mcp_task_track(request);
 	mcp_task_wait(request, fy_get(result, "pollIntervalMs", 1000LL));
 }
 
