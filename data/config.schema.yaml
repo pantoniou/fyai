@@ -3256,6 +3256,13 @@ properties:
                     type: string
                     minLength: 1
                     description: Name one OAuth scope.
+                client_metadata_url:
+                  type: string
+                  description: >-
+                    The https address of a client ID metadata document that
+                    describes this client. fyai uses it as the client id with
+                    an authorization server that reads such documents, and
+                    registers otherwise. The default is empty.
                 authorization_params:
                   type: object
                   description: Set additional OAuth authorization parameters.

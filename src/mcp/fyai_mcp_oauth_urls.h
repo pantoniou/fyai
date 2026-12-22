@@ -45,4 +45,11 @@ bool fyai_mcp_oauth_same_resource(const char *resource, const char *endpoint);
 void fyai_mcp_oauth_urls_free(char *out[FYAI_MCP_OAUTH_CANDIDATES_MAX],
 			      size_t count);
 
+/*
+ * Whether @resource is the bare origin of @endpoint and the metadata that
+ * names it, at @metadata_url, is the root well-known document of that origin.
+ */
+bool fyai_mcp_oauth_root_resource(const char *resource, const char *endpoint,
+				  const char *metadata_url);
+
 #endif

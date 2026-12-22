@@ -19,7 +19,7 @@
 
 /* The parts of a URL; @path has no trailing slash, "" for the root. */
 struct oauth_url {
-	char *scheme, *host, *port, *path;
+	char *scheme, *host, *port, *path, *query;
 };
 
 static void oauth_url_free(struct oauth_url *u)
@@ -28,6 +28,7 @@ static void oauth_url_free(struct oauth_url *u)
 	curl_free(u->host);
 	curl_free(u->port);
 	curl_free(u->path);
+	curl_free(u->query);
 	memset(u, 0, sizeof(*u));
 }
 
@@ -59,6 +60,8 @@ static bool oauth_url_split(const char *text, struct oauth_url *u)
 		goto out;
 	if (curl_url_get(url, CURLUPART_PATH, &u->path, 0))
 		goto out;
+	/* No query is NULL, and that is no error. */
+	(void)curl_url_get(url, CURLUPART_QUERY, &u->query, 0);
 	len = strlen(u->path);
 	while (len > 0 && u->path[len - 1] == '/')
 		u->path[--len] = '\0';
@@ -69,6 +72,11 @@ out:
 		oauth_url_free(u);
 	curl_url_cleanup(url);
 	return ok;
+}
+
+static bool oauth_same_query(const struct oauth_url *a, const struct oauth_url *b)
+{
+	return !strcmp(a->query ? a->query : "", b->query ? b->query : "");
 }
 
 /* "scheme://host[:port]" without the default port of the scheme. */
@@ -172,11 +180,38 @@ bool fyai_mcp_oauth_same_resource(const char *resource, const char *endpoint)
 		return false;
 	if (oauth_url_split(endpoint, &b)) {
 		same = !strcmp(a.scheme, b.scheme) && !strcmp(a.host, b.host) &&
-		       !strcmp(a.port, b.port) && !strcmp(a.path, b.path);
+		       !strcmp(a.port, b.port) && !strcmp(a.path, b.path) &&
+		       oauth_same_query(&a, &b);
 		oauth_url_free(&b);
 	}
 	oauth_url_free(&a);
 	return same;
+}
+
+bool fyai_mcp_oauth_root_resource(const char *resource, const char *endpoint,
+				  const char *metadata_url)
+{
+	struct oauth_url r, e, m;
+	bool root = false;
+
+	if (!oauth_url_split(resource, &r))
+		return false;
+	if (!oauth_url_split(endpoint, &e))
+		goto out_r;
+	if (!oauth_url_split(metadata_url, &m))
+		goto out_e;
+	root = (!*r.path || !strcmp(r.path, "/")) &&
+	       (!r.query || oauth_same_query(&r, &e)) &&
+	       !strcmp(r.scheme, e.scheme) && !strcmp(r.host, e.host) &&
+	       !strcmp(r.port, e.port) && !strcmp(r.scheme, m.scheme) &&
+	       !strcmp(r.host, m.host) && !strcmp(r.port, m.port) &&
+	       !strcmp(m.path, "/.well-known/oauth-protected-resource");
+	oauth_url_free(&m);
+out_e:
+	oauth_url_free(&e);
+out_r:
+	oauth_url_free(&r);
+	return root;
 }
 
 void fyai_mcp_oauth_urls_free(char *out[FYAI_MCP_OAUTH_CANDIDATES_MAX],

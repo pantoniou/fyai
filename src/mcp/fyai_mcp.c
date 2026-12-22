@@ -108,6 +108,7 @@ enum mcp_token_auth_method {
 	MCP_TOKEN_AUTH_NONE,
 	MCP_TOKEN_AUTH_POST,
 	MCP_TOKEN_AUTH_BASIC,
+	MCP_TOKEN_AUTH_AUTO,	/* configured client: the metadata decides */
 };
 
 enum mcp_server_state {
@@ -260,6 +261,7 @@ struct fyai_mcp_ctx {
 	/* The copy of the access token that auth_token names; see bearer_set. */
 	char *oauth_bearer;
 	const char *oauth_scopes;
+	const char *oauth_client_metadata_url;	/* CIMD client id, or NULL */
 	const char *oauth_redirect_uri;
 	const char *oauth_redirect_host;
 	const char *oauth_redirect_path;
@@ -923,6 +925,16 @@ static int mcp_oauth_configure_client(struct fyai_mcp *mc,
 	char *endp;
 	CURLUcode url_rc;
 
+	scope_text = fy_get(auth, "client_metadata_url", "");
+	if (*scope_text) {
+		fyai_diag_check(mc->diag, !strncmp(scope_text, "https://", 8),
+				 err_out, "MCP OAuth client_metadata_url must "
+				 "be an https address");
+		mcp->oauth_client_metadata_url = mcp_keep(mc, scope_text);
+		fyai_diag_check(mc->diag, mcp->oauth_client_metadata_url,
+				 err_out, "could not retain the client "
+				 "metadata address");
+	}
 	client = fy_get(auth, "client", fy_invalid);
 	if (fy_is_invalid(client))
 		return 0;
@@ -982,9 +994,11 @@ static int mcp_oauth_configure_client(struct fyai_mcp *mc,
 		fyai_diag_check(mc->diag, mcp->oauth_client_secret, err_out,
 				 "could not resolve MCP OAuth client secret");
 	}
-	method = fy_get(client, "token_endpoint_auth_method",
-			mcp->oauth_client_secret ? "client_secret_post" : "none");
-	if (!strcmp(method, "none"))
+	method = fy_get(client, "token_endpoint_auth_method", "");
+	if (!*method)
+		mcp->oauth_token_auth_method = mcp->oauth_client_secret ?
+			MCP_TOKEN_AUTH_AUTO : MCP_TOKEN_AUTH_NONE;
+	else if (!strcmp(method, "none"))
 		mcp->oauth_token_auth_method = MCP_TOKEN_AUTH_NONE;
 	else if (!strcmp(method, "client_secret_post"))
 		mcp->oauth_token_auth_method = MCP_TOKEN_AUTH_POST;
@@ -998,10 +1012,13 @@ static int mcp_oauth_configure_client(struct fyai_mcp *mc,
 			 MCP_TOKEN_AUTH_NONE || mcp->oauth_client_secret,
 			 err_out,
 			 "MCP OAuth token authentication requires a secret");
+	/* With no scopes, those that the server names are asked for. */
 	scopes = fy_get(auth, "scopes", fy_invalid);
+	if (fy_is_invalid(scopes))
+		goto scopes_done;
 	fyai_diag_check(mc->diag, fy_is_sequence(scopes) &&
 			 fy_len(scopes), err_out,
-			 "configured MCP OAuth clients require scopes");
+			 "MCP OAuth scopes must be a list");
 	emitted = fy_seq_empty;
 	fy_foreach(scope, scopes) {
 		scope_text = fy_castp(&scope, "");
@@ -1017,6 +1034,7 @@ static int mcp_oauth_configure_client(struct fyai_mcp *mc,
 	 * The authorization URL converts it back to a space-separated list.
 	 */
 	mcp->oauth_scopes = scope_text;
+scopes_done:
 	params = fy_get(auth, "authorization_params", fy_invalid);
 	if (fy_is_mapping(params)) {
 		mcp->oauth_access_type =
@@ -3481,6 +3499,54 @@ static char *mcp_oauth_store_name(struct fyai_mcp_ctx *mcp)
 	return strdup(fy_sprintfa("mcp-auth-%s.json", mcp->name));
 }
 
+static const char *mcp_token_auth_name(enum mcp_token_auth_method method)
+{
+	switch (method) {
+	case MCP_TOKEN_AUTH_POST:
+		return "client_secret_post";
+	case MCP_TOKEN_AUTH_BASIC:
+		return "client_secret_basic";
+	case MCP_TOKEN_AUTH_NONE:
+	case MCP_TOKEN_AUTH_AUTO:
+		break;
+	}
+	return "none";
+}
+
+static enum mcp_token_auth_method mcp_token_auth_parse(const char *name)
+{
+	if (!strcmp(name, "client_secret_post"))
+		return MCP_TOKEN_AUTH_POST;
+	if (!strcmp(name, "client_secret_basic"))
+		return MCP_TOKEN_AUTH_BASIC;
+	return MCP_TOKEN_AUTH_NONE;
+}
+
+/*
+ * How a client authenticates at the token endpoint of the metadata @doc. A
+ * client with a secret uses it; a client that registers prefers to be public,
+ * and takes a secret from a server that admits no other way.
+ */
+static enum mcp_token_auth_method mcp_oauth_pick_auth(fy_generic doc,
+						      bool secret)
+{
+	fy_generic list, item;
+	bool none = false, post = false, basic = false;
+
+	list = fy_get(doc, "token_endpoint_auth_methods_supported", fy_invalid);
+	if (!fy_is_sequence(list))
+		return secret ? MCP_TOKEN_AUTH_POST : MCP_TOKEN_AUTH_NONE;
+	fy_foreach(item, list) {
+		none = none || fy_equal(item, "none");
+		post = post || fy_equal(item, "client_secret_post");
+		basic = basic || fy_equal(item, "client_secret_basic");
+	}
+	if (!secret && (none || (!post && !basic)))
+		return MCP_TOKEN_AUTH_NONE;
+	return post ? MCP_TOKEN_AUTH_POST :
+	       basic ? MCP_TOKEN_AUTH_BASIC : MCP_TOKEN_AUTH_NONE;
+}
+
 static int mcp_oauth_store_load(struct fyai_mcp_ctx *mcp)
 {
 	struct fy_generic_builder *gb;
@@ -3522,7 +3588,7 @@ static int mcp_oauth_store_load(struct fyai_mcp_ctx *mcp)
 	}
 	if (mcp->oauth_client_configured &&
 	    (strcmp(client_id, mcp->oauth_client_id) ||
-	     strcmp(scopes, mcp->oauth_scopes))) {
+	     strcmp(scopes, mcp->oauth_scopes ? mcp->oauth_scopes : ""))) {
 		fyai_diag_type(mcp_owner(mcp)->diag, FYAIET_DEBUG,
 			"MCP %s ignored OAuth cache: client changed",
 			mcp->name);
@@ -3535,6 +3601,8 @@ static int mcp_oauth_store_load(struct fyai_mcp_ctx *mcp)
 			strdup(fy_get(doc, "client_secret", ""));
 		if (!mcp->oauth_client_id || !mcp->oauth_client_secret)
 			return -1;
+		mcp->oauth_token_auth_method = mcp_token_auth_parse(
+				fy_get(doc, "auth_method", "none"));
 	}
 	free(mcp->oauth_access_token);
 	free(mcp->oauth_refresh_token);
@@ -3566,6 +3634,7 @@ static int mcp_oauth_store_save(struct fyai_mcp_ctx *mcp)
 			(mcp->oauth_client_configured ? "" :
 			 mcp->oauth_client_secret) : "",
 		"scopes", mcp->oauth_scopes ? mcp->oauth_scopes : "",
+		"auth_method", mcp_token_auth_name(mcp->oauth_token_auth_method),
 		"access_token", mcp->oauth_access_token ?
 			mcp->oauth_access_token : "",
 		"refresh_token", mcp->oauth_refresh_token ?
@@ -4207,6 +4276,10 @@ static bool mcp_oauth_registration_complete(struct mcp_oauth_discovery *od,
 	mcp->oauth_client_id = mcp_keep(mcp_owner(mcp), client_id);
 	mcp->oauth_client_secret = *client_secret ?
 		strdup(client_secret) : NULL;
+	/* The server says which method it registered; without a secret, none. */
+	mcp->oauth_token_auth_method = !*client_secret ? MCP_TOKEN_AUTH_NONE :
+		mcp_token_auth_parse(fy_get(doc, "token_endpoint_auth_method",
+			mcp_token_auth_name(mcp->oauth_token_auth_method)));
 	if (!mcp->oauth_client_id ||
 	    (*client_secret && !mcp->oauth_client_secret)) {
 		mcp_oauth_discovery_fail(od,
@@ -4239,7 +4312,9 @@ static void mcp_oauth_resource_complete(struct mcp_oauth_discovery *od,
 	issuer_value = fy_get_at(issuers, 0);
 	issuer = fy_castp(&issuer_value, "");
 	resource = fy_get(doc, "resource", "");
-	if (!*resource || !fyai_mcp_oauth_same_resource(resource, mcp->endpoint)) {
+	if (!*resource ||
+	    (!fyai_mcp_oauth_same_resource(resource, mcp->endpoint) &&
+	     !fyai_mcp_oauth_root_resource(resource, mcp->endpoint, od->url))) {
 		mcp_oauth_discovery_fail(od, *resource ?
 			"the resource of the metadata is not this server" :
 			"resource metadata has no resource identifier");
@@ -4256,6 +4331,19 @@ static void mcp_oauth_resource_complete(struct mcp_oauth_discovery *od,
 			(void)fyai_buf_append(&sb, fy_castp(&sc, ""));
 		}
 		mcp_oauth_hint_set(mcp, sb.data);	/* takes the buffer */
+	}
+	/*
+	 * A client and its tokens belong to the server that gave them: a new
+	 * authorization server gets none of them.
+	 */
+	if (mcp->oauth_issuer && strcmp(mcp->oauth_issuer, issuer) &&
+	    !mcp->oauth_client_configured) {
+		mcp_oauth_secret_free(&mcp->oauth_client_secret);
+		mcp_oauth_secret_free(&mcp->oauth_access_token);
+		mcp_oauth_secret_free(&mcp->oauth_refresh_token);
+		mcp->oauth_client_id = NULL;
+		mcp->oauth_token_auth_method = MCP_TOKEN_AUTH_NONE;
+		mcp->oauth_expires_at = 0;
 	}
 	mcp->oauth_issuer = mcp_keep(mcp_owner(mcp), issuer);
 	mcp->oauth_resource = mcp_keep(mcp_owner(mcp), resource);
@@ -4390,6 +4478,15 @@ static void mcp_oauth_discovery_complete(
 		mcp->oauth_refresh_token = NULL;
 		mcp->oauth_expires_at = 0;
 	}
+	if (mcp->oauth_token_auth_method == MCP_TOKEN_AUTH_AUTO)
+		mcp->oauth_token_auth_method = mcp_oauth_pick_auth(doc, true);
+	/* A server that reads client documents needs no registration. */
+	if ((!mcp->oauth_client_id || !*mcp->oauth_client_id) &&
+	    mcp->oauth_client_metadata_url &&
+	    fy_get(doc, "client_id_metadata_document_supported", false)) {
+		mcp->oauth_client_id = mcp->oauth_client_metadata_url;
+		mcp->oauth_token_auth_method = MCP_TOKEN_AUTH_NONE;
+	}
 	if (mcp->oauth_client_id && *mcp->oauth_client_id) {
 		if (!mcp->oauth_force_refresh &&
 		    mcp->oauth_access_token &&
@@ -4427,13 +4524,15 @@ static void mcp_oauth_discovery_complete(
 			"could not start OAuth redirect receiver");
 		return;
 	}
+	mcp->oauth_token_auth_method = mcp_oauth_pick_auth(doc, false);
 	body = emit_json_string(gb, fy_mapping(gb,
 		"client_name", "fyai",
 		"redirect_uris", fy_sequence(gb, od->redirect),
 		"grant_types", fy_sequence(gb, "authorization_code",
 					   "refresh_token"),
 		"response_types", fy_sequence(gb, "code"),
-		"token_endpoint_auth_method", "none",
+		"token_endpoint_auth_method",
+		mcp_token_auth_name(mcp->oauth_token_auth_method),
 		"application_type", "native"));
 	if (!body) {
 		mcp_oauth_discovery_fail(od,
