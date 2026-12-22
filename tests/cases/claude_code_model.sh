@@ -39,6 +39,15 @@ assert_status 0
 assert_stdout_contains "answered"
 cli_model sonnet
 
+# The reasoning effort goes to the CLI.
+run_fyai --set reasoning/effort=high "hello"
+assert_status 0
+"$PYTHON" - "$FAKE_CLAUDE_LOG" <<'PYEOF' || fail "the CLI did not get the effort"
+import json, sys
+argv = [json.loads(l) for l in open(sys.argv[1]) if '"event": "start"' in l][-1]["argv"]
+assert argv[argv.index("--effort") + 1] == "high", argv
+PYEOF
+
 run_fyai model opus
 assert_status 0
 stored model "'claude-code/opus'"
