@@ -795,6 +795,9 @@ mcp:
   #     args: [-y, "@modelcontextprotocol/server-filesystem", .]
   #     env: { LOG_LEVEL: warn }
   #     cwd: .
+  #     # A Claude Code channel server: its messages are events.
+  #     # channel: { principal: /meta/user_id }
+  #     # principals: { "12345": owner }
   #     skills:
   #       approval: ask
   #       dynamic: true

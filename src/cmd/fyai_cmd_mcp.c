@@ -33,17 +33,18 @@ int fyai_cmd_mcp_status(struct fyai_cmd_call *call, fy_generic *result)
 	struct fy_generic_builder *gb = call->gb;
 	fy_generic rows, key, server, command;
 	const char *name;
+	fy_generic keys, column, columns;
 
 	/* The live connections, when the session has started them. */
 	if (fyai_cmd_call_ctx(call)->mcp->conns) {
 		*result = fyai_mcp_status_data((fyai_cmd_call_ctx(call))->mcp, gb);
-		call->renderopts = fy_mapping(gb,
-			"title", "MCP endpoints",
-			"keys", fy_sequence(gb, "server", "state", "transport",
-					    "auth", "tools", "expires",
-					    "endpoint", "error"),
-			"columns", fy_mapping(gb,
-				"error", fy_mapping(gb, "name", "Last error")));
+		keys = fy_sequence(gb, "server", "state", "transport", "auth",
+				   "tools", "channel", "expires", "endpoint",
+				   "error");
+		column = fy_mapping(gb, "name", "Last error");
+		columns = fy_mapping(gb, "error", column);
+		call->renderopts = fy_mapping(gb, "title", "MCP endpoints",
+					      "keys", keys, "columns", columns);
 		fyai_error_check(fyai_cmd_call_ctx(call), fy_is_valid(*result), err,
 				 "mcp: cannot build the status");
 		return 0;

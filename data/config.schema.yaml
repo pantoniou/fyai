@@ -3033,7 +3033,52 @@ properties:
                 model at once. The server is asked for no more than this
                 (maxEvents); when the window is full fyai pauses the
                 streams and goes on from its cursor once half of it is free.
+            channel:
+              x-fyai-model: read
+              description: >-
+                Take this stdio server as a Claude Code channel: its
+                notifications/claude/channel messages are events of the kind
+                `channel`, with the data {content, meta}. true, or a mapping
+                that says how to read a message. Such a server is run with
+                the legacy protocol, and sub-agents do not start it. Set
+                principal and principals: a sender that is not the owner
+                reaches the model as data.
+              anyOf:
+                - type: boolean
+                - type: object
+                  additionalProperties: false
+                  properties:
+                    principal:
+                      x-fyai-model: read
+                      type: string
+                      description: >-
+                        JSON Pointer to the sender in the message, such as
+                        /meta/user_id.
+                    conversation:
+                      x-fyai-model: read
+                      type: array
+                      items: {type: string}
+                      description: >-
+                        JSON Pointers that name the conversation of a message.
+                    actions:
+                      x-fyai-model: read
+                      type: object
+                      description: >-
+                        Tools that answer a message: NAME: {bind: {ARGUMENT:
+                        POINTER}} fills ARGUMENT from the message.
+                    render:
+                      x-fyai-model: read
+                      type: object
+                      description: >-
+                        How a message is drawn: title, text, wrap, hide.
+                    durable:
+                      x-fyai-model: read
+                      type: boolean
+                      description: >-
+                        true, the default, keeps a message in the branch until
+                        a turn takes it.
             event_policy:
+              x-fyai-model: read
               type: object
               description: >-
                 Settings of the event kinds of this server, by kind name,
