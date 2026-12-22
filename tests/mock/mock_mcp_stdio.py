@@ -142,6 +142,9 @@ for line in sys.stdin:
             "name": "echo",
             "description": "Echo over stdio",
             "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}}},
+            **({"title": "Echo Tool", "annotations": {
+                "destructiveHint": True, "openWorldHint": True}}
+               if os.environ.get("MCP_HINTS") else {}),
             **({"outputSchema": {"type": "object", "required": ["count"],
                                  "properties": {"count": {"type": "integer"}}}}
                if os.environ.get("MCP_RICH") else {}),
