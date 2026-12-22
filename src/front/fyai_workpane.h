@@ -276,6 +276,14 @@ void *fyai_workpane_tile_owner(const struct fyai_workpane_manager *wm,
 			       enum fyai_workpane_tile_kind *kindp);
 
 /*
+ * The owner of @sf if the tile was registered with @ops, else NULL. Use this to
+ * get the type of the owner: tiles of one kind can have owners of many types.
+ */
+void *fyai_workpane_tile_owner_of(const struct fyai_workpane_manager *wm,
+				  const struct fytim_surface *sf,
+				  const struct fyai_workpane_tile_ops *ops);
+
+/*
  * Where the bytes of the focused tile go: one router serves every tile, set
  * once by the component that owns the programs. Give @len bytes to the tile
  * that holds the keys, as if the user had typed them at it. Returns false

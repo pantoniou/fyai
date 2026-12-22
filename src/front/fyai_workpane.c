@@ -1177,6 +1177,15 @@ void *fyai_workpane_tile_owner(const struct fyai_workpane_manager *wm,
 	return t->owner;
 }
 
+void *fyai_workpane_tile_owner_of(const struct fyai_workpane_manager *wm,
+				  const struct fytim_surface *sf,
+				  const struct fyai_workpane_tile_ops *ops)
+{
+	const struct fyai_workpane_tile *t = workpane_tile(wm, sf);
+
+	return t && t->ops == ops ? t->owner : NULL;
+}
+
 bool fyai_workpane_keys_deliver(struct fyai_workpane_manager *wm,
 				const char *data, size_t len)
 {

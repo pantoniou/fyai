@@ -81,18 +81,12 @@ static void fyai_tile_owner(struct fyai_ctx *ctx, struct fytim_surface *sf,
 			    struct fyai_shell_session **sessp,
 			    struct fyai_tool_job **jobp)
 {
-	enum fyai_workpane_tile_kind kind = FYAI_WORKPANE_TILE_TEXT;
-	void *owner;
-
 	*sessp = NULL;
 	*jobp = NULL;
-	owner = fyai_workpane_tile_owner(ctx ? ctx->screen->workpane : NULL, sf, &kind);
-	if (!owner)
+	if (!ctx)
 		return;
-	if (kind == FYAI_WORKPANE_TILE_SHELL)
-		*sessp = owner;
-	else if (kind == FYAI_WORKPANE_TILE_AGENT)
-		*jobp = owner;
+	*sessp = fyai_shell_session_of_surface(ctx, sf);
+	*jobp = fyai_agent_job_of_surface(ctx, sf);
 }
 
 static void fyai_tools_zoom_write(struct fyai_ctx *ctx,

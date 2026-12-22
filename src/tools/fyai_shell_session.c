@@ -778,6 +778,14 @@ static const struct fyai_workpane_tile_ops fyai_shell_session_tile_ops = {
 	.last_line = fyai_shell_session_last_line,
 };
 
+struct fyai_shell_session *
+fyai_shell_session_of_surface(struct fyai_ctx *ctx,
+			      const struct fytim_surface *sf)
+{
+	return fyai_workpane_tile_owner_of(ctx->screen->workpane, sf,
+					   &fyai_shell_session_tile_ops);
+}
+
 void fyai_shell_session_resized(struct fyai_shell_session *sess,
 				int rows, int cols)
 {

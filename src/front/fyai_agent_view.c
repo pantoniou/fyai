@@ -185,6 +185,13 @@ static const struct fyai_workpane_tile_ops fyai_agent_tile_ops = {
 	.last_line = fyai_agent_last_line,
 };
 
+struct fyai_tool_job *fyai_agent_job_of_surface(struct fyai_ctx *ctx,
+						const struct fytim_surface *sf)
+{
+	return fyai_workpane_tile_owner_of(ctx->screen->workpane, sf,
+					   &fyai_agent_tile_ops);
+}
+
 static char *agent_title_with_bar(struct fyai_tool_job *job, char *title,
 				  bool say);
 

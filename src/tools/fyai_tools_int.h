@@ -449,6 +449,12 @@ void fyai_agent_tty_size(struct fyai_ctx *ctx, int *rowsp, int *colsp);
 void fyai_agent_inline_paint(struct fyai_tool_job *job, bool done,
 			     bool ok);
 void fyai_agent_view_refresh(struct fyai_tool_job *job);
+/* The sub-agent or shell session of this process that owns @sf, or NULL. */
+struct fyai_tool_job *fyai_agent_job_of_surface(struct fyai_ctx *ctx,
+						const struct fytim_surface *sf);
+struct fyai_shell_session *
+fyai_shell_session_of_surface(struct fyai_ctx *ctx,
+			      const struct fytim_surface *sf);
 /* The title with the bar and message the agent reports: UI Markdown. */
 char *fyai_agent_head_title_ui(struct fyai_tool_job *job);
 void fyai_agent_focus_send(struct fyai_tool_job *job, bool focused);
