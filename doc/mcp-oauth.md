@@ -93,40 +93,29 @@ The test suite covers:
 
 ## Spec level
 
-As built, the implementation follows the 2025-06-18 authorization rules:
-protected-resource metadata from the `resource_metadata` parameter of a 401
-challenge, RFC 8414 metadata in the path-insertion form, dynamic client
-registration, PKCE S256 and the RFC 8707 `resource` parameter.
-
-Known gaps:
-
-- A 401 without `resource_metadata` fails at startup. Only `/mcp login`
-  derives the well-known URL.
-- There is no OpenID Connect discovery.
-- `code_challenge_methods_supported` is not checked.
-- Scopes come only from the configuration. There is no step-up on
-  `insufficient_scope`.
-- There are no client ID metadata documents (CIMD).
-- There is no issuer validation, and records are not keyed by issuer.
-
-`doc/mcp-modern-plan.md` section 11 brings the client to the 2026-07-28
-rules. In summary:
+The client follows the 2026-07-28 authorization rules
+(`doc/mcp-modern-plan.md`, section 11):
 
 1. Discovery tries the challenge, then
    `/.well-known/oauth-protected-resource/PATH`, then
    `/.well-known/oauth-protected-resource`, at startup and at login. The
-   `resource` of the metadata must match the endpoint.
+   `resource` of the metadata must be the endpoint. The root document can
+   also name the bare origin of the endpoint.
 2. Authorization-server metadata tries the RFC 8414 and OpenID Connect
-   well-known URLs in the order of the specification. The metadata must
-   support S256, and its `issuer` must match.
-3. Registration order: a configured client, then CIMD
-   (`mcp/oauth/client_metadata_url`), then dynamic registration with
-   `application_type: native` (deprecated), then an error.
-4. Scopes: the configuration, then the challenge, then `scopes_supported`.
+   well-known URLs. The metadata must support S256, and its `issuer` must
+   match.
+3. Registration order: a configured client, then a client ID metadata
+   document (`auth.client_metadata_url`, with a server that reads one),
+   then dynamic registration with `application_type: native`.
+4. A client with a secret uses a token endpoint method that the metadata
+   lists. A registration asks to be public, and takes a secret from a server
+   that admits no other way.
+5. Scopes: the configuration, then the challenge, then `scopes_supported`.
    A 403 with `insufficient_scope` authorizes again with the union of the
    scopes, at most twice for each call.
-5. The `iss` of the authorization response is checked (RFC 9207). Clients
-   and tokens are bound to the issuer, and a change of issuer registers
-   again.
+6. The `iss` of the authorization response is checked (RFC 9207). A change
+   of issuer drops the client and the tokens of the old one.
 
-This section moves to the sections above as each step is built.
+fyai has no document of its own to give as `client_metadata_url`, so the
+setting has no default. The optional extensions (client credentials, DPoP,
+workload identity, enterprise-managed authorization) are not built.

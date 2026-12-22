@@ -2158,7 +2158,8 @@ call that waits on a task polls it when the server says it changed.
   that reads images, and audio is noted by size; `structuredContent` is
   checked against `outputSchema`.
 - OAuth follows the 2026 rules: well-known metadata probing, S256 required,
-  issuer and `iss` checks, scopes from the challenge.
+  issuer and `iss` checks, scopes from the challenge. `auth.client_metadata_url`
+  names a client ID metadata document of yours, for a server that reads one.
 
 ### Tool search and resources
 
