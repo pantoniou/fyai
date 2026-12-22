@@ -177,6 +177,8 @@ struct fyai_event_delivery {
 	 * kind takes its place while it waits (fyai_waitq_supersede).
 	 */
 	const char *kind;
+	/* The key under which the cursor is stored; the lane when NULL. */
+	const char *cursor_key;
 	void (*supersede)(void *data);
 	const char *seen_source;
 	const char *seen_id;

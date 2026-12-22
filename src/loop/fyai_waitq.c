@@ -70,6 +70,7 @@ struct fyai_pending_event {
 	void (*expire)(void *data);
 	void (*supersede)(void *data);
 	char *kind;
+	char *cursor_key;
 	bool expired;
 	char *seen_source, *seen_id, *seen_cursor;
 };
@@ -165,6 +166,11 @@ static int fyai_event_inject_queue(struct fyai_waitq *q, char *text,
 		ev->seen_id = strdup(d->seen_id);
 		fyai_diag_check(q->diag, ev->seen_source && ev->seen_id,
 				 err_event, "could not copy the id of an event");
+		if (d->cursor_key) {
+			ev->cursor_key = strdup(d->cursor_key);
+			fyai_diag_check(q->diag, ev->cursor_key, err_event,
+					"could not copy the cursor key of an event");
+		}
 		if (d->seen_cursor) {
 			ev->seen_cursor = strdup(d->seen_cursor);
 			fyai_diag_check(q->diag, ev->seen_cursor, err_event,
@@ -187,6 +193,7 @@ static int fyai_event_inject_queue(struct fyai_waitq *q, char *text,
 
 err_event:
 	free(ev->kind);
+	free(ev->cursor_key);
 	free(ev->from);
 	free(ev->message_id);
 	free(ev->reply_to);
@@ -295,6 +302,7 @@ static void fyai_pending_event_free(struct fyai_pending_event *ev)
 	free(ev->owner);
 	free(ev->lane);
 	free(ev->kind);
+	free(ev->cursor_key);
 	free(ev->seen_source);
 	free(ev->seen_id);
 	free(ev->seen_cursor);
@@ -468,8 +476,9 @@ bool fyai_waitq_inbox_collect(struct fyai_waitq *q,
 {
 	struct fyai_pending_event *ev, *other;
 	fy_generic adds = fy_seq_empty, fence = fy_map_empty, entry;
-	fy_generic cursors = fy_map_empty;
+	fy_generic cursors = fy_map_empty, cseq = fy_map_empty;
 	long long top;
+	const char *ckey;
 	bool any = false, blocked;
 
 	/* Collect uncommitted queued entries to persist in the inbox. */
@@ -506,15 +515,18 @@ bool fyai_waitq_inbox_collect(struct fyai_waitq *q,
 			continue;
 		ev->fenced = true;
 		top = fy_get(fence, ev->lane, 0LL);
-		if ((long long)ev->seq > top) {
+		if ((long long)ev->seq > top)
 			fence = fy_assoc(gb, fence, ev->lane, (long long)ev->seq);
-			/*
-			 * Persist the resume cursor of the highest fenced
-			 * event atomically with the branch root.
-			 */
-			if (ev->seen_cursor)
-				cursors = fy_assoc(gb, cursors, ev->lane,
-						   (const char *)ev->seen_cursor);
+		/*
+		 * Persist the resume cursor of the highest fenced event of
+		 * each subscription atomically with the branch root.
+		 */
+		ckey = ev->cursor_key ? ev->cursor_key : ev->lane;
+		if (ev->seen_cursor &&
+		    (long long)ev->seq > fy_get(cseq, ckey, 0LL)) {
+			cseq = fy_assoc(gb, cseq, ckey, (long long)ev->seq);
+			cursors = fy_assoc(gb, cursors, ckey,
+					   (const char *)ev->seen_cursor);
 		}
 		any = true;
 	}

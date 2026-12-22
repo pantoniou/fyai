@@ -1392,12 +1392,12 @@ static void mcp_ev_stream_start(struct mcp_ev_stream *st)
 	struct fyai_mcp *mc = mcp_owner(mcp);
 	struct fy_generic_builder *gb = fyai_transient_get(mc->transient);
 	fy_generic params;
+	const char *cur = fyai_evcore_cursor_get(&mcp->ev, st->name);
 
 	if (!gb || st->req)
 		return;
 	params = fy_mapping(gb, "name", st->name, "arguments", fy_map_empty,
-			    "cursor", mcp->ev.cursor ? fy_value(gb,
-				(const char *)mcp->ev.cursor) : fy_null,
+			    "cursor", cur ? fy_value(gb, cur) : fy_null,
 			    "heartbeatMs", st->heartbeat_ms);
 	params = mcp_request_params(mcp, gb, params);
 	st->req = jsonrpc_request_submit_stream(mcp->conn, "events/stream",
@@ -1452,7 +1452,8 @@ static void mcp_ev_poll_start(struct mcp_ev_stream *st)
 	struct fyai_mcp_ctx *mcp = st->mcp;
 	struct fyai_mcp *mc = mcp_owner(mcp);
 	struct fy_generic_builder *gb = fyai_transient_get(mc->transient);
-	const char *cur = st->poll_cursor ? st->poll_cursor : mcp->ev.cursor;
+	const char *cur = st->poll_cursor ? st->poll_cursor :
+			  fyai_evcore_cursor_get(&mcp->ev, st->name);
 	fy_generic params;
 
 	if (!gb || st->req)
@@ -4453,6 +4454,8 @@ static void mcp_events_std_negotiated(struct fyai_mcp_ctx *mcp,
 	}
 	mcp->delivery = fy_is_mapping(delivery);
 	mcp->events_supported = true;
+	/* An attached source has one cursor, which the attach answers with. */
+	mcp->ev.per_kind = !mcp->attached;
 	mcp->ev.listed = false;
 	mcp->ev.kinds = fy_map_empty;
 	mcp->ev.credits = fyai_evcore_window(&mcp->ev);
@@ -7547,6 +7550,8 @@ static void mcp_attach_inherit(struct fyai_mcp_ctx *mcp,
 	free(mcp->ev.cursor);
 	mcp->ev.cursor = old->ev.cursor;
 	old->ev.cursor = NULL;
+	mcp->ev.kcursors = old->ev.kcursors;
+	old->ev.kcursors = NULL;
 	for (i = 0; i < FYAI_EVCORE_SEEN; i++) {
 		mcp->ev.seen[i] = old->ev.seen[i];
 		old->ev.seen[i] = NULL;

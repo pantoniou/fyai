@@ -142,6 +142,7 @@ struct evcore_ack {
 	char *id;
 	char *cursor;
 	char *branch;		/* target conversation branch, or NULL */
+	char *kind;		/* the subscription of the event */
 	enum evcore_ack_cause cause;
 };
 
@@ -156,6 +157,7 @@ static void evcore_ack(void *data, bool published)
 	struct evcore_ack *ack = data;
 	struct fyai_evcore *core;
 	struct fy_generic_builder *gb;
+	char key[FYAI_EVCORE_KIND_MAX + 128];
 
 	/* Look up by name because the source may have restarted or exited. */
 	core = ack->ops->find(ack->owner, ack->server);
@@ -198,19 +200,24 @@ static void evcore_ack(void *data, bool published)
 		if (ack->cursor) {
 			free(core->cursor);
 			core->cursor = strdup(ack->cursor);
+			fyai_evcore_cursor_set(core, ack->kind, ack->cursor);
 		}
 		/*
 		 * Conversation-routed events commit on another branch, so
 		 * record their cursor for the next publish of this branch.
 		 */
-		if (ack->branch && ack->cursor)
+		if (ack->branch && ack->cursor) {
 			fyai_inbox_note_cursor(core->ops->session(core),
-					       ev_name(core), ack->cursor);
+				fyai_evcore_cursor_key(core, ack->kind, key,
+						       sizeof(key)),
+				ack->cursor);
+		}
 	}
 	core->ops->ack(core, gb, ack->id, ack->cursor, ack->branch, published);
 	core->ops->publish(core);
 out:
 	free(ack->server);
+	free(ack->kind);
 	free(ack->id);
 	free(ack->cursor);
 	free(ack->branch);
@@ -666,9 +673,10 @@ static int evcore_make(struct fyai_evcore *core,
 		ack->owner = core->owner;
 		ack->server = strdup(ev_name(core));
 		ack->id = strdup(id);
+		ack->kind = strdup(kind);
 		ack->cursor = cursor && *cursor ? strdup(cursor) : NULL;
 	}
-	if (!text || !ack || !ack->server || !ack->id ||
+	if (!text || !ack || !ack->server || !ack->id || !ack->kind ||
 	    (cursor && *cursor && !ack->cursor)) {
 		free(text);
 		if (ack)
@@ -780,7 +788,7 @@ static int evcore_queue(struct fyai_evcore *core, fy_generic record,
 	const char *kind = fy_castp(&gkind, ""), *id = fy_castp(&gid, "");
 	struct fyai_event_delivery d = { .entry = fy_invalid };
 	struct fyai_event_age age = evcore_age(core, kind);
-	char cursor[32];
+	char cursor[32], ckey[FYAI_EVCORE_KIND_MAX + 128];
 	int rc;
 
 	if (evcore_durable(core, kind) && fyai_inbox_enabled(ctx)) {
@@ -819,6 +827,7 @@ static int evcore_queue(struct fyai_evcore *core, fy_generic record,
 	}
 	d.event_time = evcore_event_time(record);
 	d.kind = kind;
+	d.cursor_key = fyai_evcore_cursor_key(core, kind, ckey, sizeof(ckey));
 	d.supersede = fyai_evcore_ack_superseded;
 	rc = fyai_event_inject_delivered(ctx->waitq, text, evcore_ack, ack, &d);
 	if (!rc && d.lane)
@@ -1138,6 +1147,7 @@ void fyai_evcore_init(struct fyai_evcore *core,
 void fyai_evcore_release(struct fyai_evcore *core)
 {
 	unsigned int i;
+	struct fyai_evcore_cursor *c;
 
 	for (i = 0; i < FYAI_EVCORE_SEEN; i++) {
 		free(core->seen[i]);
@@ -1149,6 +1159,13 @@ void fyai_evcore_release(struct fyai_evcore *core)
 	}
 	free(core->cursor);
 	core->cursor = NULL;
+	while (core->kcursors) {
+		c = core->kcursors;
+		core->kcursors = c->next;
+		free(c->kind);
+		free(c->cursor);
+		free(c);
+	}
 	free(core->last);
 	core->last = NULL;
 	for (i = 0; i < FYAI_EVCORE_RECORDS; i++) {
@@ -1182,6 +1199,80 @@ void fyai_evcore_answered(struct fyai_evcore *core, const char *id)
 	for (i = 0; i < FYAI_EVCORE_RECORDS; i++)
 		if (core->records[i].id && !strcmp(core->records[i].id, id))
 			core->records[i].answered = true;
+}
+
+const char *fyai_evcore_cursor_key(const struct fyai_evcore *core,
+				   const char *kind, char *buf, size_t size)
+{
+	if (core->per_kind && kind && *kind)
+		snprintf(buf, size, "%s\x1f%s", ev_name(core), kind);
+	else
+		snprintf(buf, size, "%s", ev_name(core));
+	return buf;
+}
+
+const char *fyai_evcore_cursor_get(struct fyai_evcore *core, const char *kind)
+{
+	struct fyai_evcore_cursor *c;
+	char key[FYAI_EVCORE_KIND_MAX + 128], *stored;
+	int rc;
+
+	for (c = core->kcursors; c; c = c->next)
+		if (!strcmp(c->kind, kind))
+			return c->cursor;
+	if (!core->per_kind && core->cursor)
+		return core->cursor;
+	/* Not seen in this run: the one that the branch stored. */
+	stored = fyai_inbox_cursor(core->ops->session(core),
+				   fyai_evcore_cursor_key(core, kind, key,
+							  sizeof(key)));
+	/* A branch of an older fyai has one cursor for the source. */
+	if (!stored && core->per_kind && fy_is_mapping(core->kinds) &&
+	    fy_len(core->kinds) == 1)
+		stored = fyai_inbox_cursor(core->ops->session(core),
+					   ev_name(core));
+	if (!stored)
+		return NULL;
+	rc = fyai_evcore_cursor_set(core, kind, stored);
+	free(stored);
+	return rc ? NULL : fyai_evcore_cursor_get(core, kind);
+}
+
+int fyai_evcore_cursor_set(struct fyai_evcore *core, const char *kind,
+			   const char *cursor)
+{
+	struct fyai_evcore_cursor *c;
+	char *copy;
+
+	if (!kind)
+		return 0;
+	copy = strdup(cursor);
+	if (!copy)
+		goto fail;
+	for (c = core->kcursors; c; c = c->next)
+		if (!strcmp(c->kind, kind)) {
+			free(c->cursor);
+			c->cursor = copy;
+			return 0;
+		}
+	c = calloc(1, sizeof(*c));
+	if (!c)
+		goto fail;
+	c->kind = strdup(kind);
+	if (!c->kind) {
+		free(c);
+		goto fail;
+	}
+	c->cursor = copy;
+	c->next = core->kcursors;
+	core->kcursors = c;
+	return 0;
+fail:
+	free(copy);
+	fyai_diag_type(core->ops->diag(core), FYAIET_ERROR,
+		       "%s: could not keep the cursor of '%s'", ev_name(core),
+		       kind);
+	return -1;
 }
 
 unsigned int fyai_evcore_window(const struct fyai_evcore *core)

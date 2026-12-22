@@ -147,12 +147,21 @@ struct fyai_evrecord {
  * remaining credits, deduplication ring, trust/routing policy, live-view
  * counters, and recent events eligible for bound actions.
  */
+/* The cursor of one subscription (one event kind) of a source. */
+struct fyai_evcore_cursor {
+	struct fyai_evcore_cursor *next;
+	char *kind;
+	char *cursor;
+};
+
 struct fyai_evcore {
 	const struct fyai_evcore_ops *ops;
 	void *owner;		/* lookup context passed to ops->find */
 	bool listed;		/* true once kind definitions are loaded */
 	fy_generic kinds;
-	char *cursor;
+	bool per_kind;		/* each kind resumes with a cursor of its own */
+	char *cursor;		/* of the latest event, any kind */
+	struct fyai_evcore_cursor *kcursors;	/* one per kind */
 	unsigned int credits;
 	unsigned int window;	/* most credits; 0 is FYAI_EVCORE_CREDITS */
 	char *seen[FYAI_EVCORE_SEEN];
@@ -241,6 +250,19 @@ void fyai_evcore_answered(struct fyai_evcore *core, const char *id);
 void fyai_evcore_deliver(struct fyai_evcore *core,
 			 struct fy_generic_builder *gb, fy_generic record,
 			 const char *cursor, const char *decision);
+/*
+ * The key under which the branch stores the cursor of @kind: "SOURCE\x1fKIND"
+ * when each kind has a subscription of its own (per_kind), "SOURCE" otherwise.
+ * It does not depend on the number of kinds, which can change.
+ */
+const char *fyai_evcore_cursor_key(const struct fyai_evcore *core,
+				   const char *kind, char *buf, size_t size);
+/* The cursor to subscribe to @kind with: the acknowledged one, or stored. */
+const char *fyai_evcore_cursor_get(struct fyai_evcore *core, const char *kind);
+/* Remember @cursor as the acknowledged cursor of @kind. */
+int fyai_evcore_cursor_set(struct fyai_evcore *core, const char *kind,
+			   const char *cursor);
+
 /* The most credits that @core holds: its window, or FYAI_EVCORE_CREDITS. */
 unsigned int fyai_evcore_window(const struct fyai_evcore *core);
 
