@@ -4015,7 +4015,8 @@ int fyai_config_resolve_model(struct fyai_cfg *cfg)
 				       "(decisions/NAME/model)", cfg->model);
 			return -1;
 		}
-		if (((cfg->reasoning_effort && *cfg->reasoning_effort) ||
+		if (!cfg->reasoning_optional &&
+		    ((cfg->reasoning_effort && *cfg->reasoning_effort) ||
 		     (cfg->reasoning_summary && *cfg->reasoning_summary)) &&
 		    fyai_model_supports_temperature(cat_model)) {
 			fyai_cfg_error(cfg, "model '%s' is not reasoning-capable (catalog)",
@@ -4115,6 +4116,16 @@ int fyai_config_resolve_model(struct fyai_cfg *cfg)
 	return 0;
 }
 
+/* Does the model take reasoning options? An unknown model can. */
+static bool config_model_reasons(struct fyai_cfg *cfg)
+{
+	fy_generic catalog, model;
+
+	catalog = fyai_catalog_effective(cfg->catalog, cfg->gb);
+	model = fyai_catalog_resolved_model(catalog, cfg->model);
+	return fy_is_invalid(model) || !fyai_model_supports_temperature(model);
+}
+
 /*
  * Disable or reject a feature that the grammar or the endpoint cannot carry,
  * before a request that the API would reject is sent.
@@ -4156,6 +4167,14 @@ int fyai_config_grammar_gate(struct fyai_cfg *cfg)
 					cfg->provider ? cfg->provider : "");
 		cfg->enable_builtin_shell = false;
 		cfg->enable_tools = true;
+	}
+	if (cfg->reasoning_optional && fyai_grammar_reasoning_set(cfg) &&
+	    (!grammar->reasoning || !config_model_reasons(cfg))) {
+		fyai_cfg_notice(cfg, "model '%s' takes no reasoning options "
+				"with the %s; the persona runs without them",
+				cfg->model ? cfg->model : "", grammar->title);
+		cfg->reasoning_effort = NULL;
+		cfg->reasoning_summary = NULL;
 	}
 	if (!grammar->reasoning && fyai_grammar_reasoning_set(cfg)) {
 		fyai_cfg_error(cfg, "reasoning options are not supported "

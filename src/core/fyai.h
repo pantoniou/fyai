@@ -318,6 +318,11 @@ struct fyai_cfg {
 	const char *prompt;
 	const char *reasoning_effort;
 	const char *reasoning_summary;
+	/*
+	 * Set for a persona: drop reasoning options that the endpoint or the
+	 * model does not take, instead of failing.
+	 */
+	bool reasoning_optional;
 	const char *markdown_mode;	/* oneshot | line | stream */
 	int markdown_update_interval_ms;
 	int render_width;		/* runtime renderer width; 0 => terminal */

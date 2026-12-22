@@ -6271,7 +6271,6 @@ static int mcp_create_server(struct fyai_mcp *mc, const char *server_name,
 		mcp->timeout = mc->cfg->mcp_timeout;
 	/* Not the all-zero word: that is an empty sequence. */
 	mcp->ev.kinds = fy_map_empty;
-	mcp->event_relist_kinds = fy_invalid;
 	mcp->events_wanted = fy_get(config, "events", false);
 	mcp_channel_configure(mcp, config);
 	mcp->outcomes_wanted = fy_get(config, "event_outcomes", true);
@@ -8936,7 +8935,6 @@ int fyai_mcp_attach(struct fyai_mcp *mc, const char *name,
 	mcp->attached = true;
 	mcp->events_wanted = true;
 	mcp->ev.kinds = fy_map_empty;
-	mcp->event_relist_kinds = fy_invalid;
 	mcp->name = fy_gb_intern_string(mc->cfg->gb, name);
 	mcp->protocol_version = fy_gb_intern_string(mc->cfg->gb,
 					mc->cfg->mcp_protocol_version);

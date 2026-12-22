@@ -234,6 +234,7 @@ int fyai_agent_persona_cfg(struct fyai_ctx *ctx, fy_generic persona,
 	int rc;
 
 	tmp = *cfg;
+	tmp.reasoning_optional = true;
 	overlay = persona;
 	if (fork_mode)
 		overlay = fy_disassoc(ctx->transient->gb, overlay, "model");
