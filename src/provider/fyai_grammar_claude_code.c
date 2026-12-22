@@ -334,5 +334,6 @@ const struct fyai_grammar fyai_grammar_claude_code = {
 	.history		= cc_history,
 	.sandbox_grants		= cc_sandbox_grants,
 	.cli			= true,
+	.reasoning		= true,
 	.catalog_provider	= cc_catalog_provider,
 };
