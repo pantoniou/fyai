@@ -261,6 +261,12 @@ for line in sys.stdin:
         time.sleep(float(os.environ.get("MCP_CALL_DELAY", "0")))
         result = {"content": [{"type": "text", "text": "stdio: " +
                                 request["params"]["arguments"]["text"]}]}
+        if os.environ.get("MCP_IMAGE"):
+            result["content"].append({
+                "type": "image", "mimeType": "image/png",
+                "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="})
+            result["content"].append({
+                "type": "audio", "mimeType": "audio/wav", "data": "AAAA"})
     elif method == "resources/list":
         result = ({"resources": [{"uri": "test://second", "name": "Second"}]}
                   if request["params"].get("cursor") == "page-2" else
