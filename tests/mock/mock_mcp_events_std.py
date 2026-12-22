@@ -77,7 +77,10 @@ for line in sys.stdin:
             "name": "note", "description": "A note",
             "delivery": ["poll"] if MODE == "poll" else ["push"],
             "inputSchema": {"type": "object", "properties": {}},
-            "payloadSchema": {"type": "string"}}]})
+            "payloadSchema": {"type": "string"},
+            **({"_meta": {"io.github.pantoniou.fyai/kind": {
+                "overflow": "latest"}}}
+               if os.environ.get("MCP_EVENTS_HINT") else {})}]})
     elif method == "events/stream":
         stream_id = request["id"]
         if MODE == "flood":
