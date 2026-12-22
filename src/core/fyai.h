@@ -697,6 +697,7 @@ struct fyai_cfg {
 	/* MCP servers from --mcp-config; override configured entries. */
 	fy_generic mcp_controller;
 	int mcp_timeout;			/* seconds (default 30) */
+	int mcp_mrtr_rounds;		/* input_required rounds of a call (8) */
 
 	/* Invocation-local filesystem view paths; never stored in configuration. */
 	const char *view_project;

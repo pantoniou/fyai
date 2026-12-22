@@ -6180,8 +6180,6 @@ struct fyai_mcp_call_request {
 	struct fyai_event_source *task_timer;
 };
 
-#define MCP_MRTR_ROUNDS 8
-
 /* The component that this request stands on. */
 static inline struct fyai_mcp *fyai_mcp_call_request_owner(const struct fyai_mcp_call_request *o)
 {
@@ -6417,9 +6415,9 @@ static void mcp_call_input(struct fyai_mcp_call_request *request,
 	fy_generic key, ir, answer;
 	const char *k, *method, *rs;
 
-	if (++request->rounds > MCP_MRTR_ROUNDS || !fy_is_mapping(inputs)) {
+	if (++request->rounds > mc->cfg->mcp_mrtr_rounds || !fy_is_mapping(inputs)) {
 		fyai_mcp_call_finish(request, FYAIMCS_FAILED,
-			fy_value(gb, request->rounds > MCP_MRTR_ROUNDS ?
+			fy_value(gb, request->rounds > mc->cfg->mcp_mrtr_rounds ?
 				 "tool error: MCP server asked for input too "
 				 "many times" :
 				 "tool error: MCP server sent input_required "

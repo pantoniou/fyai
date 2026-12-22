@@ -726,6 +726,8 @@ static void config_apply_mcp(struct fyai_cfg *cfg, fy_generic root)
 			cfg->mcp_probe_timeout > 0 ? cfg->mcp_probe_timeout : 5);
 		cfg->mcp_timeout = (int)fy_get(v, "timeout",
 			cfg->mcp_timeout > 0 ? cfg->mcp_timeout : 30);
+		cfg->mcp_mrtr_rounds = (int)fy_get(v, "mrtr_rounds",
+			cfg->mcp_mrtr_rounds > 0 ? cfg->mcp_mrtr_rounds : 8);
 		/*
 		 * auth_token is durable configuration, so an unavailable
 		 * credential does not make the document invalid. MCP startup
@@ -3548,6 +3550,7 @@ void fyai_config_set_defaults(struct fyai_cfg *cfg)
 	cfg->mcp_servers = fy_invalid;
 	cfg->mcp_controller = fy_invalid;
 	cfg->mcp_timeout = 30;
+	cfg->mcp_mrtr_rounds = 8;
 	cfg->cmd.run = FYAI_RUN_NONE;
 }
 

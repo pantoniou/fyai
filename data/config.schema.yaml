@@ -2795,7 +2795,7 @@ properties:
   mcp:
     x-fyai-model: read
     type: object
-    default: { enabled: false, startup_wait: true, endpoint: "", auth_token: { type: env, value: MCP_API_KEY }, protocol_version: "2025-11-25", protocol: auto, probe_timeout: 5, servers: {}, timeout: 30 }
+    default: { enabled: false, startup_wait: true, endpoint: "", auth_token: { type: env, value: MCP_API_KEY }, protocol_version: "2025-11-25", protocol: auto, probe_timeout: 5, servers: {}, timeout: 30, mrtr_rounds: 8 }
     description: >-
       Configure Model Context Protocol (MCP) connections. MCP is disabled by default;
       set enabled: true and configure endpoint (or servers) to connect.
@@ -2856,6 +2856,16 @@ properties:
         description: >-
           Seconds to wait for the answer to server/discover before auto
           takes the server for a legacy one.
+      mrtr_rounds:
+        x-fyai-model: read
+        type: integer
+        minimum: 1
+        maximum: 64
+        default: 8
+        description: >-
+          How many times one tool call may be answered with input_required
+          (a request for roots or a form) before fyai gives up with a tool
+          error.
       servers:
         type: object
         default: {}

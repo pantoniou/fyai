@@ -772,6 +772,8 @@ mcp:
   protocol: auto
   probe_timeout: 5
   timeout: 30
+  # Rounds of input_required that one tool call may take.
+  mrtr_rounds: 8
   # Named Streamable HTTP or stdio servers. Server enabled, protocol_version,
   # timeout, and auth_token override group settings. HTTP uses endpoint;
   # stdio uses command with optional args, env, and cwd. OAuth authentication
