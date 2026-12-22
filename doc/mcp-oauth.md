@@ -2,9 +2,10 @@
 
 ## Overview
 
-`fyai` supports OAuth 2.0 authorization-code login for remote MCP servers. The
-implementation uses PKCE and a loopback redirect receiver. OAuth operations use
-the application event loop.
+`fyai` supports OAuth 2.0 login for remote MCP servers. The authorization-code
+login uses PKCE and a loopback redirect receiver; other grants use no browser
+(see "Grants with no browser"). OAuth operations use the application event
+loop.
 
 MCP resource authorization and [ChatGPT plan authorization](chatgpt-auth.md)
 share the provider-independent browser receiver and PKCE helpers. Their client
@@ -21,7 +22,9 @@ auth:
 
 ## Discovery
 
-For a protected MCP resource, `fyai` performs these operations:
+For a protected MCP resource, the authorization-code login performs these
+operations. A server with no protected-resource metadata is handled as "Spec
+level" describes.
 
 1. Read the HTTP authentication challenge.
 2. Get the protected-resource metadata.
@@ -117,5 +120,56 @@ The client follows the 2026-07-28 authorization rules
    of issuer drops the client and the tokens of the old one.
 
 fyai has no document of its own to give as `client_metadata_url`, so the
-setting has no default. The optional extensions (client credentials, DPoP,
-workload identity, enterprise-managed authorization) are not built.
+setting has no default.
+
+A server with no protected-resource metadata (the 2025-03-26 rules) is its
+own authorization server: fyai reads the metadata at the root, and with none
+uses `/authorize`, `/token` and `/register`.
+
+### Grants with no browser
+
+`auth.grant` selects how a token is obtained. A key or a token is named, never
+written: `{type: env|secret|file, value: ...}`.
+
+```yaml
+mcp:
+  servers:
+    ci:                                  # client_credentials
+      endpoint: https://example.com/mcp
+      auth:
+        type: oauth
+        grant: client_credentials
+        client:
+          id: my-client
+          secret: {type: env, value: CLIENT_SECRET}
+          # or: private_key: {type: file, value: /path/key.pem}
+    job:                                 # the identity of a workload
+      endpoint: https://example.com/mcp
+      auth:
+        type: oauth
+        grant: jwt_bearer
+        client: {id: my-workload}
+        assertion: {type: env, value: WORKLOAD_JWT}
+    corp:                                # enterprise-managed
+      endpoint: https://example.com/mcp
+      auth:
+        type: oauth
+        grant: enterprise
+        client:
+          id: my-client
+          secret: {type: env, value: CLIENT_SECRET}
+        idp:
+          token_endpoint: https://idp.example.com/token
+          client_id: fyai-at-idp
+          id_token: {type: env, value: ID_TOKEN}
+```
+
+fyai does not sign the user in to the identity provider: `id_token` is given.
+
+### DPoP
+
+When the authorization server lists ES256 in
+`dpop_signing_alg_values_supported`, fyai binds the tokens to a P-256 key
+(RFC 9449) and sends a proof with each request, with the nonce that a server
+asks for. The key is stored with the tokens. `auth.dpop: false` keeps bearer
+tokens.

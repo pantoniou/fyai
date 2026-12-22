@@ -2160,6 +2160,9 @@ call that waits on a task polls it when the server says it changed.
 - OAuth follows the 2026 rules: well-known metadata probing, S256 required,
   issuer and `iss` checks, scopes from the challenge. `auth.client_metadata_url`
   names a client ID metadata document of yours, for a server that reads one.
+- With no browser (CI, headless runs), `auth.grant` takes `client_credentials`,
+  `jwt_bearer` (a workload identity) or `enterprise`. Tokens are bound to a
+  key (DPoP) when the server offers it. See [MCP OAuth](mcp-oauth.md).
 
 ### Tool search and resources
 

@@ -223,6 +223,9 @@ This document gives the owner of each source file and of each shared component. 
 - `src/provider/fyai_xfer.c`: a model request over curl, the transport or the
   Claude Code CLI (`fyai_claude_cli.c`). It builds the
   headers for each send and holds back a 401 that a renewal can answer.
+- `src/auth/fyai_jose.c`, `src/auth/fyai_dpop.c`: the keys and signed tokens of
+  an OAuth client, and DPoP proofs.
+- `src/mcp/fyai_mcp_grant.c`: the form bodies of the grants that use no browser.
 - `src/auth/fyai_mcp_oauth.c`: the refresh request of an MCP OAuth server.
 - `src/net/fyai_jsonrpc.c`: JSON-RPC over standard I/O and HTTP, and the image
   mode of two fyai ends (`doc/remote-sessions-sdd.md`, section 5.2.1).
