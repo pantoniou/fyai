@@ -2102,6 +2102,10 @@ decisions as such a server; `cursor_file` is gone. An attached source sets
 
 ### Other protocol features
 
+A tool call that a modern server answers with `input_required` (a request for
+the roots or a form) is answered and sent again; `mcp/mrtr_rounds` (default 8)
+limits the rounds, and the call then fails with a tool error.
+
 - `roots`: the paths sent to `roots/list` (default: the working directory).
 - Elicitation: a server may ask the user for a form or open a URL, with
   consent. Sub-agents and batch runs decline unless `--answer` supplies it.
