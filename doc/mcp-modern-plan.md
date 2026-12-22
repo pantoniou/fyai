@@ -1431,3 +1431,7 @@ built: the key carries the subscription.
 - **`-32042`.** The pages are asked in one round with the machinery of MRTR
   (`url_retry`); the call goes again once, with the same arguments and no
   `inputResponses`. One page that is declined fails the call.
+- **Images.** An image of a tool result is an image part (with a text part
+  for its words) when the model reads images and the bytes are a supported
+  type under `media/max_bytes`; otherwise, and for audio, a note. Audio is
+  not stored: `enum fyai_media_type` is closed.
