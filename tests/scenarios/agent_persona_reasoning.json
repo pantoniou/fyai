@@ -1,0 +1,69 @@
+{
+  "steps": [
+    {
+      "response": {
+        "id": "msg_1",
+        "type": "message",
+        "role": "assistant",
+        "model": "mock-model",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_agent_1",
+            "name": "agent",
+            "input": {
+              "name": "scout",
+              "description": "look around",
+              "task": "find the thing",
+              "persona": "explore",
+              "context": "fresh"
+            }
+          }
+        ],
+        "stop_reason": "tool_use",
+        "usage": {
+          "input_tokens": 12,
+          "output_tokens": 7
+        }
+      }
+    },
+    {
+      "response": {
+        "id": "msg_2",
+        "type": "message",
+        "role": "assistant",
+        "model": "mock-model",
+        "content": [
+          {
+            "type": "text",
+            "text": "SUBAGENT_REPORT: found it."
+          }
+        ],
+        "stop_reason": "end_turn",
+        "usage": {
+          "input_tokens": 12,
+          "output_tokens": 7
+        }
+      }
+    },
+    {
+      "response": {
+        "id": "msg_3",
+        "type": "message",
+        "role": "assistant",
+        "model": "mock-model",
+        "content": [
+          {
+            "type": "text",
+            "text": "Delegated and done."
+          }
+        ],
+        "stop_reason": "end_turn",
+        "usage": {
+          "input_tokens": 12,
+          "output_tokens": 7
+        }
+      }
+    }
+  ]
+}
