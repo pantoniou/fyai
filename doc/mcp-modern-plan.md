@@ -1408,3 +1408,12 @@ turn. The new event takes the place of the oldest waiting one
 with reason `superseded`, and no cursor is sent, so it cannot pass events in
 flight. Events that a turn has taken are never cancelled. Such a kind never
 fills the window, so it cannot pause the streams of the other kinds.
+
+### Deviations of the cursor key
+
+A server of the Events extension has one cursor for each of its event types,
+whatever their number. The store keeps the cursor of a type under the key
+`SOURCE\x1fTYPE`. A branch with the key `SOURCE` alone, from an older fyai, is
+read when the server lists one type. An attached source has one cursor, under
+`SOURCE`. The mapping of section 9.6 (`source -> {key -> string}`) is not
+built: the key carries the subscription.

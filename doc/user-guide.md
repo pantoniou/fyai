@@ -2083,7 +2083,8 @@ era. fyai lists the event types, subscribes to each with `events/stream` (or
 last published turn. A server that also declares
 `io.github.pantoniou.fyai/delivery` learns what became of each event
 (published, dropped, rejected, duplicate, answered); `event_outcomes: false`
-turns that off. `event_window` (default 16) is how many events may wait for
+turns that off. A server with several event types keeps a cursor for each type, so a resumed
+run goes on from the right place in every stream. `event_window` (default 16) is how many events may wait for
 the model at once; a full window pauses the streams until half of it is free.
 `heartbeat` (seconds) sets the heartbeat asked of the server. A kind that is
 only worth its latest event (camera frames, sensor readings) sets
