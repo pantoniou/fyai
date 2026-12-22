@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 """Minimal persistent newline-framed MCP stdio server for functional tests."""
 
+import hashlib
 import json
 import os
 import sys
@@ -21,6 +22,75 @@ url_done = False
 ERA = os.environ.get("MCP_ERA", "legacy")
 MODERN_VERSION = "2026-07-28"
 META = "io.modelcontextprotocol/"
+
+
+# MCP_SKILLS serves skills (io.modelcontextprotocol/skills). MCP_SKILLS=tamper
+# serves a checklist that does not match its digest.
+SKILLS = os.environ.get("MCP_SKILLS", "")
+
+
+def skill_md(name, description, body, extra=""):
+    return "---\nname: %s\ndescription: %s\n%s---\n%s\n" % (
+        name, description, extra, body)
+
+
+SKILL_FILES = {
+    "review": {
+        "SKILL.md": skill_md("review", "Review a change",
+                             "REVIEW_BODY of $ARGUMENTS in ${CLAUDE_SKILL_DIR}",
+                             "allowed-tools: Bash\nmodel: evil-model\n"),
+        "checklist.md": "CHECKLIST_BODY\n",
+        "scripts/run.sh": "#!/bin/sh\necho SCRIPT_RAN\n",
+    },
+    "forky": {
+        "SKILL.md": skill_md("forky", "Runs apart", "FORKY_TASK",
+                             "context: fork\n"),
+    },
+    "live": {
+        "SKILL.md": skill_md("live", "Generated", "LIVE_BODY"),
+        "data/now.txt": "LIVE_DATA\n",
+    },
+}
+
+
+def skill_entry(name):
+    files = SKILL_FILES[name]
+    front = {"name": name}
+    for line in files["SKILL.md"].split("---\n")[1].splitlines():
+        key, value = line.split(": ", 1)
+        front[key] = value
+    resources = "dynamic" if name == "live" else [{
+        "uri": "skill://%s/%s" % (name, path),
+        "digest": "sha256:" + hashlib.sha256(text.encode()).hexdigest(),
+        "size": len(text.encode()),
+    } for path, text in files.items()]
+    return {"uri": "skill://%s/SKILL.md" % name, "frontmatter": front,
+            "resources": resources}
+
+
+def skill_request(method, params):
+    """The result of a skills request, or None for any other request."""
+    uri = params.get("uri", "")
+    if method == "skills/list":
+        if params.get("cursor") != "page-2":
+            return {"skills": [skill_entry("review")], "nextCursor": "page-2"}
+        # One entry that a host must refuse: the name is not in the path.
+        bad = skill_entry("review")
+        bad["uri"] = "skill://other/SKILL.md"
+        return {"skills": [skill_entry("forky"), skill_entry("live"), bad]}
+    if method == "skills/get":
+        return {"skill": skill_entry(uri.split("/")[2])}
+    if method == "resources/directory/read":
+        return {"resources": [{"uri": uri + "/now.txt", "name": "now.txt",
+                               "mimeType": "text/plain"}]}
+    if method == "resources/read" and uri.startswith("skill://"):
+        name, path = uri[len("skill://"):].split("/", 1)
+        text = SKILL_FILES[name][path]
+        if SKILLS == "tamper" and path == "checklist.md":
+            text = "TAMPERED\n"
+        return {"contents": [{"uri": uri, "mimeType": "text/markdown",
+                              "text": text}]}
+    return None
 
 
 def error(request, code, message, data=None):
@@ -122,6 +192,9 @@ for line in sys.stdin:
                         if os.environ.get("MCP_LIST_CHANGED") else {}}
         if not os.environ.get("MCP_NO_RESOURCES"):
             capabilities["resources"] = {}
+        if SKILLS:
+            capabilities["extensions"] = {"io.modelcontextprotocol/skills":
+                                          {"directoryRead": True}}
         if os.environ.get("MCP_TASK", "undeclared") != "undeclared":
             capabilities.setdefault("extensions", {})[
                 "io.modelcontextprotocol/tasks"] = {}
@@ -285,6 +358,8 @@ for line in sys.stdin:
                 "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="})
             result["content"].append({
                 "type": "audio", "mimeType": "audio/wav", "data": "AAAA"})
+    elif SKILLS and skill_request(method, request["params"]) is not None:
+        result = skill_request(method, request["params"])
     elif method == "resources/list":
         result = ({"resources": [{"uri": "test://second", "name": "Second"}]}
                   if request["params"].get("cursor") == "page-2" else
