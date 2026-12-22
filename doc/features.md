@@ -121,7 +121,7 @@ main features in recordings. The [user guide](user-guide.md) and the
 - **Agent tool**: Delegate to a sub-agent on its own `agent:` branch; `fork` (inherits context) or `fresh`. Use: `agent`.
 - **Re-addressable agents**: Calling the same name resumes that agent's conversation. Use: `agent`.
 - **Background and concurrent agents**: Run without holding the turn; report arrives as a new turn. Use: `agent background:true`.
-- **Personas**: Named instructions/model/reasoning/tools/time limit (e.g. `explore`, `review`); a persona with a result schema returns a typed result. Use: `agent/personas`.
+- **Personas**: Named instructions/model/reasoning/tools/time limit (e.g. `explore`, `review`); a persona with a result schema returns a typed result. Reasoning options that the endpoint or model does not take are dropped with a notice. Use: `agent/personas`.
 - **Messaging agents**: Send to a running agent or its parent; answer its terminal input. Use: `agent_message`, `agent_input`.
 - **Agent questions to parent**: `ask_parent`.
 - **Isolated agents**: Each sub-agent in a private project view; review/apply with `project_view`. Use: `isolated`, `agent/isolation`.
