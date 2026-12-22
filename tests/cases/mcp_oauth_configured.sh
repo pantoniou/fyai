@@ -21,6 +21,16 @@ assert_status 0
 run_fyai config set mcp/enabled true
 assert_status 0
 
+# A literal secret has no place in the authentication settings.
+for key in client/client_secret client/secret/literal client_secret \
+	   idp/client_secret authorization_params/client_secret; do
+	run_fyai config set "mcp/servers/gmail/auth/$key" literal-secret-value
+	assert_status_nonzero
+done
+run_fyai config get mcp/servers/gmail/auth
+assert_status 0
+! grep -q literal-secret-value "$TEST_DIR/stdout" || fail "a literal secret was stored"
+
 run_fyai --set api=chat-completions --set display/stream=false \
 	--set api_url="$MOCK_URL/v1/chat/completions" \
 	-m mock-model "connect MCP"
