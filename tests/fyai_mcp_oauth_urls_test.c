@@ -17,6 +17,7 @@ FYAI_TEST_ENTRY(mcp_oauth_urls, resource_well_known_order, urls_resource)
 FYAI_TEST_ENTRY(mcp_oauth_urls, issuer_with_path, urls_issuer_path)
 FYAI_TEST_ENTRY(mcp_oauth_urls, issuer_without_path, urls_issuer_plain)
 FYAI_TEST_ENTRY(mcp_oauth_urls, resource_must_match, urls_same_resource)
+FYAI_TEST_ENTRY(mcp_oauth_urls, resource_of_the_origin, urls_root_resource)
 
 int urls_challenge(void)
 {
@@ -81,6 +82,18 @@ int urls_issuer_plain(void)
 
 int urls_same_resource(void)
 {
+	/* The query names the resource too. */
+	FYAI_TCHECK(fyai_mcp_oauth_same_resource("https://h/mcp?tenant=A",
+						 "https://h/mcp/?tenant=A"));
+	FYAI_TCHECK(!fyai_mcp_oauth_same_resource("https://h/mcp?tenant=A",
+						  "https://h/mcp?tenant=B"));
+	FYAI_TCHECK(!fyai_mcp_oauth_same_resource("https://h/mcp?tenant=A",
+						  "https://h/mcp"));
+	FYAI_TCHECK(!fyai_mcp_oauth_same_resource("https://h/mcp",
+						  "https://h/mcp?tenant=A"));
+	FYAI_TCHECK(!fyai_mcp_oauth_root_resource("https://h?tenant=A",
+		"https://h/mcp?tenant=B",
+		"https://h/.well-known/oauth-protected-resource"));
 	FYAI_TCHECK(fyai_mcp_oauth_same_resource("https://h/mcp",
 						 "https://H:443/mcp/"));
 	FYAI_TCHECK(!fyai_mcp_oauth_same_resource("https://h/other",
@@ -91,5 +104,26 @@ int urls_same_resource(void)
 						  "https://h/mcp"));
 	FYAI_TCHECK(!fyai_mcp_oauth_same_resource("https://h/mcp#x",
 						  "https://h/mcp"));
+	return 0;
+}
+
+int urls_root_resource(void)
+{
+	const char *root = "https://h/.well-known/oauth-protected-resource";
+
+	/* The root document can name the origin. */
+	FYAI_TCHECK(fyai_mcp_oauth_root_resource("https://h", "https://h/mcp",
+						 root));
+	FYAI_TCHECK(fyai_mcp_oauth_root_resource("https://h/", "https://h/mcp",
+						 root));
+	/* No other document, origin or path can. */
+	FYAI_TCHECK(!fyai_mcp_oauth_root_resource("https://h", "https://h/mcp",
+			"https://h/.well-known/oauth-protected-resource/mcp"));
+	FYAI_TCHECK(!fyai_mcp_oauth_root_resource("https://h", "https://h/mcp",
+			"https://other/.well-known/oauth-protected-resource"));
+	FYAI_TCHECK(!fyai_mcp_oauth_root_resource("https://other",
+						  "https://h/mcp", root));
+	FYAI_TCHECK(!fyai_mcp_oauth_root_resource("https://h/x",
+						  "https://h/mcp", root));
 	return 0;
 }
