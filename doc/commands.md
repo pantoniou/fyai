@@ -3566,12 +3566,15 @@ A skills directory gives a skill per SKILL.md, and a commands
 directory a skill per Markdown file. The first source of a name
 wins. A file that cannot be read is skipped with a warning.
 
+PATH `mcp:SERVER:NAME` stores the skill NAME of a connected MCP
+server as a skill of the branch.
+
 
 ### Arguments
 
 | Argument | Description |
 | --- | --- |
-| `PATH` | the SKILL.md or the directory |
+| `PATH` | the SKILL.md or the directory, or mcp:SERVER:NAME |
 
 ### Options
 
@@ -7926,12 +7929,15 @@ A skills directory gives a skill per SKILL.md, and a commands
 directory a skill per Markdown file. The first source of a name
 wins. A file that cannot be read is skipped with a warning.
 
+PATH `mcp:SERVER:NAME` stores the skill NAME of a connected MCP
+server as a skill of the branch.
+
 
 ### Arguments
 
 | Argument | Description |
 | --- | --- |
-| `PATH` | the SKILL.md or the directory |
+| `PATH` | the SKILL.md or the directory, or mcp:SERVER:NAME |
 
 ### Options
 

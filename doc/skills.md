@@ -263,6 +263,51 @@ relative to the directory of the skill, as in Claude Code and Codex.
   `${CLAUDE_SKILL_DIR}` is `skill:NAME`, and the model reads the files
   through the tool.
 
+## Skills of MCP servers
+
+A modern MCP server with the extension `io.modelcontextprotocol/skills`
+(SEP-2640) serves skills of its own. fyai lists them when it connects, with
+`skills/list`, and keeps nothing outside the arena. `doc/mcp-skills-plan.md`
+has the design.
+
+- The name is `SERVER:NAME`, where SERVER is the name in the configuration.
+  A stored name cannot hold `:`, so a server cannot shadow a skill of the
+  branch. Two skills of one server with one name are `SERVER:PATH/NAME`.
+- The `skill` tool lists them with their server. `/SERVER:NAME ARGS` and
+  `skill exec SERVER:NAME` tell the model to load one.
+- A skill loads only when it is approved. fyai asks once, and the question
+  covers the code that the skill makes the model run. The approval is branch
+  state, under `skills` as `SERVER:URI`, and holds for the set of files and
+  digests of the entry. A changed set asks again. `skill remove SERVER:NAME`
+  takes it back. When nobody can answer, the skill does not load.
+- A skill without digests (`dynamic`) asks in each run.
+- A file is read when the model asks, checked against its size and digest,
+  and written into the private directory of the skill so that it can run. A
+  `file` that ends in `/` lists a directory.
+- While such a skill is in the context, an `mcp_resource` read of another
+  server asks the person.
+- A forked skill (`context: fork`) runs as a sub-agent. The first time, the
+  call asks for the approval and the model calls it again.
+- `skill import mcp:SERVER:NAME` stores it as a skill of the branch.
+
+The server's front matter gives the defaults. Its `allowed-tools` and `model`
+have no effect. `mcp/servers/NAME/skills` wins over the server:
+
+```yaml
+mcp:
+  servers:
+    docs:
+      skills:                 # true (default) or false, or:
+        approval: ask         # ask | allow | deny
+        dynamic: true
+        overrides:
+          refunds: {approval: allow, context: fork, allowed-tools: [read_file]}
+```
+
+`enabled`, `approval`, `context`, `agent`, `model`, `allowed-tools`,
+`isolated`, `background`, `timeout`, `disable-model-invocation` and
+`user-invocable` can be set for one skill.
+
 ## Not supported
 
 - Discovery of skills at run time. Import them explicitly.

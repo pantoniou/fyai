@@ -1598,6 +1598,12 @@ fyai does not support discovery at run time, `!`command`` preprocessing of the
 body, `model` and `allowed-tools` for an inline skill, and binary supporting
 files. `doc/skills.md` has the details.
 
+An MCP server can serve skills too. They appear as `SERVER:NAME`, and
+`/SERVER:NAME ARGS` runs one. fyai asks you before a server skill loads,
+because its instructions can make the model run code. `skill import
+mcp:SERVER:NAME` keeps a copy in the branch, and `mcp/servers/NAME/skills`
+sets approvals and overrides. See [skills of MCP servers](skills.md#skills-of-mcp-servers).
+
 ## 7. Sandboxing and secret boundaries
 
 The sandbox confines the commands that tools run. On Linux it uses Landlock for paths and ports, and mount, PID and user namespaces for the arena and the processes of an exchange. `doc/sandbox-namespaces.md` explains the namespaces. On macOS it uses Seatbelt for paths only: network egress stays open and a profile that needs a mount is rejected. See [fyai on macOS](macos.md#sandbox).

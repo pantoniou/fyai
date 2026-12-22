@@ -74,3 +74,10 @@ supporting files into a private `mkdtemp()` directory inside the executing
 process (never pre-created by a parent for a child). Clean up with
 `fyai_skill_dirs_release()`, and disown parent temp directories in
 `fyai_ctx_fork_disown()`.
+
+Skills of MCP servers live in `src/mcp/fyai_mcp_skills.c`
+(`doc/mcp-skills-plan.md`). Never load one without the approval path of that
+file, and never serve a file from the materialized directory: read and verify
+it again. The `skills` store key also holds their approvals, under names with
+`:`. Whether a call expands into another tool must not change while the calls
+of one response run.

@@ -41,6 +41,13 @@
   `branch show` reports. Fork, clear, reset, and import generate a new ID;
   portable exports omit it.
 
+- **Skills of MCP servers.** fyai hosts the extension
+  `io.modelcontextprotocol/skills`. A server skill is `SERVER:NAME`, loads
+  only after you approve it, and its files are read on demand and checked
+  against their digests. `mcp/servers/NAME/skills` sets approvals and
+  overrides, and `skill import mcp:SERVER:NAME` keeps a copy. See
+  `doc/skills.md`.
+
 - **The diff of a tool group is an object of the project CAS.** With
   `view/tool_diff`, the turn stores each group diff as a BLAKE3 object in the
   CAS next to the project files. The `tool_text` fragment of the diff records

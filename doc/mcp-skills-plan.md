@@ -111,7 +111,19 @@ the names when the servers are connected.
 ordinary skill of the branch named NAME. It drops `allowed-tools` and `model`
 with a note. `--force` replaces a stored skill.
 
-## 11. Out of scope
+## 11. As built
+
+- An approval given during a response lets a skill fork from the next request
+  to the model, not in the same response. The first call of an unapproved
+  forked skill asks, and tells the model to call again.
+- A `dynamic` approval is memory of the invocation. An executed sub-agent does
+  not get it.
+- The front matter of the SKILL.md must pass `data/skill.schema.yaml`, as an
+  import requires.
+- Completion and `help` offer server skills only when the servers are already
+  connected.
+
+## 12. Out of scope
 
 - A cache of skill content across invocations.
 - Skills from a URI that only server instructions name (`skills/get` alone).
