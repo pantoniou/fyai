@@ -10,6 +10,7 @@ import time
 
 log_path = os.environ["MCP_STDIO_LOG"]
 mrtr_round = 0
+url_done = False
 
 # MCP_ERA picks the protocol era of the server:
 #   legacy (default): initialize handshake; server/discover is an unknown
@@ -168,6 +169,16 @@ for line in sys.stdin:
             },
             "requestState": "state-%d" % max(mrtr_round, 1),
         }
+    elif method == "tools/call" and os.environ.get("MCP_URL_REQUIRED") and \
+            not url_done:
+        # Legacy -32042: open this page first, then call again.
+        print(json.dumps({"jsonrpc": "2.0", "id": request["id"], "error": {
+            "code": -32042, "message": "URL elicitation required",
+            "data": {"elicitations": [{
+                "mode": "url", "elicitationId": "E1", "message": "Sign in",
+                "url": os.environ["MCP_URL_REQUIRED"]}]}}}), flush=True)
+        url_done = True
+        continue
     elif method == "tools/call" and os.environ.get("MCP_TASK"):
         task_polls = 0
         result = {"resultType": "task", "taskId": "T1", "status": "working",
