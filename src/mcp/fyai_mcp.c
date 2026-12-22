@@ -64,11 +64,6 @@
 #define MCP_PREFIX "mcp__"
 #define MCP_DIRECT_TOOL_LIMIT 8
 #define MCP_SEARCH_RESULT_LIMIT 8
-/* The Events extension: see doc/event-sources-sdd.md. */
-/* Events a source may send that fyai has not acknowledged yet. */
-#define MCP_EVENTS_CREDITS	FYAI_EVCORE_CREDITS
-#define MCP_DELIVERY_EXT	"io.github.pantoniou.fyai/delivery"
-#define MCP_DELIVERY_METHOD	"notifications/io.github.pantoniou.fyai/outcome"
 /*
  * A configured source over stdio whose process ends starts again: first
  * after this wait, which doubles each time up to the most. A source that
@@ -124,6 +119,16 @@ struct mcp_decision;
 
 struct mcp_elicit;
 struct mcp_ev_stream;
+
+/*
+ * The window of in-flight events at fyai (see mcp_ev_window_full()):
+ *   OPEN   -- the window is full    -->  PAUSED
+ *   PAUSED -- half of it is free    -->  OPEN
+ */
+enum mcp_ev_window {
+	MCP_EVWIN_OPEN,
+	MCP_EVWIN_PAUSED,
+};
 
 struct fyai_mcp_ctx {
 	struct fyai_mcp_ctx *next;
@@ -225,6 +230,7 @@ struct fyai_mcp_ctx {
 	bool outcomes_wanted;		/* event_outcomes: offer the delivery extension */
 	bool delivery;			/* the server takes the delivery extension's outcomes */
 	struct mcp_ev_stream *ev_streams;
+	enum mcp_ev_window ev_window;
 	char *oauth_resource_metadata;
 	const char *oauth_resource;
 	const char *oauth_issuer;
@@ -1102,6 +1108,15 @@ enum mcp_ev_report {
 	MCP_EVREP_TOLD,		/* the refusal was shown; not again */
 };
 
+/*
+ * The window of in-flight events at fyai. A full window pauses the streams of
+ * the server; they start again from the stored cursor when places are free,
+ * so no event is lost or rejected for it.
+ */
+/* Places that must be free before the streams start again. */
+#define MCP_EVWIN_RESUME(mcp)	(fyai_evcore_window(&(mcp)->ev) / 2)
+
+/* One subscription to a type of event: an events/stream, or a poll loop. */
 struct mcp_ev_stream {
 	struct mcp_ev_stream *next;
 	enum mcp_ev_end end;
@@ -1170,7 +1185,8 @@ static bool mcp_ev_stream_wanted(struct mcp_ev_stream *st)
 {
 	struct fyai_mcp_ctx *mcp = st->mcp;
 
-	return !mcp_owner(mcp)->stopping && mcp->conn &&
+	return !mcp_owner(mcp)->stopping && mcp->ev_window == MCP_EVWIN_OPEN &&
+	       mcp->conn &&
 	       !jsonrpc_conn_closed(mcp->conn) && mcp->state == MCP_SRV_READY;
 }
 
@@ -1324,6 +1340,50 @@ static void mcp_ev_stream_done(struct jsonrpc_request *req, void *userdata)
 	mcp_ev_stream_backoff(st);
 }
 
+/* The window is full: stop the streams; the event at hand comes again. */
+static bool mcp_ev_window_full(struct fyai_evcore *core)
+{
+	struct fyai_mcp_ctx *mcp = container_of(core, struct fyai_mcp_ctx, ev);
+	struct mcp_ev_stream *st;
+
+	if (!mcp->events_supported)
+		return false;
+	if (mcp->ev_window == MCP_EVWIN_OPEN) {
+		mcp->ev_window = MCP_EVWIN_PAUSED;
+		fyai_diag_tracef("event", "the window of '%s' is full: its "
+				 "streams pause", mcp->name);
+	}
+	for (st = mcp->ev_streams; st; st = st->next) {
+		if (st->timer) {
+			fyai_event_source_remove(st->timer);
+			st->timer = NULL;
+		}
+		if (st->req) {
+			st->end = MCP_EVEND_CANCELLED;
+			jsonrpc_request_cancel(st->req);
+		}
+	}
+	return true;
+}
+
+/* Places came free: start the paused streams again from the stored cursor. */
+static void mcp_ev_window_reopen(struct fyai_mcp_ctx *mcp)
+{
+	struct mcp_ev_stream *st;
+
+	if (mcp->ev_window != MCP_EVWIN_PAUSED ||
+	    mcp->ev.credits < MCP_EVWIN_RESUME(mcp))
+		return;
+	mcp->ev_window = MCP_EVWIN_OPEN;
+	for (st = mcp->ev_streams; st; st = st->next) {
+		free(st->poll_cursor);
+		st->poll_cursor = NULL;
+		st->backoff_ms = 0;
+		if (!st->req && !st->timer)
+			mcp_ev_stream_later(st, 0);
+	}
+}
+
 static void mcp_ev_stream_start(struct mcp_ev_stream *st)
 {
 	struct fyai_mcp_ctx *mcp = st->mcp;
@@ -1397,7 +1457,7 @@ static void mcp_ev_poll_start(struct mcp_ev_stream *st)
 		return;
 	params = fy_mapping(gb, "name", st->name, "arguments", fy_map_empty,
 			    "cursor", cur ? fy_value(gb, cur) : fy_null,
-			    "maxEvents", (long long)MCP_EVENTS_CREDITS);
+			    "maxEvents", (long long)fyai_evcore_window(&mcp->ev));
 	params = mcp_request_params(mcp, gb, params);
 	st->req = jsonrpc_request_submit(mcp->conn, "events/poll", params,
 		jsonrpc_conn_next_id(mcp->conn), false, mcp_ev_poll_done, st);
@@ -2493,6 +2553,7 @@ static void mcp_ev_ack(struct fyai_evcore *core, struct fy_generic_builder *gb,
 	/* The cursor is stored, not sent; the source may be told the outcome. */
 	mcp_delivery_outcome(mcp_of_core(core), gb, id, published ?
 			     "published" : "dropped", cursor, branch, NULL);
+	mcp_ev_window_reopen(mcp_of_core(core));
 }
 
 static void mcp_ev_reject(struct fyai_evcore *core,
@@ -2517,6 +2578,7 @@ static void mcp_ev_handled(struct fyai_evcore *core,
 	(void)credits;
 	mcp_delivery_outcome(mcp_of_core(core), gb, id, expired ? "dropped" :
 			     how, NULL, NULL, expired ? "expired" : NULL);
+	mcp_ev_window_reopen(mcp_of_core(core));
 }
 
 static void mcp_ev_duplicate(struct fyai_evcore *core,
@@ -2574,6 +2636,7 @@ static const struct fyai_evcore_ops mcp_ev_ops = {
 	.reject = mcp_ev_reject,
 	.handled = mcp_ev_handled,
 	.duplicate = mcp_ev_duplicate,
+	.overflow = mcp_ev_window_full,
 	.publish = mcp_ev_publish,
 	.has_conv = mcp_ev_has_conv,
 	.conv_sink = mcp_ev_conv_sink,
@@ -4379,7 +4442,7 @@ static void mcp_events_std_negotiated(struct fyai_mcp_ctx *mcp,
 	mcp->events_supported = true;
 	mcp->ev.listed = false;
 	mcp->ev.kinds = fy_map_empty;
-	mcp->ev.credits = MCP_EVENTS_CREDITS;
+	mcp->ev.credits = fyai_evcore_window(&mcp->ev);
 }
 
 /* The newest modern version of @versions that fyai speaks, kept; or NULL. */
@@ -5171,6 +5234,7 @@ static int mcp_create_server(struct fyai_mcp *mc, const char *server_name,
 	fy_generic auth_ref, auth;
 	const char *endpoint, *protocol, *token, *transport, *command;
 	bool enabled;
+	long long window, hb;
 	int rc;
 
 	enabled = fy_get(config, "enabled", true);
@@ -5273,6 +5337,11 @@ static int mcp_create_server(struct fyai_mcp *mc, const char *server_name,
 	mcp->event_relist_kinds = fy_invalid;
 	mcp->events_wanted = fy_get(config, "events", false);
 	mcp->outcomes_wanted = fy_get(config, "event_outcomes", true);
+	window = fy_get(config, "event_window", (long long)FYAI_EVCORE_CREDITS);
+	mcp->ev.window = window < 2 ? FYAI_EVCORE_CREDITS : (unsigned int)window;
+	mcp->ev.credits = mcp->ev.window;
+	hb = fy_get(config, "heartbeat", 0LL);
+	mcp->heartbeat_s = hb > 0 ? hb : 0;
 	mcp->by_model = fy_get(config, "_fyai_by_model", false);
 	rc = fyai_evcore_policy(&mcp->ev, config);
 	fyai_diag_check(mc->diag, !rc, err_out,

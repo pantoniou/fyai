@@ -2953,6 +2953,16 @@ properties:
                 (io.github.pantoniou.fyai/delivery), so that it learns what
                 became of each event (published, dropped, rejected,
                 duplicate, answered). Standard servers ignore it.
+            event_window:
+              x-fyai-model: read
+              type: integer
+              minimum: 2
+              default: 16
+              description: >-
+                For a server with events: how many events may wait for the
+                model at once. The server is asked for no more than this
+                (maxEvents); when the window is full fyai pauses the
+                streams and goes on from its cursor once half of it is free.
             attach:
               type: boolean
               default: false
@@ -2978,9 +2988,10 @@ properties:
               minimum: 1
               default: 30
               description: >-
-                For a source that attaches: the seconds between the heartbeats
-                that fyai asks of the generator on its events/stream. A generator
-                that is silent for three heartbeats is detached.
+                For a server with events, and a source that attaches: the
+                seconds between the heartbeats that fyai asks of the server
+                on its events/stream. A server that is silent for three
+                heartbeats is detached.
             lines:
               type: string
               description: >-

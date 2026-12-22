@@ -300,7 +300,7 @@ static void sub_send(struct fyai_ctx *ctx, const char *name, const char *kind,
 	ss = sub_of(core);
 	snprintf(id, sizeof(id), SUB_ID_PREFIX "%lu", ++ss->seq);
 	/* Local in-process source: replenish credits directly. */
-	core->credits = FYAI_EVCORE_CREDITS;
+	core->credits = fyai_evcore_window(core);
 	fyai_evcore_receive(core, gb, fy_mapping(gb, "kind", kind, "id", id,
 						 "data", data));
 }

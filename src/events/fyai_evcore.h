@@ -99,6 +99,12 @@ struct fyai_evcore_ops {
 	/* Optional: tell the source that @id is a resend that was dropped. */
 	void (*duplicate)(struct fyai_evcore *core,
 			  struct fy_generic_builder *gb, const char *id);
+	/*
+	 * Optional: the source sent an event with no credit left. Return true
+	 * when the source will send it again (the event is ignored, not
+	 * rejected); false to reject it.
+	 */
+	bool (*overflow)(struct fyai_evcore *core);
 	/* Push updated counters to the live view. */
 	void (*publish)(struct fyai_evcore *core);
 	/*
@@ -148,6 +154,7 @@ struct fyai_evcore {
 	fy_generic kinds;
 	char *cursor;
 	unsigned int credits;
+	unsigned int window;	/* most credits; 0 is FYAI_EVCORE_CREDITS */
 	char *seen[FYAI_EVCORE_SEEN];
 	unsigned int seen_next;
 	/*
@@ -232,7 +239,10 @@ void fyai_evcore_answered(struct fyai_evcore *core, const char *id);
 void fyai_evcore_deliver(struct fyai_evcore *core,
 			 struct fy_generic_builder *gb, fy_generic record,
 			 const char *cursor, const char *decision);
-/* Return one credit to @core, capped at FYAI_EVCORE_CREDITS. */
+/* The most credits that @core holds: its window, or FYAI_EVCORE_CREDITS. */
+unsigned int fyai_evcore_window(const struct fyai_evcore *core);
+
+/* Return one credit to @core, capped at its window. */
 void fyai_evcore_credit(struct fyai_evcore *core);
 /*
  * Notify the source that @id completed without a model turn (@how is

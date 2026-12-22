@@ -157,7 +157,7 @@ static void evcore_ack(void *data, bool published)
 	gb = core->ops->transient(core);
 	if (!gb)
 		goto out;
-	if (core->credits < FYAI_EVCORE_CREDITS)
+	if (core->credits < fyai_evcore_window(core))
 		core->credits++;
 	/* User-injected events use local credits; do not notify source. */
 	if (fyai_evcore_manual(core, ack->id, true)) {
@@ -950,6 +950,8 @@ void fyai_evcore_receive(struct fyai_evcore *core,
 		return;
 	}
 	if (!core->credits) {
+		if (core->ops->overflow && core->ops->overflow(core))
+			return;
 		evcore_reject(core, gb, params, fy_sequence(gb,
 			"no credit: wait for an acknowledgement"));
 		return;
@@ -1052,7 +1054,7 @@ int fyai_evcore_inject(struct fyai_evcore *core, struct fy_generic_builder *gb,
 	}
 	core->problem[0] = '\0';
 	/* Synthetic injection uses local credits rather than source credits. */
-	core->credits = FYAI_EVCORE_CREDITS;
+	core->credits = fyai_evcore_window(core);
 	fyai_evcore_receive(core, gb, fy_mapping(gb, "kind", kind, "id", id,
 						 "data", data));
 	if (core->rejected != rejected) {
@@ -1123,9 +1125,14 @@ void fyai_evcore_answered(struct fyai_evcore *core, const char *id)
 			core->records[i].answered = true;
 }
 
+unsigned int fyai_evcore_window(const struct fyai_evcore *core)
+{
+	return core->window ? core->window : FYAI_EVCORE_CREDITS;
+}
+
 void fyai_evcore_credit(struct fyai_evcore *core)
 {
-	if (core->credits < FYAI_EVCORE_CREDITS)
+	if (core->credits < fyai_evcore_window(core))
 		core->credits++;
 }
 
