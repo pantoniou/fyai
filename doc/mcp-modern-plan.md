@@ -1417,3 +1417,11 @@ whatever their number. The store keeps the cursor of a type under the key
 read when the server lists one type. An attached source has one cursor, under
 `SOURCE`. The mapping of section 9.6 (`source -> {key -> string}`) is not
 built: the key carries the subscription.
+
+### Deviations of the last batch
+
+- **Progress token.** A call carries `_meta.progressToken` set to its
+  JSON-RPC id (a number), not `"fyai-" + id`.
+- **Legacy HTTP cancel.** `jsonrpc_conn_cancel_post()` makes the abort of a
+  transfer follow with a POST of `notifications/cancelled`, after the abort,
+  not before. The modern era only closes the connection.
