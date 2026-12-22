@@ -106,6 +106,16 @@ for line in sys.stdin:
                                      "notifications":
                                          request["params"]["notifications"]}}),
               flush=True)
+        if os.environ.get("MCP_TASK_NOTIFY") and \
+                "T1" in request["params"]["notifications"].get("taskIds", []):
+            # The task changed: tell it, long before the poll is due.
+            print(json.dumps({"jsonrpc": "2.0",
+                              "method": "notifications/tasks/status",
+                              "params": {"_meta": {META + "subscriptionId":
+                                                   listen_id},
+                                         "taskId": "T1",
+                                         "status": "completed"}}),
+                  flush=True)
         continue
     if method == "server/discover":
         capabilities = {"tools": {"listChanged": True}
@@ -185,10 +195,15 @@ for line in sys.stdin:
     elif method == "tools/call" and os.environ.get("MCP_TASK"):
         task_polls = 0
         result = {"resultType": "task", "taskId": "T1", "status": "working",
-                  "pollIntervalMs": 50}
+                  "pollIntervalMs": 20000 if os.environ.get("MCP_TASK_NOTIFY")
+                  else 50}
     elif method == "tasks/get":
         task_polls += 1
-        if task_polls == 1:
+        if os.environ.get("MCP_TASK_NOTIFY"):
+            result = {"taskId": "T1", "status": "completed",
+                      "result": {"content": [{"type": "text",
+                                              "text": "task done"}]}}
+        elif task_polls == 1:
             result = {"taskId": "T1", "status": "working"}
         elif task_polls == 2:
             result = {"taskId": "T1", "status": "input_required",

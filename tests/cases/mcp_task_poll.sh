@@ -21,7 +21,8 @@ mock_stop 2
 "$PYTHON" - "$log" <<'PY'
 import json, sys
 rows = [json.loads(l) for l in open(sys.argv[1])]
-reqs = [r["request"] for r in rows if "request" in r]
+reqs = [r["request"] for r in rows if "request" in r and
+        r["request"]["method"] != "subscriptions/listen"]
 methods = [r["method"] for r in reqs]
 assert methods[-5:] == ["tools/call", "tasks/get", "tasks/get", "tasks/update", "tasks/get"], methods
 call = reqs[-5]
