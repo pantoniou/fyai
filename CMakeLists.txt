@@ -347,6 +347,8 @@ option(ENABLE_ASAN "Enable ASAN support" OFF)
 option(BUILD_TESTING "Build tests" ON)
 option(ENABLE_LIBSECRET "Store credentials in the Linux Secret Service" OFF)
 option(FYAI_WEB "Build the web page with the rest" OFF)
+option(FYAI_MCP_CONFORMANCE
+    "Add the MCP conformance suite to the tests (node 22, network)" OFF)
 option(FYAI_DESKTOP "Package the desktop app and install it (needs FYAI_WEB, Linux)" OFF)
 
 set(FYAI_PROGRAMS fyai)
@@ -1113,6 +1115,32 @@ int main(void) { return 0; }
     set(FYAI_CASE_TIMEOUT_transport_reload 300)
     set(FYAI_CASE_TIMEOUT_transport_indicator 300)
     set(FYAI_CASE_TIMEOUT_transport_indicator_pty 300)
+
+    if(FYAI_MCP_CONFORMANCE)
+        find_program(FYAI_NODE NAMES node
+            DOC "A node of version 22 or later, for the MCP conformance suite")
+        set(conformance_env
+            "FYAI_BIN=$<TARGET_FILE:fyai>;NODE=${FYAI_NODE};CONFORMANCE_DIR=${CMAKE_BINARY_DIR}/mcp-conformance;FYAI_TIMEOUT_SCALE_DEFAULT=${FYAI_TIMEOUT_SCALE}")
+        foreach(conformance_case install 2025-11-25 2026-07-28 skills)
+            set(conformance_name fyai/mcp_conformance/${conformance_case})
+            add_test(NAME ${conformance_name} COMMAND bash
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/conformance/run.sh
+                ${conformance_case})
+            math(EXPR conformance_timeout "300 * ${FYAI_TIMEOUT_SCALE}")
+            set_tests_properties(${conformance_name} PROPERTIES
+                TIMEOUT ${conformance_timeout}
+                SKIP_RETURN_CODE 77
+                LABELS conformance
+                ENVIRONMENT "${conformance_env}")
+            if(conformance_case STREQUAL "install")
+                set_tests_properties(${conformance_name} PROPERTIES
+                    FIXTURES_SETUP mcp_conformance)
+            else()
+                set_tests_properties(${conformance_name} PROPERTIES
+                    FIXTURES_REQUIRED "fyai_binary;mcp_conformance")
+            endif()
+        endforeach()
+    endif()
 
     file(GLOB FYAI_TEST_CASES ${CMAKE_CURRENT_SOURCE_DIR}/tests/cases/*.sh)
     foreach(case_script ${FYAI_TEST_CASES})

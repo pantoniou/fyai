@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "description": "The MCP conformance suite, pinned. See tests/conformance/run.sh.",
+  "license": "MIT",
+  "dependencies": {
+    "@modelcontextprotocol/conformance": "0.2.0"
+  }
+}
