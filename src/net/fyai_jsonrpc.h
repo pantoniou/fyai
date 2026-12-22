@@ -53,6 +53,11 @@ struct jsonrpc_http_hooks {
 void jsonrpc_conn_cancel_notify(struct jsonrpc_conn *conn, bool on);
 /* On an HTTP connection: also POST notifications/cancelled (legacy era). */
 void jsonrpc_conn_cancel_post(struct jsonrpc_conn *conn, bool on);
+/*
+ * On an HTTP connection: an answer whose stream closes before it is complete
+ * is taken up with a GET and Last-Event-ID (legacy era).
+ */
+void jsonrpc_conn_resume(struct jsonrpc_conn *conn, bool on);
 
 /* Create a connection. A nonpositive timeout disables request timeouts. */
 struct jsonrpc_conn *

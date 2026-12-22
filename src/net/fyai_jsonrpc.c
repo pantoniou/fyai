@@ -55,7 +55,8 @@ struct jsonrpc_sse {
 	struct fyai_buf line;		/* the line in hand */
 	struct fyai_buf data;		/* the data of the event in hand */
 	bool has_data;
-	char *last_id;
+	char *last_id;			/* of the last event that ended */
+	char *event_id;			/* of the event in hand */
 	long retry_ms;			/* the retry the server asked for */
 	bool failed;			/* a line or an event too large */
 };
@@ -108,6 +109,7 @@ struct jsonrpc_conn {
 	bool closed;
 	bool cancel_notify;		/* tell the peer of a cancel */
 	bool cancel_post;		/* HTTP: tell it with a POST too */
+	bool resume;			/* HTTP: GET an answer that was cut */
 	bool write_failed;			/* the peer takes no more output */
 	bool peer_left;				/* a write found the peer gone */
 	unsigned int late_close_tries;		/* deferred drain count */
@@ -304,6 +306,12 @@ struct jsonrpc_request {
 	/* What the loop holds while QUEUED; it outlives the request. */
 	struct jsonrpc_sse_token *sse_token;
 	char *sse_answer;
+	/*
+	 * A stream that closed before the answer is taken up again with a
+	 * GET: the wait for it, and how many there were.
+	 */
+	struct fyai_event_source *resume_timer;
+	unsigned int resumes;
 
 	/* A stream request: no timeout, and the notifications that are its. */
 	jsonrpc_stream_fn on_message;
@@ -1321,6 +1329,12 @@ static void jsonrpc_sse_line(struct jsonrpc_sse *s, char *line,
 				s->data.data[--s->data.len] = '\0';
 			fn(userdata, s->data.data ? s->data.data : "");
 		}
+		/* Only an event that ended moves the place to resume from. */
+		if (s->event_id && !s->failed) {
+			free(s->last_id);
+			s->last_id = s->event_id;
+			s->event_id = NULL;
+		}
 		s->data.len = 0;
 		s->has_data = false;
 		return;
@@ -1344,8 +1358,8 @@ static void jsonrpc_sse_line(struct jsonrpc_sse *s, char *line,
 		}
 		s->has_data = true;
 	} else if (!strcmp(line, "id")) {
-		free(s->last_id);
-		s->last_id = strdup(value);
+		free(s->event_id);
+		s->event_id = strdup(value);
 	} else if (!strcmp(line, "retry")) {
 		ms = strtol(value, &end, 10);
 		if (*value && !*end && ms >= 0)
@@ -1387,6 +1401,8 @@ static void jsonrpc_sse_reset(struct jsonrpc_sse *s)
 	s->data.len = 0;
 	s->has_data = false;
 	s->failed = false;
+	free(s->event_id);
+	s->event_id = NULL;
 }
 
 static void jsonrpc_sse_free(struct jsonrpc_sse *s)
@@ -1395,6 +1411,8 @@ static void jsonrpc_sse_free(struct jsonrpc_sse *s)
 	fyai_buf_free(&s->data);
 	free(s->last_id);
 	s->last_id = NULL;
+	free(s->event_id);
+	s->event_id = NULL;
 }
 
 /* The messages of an answer, gathered in order. */
@@ -1497,6 +1515,7 @@ keep:
 static void jsonrpc_sse_serve(void *userdata);
 static void jsonrpc_sse_unqueue(struct jsonrpc_request *req);
 static void jsonrpc_sse_event(void *userdata, const char *data);
+static void jsonrpc_resume_answered(struct jsonrpc_request *req);
 
 /* Parse the JSON-RPC result out of an HTTP response body (JSON or SSE). */
 static fy_generic jsonrpc_http_result(struct jsonrpc_request *req)
@@ -1561,6 +1580,134 @@ err_out:
 	return fy_invalid;
 }
 
+/* Most times that one answer is taken up again, and the wait by default. */
+#define JSONRPC_RESUME_MAX	8
+#define JSONRPC_RESUME_MS	1000
+
+static void jsonrpc_http_complete(struct fyai_curl_transfer *transfer,
+				  void *userdata);
+static size_t jsonrpc_http_write(char *ptr, size_t size, size_t nmemb,
+				 void *userdata);
+
+/* What is left of the timeout of the connection for @req. */
+static long jsonrpc_req_left_ms(const struct jsonrpc_request *req)
+{
+	struct timespec now;
+
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return (long)req->conn->timeout_s * 1000 -
+	       (long)(now.tv_sec - req->started.tv_sec) * 1000 -
+	       (now.tv_nsec - req->started.tv_nsec) / 1000000;
+}
+
+/* Ask with a GET for what follows the last event of the answer of @req. */
+static int jsonrpc_http_resume(struct jsonrpc_request *req)
+{
+	struct jsonrpc_conn *conn = req->conn;
+	struct fyai_ctx *ctx = jsonrpc_conn_ctx(conn);
+	long left;
+	int rc;
+
+	curl_slist_free_all(req->headers);
+	req->headers = NULL;
+	rc = append_header(&req->headers, "Accept: text/event-stream");
+	if (!rc)
+		rc = append_header(&req->headers, fy_sprintfa(
+				"Last-Event-ID: %s", req->sse.last_id));
+	if (!rc && conn->has_hooks && conn->hooks.add_headers)
+		rc = conn->hooks.add_headers(conn->hooks.userdata, ctx, NULL,
+					     fy_invalid, &req->headers);
+	fyai_error_check(ctx, !rc, err,
+			 "%s %s could not make the headers of a resume",
+			 conn->name, req->method);
+	curl_easy_setopt(req->curl, CURLOPT_HTTPGET, 1L);
+	curl_easy_setopt(req->curl, CURLOPT_HTTPHEADER, req->headers);
+	if (conn->timeout_s > 0) {
+		left = jsonrpc_req_left_ms(req);
+		curl_easy_setopt(req->curl, CURLOPT_TIMEOUT_MS,
+				 left > 0 ? left : 1L);
+	}
+	req->transfer = fyai_curl_submit(ctx->link, req->curl,
+					 jsonrpc_http_complete, req);
+	fyai_error_check(ctx, req->transfer, err, "%s %s could not resume",
+			 conn->name, req->method);
+	return 0;
+err:
+	return -1;
+}
+
+/*
+ * The answer came on a resumed stream. A server can keep that stream open,
+ * so the request ends now. @req can be freed on return.
+ */
+static void jsonrpc_resume_answered(struct jsonrpc_request *req)
+{
+	fy_generic result;
+
+	if (req->state != JSONRPC_REQ_STREAMING || !req->resumes ||
+	    !req->sse_answer || !req->transfer)
+		return;
+	curl_easy_getinfo(req->curl, CURLINFO_RESPONSE_CODE, &req->status);
+	req->code = CURLE_OK;
+	fyai_curl_transfer_destroy(req->transfer);
+	req->transfer = NULL;
+	result = jsonrpc_http_result(req);
+	jsonrpc_finish(req, fy_is_valid(result), result, req->status,
+		       req->code);
+}
+
+static enum fyai_event_action jsonrpc_resume_tick(const struct fyai_event *ev)
+{
+	struct jsonrpc_request *req = ev->userdata;
+
+	req->resume_timer = NULL;
+	if (!req->conn || req->conn->closed || jsonrpc_http_resume(req))
+		jsonrpc_finish(req, false, fy_invalid, req->status, req->code);
+	return FYAIEA_CONTINUE;
+}
+
+/*
+ * The stream of an answer ended. When it ended without the answer, and it
+ * named its events, wait as long as the server asked and take it up again.
+ */
+static bool jsonrpc_resume_schedule(struct jsonrpc_request *req)
+{
+	struct fyai_event_loop *el;
+	long ms;
+
+	if (req->state != JSONRPC_REQ_STREAMING || !req->conn ||
+	    !req->conn->resume || req->conn->closed || req->on_message ||
+	    req->code != CURLE_OK || req->status < 200 || req->status >= 300 ||
+	    !req->sse.last_id || !*req->sse.last_id ||
+	    req->resumes >= JSONRPC_RESUME_MAX)
+		return false;
+	/* An event that the close cut is not served: the resume sends it. */
+	jsonrpc_sse_serve(req);
+	/* A handler of those messages can cancel the request. */
+	if (req->sse_answer || req->state != JSONRPC_REQ_STREAMING)
+		return false;
+	el = fyai_ctx_loop(jsonrpc_conn_ctx(req->conn));
+	ms = req->sse.retry_ms > 0 ? req->sse.retry_ms : JSONRPC_RESUME_MS;
+	/* The timeout of the connection bounds all of the transfers. */
+	if (req->conn->timeout_s > 0 && jsonrpc_req_left_ms(req) <= ms) {
+		fyai_warning(jsonrpc_conn_ctx(req->conn),
+			     "%s %s: no answer in %d s; it is not resumed",
+			     req->conn->name, req->method,
+			     req->conn->timeout_s);
+		return false;
+	}
+	if (!el || fyai_event_add_timer(el, ms, 0, jsonrpc_resume_tick, req,
+					&req->resume_timer)) {
+		fyai_warning(jsonrpc_conn_ctx(req->conn),
+			     "%s %s could not arm the wait of a resume",
+			     req->conn->name, req->method);
+		return false;
+	}
+	jsonrpc_sse_reset(&req->sse);
+	req->resumes++;
+	return true;
+}
+
 static void jsonrpc_http_complete(struct fyai_curl_transfer *transfer,
 				  void *userdata)
 {
@@ -1575,6 +1722,8 @@ static void jsonrpc_http_complete(struct fyai_curl_transfer *transfer,
 		jsonrpc_finish(req, false, fy_invalid, req->status, req->code);
 		return;
 	}
+	if (jsonrpc_resume_schedule(req))
+		return;
 	result = jsonrpc_http_result(req);
 	jsonrpc_finish(req, fy_is_valid(result), result, req->status,
 		       req->code);
@@ -1655,6 +1804,7 @@ static void jsonrpc_sse_deferred(void *userdata)
 	req->sse_token = NULL;
 	req->sse_serve = JSONRPC_SSE_IDLE;
 	jsonrpc_sse_serve(req);
+	jsonrpc_resume_answered(req);
 }
 
 /* Remove the queued serve, if there is one. */
@@ -2456,6 +2606,12 @@ void jsonrpc_conn_cancel_notify(struct jsonrpc_conn *conn, bool on)
 		conn->cancel_notify = on;
 }
 
+void jsonrpc_conn_resume(struct jsonrpc_conn *conn, bool on)
+{
+	if (conn)
+		conn->resume = on;
+}
+
 void jsonrpc_conn_cancel_post(struct jsonrpc_conn *conn, bool on)
 {
 	if (conn)
@@ -2485,19 +2641,21 @@ void jsonrpc_request_cancel(struct jsonrpc_request *req)
 		    !req->conn->closed)
 			jsonrpc_notify_cancelled(req);
 		jsonrpc_finish(req, false, fy_invalid, 0, CURLE_OK);
-	} else if (req->transfer) {
-		fyai_curl_cancel(req->transfer);
+	} else if (req->transfer || req->resume_timer) {
+		if (req->transfer)
+			fyai_curl_cancel(req->transfer);
 		/*
 		 * A legacy HTTP server does not take the end of the
 		 * connection for a cancel: tell it with a notification.
 		 */
 		if (req->conn->cancel_post && !req->notification &&
 		    !req->conn->closed)
-			(void)jsonrpc_notify(req->conn, "notifications/cancelled",
-				fy_gb_mapping(fyai_ctx_transient_gb(
-						jsonrpc_conn_ctx(req->conn)),
-					      "requestId", req->id,
-					      "reason", "cancelled by the user"));
+			jsonrpc_notify_cancelled(req);
+		/* Between two transfers nothing else ends it. */
+		if (!req->transfer) {
+			jsonrpc_drop_source(&req->resume_timer);
+			jsonrpc_finish(req, false, fy_invalid, 0, CURLE_OK);
+		}
 	}
 }
 
@@ -2571,6 +2729,7 @@ static void jsonrpc_request_free(struct jsonrpc_request *req)
 		return;
 	jsonrpc_conn_unlink(req);
 	jsonrpc_stdio_sources_drop(req);
+	jsonrpc_drop_source(&req->resume_timer);
 	jsonrpc_sse_unqueue(req);
 	jsonrpc_sse_msg_free_all(req);
 	jsonrpc_sse_free(&req->sse);
