@@ -21,6 +21,8 @@ stream_id = None
 MODE = os.environ.get("MCP_EVENTS_MODE", "push")
 called = False
 pending = []
+FLOOD = [("flood-%d" % i, "e%d" % i, "c%d" % i) for i in range(1, 21)]
+sent_flood = 0
 
 
 def out(value):
@@ -78,6 +80,18 @@ for line in sys.stdin:
             "payloadSchema": {"type": "string"}}]})
     elif method == "events/stream":
         stream_id = request["id"]
+        if MODE == "flood":
+            # Resend what follows the cursor of the client.
+            cur = request["params"].get("cursor")
+            start = int(cur[1:]) if cur and cur.startswith("c") else 0
+            out({"jsonrpc": "2.0", "method": "notifications/events/active",
+                 "params": {"cursor": cur or "c0", "truncated": False,
+                            "heartbeatMs": 30000,
+                            "_meta": {META + "subscriptionId": stream_id}}})
+            if sent_flood:
+                for ident, data, c in FLOOD[start:sent_flood]:
+                    event(ident, data, c)
+            continue
         out({"jsonrpc": "2.0", "method": "notifications/events/active",
              "params": {"cursor": request["params"].get("cursor") or "c0",
                         "truncated": False, "heartbeatMs": 30000,
@@ -98,6 +112,10 @@ for line in sys.stdin:
                  "timestamp": "2026-01-01T00:00:00Z", "cursor": "p1"}],
                 "cursor": "p2", "truncated": False, "hasMore": False,
                 "nextPollMs": 1000})
+        elif MODE == "flood":
+            sent_flood = len(FLOOD)
+            for ident, data, c in FLOOD:
+                event(ident, data, c)
         elif MODE == "order":
             # Sent out of order: the later event first.
             event("note-1", "late", "c1", "2026-01-01T00:00:02Z")
