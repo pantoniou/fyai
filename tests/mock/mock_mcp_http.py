@@ -6,6 +6,8 @@ MCP_ERA is `modern` (server/discover, no session) or `legacy` (initialize,
 a session header). The tool `echo` answers at once; `progress` answers with
 a stream that holds a progress notification and then the result; `hang`
 sends a progress notification and then waits, until the client goes away.
+`resume` cuts the stream inside a second event; a GET with the id of the first
+gets the result, and a GET without it gets 405.
 Every request is logged to MCP_HTTP_LOG with the method and the progress
 token; a client that goes away during `hang` adds {"gone": true}. The port
 is written to MCP_HTTP_PORT, a FIFO.
@@ -50,6 +52,23 @@ class Handler(BaseHTTPRequestHandler):
     def do_DELETE(self):
         self.reply(200)
 
+    def stream(self):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+
+    def do_GET(self):
+        last = self.headers.get("Last-Event-ID")
+        record({"method": "GET", "last": last})
+        if last != "cut-1" or not self.server.cut:
+            self.reply(405)
+            return
+        frame, self.server.cut = self.server.cut, None
+        self.stream()
+        self.wfile.write(sse(frame))
+
     def do_POST(self):
         frame = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         params = frame.get("params", {})
@@ -78,7 +97,7 @@ class Handler(BaseHTTPRequestHandler):
         elif method == "tools/list":
             result = {"tools": [{"name": n, "description": n,
                                  "inputSchema": {"type": "object"}}
-                                for n in ("echo", "progress", "hang")]}
+                                for n in ("echo", "progress", "hang", "resume")]}
         elif method == "tools/call":
             self.call(frame)
             return
@@ -99,11 +118,14 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, json.dumps({"jsonrpc": "2.0", "id": frame["id"],
                                         "result": done}).encode())
             return
-        self.send_response(200)
-        self.send_header("Content-Type", "text/event-stream")
-        self.send_header("Connection", "close")
-        self.end_headers()
-        self.close_connection = True
+        self.stream()
+        if name == "resume":
+            self.server.cut = {"jsonrpc": "2.0", "id": frame["id"],
+                               "result": done}
+            # A second event is cut: the client resumes from the first.
+            self.wfile.write(b"id: cut-1\nretry: 10\ndata:\n\n"
+                             b"id: torn-2\ndata: {\"jsonrpc\":")
+            return
         self.wfile.write(sse({"jsonrpc": "2.0",
             "method": "notifications/progress", "params": {
                 "progressToken": token, "progress": 1, "total": 2,
@@ -135,4 +157,5 @@ class Server(ThreadingHTTPServer):
 server = Server(("127.0.0.1", 0), Handler)
 with open(os.environ["MCP_HTTP_PORT"], "w", encoding="utf-8") as f:
     f.write("%d\n" % server.server_address[1])
+server.cut = None
 server.serve_forever()
