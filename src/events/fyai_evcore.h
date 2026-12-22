@@ -166,7 +166,9 @@ struct fyai_evcore {
 	unsigned long delivered;	/* published and acknowledged */
 	unsigned long rejected;
 	unsigned long resent;	/* dropped as duplicate */
-	unsigned long dropped;
+	unsigned long dropped;	/* by a route, not counting superseded */
+	unsigned long superseded; /* replaced by a newer event of the kind */
+	unsigned long paused;	/* times the window filled and paused the source */
 	unsigned long expired;	/* dropped after exceeding max_age */
 	unsigned long decided;
 	char *last;		/* single-line summary of the latest event */

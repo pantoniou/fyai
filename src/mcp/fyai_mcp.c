@@ -1351,6 +1351,7 @@ static bool mcp_ev_window_full(struct fyai_evcore *core)
 		return false;
 	if (mcp->ev_window == MCP_EVWIN_OPEN) {
 		mcp->ev_window = MCP_EVWIN_PAUSED;
+		mcp->ev.paused++;
 		fyai_diag_tracef("event", "the window of '%s' is full: its "
 				 "streams pause", mcp->name);
 	}
@@ -5614,6 +5615,8 @@ fy_generic fyai_mcp_sources_rows(struct fyai_mcp *mc,
 			"rejected", (long long)mcp->ev.rejected,
 			"resent", (long long)mcp->ev.resent,
 			"dropped", (long long)mcp->ev.dropped,
+			"superseded", (long long)mcp->ev.superseded,
+			"paused", (long long)mcp->ev.paused,
 			"expired", (long long)mcp->ev.expired,
 			"decided", (long long)mcp->ev.decided,
 			"deciding", (long long)mcp_decisions_count(mcp),

@@ -175,7 +175,7 @@ static void evcore_ack(void *data, bool published)
 	}
 	if (ack->cause == EVCORE_ACK_SUPERSEDED) {
 		/* No cursor: it must not pass events still in flight. */
-		core->dropped++;
+		core->superseded++;
 		core->ops->handled(core, gb, ack->id, 1, "superseded");
 		core->ops->publish(core);
 		goto out;
