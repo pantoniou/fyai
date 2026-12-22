@@ -2085,7 +2085,14 @@ last published turn. A server that also declares
 (published, dropped, rejected, duplicate, answered); `event_outcomes: false`
 turns that off. `event_window` (default 16) is how many events may wait for
 the model at once; a full window pauses the streams until half of it is free.
-`heartbeat` (seconds) sets the heartbeat asked of the server. Events of one source that wait together reach the model in
+`heartbeat` (seconds) sets the heartbeat asked of the server. A kind that is
+only worth its latest event (camera frames, sensor readings) sets
+`overflow: latest`: a new event replaces the events of the kind that still
+wait for a turn, which are dropped (outcome `dropped`, reason `superseded`)
+and never fill the window; `depth` (default 1) is how many may wait. The
+server can hint it in the kind (`_meta` `io.github.pantoniou.fyai/kind`);
+`event_policy: {KIND: {overflow: queue}}` in the server entry wins over the
+hint. Events of one source that wait together reach the model in
 timestamp order. `fyai source lines` and `fyai source decide` serve lines and
 decisions as such a server; `cursor_file` is gone. An attached source sets
 `heartbeat` (seconds) instead of `ping`.

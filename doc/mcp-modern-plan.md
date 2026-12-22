@@ -1398,3 +1398,13 @@ pause, per-subscription cursor keys, channels adapter, CIMD).
 `event_outcomes`, instead of a mapping under `events`: a mapping would have
 needed a boolean-or-mapping schema for no gain. The `kinds` merge is not
 built.
+
+### Latest-only event kinds
+
+A kind with `overflow: latest` (hint in the kind `_meta`, or `event_policy`
+of the server entry, which wins) keeps at most `depth` events waiting for a
+turn. The new event takes the place of the oldest waiting one
+(`fyai_waitq_supersede`): its credit returns, the source hears `dropped`
+with reason `superseded`, and no cursor is sent, so it cannot pass events in
+flight. Events that a turn has taken are never cancelled. Such a kind never
+fills the window, so it cannot pause the streams of the other kinds.
