@@ -127,6 +127,13 @@ static void evcore_reject(struct fyai_evcore *core,
 	core->ops->publish(core);
 }
 
+/* Why an acknowledgement comes without its event being published. */
+enum evcore_ack_cause {
+	EVCORE_ACK_DELIVERY,	/* its turn committed, or did not */
+	EVCORE_ACK_EXPIRED,	/* dropped: older than max_age */
+	EVCORE_ACK_SUPERSEDED,	/* a newer event of its kind took its place */
+};
+
 /* Deferred acknowledgement context owned by the queue or conversation sink. */
 struct evcore_ack {
 	const struct fyai_evcore_ops *ops;
@@ -135,7 +142,7 @@ struct evcore_ack {
 	char *id;
 	char *cursor;
 	char *branch;		/* target conversation branch, or NULL */
-	bool expired;		/* true if dropped after exceeding max_age */
+	enum evcore_ack_cause cause;
 };
 
 /*
@@ -166,7 +173,14 @@ static void evcore_ack(void *data, bool published)
 		core->ops->publish(core);
 		goto out;
 	}
-	if (ack->expired) {
+	if (ack->cause == EVCORE_ACK_SUPERSEDED) {
+		/* No cursor: it must not pass events still in flight. */
+		core->dropped++;
+		core->ops->handled(core, gb, ack->id, 1, "superseded");
+		core->ops->publish(core);
+		goto out;
+	}
+	if (ack->cause == EVCORE_ACK_EXPIRED) {
 		/*
 		 * Notify expiry and return 1 credit without a cursor, so the
 		 * cursor cannot advance past other in-flight events.
@@ -207,7 +221,15 @@ void fyai_evcore_ack_expired(void *data)
 {
 	struct evcore_ack *ack = data;
 
-	ack->expired = true;
+	ack->cause = EVCORE_ACK_EXPIRED;
+	evcore_ack(data, false);
+}
+
+void fyai_evcore_ack_superseded(void *data)
+{
+	struct evcore_ack *ack = data;
+
+	ack->cause = EVCORE_ACK_SUPERSEDED;
 	evcore_ack(data, false);
 }
 
@@ -680,6 +702,23 @@ static struct fyai_event_age evcore_age(const struct fyai_evcore *core,
 	return age;
 }
 
+/*
+ * How many events of @kind may wait for a turn when the kind keeps only the
+ * latest ("overflow": "latest", "depth": N, default 1), or 0 when it queues.
+ */
+static unsigned int evcore_latest_depth(const struct fyai_evcore *core,
+					fy_generic def)
+{
+	fy_generic o = fy_get(def, "overflow", fy_invalid);
+	long long depth;
+
+	(void)core;
+	if (!fy_is_string(o) || strcmp(fy_castp(&o, ""), "latest"))
+		return 0;
+	depth = fy_get(def, "depth", 1LL);
+	return depth < 1 ? 1 : depth > 64 ? 64 : (unsigned int)depth;
+}
+
 /* Return true if events of @kind commit to the branch inbox on acceptance. */
 static bool evcore_durable(const struct fyai_evcore *core, const char *kind)
 {
@@ -779,6 +818,8 @@ static int evcore_queue(struct fyai_evcore *core, fy_generic record,
 		d.seen_cursor = ack->cursor;
 	}
 	d.event_time = evcore_event_time(record);
+	d.kind = kind;
+	d.supersede = fyai_evcore_ack_superseded;
 	rc = fyai_event_inject_delivered(ctx->waitq, text, evcore_ack, ack, &d);
 	if (!rc && d.lane)
 		fyai_inbox_defer(ctx);
@@ -914,6 +955,7 @@ void fyai_evcore_receive(struct fyai_evcore *core,
 	const char *principal, *trust;
 	enum fyai_evcore_verdict verdict;
 	char branch[FYAI_BRANCH_NAME_MAX + 1], why[256];
+	unsigned int latest;
 	int conv;
 
 	/* Keep generics in scope because short strings are stored inline. */
@@ -949,7 +991,9 @@ void fyai_evcore_receive(struct fyai_evcore *core,
 			core->ops->duplicate(core, gb, id);
 		return;
 	}
-	if (!core->credits) {
+	latest = evcore_latest_depth(core, kind);
+	/* A latest-only kind frees its own credit, after the checks. */
+	if (!latest && !core->credits) {
 		if (core->ops->overflow && core->ops->overflow(core))
 			return;
 		evcore_reject(core, gb, params, fy_sequence(gb,
@@ -984,6 +1028,21 @@ void fyai_evcore_receive(struct fyai_evcore *core,
 		}
 		if (conv > 0)
 			verdict = FYAI_EVCORE_WAKE;
+	}
+	/*
+	 * The event is taken: older waiting events of the kind go now. A
+	 * rejected or dropped event leaves them.
+	 */
+	if (latest && verdict != FYAI_EVCORE_DROP) {
+		fyai_waitq_supersede(core->ops->session(core)->waitq,
+				     ev_name(core), kind_name, latest);
+		if (!core->credits) {
+			if (core->ops->overflow && core->ops->overflow(core))
+				return;
+			evcore_reject(core, gb, params, fy_sequence(gb,
+				"no credit: wait for an acknowledgement"));
+			return;
+		}
 	}
 	if (verdict == FYAI_EVCORE_DECIDE) {
 		fyai_evcore_remember(core, id);

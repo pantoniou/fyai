@@ -172,6 +172,12 @@ struct fyai_event_delivery {
 	 */
 	long long event_time;
 	void (*expire)(void *data);
+	/*
+	 * The kind of the event, and the call for when a newer event of the
+	 * kind takes its place while it waits (fyai_waitq_supersede).
+	 */
+	const char *kind;
+	void (*supersede)(void *data);
 	const char *seen_source;
 	const char *seen_id;
 	/* Source resume cursor persisted atomically with the consuming turn. */
@@ -184,6 +190,13 @@ struct fyai_event_delivery {
 int fyai_event_inject_delivered(struct fyai_waitq *q, char *text,
 				fyai_event_ack_fn ack, void *data,
 				const struct fyai_event_delivery *d);
+/*
+ * Drop the oldest queued events of @source and @kind that no turn has taken,
+ * until fewer than @keep wait: each calls its supersede hook (else its ack
+ * with false). Returns how many went.
+ */
+int fyai_waitq_supersede(struct fyai_waitq *q, const char *source,
+			 const char *kind, unsigned int keep);
 /* The turn that took the delivered events is published: acknowledge them. */
 void fyai_waitq_published(struct fyai_waitq *q);
 /* Agent input keeps its sender separate from model-visible text. */

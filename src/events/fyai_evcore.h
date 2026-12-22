@@ -256,5 +256,7 @@ void fyai_evcore_tell_handled(struct fyai_evcore *core,
  * max_age. Notifies the source, returns its credit, and frees @data.
  */
 void fyai_evcore_ack_expired(void *data);
+/* Likewise for an event that a newer event of its kind replaced. */
+void fyai_evcore_ack_superseded(void *data);
 
 #endif /* FYAI_EVCORE_H */

@@ -2963,6 +2963,29 @@ properties:
                 model at once. The server is asked for no more than this
                 (maxEvents); when the window is full fyai pauses the
                 streams and goes on from its cursor once half of it is free.
+            event_policy:
+              type: object
+              description: >-
+                Settings of the event kinds of this server, by kind name,
+                that win over what the server hints in the kind. A kind that
+                is only worth its latest event (frames of a camera, a sensor
+                reading) takes `overflow: latest`: a new event replaces the
+                events of the kind that still wait for a turn, which are
+                dropped as superseded and never fill the window. `depth`
+                (default 1) is how many of them may wait. `overflow: queue`
+                is the default: every event waits its turn.
+              additionalProperties:
+                type: object
+                properties:
+                  overflow:
+                    x-fyai-model: read
+                    type: string
+                    enum: [queue, latest]
+                  depth:
+                    x-fyai-model: read
+                    type: integer
+                    minimum: 1
+                    maximum: 64
             attach:
               type: boolean
               default: false

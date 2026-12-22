@@ -68,6 +68,8 @@ struct fyai_pending_event {
 	long long received, stale, max_age;
 	long long event_time;	/* the time the source gave it; 0 unknown */
 	void (*expire)(void *data);
+	void (*supersede)(void *data);
+	char *kind;
 	bool expired;
 	char *seen_source, *seen_id, *seen_cursor;
 };
@@ -152,6 +154,12 @@ static int fyai_event_inject_queue(struct fyai_waitq *q, char *text,
 		fyai_diag_check(q->diag, ev->lane, err_event,
 				 "could not copy the lane of an event");
 	}
+	if (d && d->kind) {
+		ev->kind = strdup(d->kind);
+		ev->supersede = d->supersede;
+		fyai_diag_check(q->diag, ev->kind, err_event,
+				"could not copy the kind of an event");
+	}
 	if (d && d->seen_source && d->seen_id) {
 		ev->seen_source = strdup(d->seen_source);
 		ev->seen_id = strdup(d->seen_id);
@@ -178,6 +186,7 @@ static int fyai_event_inject_queue(struct fyai_waitq *q, char *text,
 	return 0;
 
 err_event:
+	free(ev->kind);
 	free(ev->from);
 	free(ev->message_id);
 	free(ev->reply_to);
@@ -285,6 +294,7 @@ static void fyai_pending_event_free(struct fyai_pending_event *ev)
 	free(ev->reply_to);
 	free(ev->owner);
 	free(ev->lane);
+	free(ev->kind);
 	free(ev->seen_source);
 	free(ev->seen_id);
 	free(ev->seen_cursor);
@@ -757,6 +767,53 @@ static void fyai_pending_event_expire(struct fyai_waitq *q,
 	ev->expired = true;
 	ev->waiter = true;
 	fyai_pending_event_delivered(q, ev);
+}
+
+int fyai_waitq_supersede(struct fyai_waitq *q, const char *source,
+			 const char *kind, unsigned int keep)
+{
+	struct fyai_pending_event **link, *ev, **oldest;
+	unsigned int n;
+	int gone = 0;
+
+	if (!q || !source || !kind)
+		return 0;
+	for (;;) {
+		n = 0;
+		oldest = NULL;
+		for (link = &q->events; (ev = *link); link = &ev->next) {
+			if (waitq_event_fixed(ev) || !ev->kind ||
+			    !ev->seen_source || strcmp(ev->seen_source, source) ||
+			    strcmp(ev->kind, kind))
+				continue;
+			if (!oldest)
+				oldest = link;
+			n++;
+		}
+		if (!oldest || n < keep || !keep)
+			return gone;
+		ev = *oldest;
+		*oldest = ev->next;
+		if (!ev->next)
+			q->events_tail = oldest;
+		fyai_diag_tracef("event", "superseded '%s' of '%s'",
+				 ev->seen_id ? ev->seen_id : "?", source);
+		if (ev->ack) {
+			if (ev->supersede)
+				ev->supersede(ev->ack_data);
+			else
+				ev->ack(ev->ack_data, false);
+			ev->ack = NULL;
+		}
+		gone++;
+		if (ev->lane) {
+			/* Fence the lane so the event is not replayed. */
+			ev->expired = true;
+			ev->waiter = true;
+			fyai_pending_event_delivered(q, ev);
+		} else
+			fyai_pending_event_free(ev);
+	}
 }
 
 /*

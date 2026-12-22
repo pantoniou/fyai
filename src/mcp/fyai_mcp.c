@@ -198,6 +198,7 @@ struct fyai_mcp_ctx {
 	bool tools_list_changed;	/* the server declared tools.listChanged */
 	struct jsonrpc_request *listen_req;	/* modern subscriptions/listen */
 	fy_generic event_relist_kinds;
+	fy_generic event_policy;	/* per kind settings of the user */
 	/*
 	 * Raw tool definitions returned by the server, prior to binding event
 	 * kind actions.
@@ -1707,9 +1708,11 @@ static void mcp_events_negotiated(struct fyai_mcp_ctx *mcp)
  * is the schema; the fyai members of _meta (principal, conversation,
  * actions, render, durable, stale, max_age) are the rest of the kind.
  */
-static fy_generic mcp_event_type_kind(struct fyai_mcp *mc, fy_generic type)
+static fy_generic mcp_event_type_kind(struct fyai_mcp *mc, fy_generic type,
+				      fy_generic policy)
 {
-	fy_generic kind, extra, key, value;
+	fy_generic kind, extra, key, value, mine;
+	fy_generic gname = fy_get(type, "name", fy_invalid);
 	fy_generic schema = fy_get(type, "payloadSchema", fy_invalid);
 
 	kind = fy_mapping(mc->arena->gb, "name", fy_get(type, "name", ""),
@@ -1721,6 +1724,12 @@ static fy_generic mcp_event_type_kind(struct fyai_mcp *mc, fy_generic type)
 		       MCP_META_KIND, fy_invalid);
 	if (fy_is_mapping(extra))
 		fy_foreach_key_value(key, value, extra)
+			kind = fy_assoc(mc->arena->gb, kind, key, value);
+	/* What the user set for the kind wins over what the server hints. */
+	mine = fy_is_string(gname) ? fy_get(policy, fy_castp(&gname, ""),
+					    fy_invalid) : fy_invalid;
+	if (fy_is_mapping(mine))
+		fy_foreach_key_value(key, value, mine)
 			kind = fy_assoc(mc->arena->gb, kind, key, value);
 	return kind;
 }
@@ -1737,7 +1746,7 @@ static fy_generic mcp_events_collect(struct fyai_mcp_ctx *mcp,
 		/* A short string lives in its generic: keep it in scope. */
 		gname = fy_get(kind, "name", fy_invalid);
 		name = fy_is_string(gname) ? fy_castp(&gname, "") : "";
-		kind = mcp_event_type_kind(mc, kind);
+		kind = mcp_event_type_kind(mc, kind, mcp->event_policy);
 		schema = fy_get(kind, "schema", fy_invalid);
 		if (!fyai_evcore_word_valid(name, FYAI_EVCORE_KIND_MAX,
 					    "-_.") ||
@@ -2574,10 +2583,13 @@ static void mcp_ev_handled(struct fyai_evcore *core,
 			   long long credits, const char *how)
 {
 	bool expired = !strcmp(how, "expired");
+	bool superseded = !strcmp(how, "superseded");
 
 	(void)credits;
-	mcp_delivery_outcome(mcp_of_core(core), gb, id, expired ? "dropped" :
-			     how, NULL, NULL, expired ? "expired" : NULL);
+	mcp_delivery_outcome(mcp_of_core(core), gb, id,
+			     expired || superseded ? "dropped" : how, NULL,
+			     NULL, expired ? "expired" :
+			     superseded ? "superseded" : NULL);
 	mcp_ev_window_reopen(mcp_of_core(core));
 }
 
@@ -5340,6 +5352,8 @@ static int mcp_create_server(struct fyai_mcp *mc, const char *server_name,
 	window = fy_get(config, "event_window", (long long)FYAI_EVCORE_CREDITS);
 	mcp->ev.window = window < 2 ? FYAI_EVCORE_CREDITS : (unsigned int)window;
 	mcp->ev.credits = mcp->ev.window;
+	mcp->event_policy = fy_gb_internalize(mc->cfg->gb,
+		fy_get(config, "event_policy", fy_map_empty));
 	hb = fy_get(config, "heartbeat", 0LL);
 	mcp->heartbeat_s = hb > 0 ? hb : 0;
 	mcp->by_model = fy_get(config, "_fyai_by_model", false);
@@ -7639,6 +7653,7 @@ int fyai_mcp_attach(struct fyai_mcp *mc, const char *name,
 	mcp->tools_old = fy_invalid;
 	mcp->tools_raw_old = fy_invalid;
 	mcp->spawn_config = fy_invalid;
+	mcp->event_policy = fy_invalid;
 	mcp->roots = fy_invalid;
 	mcp->state = MCP_SRV_CONNECTING;
 	mcp->pid = -1;
