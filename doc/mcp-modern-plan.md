@@ -1425,3 +1425,9 @@ built: the key carries the subscription.
 - **Legacy HTTP cancel.** `jsonrpc_conn_cancel_post()` makes the abort of a
   transfer follow with a POST of `notifications/cancelled`, after the abort,
   not before. The modern era only closes the connection.
+- **`elicitation/complete`.** After `accept` the legacy call has nothing to
+  wait for: the server holds the answer of the call itself, and the
+  notification is ignored.
+- **`-32042`.** The pages are asked in one round with the machinery of MRTR
+  (`url_retry`); the call goes again once, with the same arguments and no
+  `inputResponses`. One page that is declined fails the call.

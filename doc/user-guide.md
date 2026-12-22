@@ -2104,7 +2104,9 @@ decisions as such a server; `cursor_file` is gone. An attached source sets
 
 A tool call that a modern server answers with `input_required` (a request for
 the roots or a form) is answered and sent again; `mcp/mrtr_rounds` (default 8)
-limits the rounds, and the call then fails with a tool error. Over legacy HTTP, a cancel also POSTs `notifications/cancelled`.
+limits the rounds, and the call then fails with a tool error. A legacy server's
+`-32042` (a page to open first) asks for the consent to open it and sends the
+call again once. Over legacy HTTP, a cancel also POSTs `notifications/cancelled`.
 
 - `roots`: the paths sent to `roots/list` (default: the working directory).
 - Elicitation: a server may ask the user for a form or open a URL, with
