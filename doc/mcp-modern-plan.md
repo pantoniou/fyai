@@ -1392,6 +1392,10 @@ Built, except as listed in the deviation sections (real credits on
 `events/stream`, the `events` mapping with the `kinds` merge, the channels
 adapter, CIMD). MCP skills are the next work and are not part of this plan.
 
+Verified at the end of the batch: the full suite passes in the normal build
+(1595 cases, 3 skipped for missing tools) and in the ASAN build; a PTY case
+of the completion popup flaked once under load and passed on three reruns.
+
 ### Deviations of the events settings
 
 `events` stays a boolean. The window and the heartbeat are the flat keys
