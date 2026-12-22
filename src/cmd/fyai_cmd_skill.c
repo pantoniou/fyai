@@ -25,6 +25,7 @@
 #include "fyai_config.h"
 #include "fyai_event.h"
 #include "fyai_sink.h"
+#include "fyai_mcp_skills.h"
 #include "fyai_skill.h"
 #include "fyai_ui.h"
 #include "utils.h"
@@ -233,7 +234,13 @@ int fyai_cmd_skill_import(struct fyai_cmd_call *call, fy_generic *result)
 						as ? as : path, into));
 		return 0;
 	}
-	if (fyai_skill_import(fyai_cmd_call_ctx(call), call->gb, path,
+	if (!strncmp(path, "mcp:", 4)) {
+		if (fyai_mcp_skill_import(fyai_cmd_call_ctx(call), call->gb,
+					  path + 4,
+					  fyai_cmd_arg_bool(call, "force"),
+					  &names))
+			return -1;
+	} else if (fyai_skill_import(fyai_cmd_call_ctx(call), call->gb, path,
 			      fyai_cmd_arg_bool(call, "force"), &names))
 		return -1;
 	*result = fy_mapping(call->gb, "path", path,

@@ -78,6 +78,7 @@
 #include "fyai_remote.h"
 #include "fyai_source_listen.h"
 #include "fyai_skill.h"
+#include "fyai_mcp_skills.h"
 #include "fyai_settings.h"
 #include "fyai_app.h"
 #include "fyai_fleet_watch.h"
@@ -1689,6 +1690,7 @@ static int fyai_turn_run_submit_model(struct fyai_turn_run *run)
 	if (fy_is_valid(run->turn))
 		run->settled = run->turn;
 	fyai_turn_run_checkpoint(run);
+	fyai_mcp_skills_round(ctx);
 	/* The calls of a tools-only turn have run: it ends here. */
 	if (run->tools_only) {
 		fyai_turn_run_finish(run, run->turn, true);
@@ -2933,6 +2935,7 @@ int fyai_request_state_apply(struct fyai_ctx *ctx)
 	const char *session_header;
 	const char *name;
 	int rc;
+	const struct fyai_tool_def *def;
 
 	if (!ctx->link->curl)
 		return 0;
@@ -3036,8 +3039,8 @@ int fyai_request_state_apply(struct fyai_ctx *ctx)
 			fy_foreach(tool, native) {
 				fn = fy_get(tool, "function");
 				name = fy_get(fn, "name", "");
-				if (strcmp(name, "tool_search") &&
-				    strcmp(name, "mcp_resource"))
+				def = fyai_tool_find(name);
+				if (!def || !(def->flags & FYAI_TOOL_WITH_MCP))
 					continue;
 				ctx->tools = fy_append(ctx->arena->gb, ctx->tools,
 						fyai_grammar_tool_def(ctx, tool));

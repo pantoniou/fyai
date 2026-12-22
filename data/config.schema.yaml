@@ -2877,55 +2877,115 @@ properties:
           type: object
           description: Configure one named MCP server.
           properties:
+            skills:
+              x-fyai-model: read
+              description: >-
+                The skills that the server serves (the extension
+                io.modelcontextprotocol/skills). false takes none. A mapping
+                sets how they are approved and what overrides their front
+                matter. See doc/skills.md.
+              anyOf:
+                - type: boolean
+                - type: object
+                  additionalProperties: false
+                  properties:
+                    approval:
+                      x-fyai-model: read
+                      type: string
+                      enum: [ask, allow, deny]
+                      description: >-
+                        ask, the default, asks the person before a skill
+                        loads. allow loads every skill of the server. deny
+                        loads none.
+                    dynamic:
+                      x-fyai-model: read
+                      type: boolean
+                      description: >-
+                        false leaves out the skills that have no digests.
+                    overrides:
+                      x-fyai-model: read
+                      type: object
+                      description: Settings for one skill, by its name.
+                      additionalProperties:
+                        type: object
+                        additionalProperties: false
+                        properties:
+                          enabled: {x-fyai-model: read, type: boolean, description: "false leaves the skill out."}
+                          approval: {x-fyai-model: read, type: string, enum: [ask, allow, deny], description: "As skills/approval, for this skill."}
+                          context: {x-fyai-model: read, type: string, enum: [inline, fork], description: "Run it in the conversation or as a sub-agent."}
+                          agent: {x-fyai-model: read, type: string, description: "The persona of a forked skill."}
+                          model: {x-fyai-model: read, type: string, description: "The model of a forked skill."}
+                          allowed-tools:
+                            x-fyai-model: read
+                            description: The tools of a forked skill.
+                            anyOf:
+                              - type: string
+                              - type: array
+                                items: {type: string}
+                          isolated: {x-fyai-model: read, type: boolean, description: "Run a forked skill in a private view."}
+                          background: {x-fyai-model: read, type: boolean, description: "Start a forked skill without holding the turn."}
+                          timeout: {x-fyai-model: read, type: integer, minimum: 0, description: "The time limit of a forked skill, in milliseconds."}
+                          disable-model-invocation: {x-fyai-model: read, type: boolean, description: "true hides the skill from the model."}
+                          user-invocable: {x-fyai-model: read, type: boolean, description: "false keeps /SERVER:NAME from running it."}
             endpoint:
               type: string
               description: Set this MCP server's endpoint URL.
             enabled:
+              x-fyai-model: read
               type: boolean
               default: true
               description: Set false to keep the entry and not connect to it.
             command:
+              x-fyai-model: read
               type: string
               description: >-
                 Run this program as a stdio server. It selects the stdio
                 transport unless transport says otherwise.
             args:
+              x-fyai-model: read
               type: array
               items: {type: string}
               description: Give these arguments to command.
             env:
+              x-fyai-model: read
               type: object
               additionalProperties: {type: string}
               description: >-
                 Set these environment variables for command. A value is
                 text; fyai does not read a secret from it.
             cwd:
+              x-fyai-model: read
               type: string
               description: Run command in this directory.
             transport:
+              x-fyai-model: read
               type: string
               enum: [stdio, streamable-http, http]
               description: >-
                 Select the transport. The default is stdio when command is
                 set, else streamable-http.
             timeout:
+              x-fyai-model: read
               type: integer
               minimum: 0
               description: >-
                 Seconds to wait for one request to this server. The default
                 is mcp/timeout.
             protocol:
+              x-fyai-model: read
               type: string
               enum: [auto, modern, legacy]
               description: >-
                 Select the protocol era of this server, in place of
                 mcp/protocol.
             protocol_version:
+              x-fyai-model: read
               type: string
               description: >-
                 Ask this server for this protocol version, in place of
                 mcp/protocol_version.
             tasks:
+              x-fyai-model: read
               type: boolean
               default: true
               description: >-

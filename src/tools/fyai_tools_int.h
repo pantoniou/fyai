@@ -264,6 +264,7 @@ struct fyai_tool_group_entry {
 	struct fyai_waiter *waiter;	/* a wait for an event of this group */
 	struct fyai_ask_call *ask;	/* an ask_user that the page answers */
 	struct fyai_decide_call *decide;	/* a decider, as a child */
+	struct fyai_mcp_skill_op *skill;	/* a load of a server skill */
 	enum fyai_tool_group_state state;
 	bool parallel;
 	bool result_ok;

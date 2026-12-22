@@ -4252,6 +4252,9 @@ commands:
           A skills directory gives a skill per SKILL.md, and a commands
           directory a skill per Markdown file. The first source of a name
           wins. A file that cannot be read is skipped with a warning.
+
+          PATH `mcp:SERVER:NAME` stores the skill NAME of a connected MCP
+          server as a skill of the branch.
         handler: skill_import
         render:
           message: "skill: imported {names}"
@@ -4267,7 +4270,7 @@ commands:
             path:
               type: string
               minLength: 1
-              description: the SKILL.md or the directory
+              description: the SKILL.md or the directory, or mcp:SERVER:NAME
               x-fyai-positional: 0
               x-fyai-meta: PATH
               x-fyai-complete: file

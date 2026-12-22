@@ -491,6 +491,20 @@ struct fyai_mcp_call_request *
 fyai_mcp_call_submit(struct fyai_mcp *mc, const char *name,
 		     fy_generic args, fyai_mcp_call_complete_fn complete,
 		     void *userdata);
+/*
+ * A request of the skills extension to @server, answered with the result as
+ * it is, at most @max bytes of JSON. @method must be a string that stays.
+ */
+struct fyai_mcp_call_request *
+fyai_mcp_request_submit(struct fyai_mcp *mc, const char *server,
+			const char *method, fy_generic params, size_t max,
+			fyai_mcp_call_complete_fn complete, void *userdata);
+/*
+ * {server, config, directory_read, entries} of each ready server that has
+ * skills, built in @gb.
+ */
+fy_generic fyai_mcp_skill_servers(struct fyai_mcp *mc,
+				  struct fy_generic_builder *gb);
 struct fyai_mcp_call_request *
 fyai_mcp_resource_submit(struct fyai_mcp *mc, fy_generic args,
 			 fyai_mcp_call_complete_fn complete, void *userdata);

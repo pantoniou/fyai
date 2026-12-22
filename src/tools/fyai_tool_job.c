@@ -57,6 +57,7 @@
 #include "fyai_todo.h"
 #include "fyai_home.h"
 #include "fyai_tools.h"
+#include "fyai_mcp_skills.h"
 #include "fyai_tools_int.h"
 #include "fyai_orphan.h"
 #include "fyai_view.h"
@@ -2198,6 +2199,46 @@ static void fyai_tool_job_group_waiter_done(void *userdata)
 	fyai_tool_job_group_service(userdata);
 }
 
+/*
+ * Start the load of a skill of an MCP server, or an mcp_resource read that a
+ * skill in the context makes the person allow. Both can wait for the person,
+ * so they run beside the loop. False when the call is neither.
+ */
+static bool fyai_tool_group_skill_start(struct fyai_tool_job_group *group,
+					struct fyai_tool_group_entry *entry,
+					const char *name, fy_generic call)
+{
+	struct fyai_ctx *ctx = fyai_tool_job_group_ctx(group);
+	const struct fyai_tool_def *def;
+	fy_generic args;
+
+	def = fyai_tool_find(name);
+	if (!def || !def->start)
+		return false;
+	args = fyai_tool_call_args(ctx, call);
+	if (!fy_is_mapping(args) || !fyai_skill_tool_allowed(ctx, name) ||
+	    !def->waits(ctx, args))
+		return false;
+	entry->skill = def->start(ctx, args, fyai_tool_job_group_waiter_done,
+				  group);
+	/* A gated read that cannot start must not run ungated. */
+	if (!entry->skill) {
+		fyai_tool_group_entry_store(group, entry, fy_value(
+			ctx->transient->gb, "tool error: MCP call failed"));
+		group->parked++;
+		return true;
+	}
+	entry->state = FYAITGS_RUNNING;
+	group->active++;
+	/* It can end at once: nothing else parks it. */
+	if (fyai_mcp_skill_op_done(entry->skill)) {
+		entry->state = FYAITGS_PARKED;
+		group->active--;
+		group->parked++;
+	}
+	return true;
+}
+
 static void fyai_tool_job_group_dispatch(struct fyai_tool_job_group *group)
 {
 	struct fyai_tool_group_entry *entry;
@@ -2212,6 +2253,9 @@ static void fyai_tool_job_group_dispatch(struct fyai_tool_job_group *group)
 		entry = &group->entries[group->next++];
 		call = entry->call;
 		name = fyai_tool_call_name(fyai_tool_job_group_ctx(group), call);
+		if (name && fyai_tool_group_skill_start(group, entry, name,
+							call))
+			continue;
 		if (name && (fyai_mcp_tool_name(name) ||
 			     !strcmp(name, "mcp_resource"))) {
 			args = fyai_tool_call_args(fyai_tool_job_group_ctx(group), call);
@@ -2377,6 +2421,14 @@ void fyai_tool_job_group_service(struct fyai_tool_job_group *group)
 			group->parked++;
 			continue;
 		}
+		if (entry->skill) {
+			if (!fyai_mcp_skill_op_done(entry->skill))
+				continue;
+			entry->state = FYAITGS_PARKED;
+			group->active--;
+			group->parked++;
+			continue;
+		}
 		if (entry->decide) {
 			if (!fyai_decide_call_done(entry->decide))
 				continue;
@@ -2466,6 +2518,13 @@ void fyai_tool_job_group_cancel(struct fyai_tool_job_group *group)
 			entry->state = FYAITGS_PARKED;
 			group->active--;
 			group->parked++;
+		} else if (entry->state == FYAITGS_RUNNING && entry->skill) {
+			/* Its question and requests go with the operation. */
+			fyai_mcp_skill_op_destroy(entry->skill);
+			entry->skill = NULL;
+			entry->state = FYAITGS_PARKED;
+			group->active--;
+			group->parked++;
 		} else if (entry->state == FYAITGS_RUNNING && entry->ask) {
 			/* The model gets the declined result; it ends here. */
 			fyai_ask_call_cancel(entry->ask);
@@ -2539,6 +2598,11 @@ int fyai_tool_job_group_collect(struct fyai_tool_job_group *group,
 		*okp = entry->result_ok;
 		fyai_ask_call_destroy(entry->ask);
 		entry->ask = NULL;
+	} else if (entry->skill) {
+		*result = fy_gb_internalize(fyai_tool_job_group_ctx(group)->transient->gb,
+			fyai_mcp_skill_op_result(entry->skill, okp));
+		fyai_mcp_skill_op_destroy(entry->skill);
+		entry->skill = NULL;
 	} else if (entry->mcp_request) {
 		*result = fyai_mcp_call_collect(entry->mcp_request, okp);
 		fyai_mcp_call_destroy(entry->mcp_request);
@@ -2577,6 +2641,7 @@ void fyai_tool_job_group_destroy(struct fyai_tool_job_group *group)
 		fyai_mcp_call_destroy(entry->mcp_request);
 		fyai_waiter_destroy(entry->waiter);
 		fyai_ask_call_destroy(entry->ask);
+		fyai_mcp_skill_op_destroy(entry->skill);
 		fyai_decide_call_destroy(entry->decide);
 	}
 	free(group->entries);

@@ -69,6 +69,17 @@ typedef char *(*fyai_tool_label_fn)(fy_generic args);
 typedef void (*fyai_tool_meter_fn)(fy_generic args, const char *result,
 				   struct fyai_tool_meter *m);
 
+struct fyai_mcp_skill_op;
+
+/*
+ * Whether a call waits for the person or a server, so that it runs beside the
+ * loop of the parent through fyai_tool_def.start.
+ */
+typedef bool (*fyai_tool_waits_fn)(struct fyai_ctx *ctx, fy_generic args);
+/* Start such a call; @done runs when it ends. NULL on failure. */
+typedef struct fyai_mcp_skill_op *(*fyai_tool_start_fn)(struct fyai_ctx *ctx,
+		fy_generic args, void (*done)(void *userdata), void *userdata);
+
 /* Ordering classes of fyai_tool_def.effect. */
 enum {
 	FYAI_TOOL_EFFECT_NONE,		/* reads nothing that others write */
@@ -108,6 +119,8 @@ enum {
 	 * rows, live and in the transcript.
 	 */
 	FYAI_TOOL_COMMAND_BODY	= 1 << 9,
+	/* Offered also to a run that has MCP and no other tools. */
+	FYAI_TOOL_WITH_MCP	= 1 << 10,
 };
 
 /*
@@ -128,6 +141,9 @@ struct fyai_tool_def {
 	fyai_tool_describe_fn describe;
 	/* When set, a call can run as the call of another tool. */
 	fyai_tool_expand_fn expand;
+	/* When set, a call that this accepts is run by `start`. */
+	fyai_tool_waits_fn waits;
+	fyai_tool_start_fn start;
 	/* When set, formats the title row for a running or streaming call. */
 	fyai_tool_label_fn label;
 	/* When set, the head row of a call shows a meter. */

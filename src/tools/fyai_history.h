@@ -56,4 +56,13 @@ int fyai_history_read(struct fyai_ctx *ctx, struct fy_generic_builder *gb,
 		      const char *branch, long long index,
 		      fy_generic *resultp);
 
+typedef bool (*fyai_history_match_fn)(const char *text, void *userdata);
+
+/*
+ * Whether @match accepts the text of a turn that is in the context: a turn
+ * of the branch since its latest compaction.
+ */
+bool fyai_history_context_find(struct fyai_ctx *ctx,
+			       fyai_history_match_fn match, void *userdata);
+
 #endif

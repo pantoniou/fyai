@@ -31,6 +31,7 @@
 #include "fyai_config.h"
 #include "fyai_diag.h"
 #include "fyai_schema.h"
+#include "fyai_mcp_skills.h"
 #include "fyai_skill.h"
 #include "fyai_storage.h"
 #include "fyai_tool_registry.h"
@@ -229,6 +230,14 @@ static const char *skill_fence_end(const char *p)
 	return NULL;
 }
 
+bool fyai_skill_frontmatter_valid(struct fy_generic_builder *gb, fy_generic fm)
+{
+	fy_generic schema = skill_schema();
+
+	return fy_is_valid(schema) &&
+	       fyai_schema_valid(fyai_schema_validate(gb, schema, fm));
+}
+
 fy_generic fyai_skill_parse(struct fy_generic_builder *gb, const char *text,
 			    const char *dirname, char *why, size_t why_size)
 {
@@ -307,7 +316,6 @@ fy_generic fyai_skill_parse(struct fy_generic_builder *gb, const char *text,
 
 /* ---- import -------------------------------------------------------------- */
 
-static bool skill_rel_path_ok(const char *rel);
 
 /* The state of one import: the skills read so far and their names. */
 struct skill_import {
@@ -1024,6 +1032,23 @@ err:
 	return -1;
 }
 
+/* @skills without the approvals of the server skill @name, or fy_invalid. */
+static fy_generic skill_revoke(struct fy_generic_builder *gb,
+			       fy_generic skills, const char *name)
+{
+	fy_generic out = skills, key, record;
+	bool found = false;
+
+	fy_foreach_key_value(key, record, skills) {
+		if (!strchr(fy_castp(&key, ""), ':') ||
+		    strcmp(fy_get(record, "name", ""), name))
+			continue;
+		out = fy_disassoc(gb, out, key);
+		found = true;
+	}
+	return found ? out : fy_invalid;
+}
+
 int fyai_skill_remove(struct fyai_ctx *ctx, fy_generic names)
 {
 	struct fy_generic_builder *gb = fyai_ctx_transient_gb(ctx);
@@ -1033,6 +1058,13 @@ int fyai_skill_remove(struct fyai_ctx *ctx, fy_generic names)
 	skills = fyai_skills(ctx);
 	fy_foreach(item, names) {
 		name = fy_castp(&item, "");
+		if (fyai_mcp_skill_name(name)) {
+			skills = skill_revoke(gb, skills, name);
+			fyai_error_check(ctx, fy_is_valid(skills), err,
+					 "no approval of '%s' on branch '%s'",
+					 name, fyai_ctx_branch(ctx));
+			continue;
+		}
 		fyai_error_check(ctx, fy_is_valid(fyai_skill_get(ctx, name)),
 				 err, "no skill '%s' on branch '%s'",
 				 name, fyai_ctx_branch(ctx));
@@ -1043,6 +1075,22 @@ int fyai_skill_remove(struct fyai_ctx *ctx, fy_generic names)
 	return skill_publish(ctx, fy_is_mapping(skills) ? skills :
 			     fy_map_empty);
 
+err:
+	return -1;
+}
+
+int fyai_skill_record_set(struct fyai_ctx *ctx, const char *key,
+			  fy_generic record)
+{
+	struct fy_generic_builder *gb = fyai_ctx_transient_gb(ctx);
+	fy_generic skills;
+
+	skills = fyai_skills(ctx);
+	skills = fy_assoc(gb, fy_is_mapping(skills) ? skills : fy_map_empty,
+			  fy_value(gb, key), record);
+	fyai_error_check(ctx, fy_is_mapping(skills), err,
+			 "cannot keep '%s'", key);
+	return skill_publish(ctx, skills);
 err:
 	return -1;
 }
@@ -1067,7 +1115,7 @@ int fyai_skill_update(struct fyai_ctx *ctx, const char *name,
 	fyai_error_check(ctx, len <= FYAI_SKILL_TEXT_MAX, err,
 			 "the text is more than %d bytes", FYAI_SKILL_TEXT_MAX);
 	if (file) {
-		fyai_error_check(ctx, skill_rel_path_ok(file), err,
+		fyai_error_check(ctx, fyai_skill_rel_path_ok(file), err,
 				 "'%s' is not a relative path under the skill",
 				 file);
 		fyai_error_check(ctx, !data_is_binary(text, len), err,
@@ -1157,8 +1205,10 @@ static const char **skill_names_sorted(struct fyai_ctx *ctx, size_t *countp)
 		return NULL;
 	}
 	n = 0;
+	/* A key with ':' is the approval of a skill of an MCP server. */
 	fy_foreach(key, skills)
-		names[n++] = key;
+		if (!strchr(key, ':'))
+			names[n++] = key;
 	qsort(names, n, sizeof(*names), skill_name_cmp);
 	*countp = n;
 	return names;
@@ -1302,7 +1352,7 @@ static int skill_write_new(struct fyai_ctx *ctx, const char *path,
 }
 
 /* Whether @rel stays under its directory: relative, with no ".." part. */
-static bool skill_rel_path_ok(const char *rel)
+bool fyai_skill_rel_path_ok(const char *rel)
 {
 	const char *p;
 
@@ -1368,7 +1418,7 @@ int fyai_skill_export_file(struct fyai_ctx *ctx, const char *name,
 		      fy_invalid);
 	fyai_error_check(ctx, fy_is_string(text), err,
 			 "skill '%s' has no file '%s'", name, rel);
-	fyai_error_check(ctx, skill_rel_path_ok(rel), err,
+	fyai_error_check(ctx, fyai_skill_rel_path_ok(rel), err,
 			 "'%s' holds the path '%s', which leaves its directory",
 			 name, rel);
 	return skill_write_new(ctx, fy_sprintfa("%s/%s", dir, rel),
@@ -1402,7 +1452,7 @@ int fyai_skill_export(struct fyai_ctx *ctx, const char *name, const char *dir)
 	files = fy_get(skill, "files", fy_map_empty);
 	fy_foreach_key_value(key, val, files) {
 		rel = fy_castp(&key, "");
-		fyai_error_check(ctx, skill_rel_path_ok(rel), err,
+		fyai_error_check(ctx, fyai_skill_rel_path_ok(rel), err,
 				 "'%s' holds the path '%s', which leaves "
 				 "its directory", name, rel);
 		if (skill_write_new(ctx, fy_sprintfa("%s/%s", dir, rel),
@@ -1444,6 +1494,8 @@ static int skill_tree_remove(const char *path)
 	return nftw(path, skill_tree_remove_one, 16, FTW_DEPTH | FTW_PHYS);
 }
 
+static int skill_root_open(struct fyai_ctx *ctx);
+
 void fyai_skill_dirs_release(struct fyai_ctx *ctx)
 {
 	if (!ctx)
@@ -1451,6 +1503,7 @@ void fyai_skill_dirs_release(struct fyai_ctx *ctx)
 	/* Cleanup cannot act on a failure: the tree is in a temporary place. */
 	if (ctx->skills->root)
 		(void)skill_tree_remove(ctx->skills->root);
+	fyai_mcp_skills_release(ctx);
 	fyai_skill_dirs_abandon(ctx);
 }
 
@@ -1468,6 +1521,11 @@ void fyai_skill_dirs_abandon(struct fyai_ctx *ctx)
 	}
 	free(ctx->skills->root);
 	ctx->skills->root = NULL;
+}
+
+const char *fyai_skill_root(struct fyai_ctx *ctx)
+{
+	return skill_root_open(ctx) ? NULL : ctx->skills->root;
 }
 
 /* Make the private directory of this invocation under $TMPDIR. */
@@ -1530,7 +1588,7 @@ static int skill_write_out(struct fyai_ctx *ctx, fy_generic skill,
 	fy_foreach_key_value(key, val, fy_is_mapping(files) ? files :
 			     fy_map_empty) {
 		rel = fy_castp(&key, "");
-		if (!skill_rel_path_ok(rel)) {
+		if (!fyai_skill_rel_path_ok(rel)) {
 			fyai_warning(ctx, "'%s' holds the path '%s', which "
 				     "leaves its directory", name, rel);
 			return -1;
@@ -1666,12 +1724,14 @@ err:
 	return fy_invalid;
 }
 
-fy_generic fyai_skill_expand(struct fyai_ctx *ctx, struct fy_generic_builder *gb,
-			     fy_generic skill, const char *args)
+fy_generic fyai_skill_expand_at(struct fyai_ctx *ctx,
+				struct fy_generic_builder *gb,
+				fy_generic skill, const char *args,
+				const char *dir)
 {
 	struct fyai_buf out = {0};
 	fy_generic body_v, fm, name_v, words, w;
-	const char *body, *p, *name, *dir;
+	const char *body, *p, *name;
 	bool named;
 	char *end;
 	long idx;
@@ -1686,8 +1746,6 @@ fy_generic fyai_skill_expand(struct fyai_ctx *ctx, struct fy_generic_builder *gb
 	words = skill_split_args(gb, args);
 	if (fy_is_invalid(words))
 		return fy_invalid;
-	/* The files are where the programs of the skill can open them. */
-	dir = skill_dir(ctx, skill);
 	named = false;
 	rc = 0;
 	for (p = body; *p && !rc; ) {
@@ -1746,6 +1804,14 @@ fy_generic fyai_skill_expand(struct fyai_ctx *ctx, struct fy_generic_builder *gb
 	return w;
 }
 
+fy_generic fyai_skill_expand(struct fyai_ctx *ctx, struct fy_generic_builder *gb,
+			     fy_generic skill, const char *args)
+{
+	/* The files are where the programs of the skill can open them. */
+	return fyai_skill_expand_at(ctx, gb, skill, args,
+				    skill_dir(ctx, skill));
+}
+
 /* The supporting files of @skill as "a, b", or "". In @gb. */
 static const char *skill_file_list(struct fy_generic_builder *gb,
 				   fy_generic skill)
@@ -1797,8 +1863,15 @@ static fy_generic skill_loaded_text(struct fyai_ctx *ctx,
 fy_generic fyai_skill_task(struct fyai_ctx *ctx, struct fy_generic_builder *gb,
 			   const char *name, const char *args)
 {
-	fy_generic skill;
+	fy_generic skill, text;
+	bool ok;
 
+	if (fyai_mcp_skill_name(name)) {
+		text = fyai_mcp_skill_run(ctx, gb, name, args, NULL, &ok);
+		fyai_error_check(ctx, ok, err, "%s",
+				 fy_castp(&text, "the skill cannot be loaded"));
+		return text;
+	}
 	skill = fyai_skill_get(ctx, name);
 	fyai_error_check(ctx, fy_is_valid(skill) && skill_model_invocable(skill),
 			 err, "no enabled skill '%s' on branch '%s'", name,
@@ -1810,6 +1883,7 @@ err:
 
 /* The line that runs a skill whose name a command takes: "/skill exec NAME ARGS". */
 #define SKILL_EXEC_PREFIX	"/skill exec"
+#define SKILL_MCP_NAME_MAX	256
 
 /*
  * The skill that @line runs, or fy_invalid: "/NAME ARGS", or
@@ -1853,11 +1927,40 @@ bool fyai_skill_exec_line(const char *line)
 	       (line[n] == ' ' || line[n] == '\t');
 }
 
+/*
+ * Whether @line runs a skill of an MCP server, "/SERVER:NAME ARGS" or
+ * "/skill exec SERVER:NAME ARGS", of a configured server.
+ */
+static bool skill_mcp_line(struct fyai_ctx *ctx, const char *line, char *name,
+			   size_t name_size, const char **argsp)
+{
+	const char *word;
+	size_t len;
+
+	if (!line || line[0] != '/' || !ctx->mcp)
+		return false;
+	word = fyai_skill_exec_line(line) ?
+		line + strlen(SKILL_EXEC_PREFIX) : line + 1;
+	word += strspn(word, " \t");
+	len = strcspn(word, " \t\n");
+	if (!len || len >= name_size)
+		return false;
+	memcpy(name, word, len);
+	name[len] = '\0';
+	if (!fyai_mcp_skill_name(name) || !fyai_mcp_has_server(ctx->mcp,
+			fy_sprintfa("%.*s", (int)strcspn(name, ":"), name)))
+		return false;
+	*argsp = word + len + strspn(word + len, " \t");
+	return true;
+}
+
 bool fyai_skill_user_line(struct fyai_ctx *ctx, const char *line)
 {
-	char name[FYAI_SKILL_NAME_MAX + 1];
+	char name[FYAI_SKILL_NAME_MAX + 1], mcp_name[SKILL_MCP_NAME_MAX];
 	const char *args;
 
+	if (skill_mcp_line(ctx, line, mcp_name, sizeof(mcp_name), &args))
+		return true;
 	return fy_is_valid(skill_of_line(ctx, line, name, sizeof(name), &args));
 }
 
@@ -1866,9 +1969,17 @@ fy_generic fyai_skill_user_message(struct fyai_ctx *ctx,
 				   const char *line)
 {
 	fy_generic skill, text;
-	char name[FYAI_SKILL_NAME_MAX + 1];
+	char name[FYAI_SKILL_NAME_MAX + 1], mcp_name[SKILL_MCP_NAME_MAX];
 	const char *args;
 
+	/* The model loads it: the load can need the person and the server. */
+	if (skill_mcp_line(ctx, line, mcp_name, sizeof(mcp_name), &args))
+		return fy_stringf(gb,
+			"The user ran the skill `%s`%s%s. Call the `skill` tool "
+			"with skill `%s`%s%s%s, then follow it.",
+			mcp_name, *args ? " with the arguments: " : "", args,
+			mcp_name, *args ? " and args `" : "", args,
+			*args ? "`" : "");
 	skill = skill_of_line(ctx, line, name, sizeof(name), &args);
 	if (fy_is_invalid(skill))
 		return fy_invalid;
@@ -1891,7 +2002,7 @@ fy_generic fyai_skill_user_message(struct fyai_ctx *ctx,
 fy_generic fyai_skill_user_names(struct fyai_ctx *ctx,
 				 struct fy_generic_builder *gb)
 {
-	fy_generic out, skill, fm;
+	fy_generic out, skill, fm, list;
 	const char **names;
 	size_t i, n;
 
@@ -1908,6 +2019,16 @@ fy_generic fyai_skill_user_names(struct fyai_ctx *ctx,
 			"hint", fy_get(fm, "argument-hint", "")));
 	}
 	free(names);
+	list = fyai_mcp_skill_catalog(ctx, gb);
+	fy_foreach(skill, list) {
+		fm = fy_get(skill, "frontmatter");
+		if (!fy_get(fm, "user-invocable", true))
+			continue;
+		out = fy_append(gb, out, fy_mapping(gb,
+			"name", fy_get(skill, "name"),
+			"description", fy_get(fm, "description", ""),
+			"hint", fy_get(fm, "argument-hint", "")));
+	}
 	return out;
 }
 
@@ -2071,6 +2192,12 @@ static fy_generic tool_skill(struct fyai_ctx *ctx, fy_generic args, bool *okp)
 	/* A name given as the user types it keeps its slash. */
 	if (*name == '/')
 		name++;
+	/* A tool group runs these beside the other calls; others wait here. */
+	if (fyai_mcp_skill_name(name))
+		return fyai_mcp_skill_run(ctx, gb, name,
+			fy_is_string(args_v) ? fy_castp(&args_v, "") : "",
+			fy_is_string(file_v) ? fy_castp(&file_v, "") : NULL,
+			okp);
 	skill = fyai_skill_get(ctx, name);
 	if (fy_is_invalid(skill) || !skill_model_invocable(skill))
 		return fy_stringf(gb, "tool error: no skill '%s'; the skills "
@@ -2138,7 +2265,7 @@ static fy_generic tool_describe_skill(struct fyai_ctx *ctx,
 				      fy_generic tool)
 {
 	struct fyai_buf list = {0};
-	fy_generic fn, skill, fm, desc, when, hint;
+	fy_generic fn, skill, fm, desc, when, hint, catalog;
 	const char **names;
 	size_t i, n;
 	int rc;
@@ -2163,6 +2290,19 @@ static fy_generic tool_describe_skill(struct fyai_ctx *ctx,
 			fy_is_string(when) ? fy_castp(&when, "") : ""));
 	}
 	free(names);
+	catalog = fyai_mcp_skill_catalog(ctx, gb);
+	fy_foreach(skill, catalog) {
+		fm = fy_get(skill, "frontmatter");
+		if (rc || fy_get(fm, "disable-model-invocation", false))
+			continue;
+		desc = fy_get(fm, "description", fy_invalid);
+		when = fy_get(fm, "when_to_use", fy_invalid);
+		rc = fyai_buf_appendf(&list,
+			"\n- `%s` (from the MCP server `%s`): %.1024s%s%.512s",
+			fy_get(skill, "name", ""), fy_get(skill, "server", ""),
+			fy_castp(&desc, ""), fy_is_string(when) ? " " : "",
+			fy_is_string(when) ? fy_castp(&when, "") : "");
+	}
 	if (rc || !list.data) {
 		free(list.data);
 		return rc ? tool : fy_invalid;
@@ -2192,6 +2332,15 @@ static unsigned int skill_call_tag(const char *call_id)
  * time limit of the skill. A run that cannot start a sub-agent keeps the
  * call, and the skill tool says why.
  */
+bool fyai_skill_can_fork(struct fyai_ctx *ctx)
+{
+	/* The sub-agent tools must be offered to this run. */
+	if (fyai_tool_has("agent", FYAI_TOOL_NOT_FOR_CHILD) &&
+	    ctx->cfg->agent_child && !ctx->astate->execution)
+		return false;
+	return fyai_skill_tool_allowed(ctx, "agent");
+}
+
 static bool tool_expand_skill(struct fyai_ctx *ctx, fy_generic args,
 			      const char *call_id, const char **namep,
 			      fy_generic *argsp)
@@ -2200,6 +2349,7 @@ static bool tool_expand_skill(struct fyai_ctx *ctx, fy_generic args,
 	fy_generic name_v, args_v, skill, fm, task, out, tools, v, extra;
 	const char *name;
 	char agent[SKILL_AGENT_NAME_MAX + 1];
+	char *p;
 
 	if (fy_is_valid(fy_get(args, "file", fy_invalid)))
 		return false;
@@ -2207,15 +2357,21 @@ static bool tool_expand_skill(struct fyai_ctx *ctx, fy_generic args,
 	name = fy_castp(&name_v, "");
 	if (*name == '/')
 		name++;
-	skill = fyai_skill_get(ctx, name);
-	if (fy_is_invalid(skill) || !skill_model_invocable(skill) ||
-	    !fyai_skill_forks(skill))
-		return false;
-	/* The sub-agent tools must be offered to this run. */
-	if (fyai_tool_has("agent", FYAI_TOOL_NOT_FOR_CHILD) &&
-	    ctx->cfg->agent_child && !ctx->astate->execution)
-		return false;
-	if (!fyai_skill_tool_allowed(ctx, "agent"))
+	if (fyai_mcp_skill_name(name)) {
+		/* Only the parent can ask; an unapproved one is loaded first. */
+		skill = fyai_mcp_skill_find(ctx, gb, name);
+		if (fy_is_invalid(skill) || !skill_model_invocable(skill) ||
+		    !fyai_skill_forks(skill) ||
+		    !fyai_mcp_skill_approved(ctx, skill) ||
+		    fyai_mcp_skill_held(ctx, skill))
+			return false;
+	} else {
+		skill = fyai_skill_get(ctx, name);
+		if (fy_is_invalid(skill) || !skill_model_invocable(skill) ||
+		    !fyai_skill_forks(skill))
+			return false;
+	}
+	if (!fyai_skill_can_fork(ctx))
 		return false;
 	fm = skill_frontmatter(skill);
 	args_v = fy_get(args, "args", fy_invalid);
@@ -2228,6 +2384,10 @@ static bool tool_expand_skill(struct fyai_ctx *ctx, fy_generic args,
 	snprintf(agent, sizeof(agent), "skill-%.*s-%06x",
 		 (int)(SKILL_AGENT_NAME_MAX - 13), name,
 		 skill_call_tag(call_id));
+	/* A name of a server skill holds characters an agent name cannot. */
+	for (p = agent; *p; p++)
+		if (*p == ':' || *p == '/')
+			*p = '-';
 	out = fy_mapping(gb,
 		"name", fy_value(gb, agent),
 		"description", fy_stringf(gb, "skill %s", name),
@@ -2263,9 +2423,41 @@ static bool tool_expand_skill(struct fyai_ctx *ctx, fy_generic args,
 	return true;
 }
 
+/* The skill that a call names, without the slash of a command. */
+static const char *skill_call_name(const fy_generic *skillp)
+{
+	const char *skill = fy_castp(skillp, "");
+
+	return *skill == '/' ? skill + 1 : skill;
+}
+
+/* A skill of an MCP server is read from it, after the person approved. */
+static bool skill_call_waits(struct fyai_ctx *ctx, fy_generic args)
+{
+	fy_generic skill = fy_get(args, "skill", fy_invalid);
+
+	(void)ctx;
+	return fyai_mcp_skill_name(skill_call_name(&skill));
+}
+
+static struct fyai_mcp_skill_op *
+skill_call_start(struct fyai_ctx *ctx, fy_generic args,
+		 void (*done)(void *userdata), void *userdata)
+{
+	fy_generic skill = fy_get(args, "skill", fy_invalid);
+	fy_generic args_v = fy_get(args, "args", fy_invalid);
+	fy_generic file_v = fy_get(args, "file", fy_invalid);
+
+	return fyai_mcp_skill_start(ctx, skill_call_name(&skill),
+		fy_is_string(args_v) ? fy_castp(&args_v, "") : "",
+		fy_is_string(file_v) ? fy_castp(&file_v, "") : NULL,
+		done, userdata);
+}
+
 const struct fyai_tool_def fyai_skill_defs[] = {
 	{ .name = "skill", .run = tool_skill, .head = tool_head_skill,
 	  .describe = tool_describe_skill, .expand = tool_expand_skill,
-	  .flags = FYAI_TOOL_PARENT },
+	  .waits = skill_call_waits, .start = skill_call_start,
+	  .flags = FYAI_TOOL_PARENT | FYAI_TOOL_WITH_MCP },
 };
 const size_t fyai_skill_defs_count = ARRAY_SIZE(fyai_skill_defs);

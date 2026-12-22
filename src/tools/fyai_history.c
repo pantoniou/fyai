@@ -343,6 +343,31 @@ static int history_search_branch(struct fy_generic_builder *gb,
 	return 0;
 }
 
+bool fyai_history_context_find(struct fyai_ctx *ctx,
+			       fyai_history_match_fn match, void *userdata)
+{
+	struct fy_generic_builder *gb = fyai_ctx_transient_gb(ctx);
+	struct history_chain c;
+	fy_generic head;
+	char *text;
+	size_t i;
+	bool ok, found = false;
+
+	history_chain_reset(&c);
+	head = history_head(ctx, NULL, &ok);
+	/* A context that cannot be read is taken to hold what is looked for. */
+	if (history_chain_collect(head, NULL, &c))
+		found = true;
+	for (i = 0; !found && i < c.current; i++) {
+		text = history_turn_text(gb, c.turns[i], FYAI_HISTORY_ANY,
+					 false);
+		found = !text || match(text, userdata);
+		free(text);
+	}
+	history_chain_free(&c);
+	return found;
+}
+
 int fyai_history_search(struct fyai_ctx *ctx, struct fy_generic_builder *gb,
 			const struct fyai_history_query *q, fy_generic *rowsp)
 {

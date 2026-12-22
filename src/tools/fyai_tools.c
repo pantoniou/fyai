@@ -54,6 +54,7 @@
 #include "fyai_output.h"
 #include "fyai_ask.h"
 #include "fyai_skill.h"
+#include "fyai_mcp_skills.h"
 #include "fyai_settings.h"
 #include "fyai_cred.h"
 #include "fyai_todo.h"
@@ -2726,6 +2727,9 @@ bool fyai_tool_call_parallel_eligible(struct fyai_ctx *ctx,
 	if (fyai_mcp_tool_name(name) ||
 	    (name && (!strcmp(name, "mcp_resource") ||
 		      !strcmp(name, "decide"))))
+		return false;
+	if (def && def->waits &&
+	    def->waits(ctx, fyai_tool_call_args(ctx, tool_call)))
 		return false;
 	if (!def)
 		return true;

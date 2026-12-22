@@ -57,6 +57,7 @@
 #include "fyai_mcp_proto.h"
 #include "fyai_mcp_oauth_urls.h"
 #include "fyai_mcp_elicit.h"
+#include "fyai_mcp_skills.h"
 #include "fyai_ask.h"
 #include "fyai_ui.h"
 #include "fyai_agent.h"
@@ -143,6 +144,11 @@ struct fyai_mcp_ctx {
 	struct fyai_event_source *oauth_refresh_timer;
 	fy_generic tools;
 	bool resources_supported;
+	/* The skills extension: declared, and what skills/list gave. */
+	bool skills_supported;
+	bool skills_dir_read;
+	fy_generic skills;		/* checked entries, in the config builder */
+	fy_generic skills_config;	/* `skills` of the server entry */
 	/*
 	 * The event source. The configuration asks for events, the server
 	 * declared them, and fyai listed the kinds (name -> kind, in the arena
@@ -781,10 +787,12 @@ const struct fyai_tool_def fyai_mcp_defs[] = {
 	  .effect = FYAI_TOOL_EFFECT_PROCESS },
 	{ .name = "tool_search", .run = fyai_mcp_tool_search,
 	  .head = mcp_search_head, .describe = mcp_search_describe,
-	  .flags = FYAI_TOOL_PARENT },
+	  .flags = FYAI_TOOL_PARENT | FYAI_TOOL_WITH_MCP },
 	{ .name = "mcp_resource", .run = mcp_resource_tool,
 	  .head = mcp_resource_head, .describe = mcp_resource_describe,
-	  .flags = FYAI_TOOL_PARENT },
+	  .waits = fyai_mcp_skill_gates_resource,
+	  .start = fyai_mcp_skill_resource_start,
+	  .flags = FYAI_TOOL_PARENT | FYAI_TOOL_WITH_MCP },
 };
 const size_t fyai_mcp_defs_count = ARRAY_SIZE(fyai_mcp_defs);
 
@@ -1036,6 +1044,7 @@ enum mcp_startup_phase {
 	MCP_SU_NOTIFY,
 	MCP_SU_DISCOVER,
 	MCP_SU_EVENTS,		/* events/list, when the server has events */
+	MCP_SU_SKILLS,		/* skills/list, when the server has skills */
 };
 
 /* One server's asynchronous startup handshake: initialize, initialized,
@@ -1663,6 +1672,8 @@ static const char *mcp_startup_phase_name(enum mcp_startup_phase phase)
 		return "tools/list";
 	case MCP_SU_EVENTS:
 		return "events/list";
+	case MCP_SU_SKILLS:
+		return "skills/list";
 	}
 	return "startup";
 }
@@ -4544,6 +4555,36 @@ out:
 	free(b.data);
 }
 
+/* A modern server with resources and the extension serves skills. */
+static void mcp_skills_negotiated(struct fyai_mcp_ctx *mcp, fy_generic result)
+{
+	fy_generic ext;
+	fy_generic exts;
+
+	exts = fy_get(result, "capabilities", fy_map_empty);
+	exts = fy_get(exts, "extensions", fy_map_empty);
+	ext = fy_get(exts, MCP_SKILLS_EXT, fy_invalid);
+	mcp->skills = fy_seq_empty;
+	mcp->skills_supported = mcp->resources_supported &&
+		fy_is_mapping(ext) &&
+		!fy_equal(mcp->skills_config, false);
+	mcp->skills_dir_read = mcp->skills_supported &&
+		fy_get(ext, "directoryRead", false);
+}
+
+/* Where the startup goes after what it listed. */
+static void mcp_startup_after(struct mcp_startup *su, bool events_done)
+{
+	struct fyai_mcp_ctx *mcp = su->mcp;
+
+	if (!events_done && mcp->events_supported)
+		mcp_startup_enter(su, MCP_SU_EVENTS);
+	else if (mcp->skills_supported)
+		mcp_startup_enter(su, MCP_SU_SKILLS);
+	else
+		mcp_startup_settle(su, MCP_SRV_READY);
+}
+
 static void mcp_probe_fail(struct mcp_startup *su, const char *why)
 {
 	mcp_set_error(su->mcp, "%s", why);
@@ -4600,6 +4641,7 @@ static void mcp_probe_answer(struct mcp_startup *su, fy_generic result)
 	mcp->resources_supported = fy_is_mapping(fy_get(caps, "resources",
 							fy_invalid));
 	mcp_events_std_negotiated(mcp, result);
+	mcp_skills_negotiated(mcp, result);
 	mcp_startup_enter(su, MCP_SU_DISCOVER);
 }
 
@@ -4766,10 +4808,8 @@ static void mcp_startup_req_done(struct jsonrpc_request *req, void *userdata)
 		su->cursor = *cursor ? strdup(cursor) : NULL;
 		if (su->cursor)
 			mcp_startup_enter(su, MCP_SU_DISCOVER);
-		else if (mcp->events_supported)
-			mcp_startup_enter(su, MCP_SU_EVENTS);
 		else
-			mcp_startup_settle(su, MCP_SRV_READY);
+			mcp_startup_after(su, false);
 		break;
 	case MCP_SU_EVENTS:
 		mcp->ev.kinds = mcp_events_collect(mcp, mcp->ev.kinds,
@@ -4784,7 +4824,20 @@ static void mcp_startup_req_done(struct jsonrpc_request *req, void *userdata)
 		mcp->ev.listed = true;
 		mcp_actions_apply(mcp);
 		mcp_events_subscribe(mcp);
-		mcp_startup_settle(su, MCP_SRV_READY);
+		mcp_startup_after(su, true);
+		break;
+	case MCP_SU_SKILLS:
+		mcp->skills = fy_gb_internalize(mc->cfg->gb,
+			fyai_mcp_skills_collect(fyai_mcp_state_ctx(mc),
+				mc->cfg->gb, mcp->name, mcp->skills,
+				fy_get(result, "skills", fy_invalid)));
+		cursor = fy_get(result, "nextCursor", "");
+		free(su->cursor);
+		su->cursor = *cursor ? strdup(cursor) : NULL;
+		if (su->cursor)
+			mcp_startup_enter(su, MCP_SU_SKILLS);
+		else
+			mcp_startup_settle(su, MCP_SRV_READY);
 		break;
 	}
 }
@@ -4885,6 +4938,11 @@ static void mcp_startup_step(struct mcp_startup *su)
 		break;
 	case MCP_SU_EVENTS:
 		method = "events/list";
+		params = su->cursor ? fy_mapping(gb,
+				"cursor", su->cursor) : fy_map_empty;
+		break;
+	case MCP_SU_SKILLS:
+		method = "skills/list";
 		params = su->cursor ? fy_mapping(gb,
 				"cursor", su->cursor) : fy_map_empty;
 		break;
@@ -5341,6 +5399,8 @@ static int mcp_create_server(struct fyai_mcp *mc, const char *server_name,
 						 protocol);
 	mcp->legacy_version = mcp->protocol_version;
 	mcp->tasks_enabled = fy_get(config, "tasks", true);
+	mcp->skills_config = fy_gb_internalize(mc->cfg->gb,
+		fy_get(config, "skills", fy_value(mc->cfg->gb, true)));
 	mcp->roots = fy_get(config, "roots", fy_invalid);
 	fyai_diag_check(mc->diag, fy_is_invalid(mcp->roots) ||
 			fy_is_sequence(mcp->roots), err_out,
@@ -6231,6 +6291,7 @@ struct fyai_mcp_call_request {
 	char *tool_name;
 	const char *method;
 	bool raw_result;
+	size_t raw_max;			/* most bytes of a raw result, or 0 */
 	char *params_text;
 	long long id;			/* the tools/call id, reused across retry */
 	fy_generic result;
@@ -6845,9 +6906,11 @@ static void mcp_call_complete(struct fyai_mcp_call_request *request,
 					 result, &result_error);
 	else {
 		encoded = emit_json_string(mc->transient->gb, result);
-		if (!encoded || strlen(encoded) > 65536) {
+		if (!encoded || strlen(encoded) > (request->raw_max ?
+				request->raw_max : 65536)) {
 			result_error = true;
-			result = fy_value(mc->transient->gb,
+			result = fy_value(mc->transient->gb, request->raw_max ?
+				"tool error: MCP response is too large" :
 				"tool error: MCP resource response exceeds "
 				"64 KiB");
 		}
@@ -7367,18 +7430,84 @@ void fyai_mcp_call_destroy(struct fyai_mcp_call_request *request)
 	free(request);
 }
 
+/* A request whose result the caller reads as it is. @method is static. */
+static struct fyai_mcp_call_request *
+mcp_raw_submit(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp,
+	       const char *method, fy_generic params, size_t max,
+	       fyai_mcp_call_complete_fn complete, void *userdata)
+{
+	struct fyai_mcp_call_request *request;
+	const char *json;
+
+	json = emit_json_string(mc->transient->gb, params);
+	if (!json)
+		return NULL;
+	request = calloc(1, sizeof(*request));
+	if (!request)
+		return NULL;
+	request->owner = mc;
+	request->mcp = mcp;
+	request->method = method;
+	request->raw_result = true;
+	request->raw_max = max;
+	request->params_text = strdup(json);
+	request->id = jsonrpc_conn_next_id(mcp->conn);
+	request->result = fy_invalid;
+	request->input_responses = fy_invalid;
+	request->url_elicits = fy_invalid;
+	request->complete = complete;
+	request->userdata = userdata;
+	if (!request->params_text || fyai_mcp_call_gate(request)) {
+		fyai_mcp_call_destroy(request);
+		return NULL;
+	}
+	return request;
+}
+
+struct fyai_mcp_call_request *
+fyai_mcp_request_submit(struct fyai_mcp *mc, const char *server,
+			const char *method, fy_generic params, size_t max,
+			fyai_mcp_call_complete_fn complete, void *userdata)
+{
+	struct fyai_mcp_ctx *mcp;
+
+	mcp = mcp_find_server(mc, server);
+	if (!mcp || mcp->state == MCP_SRV_FAILED || !mcp->skills_supported)
+		return NULL;
+	return mcp_raw_submit(mc, mcp, method, params, max, complete, userdata);
+}
+
+fy_generic fyai_mcp_skill_servers(struct fyai_mcp *mc,
+				  struct fy_generic_builder *gb)
+{
+	struct fyai_mcp_ctx *mcp;
+	fy_generic out = fy_seq_empty;
+
+	for (mcp = mc->conns; mcp; mcp = mcp->next) {
+		if (mcp->removed || mcp->state != MCP_SRV_READY ||
+		    !mcp->skills_supported || fy_empty(mcp->skills))
+			continue;
+		out = fy_append(gb, out, fy_mapping(gb,
+			"server", mcp->name,
+			"config", fy_is_mapping(mcp->skills_config) ?
+				mcp->skills_config : fy_map_empty,
+			"directory_read", (bool)mcp->skills_dir_read,
+			"entries", mcp->skills));
+	}
+	return out;
+}
+
 struct fyai_mcp_call_request *
 fyai_mcp_resource_submit(struct fyai_mcp *mc, fy_generic args,
 			 fyai_mcp_call_complete_fn complete, void *userdata)
 {
-	struct fyai_mcp_call_request *request;
 	struct fyai_mcp_ctx *mcp;
 	fy_generic params;
 	const char *server = fy_get(args, "server", "");
 	const char *operation = fy_get(args, "operation", "");
 	const char *uri = fy_get(args, "uri", "");
 	const char *cursor = fy_get(args, "cursor", "");
-	const char *method, *json;
+	const char *method;
 
 	mcp = mcp_find_server(mc, server);
 	if (!mcp || mcp->state == MCP_SRV_FAILED ||
@@ -7396,27 +7525,7 @@ fyai_mcp_resource_submit(struct fyai_mcp *mc, fy_generic args,
 		fy_mapping(mc->transient->gb, "uri", uri) :
 		*cursor ? fy_mapping(mc->transient->gb, "cursor", cursor) :
 		fy_map_empty;
-	json = emit_json_string(mc->transient->gb, params);
-	if (!json)
-		return NULL;
-	request = calloc(1, sizeof(*request));
-	if (!request)
-		return NULL;
-	request->owner = mc;
-	request->mcp = mcp;
-	request->method = method;
-	request->raw_result = true;
-	request->params_text = strdup(json);
-	request->id = jsonrpc_conn_next_id(mcp->conn);
-	request->result = fy_invalid;
-	request->complete = complete;
-	request->userdata = userdata;
-	if (!request->params_text || fyai_mcp_call_gate(request))
-		goto err_out;
-	return request;
-err_out:
-	fyai_mcp_call_destroy(request);
-	return NULL;
+	return mcp_raw_submit(mc, mcp, method, params, 0, complete, userdata);
 }
 
 /*
@@ -7949,6 +8058,7 @@ int fyai_mcp_attach(struct fyai_mcp *mc, const char *name,
 	mcp->tools_raw = fy_invalid;
 	mcp->tools_old = fy_invalid;
 	mcp->tools_raw_old = fy_invalid;
+	mcp->skills_config = fy_invalid;
 	mcp->spawn_config = fy_invalid;
 	mcp->event_policy = fy_invalid;
 	mcp->roots = fy_invalid;

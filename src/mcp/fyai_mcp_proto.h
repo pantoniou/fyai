@@ -28,6 +28,9 @@
 #define MCP_META_LOG_LEVEL	MCP_META_PREFIX "logLevel"
 #define MCP_META_SUBSCRIPTION	MCP_META_PREFIX "subscriptionId"
 
+/* The extension of skills served as resources (SEP-2640). */
+#define MCP_SKILLS_EXT		MCP_META_PREFIX "skills"
+
 /* The other extensions that fyai speaks, and what they define. */
 #define MCP_EXT_EVENTS		MCP_META_PREFIX "events"
 #define MCP_EXT_TASKS		MCP_META_PREFIX "tasks"

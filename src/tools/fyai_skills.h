@@ -8,6 +8,7 @@
 #define FYAI_SKILLS_H
 
 struct fyai_arena;
+struct fyai_mcp_skill_mark;
 struct fyai_skill_dir;
 struct fyai_transient;
 
@@ -27,6 +28,8 @@ struct fyai_skills {
 	char *root;			/* the private directory, or NULL */
 	char *export_dir;		/* the directory of the settings tool, or NULL */
 	struct fyai_skill_dir *dirs;
+	/* What this invocation approved and loaded from MCP servers. */
+	struct fyai_mcp_skill_mark *marks;
 };
 
 void fyai_skills_init(struct fyai_skills *skills, struct fyai_arena *arena,

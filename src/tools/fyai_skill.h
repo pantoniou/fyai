@@ -44,6 +44,9 @@ fy_generic fyai_skills(struct fyai_ctx *ctx);
 /* The stored skill @name, or fy_invalid. Borrowed from the store. */
 fy_generic fyai_skill_get(struct fyai_ctx *ctx, const char *name);
 
+/* Whether @fm, a front matter, matches data/skill.schema.yaml. */
+bool fyai_skill_frontmatter_valid(struct fy_generic_builder *gb, fy_generic fm);
+
 /*
  * Split @text, the content of a SKILL.md, into its front matter and its body,
  * and check the front matter against data/skill.schema.yaml. @dirname names
@@ -135,6 +138,25 @@ int fyai_skill_export_file(struct fyai_ctx *ctx, const char *name,
  */
 fy_generic fyai_skill_file_rows(struct fyai_ctx *ctx,
 				struct fy_generic_builder *gb, const char *name);
+
+/* Whether @rel is a path that stays inside a skill. */
+bool fyai_skill_rel_path_ok(const char *rel);
+
+/* Set the member @key of the skills of the branch and publish. 0, or -1. */
+int fyai_skill_record_set(struct fyai_ctx *ctx, const char *key,
+			  fy_generic record);
+
+/* The private directory of this invocation, made on first use, or NULL. */
+const char *fyai_skill_root(struct fyai_ctx *ctx);
+
+/* fyai_skill_expand() with the directory of the skill at @dir. */
+fy_generic fyai_skill_expand_at(struct fyai_ctx *ctx,
+				struct fy_generic_builder *gb,
+				fy_generic skill, const char *args,
+				const char *dir);
+
+/* Whether this run can start the sub-agent of a forked skill. */
+bool fyai_skill_can_fork(struct fyai_ctx *ctx);
 
 /* The stored skills as rows for `skill list`, built in @gb. */
 fy_generic fyai_skill_rows(struct fyai_ctx *ctx, struct fy_generic_builder *gb);
