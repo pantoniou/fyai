@@ -229,6 +229,7 @@ struct fyai_mcp_ctx {
 	const char *oauth_resource;
 	const char *oauth_issuer;
 	bool oauth_iss_required;	/* the metadata says responses carry iss */
+	char *oauth_stepup;		/* scopes that a 403 asked for */
 	char *oauth_scope_hint;		/* scope of the challenge or scopes_supported */
 	const char *oauth_authorization_endpoint;
 	const char *oauth_token_endpoint;
@@ -3115,6 +3116,50 @@ static void mcp_oauth_discovery_destroy(struct mcp_oauth_discovery *od)
 	free(od);
 }
 
+#define MCP_OAUTH_STEPUPS_MAX	2
+
+/* Add the scopes of @more (space separated) to the scope hint, once each. */
+static char *mcp_scope_union(const char *have, const char *more)
+{
+	struct fyai_buf b = { 0 };
+	char *copy = strdup(more), *save = NULL, *tok;
+
+	if (!copy)
+		return NULL;
+	(void)fyai_buf_append(&b, have);
+	for (tok = strtok_r(copy, " ", &save); tok; tok = strtok_r(NULL, " ", &save)) {
+		const char *at = have;
+		size_t n = strlen(tok);
+		bool found = false;
+
+		for (; (at = strstr(at, tok)); at += n)
+			if ((at == have || at[-1] == ' ') &&
+			    (!at[n] || at[n] == ' ')) {
+				found = true;
+				break;
+			}
+		if (!found) {
+			if (b.len)
+				(void)fyai_buf_append(&b, " ");
+			(void)fyai_buf_append(&b, tok);
+		}
+	}
+	free(copy);
+	return b.data ? b.data : strdup("");
+}
+
+/* Remember the scopes of a step-up; each authorization asks for them. */
+static void mcp_oauth_hint_union(struct fyai_mcp_ctx *mcp, const char *more)
+{
+	char *u = mcp_scope_union(mcp->oauth_stepup ? mcp->oauth_stepup : "",
+				  more);
+
+	if (!u)
+		return;
+	free(mcp->oauth_stepup);
+	mcp->oauth_stepup = u;
+}
+
 /* Keep @scope (malloc'd, may be NULL) as the scope hint of the server. */
 static void mcp_oauth_hint_set(struct fyai_mcp_ctx *mcp, char *scope)
 {
@@ -3349,6 +3394,29 @@ static void mcp_oauth_resume(struct mcp_oauth_discovery *od)
 	}
 }
 
+static enum fyai_event_action mcp_oauth_fail_timer(const struct fyai_event *ev)
+{
+	struct mcp_oauth_discovery *od = ev->userdata;
+
+	od->save_timer = NULL;
+	mcp_oauth_discovery_fail(od, od->save_fail);
+	return FYAIEA_CONTINUE;
+}
+
+/*
+ * Fail from the callback of the redirect receiver: the flow owns the
+ * connection that is being read, so it is destroyed on the next loop turn.
+ * @message is a string that outlives the call.
+ */
+static void mcp_oauth_fail_later(struct mcp_oauth_discovery *od,
+				 const char *message)
+{
+	od->save_fail = message;
+	if (fyai_event_add_timer(fyai_loop_get(mcp_owner(od->mcp)->loop), 0, 0,
+				 mcp_oauth_fail_timer, od, &od->save_timer))
+		mcp_oauth_discovery_fail(od, message);
+}
+
 static void mcp_oauth_authorize_done(struct fyai_oauth_flow *flow,
 				     void *userdata)
 {
@@ -3367,13 +3435,13 @@ static void mcp_oauth_authorize_done(struct fyai_oauth_flow *flow,
 	od = userdata;
 	mcp = od->mcp;
 	if (fyai_oauth_flow_state(flow) != FYAI_OAUTH_GOT_CODE) {
-		mcp_oauth_discovery_fail(od, "authorization was not completed");
+		mcp_oauth_fail_later(od, "authorization was not completed");
 		return;
 	}
 	iss = fyai_oauth_flow_iss(flow);
 	if ((iss && strcmp(iss, mcp->oauth_issuer)) ||
 	    (!iss && mcp->oauth_iss_required)) {
-		mcp_oauth_discovery_fail(od, iss ?
+		mcp_oauth_fail_later(od, iss ?
 			"the authorization response is from another issuer" :
 			"the authorization response has no iss");
 		return;
@@ -3434,7 +3502,7 @@ static void mcp_oauth_authorize_done(struct fyai_oauth_flow *flow,
 			"could not submit the token exchange");
 }
 
-static char *mcp_oauth_scope_param(struct fyai_mcp_ctx *mcp)
+static char *mcp_oauth_scope_base(struct fyai_mcp_ctx *mcp)
 {
 	struct fy_generic_builder *gb;
 	fy_generic scopes;
@@ -3465,6 +3533,18 @@ static char *mcp_oauth_scope_param(struct fyai_mcp_ctx *mcp)
 		p += strlen(value);
 	}
 	*p = '\0';
+	return out;
+}
+
+/* The scope of an authorization: the base, and what step-ups asked for. */
+static char *mcp_oauth_scope_param(struct fyai_mcp_ctx *mcp)
+{
+	char *base = mcp_oauth_scope_base(mcp), *out;
+
+	if (!base || !mcp->oauth_stepup)
+		return base;
+	out = mcp_scope_union(base, mcp->oauth_stepup);
+	free(base);
 	return out;
 }
 
@@ -5277,6 +5357,7 @@ err_out:
 	mcp_oauth_refresh_release(mcp);
 	free(mcp->oauth_resource_metadata);
 	free(mcp->oauth_scope_hint);
+	free(mcp->oauth_stepup);
 	mcp_oauth_secret_free(&mcp->oauth_client_secret);
 	mcp_oauth_secret_free(&mcp->oauth_access_token);
 	mcp_oauth_secret_free(&mcp->oauth_refresh_token);
@@ -5995,6 +6076,8 @@ struct fyai_mcp_call_request {
 	enum fyai_mcp_call_state state;
 	bool result_ok;
 	bool auth_retry_done;
+	unsigned int stepups;		/* authorizations for more scope */
+	char *stepup_scope;		/* the scope of a 403 insufficient_scope */
 	char *bind_error;	/* a bound action that cannot be called */
 	char *event_id;		/* the event that a bound action answers */
 	/* Multi round-trip request: the answers so far, and what is due. */
@@ -6612,6 +6695,15 @@ static void fyai_mcp_call_req_done(struct jsonrpc_request *req, void *userdata)
 
 	challenge = jsonrpc_request_response_header(req, "WWW-Authenticate");
 	response_body = jsonrpc_request_response_body(req);
+	free(request->stepup_scope);
+	request->stepup_scope = NULL;
+	if (status == 403 && challenge) {
+		char *err = mcp_auth_param(challenge, "error");
+
+		if (err && !strcmp(err, "insufficient_scope"))
+			request->stepup_scope = mcp_auth_param(challenge, "scope");
+		free(err);
+	}
 	if (status == 401 && challenge) {
 		free(request->mcp->oauth_resource_metadata);
 		request->mcp->oauth_resource_metadata = mcp_auth_param(
@@ -6722,6 +6814,28 @@ static void fyai_mcp_call_req_done(struct jsonrpc_request *req, void *userdata)
 		}
 		if (!fyai_mcp_call_gate(request))
 			return;
+	}
+	if (request->state == FYAIMCS_PRIMARY && status == 403 &&
+	    request->mcp->auth_mode == MCP_AUTH_OAUTH && request->stepup_scope &&
+	    request->stepups < MCP_OAUTH_STEPUPS_MAX) {
+		if (request->mcp->oauth_allow_browser && !request->mcp->startup) {
+			/* Ask for the scopes that we had and the ones it names. */
+			mcp_oauth_hint_union(request->mcp, request->stepup_scope);
+			request->stepups++;
+			fyai_diag_reset(mc->diag);
+			request->mcp->oauth_force_login = true;
+			mcp_oauth_refresh_release(request->mcp);
+			code = mcp_oauth_recovery_begin(request->mcp);
+			if (code)
+				goto failed;
+			if (!fyai_mcp_call_gate(request))
+				return;
+		} else {
+			mcp_set_error(request->mcp, "%s needs scope %s: run "
+				      "/mcp login %s", request->mcp->name,
+				      request->stepup_scope, request->mcp->name);
+			goto failed;
+		}
 	}
 	if (request->state == FYAIMCS_PRIMARY && status == 404 &&
 	    request->mcp->session_id) {
@@ -6868,6 +6982,7 @@ void fyai_mcp_call_destroy(struct fyai_mcp_call_request *request)
 	free(request->tool_name);
 	free(request->params_text);
 	free(request->bind_error);
+	free(request->stepup_scope);
 	free(request->event_id);
 	if (request->gb)
 		fy_generic_builder_destroy(request->gb);
@@ -7165,6 +7280,7 @@ void fyai_mcp_stop_finish(struct fyai_mcp *mc)
 			curl_easy_cleanup(mcp->curl);
 		free(mcp->oauth_resource_metadata);
 		free(mcp->oauth_scope_hint);
+		free(mcp->oauth_stepup);
 		mcp_oauth_secret_free(&mcp->oauth_client_secret);
 		mcp_oauth_secret_free(&mcp->oauth_access_token);
 		mcp_oauth_secret_free(&mcp->oauth_refresh_token);
