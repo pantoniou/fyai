@@ -2083,7 +2083,9 @@ era. fyai lists the event types, subscribes to each with `events/stream` (or
 last published turn. A server that also declares
 `io.github.pantoniou.fyai/delivery` learns what became of each event
 (published, dropped, rejected, duplicate, answered); `event_outcomes: false`
-turns that off. Events of one source that wait together reach the model in
+turns that off. `event_window` (default 16) is how many events may wait for
+the model at once; a full window pauses the streams until half of it is free.
+`heartbeat` (seconds) sets the heartbeat asked of the server. Events of one source that wait together reach the model in
 timestamp order. `fyai source lines` and `fyai source decide` serve lines and
 decisions as such a server; `cursor_file` is gone. An attached source sets
 `heartbeat` (seconds) instead of `ping`.

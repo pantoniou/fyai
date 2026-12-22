@@ -1344,8 +1344,10 @@ channel server.
 - The outcome carries `eventId`, `outcome`, and `cursor`, `branch`, `reason`
   or `problems` where they apply. `name` and `subscriptionId` are not sent
   yet.
-- Credits (`_meta` credits on `events/stream`) are not built; the fixed cap
-  of 16 stays.
+- Credits (`_meta` credits on `events/stream`) are not built. The window of
+  16 pauses the streams instead: an event that arrives with no place is
+  ignored (not rejected), the streams are cancelled, and they start again
+  from the stored cursor when 8 places are free (`mcp_ev_window_*`).
 - The switch is the server key `event_outcomes` (default true), not
   `events/outcomes`: `events` is still a boolean.
 - `duplicate` comes from the new optional hook `duplicate` of
@@ -1388,3 +1390,11 @@ channel server.
 
 Built, except as listed in the deviation sections above (credits, window
 pause, per-subscription cursor keys, channels adapter, CIMD).
+
+### Deviations of the events settings
+
+`events` stays a boolean. The window and the heartbeat are the flat keys
+`event_window` (default 16, at least 2) and `heartbeat` (seconds), next to
+`event_outcomes`, instead of a mapping under `events`: a mapping would have
+needed a boolean-or-mapping schema for no gain. The `kinds` merge is not
+built.
