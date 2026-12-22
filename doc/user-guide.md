@@ -2109,7 +2109,8 @@ limits the rounds, and the call then fails with a tool error. A legacy server's
 call again once. An image in a result reaches a model that reads images as an
 image, with its words; audio is a note. `/mcp tools [NAME]` lists the tools
 of the live servers with their titles and hints (`!` destructive, `ro`, `idem`,
-`open`). Over legacy HTTP, a cancel also POSTs `notifications/cancelled`.
+`open`). Over legacy HTTP, a cancel also POSTs `notifications/cancelled`. A
+call that waits on a task polls it when the server says it changed.
 
 - `roots`: the paths sent to `roots/list` (default: the working directory).
 - Elicitation: a server may ask the user for a form or open a URL, with

@@ -1436,3 +1436,6 @@ built: the key carries the subscription.
   type under `media/max_bytes`; otherwise, and for audio, a note. Audio is
   not stored: `enum fyai_media_type` is closed.
 - **Tool titles and hints.** Shown by the new `/mcp tools [NAME]`.
+- **Tasks.** A call that waits on a task puts its id in the `taskIds` of the
+  listen stream, which is sent again each time that the set changes; any
+  `notifications/tasks...` with that `taskId` polls at once.
