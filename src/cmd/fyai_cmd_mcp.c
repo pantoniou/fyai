@@ -81,6 +81,25 @@ err:
 	return -1;
 }
 
+/* The tools of the live MCP servers, with their titles and hints. */
+int fyai_cmd_mcp_tools(struct fyai_cmd_call *call, fy_generic *result)
+{
+	struct fyai_ctx *ctx = fyai_cmd_call_ctx(call);
+	const char *name = fyai_cmd_arg_str(call, "name");
+
+	*result = fyai_mcp_tools_data(ctx->mcp, call->gb, name);
+	call->renderopts = fy_mapping(call->gb,
+		"title", "MCP tools",
+		"keys", fy_sequence(call->gb, "server", "tool", "title",
+				    "hints", "description"));
+	fyai_error_check(ctx, fy_is_valid(*result) &&
+			 fy_is_valid(call->renderopts), err,
+			 "mcp: cannot list the tools");
+	return 0;
+err:
+	return -1;
+}
+
 int fyai_cmd_mcp_login(struct fyai_cmd_call *call, fy_generic *result)
 {
 	const char *name = fyai_cmd_arg_str(call, "name");

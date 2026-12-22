@@ -182,6 +182,7 @@ int fyai_cmd_init(struct fyai_cmd_call *call, fy_generic *result);
 int fyai_cmd_turn_selection(struct fyai_cmd_call *call,
 			    struct fyai_turn_selector_args *sel);
 int fyai_cmd_mcp_status(struct fyai_cmd_call *call, fy_generic *result);
+int fyai_cmd_mcp_tools(struct fyai_cmd_call *call, fy_generic *result);
 int fyai_cmd_mcp_event(struct fyai_cmd_call *call, fy_generic *result);
 int fyai_cmd_event(struct fyai_cmd_call *call, fy_generic *result);
 /* NULL-terminated list of built-in event source names. */

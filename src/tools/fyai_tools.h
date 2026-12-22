@@ -439,6 +439,16 @@ void fyai_mcp_detach(struct fyai_mcp *mc, const char *name);
 bool fyai_mcp_enabled(const struct fyai_mcp *mc);
 void fyai_mcp_publish_tools(struct fyai_ctx *ctx);
 /*
+ * The tools of the live servers (of @server only when not NULL) as rows:
+ * server, tool, title, hints and the first line of the description. The
+ * hints are "!" for destructiveHint without readOnlyHint, "ro", "idem" and
+ * "open"; they do not change what the model may call.
+ */
+fy_generic fyai_mcp_tools_data(struct fyai_mcp *mc,
+			       struct fy_generic_builder *gb,
+			       const char *server);
+
+/*
  * The live MCP connections: server, state, transport, auth, tools, expiry,
  * endpoint, and last error, in @gb. An empty sequence with none.
  */

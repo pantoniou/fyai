@@ -5529,6 +5529,58 @@ static void mcp_oauth_operation_cancel(struct fyai_mcp_ctx *mcp)
 	mcp->state = MCP_SRV_FAILED;
 }
 
+/* The characters of a tool description that a row of /mcp tools shows. */
+#define MCP_TOOL_DESC_CHARS	120
+
+fy_generic fyai_mcp_tools_data(struct fyai_mcp *mc,
+			       struct fy_generic_builder *gb,
+			       const char *server)
+{
+	struct fyai_mcp_ctx *mcp;
+	fy_generic rows = fy_seq_empty, tool, ann, title, desc;
+	/* Every hint at once; "!" and "ro" exclude each other. */
+	char hints[sizeof("ro idem open")];
+	/* A character takes at most four bytes. */
+	char line[MCP_TOOL_DESC_CHARS * 4 + 1];
+	const char *d, *nl;
+	size_t n;
+
+	for (mcp = mc->conns; mcp; mcp = mcp->next) {
+		if (!fy_is_sequence(mcp->tools_raw) ||
+		    (server && strcmp(server, mcp->name)))
+			continue;
+		fy_foreach(tool, mcp->tools_raw) {
+			ann = fy_get(tool, "annotations", fy_map_empty);
+			title = fy_get(tool, "title", fy_invalid);
+			if (!fy_is_valid(title))
+				title = fy_get(ann, "title", fy_invalid);
+			hints[0] = '\0';
+			if (fy_get(ann, "destructiveHint", false) &&
+			    !fy_get(ann, "readOnlyHint", false))
+				strcat(hints, "!");
+			if (fy_get(ann, "readOnlyHint", false))
+				strcat(hints, hints[0] ? " ro" : "ro");
+			if (fy_get(ann, "idempotentHint", false))
+				strcat(hints, hints[0] ? " idem" : "idem");
+			if (fy_get(ann, "openWorldHint", false))
+				strcat(hints, hints[0] ? " open" : "open");
+			desc = fy_get(tool, "description", fy_invalid);
+			d = fy_is_string(desc) ? fy_castp(&desc, "") : "";
+			nl = strchr(d, '\n');
+			n = nl ? (size_t)(nl - d) : strlen(d);
+			snprintf(line, sizeof(line), "%.*s", (int)n, d);
+			line[fyai_utf8_prefix(line, MCP_TOOL_DESC_CHARS)] = '\0';
+			rows = fy_append(gb, rows, fy_null_filtered_mapping(gb,
+				"server", mcp->name,
+				"tool", fy_value(gb, fy_get(tool, "name", "")),
+				"title", fy_is_string(title) ? title : fy_null,
+				"hints", *hints ? fy_value(gb, hints) : fy_null,
+				"description", fy_value(gb, line)));
+		}
+	}
+	return rows;
+}
+
 fy_generic fyai_mcp_status_data(struct fyai_mcp *mc,
 				struct fy_generic_builder *gb)
 {
