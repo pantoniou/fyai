@@ -2092,7 +2092,9 @@ wait for a turn, which are dropped (outcome `dropped`, reason `superseded`)
 and never fill the window; `depth` (default 1) is how many may wait. The
 server can hint it in the kind (`_meta` `io.github.pantoniou.fyai/kind`);
 `event_policy: {KIND: {overflow: queue}}` in the server entry wins over the
-hint. Events of one source that wait together reach the model in
+hint. The row of the source in `list` (kind `sources`) counts `superseded`
+(events that a newer one replaced) and `paused` (times the window filled and
+stopped the streams). Events of one source that wait together reach the model in
 timestamp order. `fyai source lines` and `fyai source decide` serve lines and
 decisions as such a server; `cursor_file` is gone. An attached source sets
 `heartbeat` (seconds) instead of `ping`.
