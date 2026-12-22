@@ -7348,7 +7348,7 @@ event. The id is `manual-N-TIME` unless `--id` gives one.
 
 inspect and control the MCP servers
 
-**Usage:** `/mcp {event|login|logout|off|on|status} ...`
+**Usage:** `/mcp {event|login|logout|off|on|status|tools} ...`
 
 In a session, show the MCP servers, sign in to or out of one, turn
 them all on or off, or make an event of an event source. A verb
@@ -7365,6 +7365,7 @@ imports the OAuth client of a server.
 | `off` | turn the MCP servers off |
 | `on` | turn the MCP servers on |
 | `status`, `show` | show the MCP servers and their state |
+| `tools` | list the tools of the MCP servers |
 
 With no command, `status` runs.
 
@@ -7377,6 +7378,31 @@ show the MCP servers and their state
 **Aliases:** `show`
 
 Show the live MCP connections, or the configured servers.
+
+### Options
+
+| Option | Description |
+| --- | --- |
+| `-h`, `--help` | show this help |
+
+## /mcp tools
+
+list the tools of the MCP servers
+
+**Usage:** `/mcp tools [NAME]`
+
+List the tools of the live MCP servers (of the server NAME, if
+given) with their titles and hints: `!` marks a tool that is
+destructive and not read-only, `ro` read-only, `idem` idempotent
+and `open` one that reaches outside. The hints are the server's
+claims; they change no permission.
+
+
+### Arguments
+
+| Argument | Description |
+| --- | --- |
+| `NAME` | the server |
 
 ### Options
 
