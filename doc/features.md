@@ -239,9 +239,10 @@ main features in recordings. The [user guide](user-guide.md) and the
 
 ## Events and event sources
 
-- **Event sources over MCP**: MCP servers with the `fyai/events` extension (stdio and HTTP SSE) deliver events with credits, acks, health, restart. Use: `mcp/servers/NAME/events`.
+- **Event sources over MCP**: MCP servers with the Events extension (`io.modelcontextprotocol/events`, push or poll) deliver events, with a cursor for each type, a window, health and restart. Use: `mcp/servers/NAME/events`.
 - **Attached generators**: External programs attach to `fyai serve` or a session listening on a socket. Use: `sources`, `sources_attach`, `--listen-sources`.
-- **Line source adapter**: Serve the lines (or schema-checked JSON) of a command as events, with a cursor file. Use: `fyai source lines -- CMD`.
+- **Claude Code channels**: A channel server is a source of the kind `channel`, with sender trust and reply actions. Use: `mcp/servers/NAME/channel`.
+- **Line source adapter**: Serve the lines (or schema-checked JSON) of a command as events. Use: `fyai source lines -- CMD`.
 - **Decider in front of a source**: Triage events with a decider (drop/route). Use: `fyai source decide`.
 - **Routes, trust levels, bound actions**: Per-source routing (incl. branch-per-conversation), trust, actions offered as tools.
 - **Built-in sources**: `fleet`, `agents`, `monitor`, `subagents` routed through the event core. Use: `fleet/events`, `agents/events`, …

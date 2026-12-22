@@ -2106,6 +2106,37 @@ timestamp order. `fyai source lines` and `fyai source decide` serve lines and
 decisions as such a server; `cursor_file` is gone. An attached source sets
 `heartbeat` (seconds) instead of `ping`.
 
+### Claude Code channels
+
+A channel server is a stdio server that pushes chat messages or alerts, such
+as the channel plugins of Claude Code. `channel` in its entry makes its
+messages events of the kind `SERVER/channel`, with the data `{content, meta}`:
+
+```yaml
+mcp:
+  servers:
+    telegram:
+      command: bun
+      args: [run, --cwd, /path/to/plugin, --shell=bun, --silent, start]
+      channel:
+        principal: /meta/user_id          # who sent it
+        conversation: [/meta/chat_id]
+        actions:
+          reply: {bind: {chat_id: /meta/chat_id}}
+      principals: {"12345": owner}
+```
+
+`channel: true` takes the messages with no settings. Then no sender is known,
+and each message reaches the model as data and not as a request. A channel
+that anyone can write to is a way to inject prompts: set `principal` and
+`principals`, and let the server refuse the senders that you do not know.
+
+fyai speaks the legacy protocol to such a server. It takes no part in the
+permission relay. Messages that arrive while the event window is full wait in
+memory, at most 256; those are lost if fyai exits. A sub-agent does not start
+a channel server. `/mcp status` shows `channel` as `on`, `not enabled` (the
+server has one, and the entry does not ask for it) or `not offered`.
+
 ### Other protocol features
 
 A tool call that a modern server answers with `input_required` (a request for

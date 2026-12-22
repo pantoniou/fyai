@@ -1304,16 +1304,26 @@ changes the behaviour.
 - Run `ctest --test-dir build -j96 --repeat until-fail:5` and the full ASAN
   suite.
 
-### Step 10. Channels (deferred)
-
-Deferred by decision: Claude Code channels are a research preview, legacy
-only, and carry no ids or cursors. Build the adapter only for a concrete
-channel server.
+### Step 10. Channels
 
 - `mcp: accept Claude Code channel servers as sources` (section 10).
 - Mock: `tests/mock/mock_mcp_channel.py`.
-- Tests: `mcp_channel`, `mcp_channel_meta_keys`, `mcp_channel_actions`,
-  `mcp_channel_not_enabled`, `mcp_channel_durable`.
+- Test: `mcp_channel`.
+
+As built:
+
+- A message that finds the window full waits in memory (at most 256), and is
+  taken when the window has room. It is durable only from then on.
+- A sub-agent does not start a server that has `channel`, so it cannot take
+  the messages of the session.
+- The instructions of the server go with its first tool, after a line that
+  says which events are its `<channel>` messages.
+- `/mcp status` has a `channel` column. The count of lost messages is in the
+  rows of `list` (kind `sources`), so a server that is not enabled does not
+  show one.
+- There is one case, `mcp_channel`. No case stops fyai to test the replay of
+  a durable message; the inbox cases of the event core cover that path. No
+  published channel server was run.
 
 ### Step 11. Authorization
 
@@ -1389,8 +1399,7 @@ channel server.
 ## Status
 
 Built, except as listed in the deviation sections (real credits on
-`events/stream`, the `events` mapping with the `kinds` merge, the channels
-adapter, CIMD). MCP skills are not part of this plan: see
+`events/stream`, the `events` mapping with the `kinds` merge, CIMD). MCP skills are not part of this plan: see
 `doc/mcp-skills-plan.md`.
 
 Verified at the end of the batch: the full suite passes in the normal build

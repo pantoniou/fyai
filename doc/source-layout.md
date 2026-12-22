@@ -255,6 +255,15 @@ This document gives the owner of each source file and of each shared component. 
   the clipboard helper (`doc/media.md`). `fyai_image.*` is something else:
   the prebuilt embedded YAML images.
 - `src/tools/fyai_skill.c`: branch-stored skills and the `skill` tool.
+- `src/mcp/fyai_mcp_proto.h`: the MCP protocol revisions, reserved `_meta`
+  keys, extension identifiers and error codes.
+- `src/mcp/fyai_mcp_server.c`: the server side of MCP; every MCP server of
+  fyai is written on it.
+- `src/mcp/fyai_mcp_elicit.c`: elicitation forms as questions, and the answers
+  as their content.
+- `src/mcp/fyai_mcp_oauth_urls.c`: the well-known URLs of OAuth discovery.
+- `src/mcp/fyai_mcp_channel.c`: the kind, records and backlog of a Claude Code
+  channel server.
 - `src/mcp/fyai_mcp_skills.c`: the skills of MCP servers: their catalogue,
   approval, verified reads and import (`doc/mcp-skills-plan.md`).
 - `src/tools/fyai_settings.c`: the `settings` tool, which reads, selects and

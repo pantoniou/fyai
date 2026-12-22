@@ -41,6 +41,10 @@
   `branch show` reports. Fork, clear, reset, and import generate a new ID;
   portable exports omit it.
 
+- **Claude Code channel servers.** `mcp/servers/NAME/channel` takes the
+  messages of a channel server as events of the kind `channel`, with the
+  sender trust and bound actions of any event source. See the user guide.
+
 - **Skills of MCP servers.** fyai hosts the extension
   `io.modelcontextprotocol/skills`. A server skill is `SERVER:NAME`, loads
   only after you approve it, and its files are read on demand and checked
