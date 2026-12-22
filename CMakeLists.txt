@@ -1124,7 +1124,8 @@ int main(void) { return 0; }
             DOC "A node of version 22 or later, for the MCP conformance suite")
         set(conformance_env
             "FYAI_BIN=$<TARGET_FILE:fyai>;NODE=${FYAI_NODE};CONFORMANCE_DIR=${CMAKE_BINARY_DIR}/mcp-conformance;FYAI_TIMEOUT_SCALE_DEFAULT=${FYAI_TIMEOUT_SCALE}")
-        foreach(conformance_case install 2025-11-25 2026-07-28 skills)
+        foreach(conformance_case install 2025-03-26 2025-06-18 2025-11-25
+                2026-07-28 extensions)
             set(conformance_name fyai/mcp_conformance/${conformance_case})
             add_test(NAME ${conformance_name} COMMAND bash
                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/conformance/run.sh

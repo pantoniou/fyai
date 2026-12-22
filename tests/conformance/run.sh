@@ -4,8 +4,8 @@
 # test suite unless the build has -DFYAI_MCP_CONFORMANCE=ON.
 #
 # usage: run.sh install         fetch the pinned suite (needs the network)
-#        run.sh REVISION        the scenarios that a revision requires
-#        run.sh skills          the scenarios of the skills extension
+#        run.sh REVISION        every client scenario of a spec revision
+#        run.sh extensions      every client scenario of an extension
 #
 # FYAI_BIN names fyai, CONFORMANCE_DIR the directory of the fetched suite and
 # NODE a node of version 22 or later. Exit 77 when there is no such node.
@@ -51,15 +51,21 @@ rm -rf "$results"
 mkdir -p "$results"
 cd "$results"
 
-if [ "$1" = skills ]; then
+# run ARGUMENTS...: the client scenarios that the arguments select.
+run() {
+	clean "$suite" client --command "$client" \
+		--timeout $((30000 * scale)) -o "$results" "$@"
+}
+
+# The suite runs of a revision leave the extensions out: name each of them.
+if [ "$1" = extensions ]; then
+	names=$(clean "$suite" list --client |
+		sed -n 's/^  - \([^ ]*\) \[extension\]$/\1/p')
+	[ -n "$names" ] || { echo "no extension scenario is listed"; exit 1; }
 	status=0
-	for scenario in no-prefetch verify-digest verify-size verify-frontmatter
-	do
-		clean "$suite" client --command "$client" \
-			--scenario "sep-2640-client-$scenario" \
-			--timeout $((30000 * scale)) -o "$results" || status=1
+	for scenario in $names; do
+		run --scenario "$scenario" || status=1
 	done
 	exit $status
 fi
-clean "$suite" client --command "$client" --requirements "$1" \
-	--timeout $((30000 * scale)) -o "$results"
+run --suite all --spec-version "$1"

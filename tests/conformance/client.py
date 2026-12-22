@@ -156,11 +156,31 @@ def server_entry(url, context, env):
     if SCENARIO.startswith("auth/"):
         auth = {"type": "oauth", "allow_browser": True}
         if context.get("client_id"):
-            env["CONFORMANCE_SECRET"] = context.get("client_secret", "")
-            auth["client"] = {
-                "id": context["client_id"],
-                "redirect_uri": "http://127.0.0.1:%d/callback" % free_port(),
-                "secret": {"type": "env", "value": "CONFORMANCE_SECRET"}}
+            client = {"id": context["client_id"]}
+            auth["client"] = client
+        # What a context gives goes to fyai by reference, never as a value.
+        def secret(name, key):
+            env[name] = context[key]
+            return {"type": "env", "value": name}
+        if context.get("client_secret"):
+            client["secret"] = secret("CONFORMANCE_SECRET", "client_secret")
+        if context.get("private_key_pem"):
+            client["private_key"] = secret("CONFORMANCE_KEY",
+                                           "private_key_pem")
+        if SCENARIO.startswith("auth/client-credentials"):
+            auth["grant"] = "client_credentials"
+        elif SCENARIO == "auth/wif-jwt-bearer":
+            auth["grant"] = "jwt_bearer"
+            auth["assertion"] = secret("CONFORMANCE_JWT", "valid_jwt")
+        elif SCENARIO == "auth/enterprise-managed-authorization":
+            auth["grant"] = "enterprise"
+            auth["idp"] = {
+                "token_endpoint": context["idp_token_endpoint"],
+                "client_id": context["idp_client_id"],
+                "id_token": secret("CONFORMANCE_ID_TOKEN", "idp_id_token")}
+        elif context.get("client_id"):
+            client["redirect_uri"] = (
+                "http://127.0.0.1:%d/callback" % free_port())
         # The suite reads no document: the address is the id it expects.
         if SCENARIO == "auth/basic-cimd":
             auth["client_metadata_url"] = (
