@@ -1394,17 +1394,27 @@ As built:
   "run /mcp login NAME". Startup 403s are not stepped up.
 - Tests: `mcp_oauth_oidc`, `mcp_oauth_no_s256`, `mcp_oauth_iss`,
   `mcp_oauth_stepup`.
-- Not built: CIMD (needs a hosted document).
+- CIMD is built as `mcp/servers/NAME/auth/client_metadata_url`, with no
+  default: fyai has no hosted document.
 
 ## Status
 
 Built, except as listed in the deviation sections (real credits on
-`events/stream`, the `events` mapping with the `kinds` merge, CIMD). MCP skills are not part of this plan: see
+`events/stream`, the `events` mapping with the `kinds` merge, a default
+client ID metadata document). MCP skills are not part of this plan: see
 `doc/mcp-skills-plan.md`.
 
 Verified at the end of the batch: the full suite passes in the normal build
 (1595 cases, 3 skipped for missing tools) and in the ASAN build; a PTY case
 of the completion popup flaked once under load and passed on three reruns.
+
+### Conformance
+
+The official suite runs against fyai as the client when the build has
+`-DFYAI_MCP_CONFORMANCE=ON` (`doc/rules/testing.md`). Version 0.2.0 passes
+the required client scenarios of 2025-11-25 and 2026-07-28, and the four
+skills scenarios. The six optional authorization extensions fail: they are
+not built. The server scenarios do not run: fyai serves no HTTP MCP server.
 
 ### Deviations of the events settings
 

@@ -49,3 +49,16 @@ mock provider scenarios.
   `fyvt_screen_convert_color_to_rgb()` and `fyvt_color_is_equal()`, never
   `memcmp()`. Verify the test fails before the fix, and run both `libfytimui`
   and `fyai` test suites.
+- **MCP conformance:** the official suite is optional and off by default. It
+  needs node 22 or later, and the network for its first run.
+
+  ```sh
+  cmake -S . -B build -DFYAI_MCP_CONFORMANCE=ON -DFYAI_NODE=/path/to/node
+  ctest --test-dir build -L conformance
+  ```
+
+  Run it for a change of the MCP client, its transport or its OAuth code.
+  `tests/conformance/client.py` is the client under test: it runs one fyai
+  turn and plays the model. The version is pinned by
+  `tests/conformance/package-lock.json`; change `package.json`, then
+  `npm install --package-lock-only --ignore-scripts` there to move it.

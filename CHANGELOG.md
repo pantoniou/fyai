@@ -41,6 +41,12 @@
   `branch show` reports. Fork, clear, reset, and import generate a new ID;
   portable exports omit it.
 
+- **MCP conformance.** `-DFYAI_MCP_CONFORMANCE=ON` adds the official
+  conformance suite to the tests. To pass it: a legacy HTTP server can send
+  requests on its GET stream and resume a cut answer, a form can have up to
+  16 fields, and OAuth accepts a client ID metadata document, a configured
+  client without scopes and the token method that the server lists.
+
 - **Claude Code channel servers.** `mcp/servers/NAME/channel` takes the
   messages of a channel server as events of the kind `channel`, with the
   sender trust and bound actions of any event source. See the user guide.
