@@ -9,6 +9,7 @@ import time
 
 
 log_path = os.environ["MCP_STDIO_LOG"]
+mrtr_round = 0
 
 # MCP_ERA picks the protocol era of the server:
 #   legacy (default): initialize handshake; server/discover is an unknown
@@ -150,8 +151,11 @@ for line in sys.stdin:
                 "description": "Additional capability %02d" % i,
                 "inputSchema": {"type": "object", "properties": {}},
             } for i in range(16))
-    elif method == "tools/call" and os.environ.get("MCP_MRTR") and \
-            "inputResponses" not in request["params"]:
+    elif method == "tools/call" and (
+            os.environ.get("MCP_MRTR") and
+            "inputResponses" not in request["params"] or
+            mrtr_round < int(os.environ.get("MCP_MRTR_ROUNDS", "0"))):
+        mrtr_round += 1
         # Multi round-trip: ask for the roots and a form, then be called again.
         result = {
             "resultType": "input_required",
@@ -162,7 +166,7 @@ for line in sys.stdin:
                     "requestedSchema": {"type": "object", "properties": {
                         "name": {"type": "string"}}}}},
             },
-            "requestState": "state-1",
+            "requestState": "state-%d" % max(mrtr_round, 1),
         }
     elif method == "tools/call" and os.environ.get("MCP_TASK"):
         task_polls = 0
