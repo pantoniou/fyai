@@ -1,7 +1,7 @@
 # Plan: MCP 2026-07-28, the Events extension and channels
 
 - **Project:** pantoniou/fyai
-- **Status:** Plan. Nothing in it is built yet.
+- **Status:** Built, with the deviations listed in the sections at the end.
 - **Replaces:** the `fyai/events` extension (`doc/event-sources-sdd.md`,
   "Legacy wire").
 - **References** (fetched 2026-12-21):
@@ -1388,8 +1388,9 @@ channel server.
 
 ## Status
 
-Built, except as listed in the deviation sections above (credits, window
-pause, per-subscription cursor keys, channels adapter, CIMD).
+Built, except as listed in the deviation sections (real credits on
+`events/stream`, the `events` mapping with the `kinds` merge, the channels
+adapter, CIMD). MCP skills are the next work and are not part of this plan.
 
 ### Deviations of the events settings
 
@@ -1439,3 +1440,6 @@ built: the key carries the subscription.
 - **Tasks.** A call that waits on a task puts its id in the `taskIds` of the
   listen stream, which is sent again each time that the set changes; any
   `notifications/tasks...` with that `taskId` polls at once.
+- **Modern Claude.** `fake_claude.py` has `"era": "modern"`; the case
+  `claude_code_mcp_modern` runs the CLI provider with `server/discover`.
+  The Claude SDK relay has no modern-era case.
