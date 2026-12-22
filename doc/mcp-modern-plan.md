@@ -1376,10 +1376,15 @@ channel server.
   scope fallback (challenge `scope`, then `scopes_supported`), `iss` check of
   the authorization response (required when the metadata says so), and
   `application_type: native` in DCR. The record already carried the issuer.
-- Not built: CIMD (needs a hosted document), step-up on `insufficient_scope`,
-  and tests for the OIDC fallback, missing S256 and `iss` mismatch.
+- Step-up: a 403 `insufficient_scope` on a tool call (with `allow_browser`)
+  authorizes again with the union of the scopes and the ones the challenge
+  names, at most twice per call; without `allow_browser` the call fails with
+  "run /mcp login NAME". Startup 403s are not stepped up.
+- Tests: `mcp_oauth_oidc`, `mcp_oauth_no_s256`, `mcp_oauth_iss`,
+  `mcp_oauth_stepup`.
+- Not built: CIMD (needs a hosted document).
 
 ## Status
 
 Built, except as listed in the deviation sections above (credits, window
-pause, per-subscription cursor keys, channels adapter, CIMD, step-up).
+pause, per-subscription cursor keys, channels adapter, CIMD).
