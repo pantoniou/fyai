@@ -241,6 +241,7 @@ main features in recordings. The [user guide](user-guide.md) and the
 
 - **Event sources over MCP**: MCP servers with the Events extension (`io.modelcontextprotocol/events`, push or poll) deliver events, with a cursor for each type, a window, health and restart. Use: `mcp/servers/NAME/events`.
 - **Attached generators**: External programs attach to `fyai serve` or a session listening on a socket. Use: `sources`, `sources_attach`, `--listen-sources`.
+- **MCP conformance**: Passes every client scenario of the official suite (0.2.0), at each protocol revision and each extension. OAuth with a browser, client credentials, workload identity or enterprise-managed, and DPoP. Use: `-DFYAI_MCP_CONFORMANCE=ON`.
 - **Claude Code channels**: A channel server is a source of the kind `channel`, with sender trust and reply actions. Use: `mcp/servers/NAME/channel`.
 - **Line source adapter**: Serve the lines (or schema-checked JSON) of a command as events. Use: `fyai source lines -- CMD`.
 - **Decider in front of a source**: Triage events with a decider (drop/route). Use: `fyai source decide`.

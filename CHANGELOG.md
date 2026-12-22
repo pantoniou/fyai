@@ -43,6 +43,14 @@
 
 - **MCP conformance.** `-DFYAI_MCP_CONFORMANCE=ON` adds the official
   conformance suite to the tests. To pass it: a legacy HTTP server can send
+
+- **MCP OAuth grants and DPoP.** `auth.grant` takes `client_credentials`,
+  `jwt_bearer` and `enterprise`, with no browser; a client can authenticate
+  with `private_key_jwt`; tokens are bound with DPoP when the server offers
+  it; and a 2025-03-26 server with no resource metadata can be logged in to.
+
+- **MCP conformance.** Every client scenario of the official suite passes.
+  `-DFYAI_MCP_CONFORMANCE=ON` adds it to the tests. To pass it: a legacy HTTP server can send
   requests on its GET stream and resume a cut answer, a form can have up to
   16 fields, and OAuth accepts a client ID metadata document, a configured
   client without scopes and the token method that the server lists.

@@ -431,8 +431,9 @@ background sessions without holding canonical state of its own.
   machine-local secret (`fyai secret`: Linux kernel keyring, macOS Keychain).
   Literal keys are rejected at every configuration entry point.
 - **OAuth.** Multi-account ChatGPT subscription login for OpenAI Responses
-  (`fyai auth`), plus PKCE OAuth with dynamic client registration for MCP
-  servers.
+  (`fyai auth`), plus OAuth for MCP servers: PKCE in a browser, or client
+  credentials, workload identity and enterprise-managed authorization without
+  one, with DPoP-bound tokens.
 - **Credential transport (Linux).** Isolates provider keys in a dedicated
   process so agents and tools execute keyless.
 
@@ -535,6 +536,10 @@ background sessions without holding canonical state of its own.
   Claude Agent SDK compatibility, `AGENTS.md` / `CLAUDE.md` ingestion, local
   web UI and Electron desktop app, JSON-RPC control, `--output json|yaml`, and
   `fyai schema`.
+- **MCP conformance.** As an MCP client, fyai passes every client scenario of
+  the official [conformance suite](https://github.com/modelcontextprotocol/conformance)
+  0.2.0, for the protocol revisions 2025-03-26 to 2026-07-28 and for each
+  extension that the suite tests.
 - **Layered configuration.** Schema-validated configuration with per-key model
   access levels (`hidden`, `read`, `review`, `write`), user review of model
   proposals, and `config undo`. `--set`/`--delete` persist by default;

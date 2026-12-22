@@ -1411,10 +1411,11 @@ of the completion popup flaked once under load and passed on three reruns.
 ### Conformance
 
 The official suite runs against fyai as the client when the build has
-`-DFYAI_MCP_CONFORMANCE=ON` (`doc/rules/testing.md`). Version 0.2.0 passes
-the required client scenarios of 2025-11-25 and 2026-07-28, and the four
-skills scenarios. The six optional authorization extensions fail: they are
-not built. The server scenarios do not run: fyai serves no HTTP MCP server.
+`-DFYAI_MCP_CONFORMANCE=ON` (`doc/rules/testing.md`). With version 0.2.0,
+every client scenario passes: the whole suite at 2025-03-26, 2025-06-18,
+2025-11-25 and 2026-07-28, and each extension scenario (skills, client
+credentials, workload identity, enterprise-managed authorization, DPoP). The
+server scenarios do not run: fyai serves no HTTP MCP server.
 
 ### Deviations of the events settings
 
