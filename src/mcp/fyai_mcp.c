@@ -6174,8 +6174,14 @@ struct fyai_mcp_call_request {
 	char *event_id;		/* the event that a bound action answers */
 	/* Multi round-trip request: the answers so far, and what is due. */
 	struct fy_generic_builder *gb;	/* holds what the rounds keep */
-	fy_generic input_responses;	/* key -> result, in the config builder */
+	fy_generic input_responses;	/* key -> result, in @gb */
 	char *request_state;		/* echoed byte for byte */
+	/*
+	 * Legacy error -32042: the pages that the server wants opened, and
+	 * how far the one retry that they allow got.
+	 */
+	fy_generic url_elicits;
+	enum mcp_url_retry url_retry;
 	int rounds;
 	int pending;
 	/* A task that the server made of the call (extension tasks). */
@@ -6354,6 +6360,7 @@ fyai_mcp_call_finish(struct fyai_mcp_call_request *request,
 		request->complete(request, request->userdata);
 }
 
+static void mcp_call_url_elicit(struct fyai_mcp_call_request *request);
 static void fyai_mcp_call_req_done(struct jsonrpc_request *req, void *userdata);
 static int fyai_mcp_call_submit_phase(struct fyai_mcp_call_request *request);
 
@@ -6361,6 +6368,22 @@ static int fyai_mcp_call_submit_phase(struct fyai_mcp_call_request *request);
 static void mcp_call_input_resume(struct fyai_mcp_call_request *request)
 {
 	struct fyai_mcp *mc = fyai_mcp_call_request_owner(request);
+	fy_generic key, answer;
+
+	if (request->url_retry == MCP_URL_ASKING) {
+		/* Every page must be accepted; the call has no answers. */
+		fy_foreach_key_value(key, answer, request->input_responses)
+			if (strcmp(fy_get(answer, "action", ""), "accept")) {
+				fyai_mcp_call_finish(request, FYAIMCS_FAILED,
+					fy_value(mc->transient->gb,
+						 "tool error: MCP server needs "
+						 "a page opened, and it was "
+						 "declined"), false);
+				return;
+			}
+		request->input_responses = fy_invalid;
+		request->url_retry = MCP_URL_SENT;
+	}
 
 	if (request->task_id) {
 		/* The answers of a task go by tasks/update, then it is polled. */
@@ -6456,6 +6479,31 @@ static void mcp_call_input(struct fyai_mcp_call_request *request,
 		mcp_call_input_resume(request);
 }
 
+/*
+ * The server answered with -32042 (URLElicitationRequired): its pages go to
+ * the user as URL elicitations, and the call is sent again, once, when each
+ * was accepted.
+ */
+static void mcp_call_url_elicit(struct fyai_mcp_call_request *request)
+{
+	struct fyai_mcp *mc = fyai_mcp_call_request_owner(request);
+	struct fy_generic_builder *gb = mc->transient->gb;
+	fy_generic inputs = fy_map_empty, item, asked, input;
+	int n = 0;
+
+	fy_foreach(item, request->url_elicits) {
+		if (!fy_is_mapping(item))
+			continue;
+		asked = fy_assoc(gb, item, "mode", "url");
+		input = fy_mapping(gb, "method", "elicitation/create",
+				   "params", asked);
+		inputs = fy_assoc(gb, inputs, fy_sprintfa("u%d", n++), input);
+	}
+	request->url_elicits = fy_invalid;
+	request->url_retry = MCP_URL_ASKING;
+	mcp_call_input(request, fy_mapping(gb, "inputRequests", inputs));
+}
+
 /* Submit the request for the current call phase. */
 static int
 fyai_mcp_call_submit_phase(struct fyai_mcp_call_request *request)
@@ -6473,7 +6521,8 @@ fyai_mcp_call_submit_phase(struct fyai_mcp_call_request *request)
 		params = parse_json_string(mc->transient->gb,
 					   request->params_text);
 		if (fy_is_valid(params) &&
-		    fy_is_mapping(request->input_responses)) {
+		    fy_is_mapping(request->input_responses) &&
+		    request->url_retry != MCP_URL_ASKING) {
 			params = fy_assoc(mc->transient->gb, params,
 					  "inputResponses",
 					  request->input_responses);
@@ -6794,6 +6843,16 @@ static void fyai_mcp_call_req_done(struct jsonrpc_request *req, void *userdata)
 			request->stepup_scope = mcp_auth_param(challenge, "scope");
 		free(err);
 	}
+	request->url_elicits = fy_invalid;
+	if (!ok && request->state == FYAIMCS_PRIMARY && request->url_retry == MCP_URL_NONE &&
+	    jsonrpc_request_error_code(req) == MCP_ERR_URL_ELICITATION) {
+		if (!request->gb)
+			request->gb = mcp_object_builder(mc);
+		if (request->gb)
+			request->url_elicits = fy_gb_internalize(request->gb,
+				fy_get(jsonrpc_request_error_data(req),
+				       "elicitations", fy_invalid));
+	}
 	if (status == 401 && challenge) {
 		free(request->mcp->oauth_resource_metadata);
 		request->mcp->oauth_resource_metadata = mcp_auth_param(
@@ -6824,6 +6883,11 @@ static void fyai_mcp_call_req_done(struct jsonrpc_request *req, void *userdata)
 		fyai_mcp_call_finish(request, FYAIMCS_CANCELLED,
 			fy_value(mc->transient->gb, "tool error: interrupted"),
 			false);
+		return;
+	}
+	if (!ok && fy_is_sequence(request->url_elicits) &&
+	    fy_len(request->url_elicits)) {
+		mcp_call_url_elicit(request);
 		return;
 	}
 	if (ok) {
@@ -6990,6 +7054,8 @@ fyai_mcp_call_submit(struct fyai_mcp *mc, const char *name,
 	request->params_text = strdup(params_text);
 	request->id = jsonrpc_conn_next_id(mcp->conn);
 	request->result = fy_invalid;
+	request->input_responses = fy_invalid;
+	request->url_elicits = fy_invalid;
 	request->state = FYAIMCS_PRIMARY;
 	request->event_id = event_id ? strdup(event_id) : NULL;
 	request->bind_error = bind_error;
