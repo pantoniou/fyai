@@ -1245,7 +1245,7 @@
   function:
     name: skill
     description: >-
-      Load a skill. A skill is a packaged set of instructions that the user stored for a kind of
+      Load a skill. A skill is a packaged set of instructions, stored by the user or served by an MCP server, for a kind of
       task: a workflow, a checklist, a convention of the project. When the task at hand is one that
       a skill below covers, call this tool first: the instructions of the skill are returned for
       you to follow in place of your default approach. A skill that runs as a sub-agent returns

@@ -774,6 +774,9 @@ mcp:
   timeout: 30
   # Rounds of input_required that one tool call may take.
   mrtr_rounds: 8
+  # A server that serves skills offers them as SERVER:NAME. fyai asks before
+  # one loads. `skills: false` takes none; a mapping sets approval (ask, allow
+  # or deny), dynamic, and overrides by skill name. See doc/skills.md.
   # Named Streamable HTTP or stdio servers. Server enabled, protocol_version,
   # timeout, and auth_token override group settings. HTTP uses endpoint;
   # stdio uses command with optional args, env, and cwd. OAuth authentication
@@ -792,6 +795,11 @@ mcp:
   #     args: [-y, "@modelcontextprotocol/server-filesystem", .]
   #     env: { LOG_LEVEL: warn }
   #     cwd: .
+  #     skills:
+  #       approval: ask
+  #       dynamic: true
+  #       overrides:
+  #         refunds: { context: fork, allowed-tools: [read_file] }
   #   slack:
   #     # Old way to list a source that attaches: use `sources` below.
   #     attach: true
