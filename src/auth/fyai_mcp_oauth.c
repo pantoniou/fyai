@@ -17,7 +17,10 @@
 #include "fyai_buf.h"
 #include "fyai_cred.h"
 #include "fyai_curl.h"
+#include "fyai_dpop.h"
 #include "fyai_event.h"
+#include "fyai_jose.h"
+#include "fyai_mcp_grant.h"
 #include "fyai_mcp_oauth.h"
 #include "fyai_secret.h"
 #include "utils.h"
@@ -57,6 +60,9 @@ struct fyai_mcp_oauth_refresh {
 	char *store_secret, *scopes, *access_token, *refresh_token;
 	enum fyai_mcp_oauth_client_auth auth;
 	long timeout;
+	char *client_key, *dpop_key, *dpop_nonce;
+	bool dpop_token;
+	bool nonce_retried;	/* use_dpop_nonce was answered once */
 };
 
 /* The context that this object stands on. */
@@ -78,6 +84,21 @@ static void secret_free(char **p)
 static char *dup_or_empty(const char *s)
 {
 	return strdup(s ? s : "");
+}
+
+const char *fyai_mcp_oauth_client_auth_name(enum fyai_mcp_oauth_client_auth auth)
+{
+	switch (auth) {
+	case FYAI_MCP_CLIENT_POST:
+		return "client_secret_post";
+	case FYAI_MCP_CLIENT_BASIC:
+		return "client_secret_basic";
+	case FYAI_MCP_CLIENT_KEY:
+		return "private_key_jwt";
+	case FYAI_MCP_CLIENT_NONE:
+		break;
+	}
+	return "none";
 }
 
 static void refresh_free(struct fyai_mcp_oauth_refresh *r)
@@ -103,6 +124,9 @@ static void refresh_free(struct fyai_mcp_oauth_refresh *r)
 	free(r->scopes);
 	secret_free(&r->access_token);
 	secret_free(&r->refresh_token);
+	secret_free(&r->client_key);
+	secret_free(&r->dpop_key);
+	free(r->dpop_nonce);
 	free(r);
 }
 
@@ -153,12 +177,25 @@ static int record_save(struct fyai_mcp_oauth_refresh *r, const char *access,
 		"resource", r->resource, "client_id", r->client_id,
 		"client_secret", r->store_secret, "scopes", r->scopes,
 		"access_token", access, "refresh_token", refresh,
-		"expires_at", (long long)expires_at);
+		"expires_at", (long long)expires_at,
+		"auth_method", fyai_mcp_oauth_client_auth_name(r->auth),
+		"token_type", r->dpop_token ? "DPoP" : "Bearer",
+		"dpop_key", r->dpop_key);
 	json = emit_json_string(gb, doc);
 	if (!json)
 		return -1;
 	name = fy_sprintfa("mcp-auth-%s.json", r->server);
 	return fyai_auth_store_write(fyai_mcp_oauth_refresh_ctx(r), name, json);
+}
+
+static int token_submit(struct fyai_mcp_oauth_refresh *r);
+
+static size_t token_header(char *buf, size_t size, size_t nitems, void *ud)
+{
+	struct fyai_mcp_oauth_refresh *r = ud;
+
+	fyai_dpop_nonce_header(&r->dpop_nonce, buf, size * nitems);
+	return size * nitems;
 }
 
 static void token_complete(struct fyai_curl_transfer *transfer, void *ud)
@@ -180,6 +217,25 @@ static void token_complete(struct fyai_curl_transfer *transfer, void *ud)
 	if (code == CURLE_ABORTED_BY_CALLBACK) {
 		refresh_finish(r, FYAI_MCP_OAUTH_CANCELLED, NULL, NULL, 0, NULL);
 		return;
+	}
+	if (code == CURLE_OK && (status == 400 || status == 401) &&
+	    *r->dpop_key && !r->nonce_retried && r->response.data &&
+	    strstr(r->response.data, "use_dpop_nonce")) {
+		/* The same request, with the nonce in its proof. */
+		r->nonce_retried = true;
+		curl_easy_cleanup(r->curl);
+		r->curl = NULL;
+		curl_slist_free_all(r->headers);
+		r->headers = NULL;
+		fyai_buf_free(&r->response);
+		if (r->body)
+			fyai_secret_clear(r->body, strlen(r->body));
+		free(r->body);
+		r->body = NULL;
+		if (!token_submit(r))
+			return;
+		msg = "could not send the token request again";
+		goto fail;
 	}
 	if (code != CURLE_OK || status < 200 || status >= 300) {
 		msg = fy_sprintfa("token request failed: %s (HTTP %ld)",
@@ -213,38 +269,64 @@ fail:
 		refresh_fail(r, msg);
 }
 
-static int token_submit(struct fyai_mcp_oauth_refresh *r)
+/* Add the DPoP proof of this token request to its headers. */
+static int token_proof(struct fyai_mcp_oauth_refresh *r)
 {
-	char *e_refresh = NULL, *e_secret = NULL, *e_client = NULL;
-	char *e_resource = NULL;
-	const char *form;
+	EVP_PKEY *key;
+	char *proof = NULL;
+	struct curl_slist *h;
 	int rc = -1;
 
-	e_refresh = curl_easy_escape(NULL, r->refresh_token, 0);
-	e_client = curl_easy_escape(NULL, r->client_id, 0);
-	e_resource = curl_easy_escape(NULL, r->resource, 0);
-	if (r->auth == FYAI_MCP_CLIENT_POST)
-		e_secret = curl_easy_escape(NULL, r->client_secret, 0);
-	if (!e_refresh || !e_client || !e_resource ||
-	    (r->auth == FYAI_MCP_CLIENT_POST && !e_secret))
+	if (!*r->dpop_key || !r->dpop_token)
+		return 0;
+	key = fyai_jose_key_load(r->dpop_key);
+	if (key)
+		proof = fyai_dpop_proof(key, "POST", r->endpoint, NULL,
+					r->dpop_nonce);
+	h = proof ? curl_slist_append(r->headers,
+			fy_sprintfa("DPoP: %s", proof)) : NULL;
+	if (h) {
+		r->headers = h;
+		rc = 0;
+	}
+	free(proof);
+	EVP_PKEY_free(key);
+	return rc;
+}
+
+static int token_submit(struct fyai_mcp_oauth_refresh *r)
+{
+	struct fyai_buf body = { 0 };
+	EVP_PKEY *key = NULL;
+	int rc = -1;
+
+	if (fyai_mcp_form_add(&body, "grant_type", "refresh_token") ||
+	    fyai_mcp_form_add(&body, "refresh_token", r->refresh_token) ||
+	    fyai_mcp_form_add(&body, "client_id", r->client_id) ||
+	    fyai_mcp_form_add(&body, "resource", r->resource) ||
+	    (r->auth == FYAI_MCP_CLIENT_POST &&
+	     fyai_mcp_form_add(&body, "client_secret", r->client_secret)))
 		goto out;
-	form = fy_sprintfa(
-		"grant_type=refresh_token&refresh_token=%s&client_id=%s&"
-		"resource=%s%s%s", e_refresh, e_client, e_resource,
-		e_secret ? "&client_secret=" : "", e_secret ? e_secret : "");
-	r->body = strdup(form);
-	if (!r->body)
-		goto out;
+	if (r->auth == FYAI_MCP_CLIENT_KEY) {
+		key = r->client_key ? fyai_jose_key_load(r->client_key) : NULL;
+		if (!key || fyai_mcp_form_assertion(&body, key, r->client_id,
+						    r->issuer))
+			goto out;
+	}
+	r->body = body.data;
+	body.data = NULL;
 	r->headers = curl_slist_append(r->headers,
 		"Content-Type: application/x-www-form-urlencoded");
 	r->curl = curl_easy_init();
-	if (!r->headers || !r->curl)
+	if (!r->body || !r->headers || !r->curl || token_proof(r))
 		goto out;
 	/* Reserve SIGALRM for the watchdog. */
 	curl_easy_setopt(r->curl, CURLOPT_NOSIGNAL, 1L);
 	curl_easy_setopt(r->curl, CURLOPT_URL, r->endpoint);
 	curl_easy_setopt(r->curl, CURLOPT_WRITEFUNCTION, write_response);
 	curl_easy_setopt(r->curl, CURLOPT_WRITEDATA, &r->response);
+	curl_easy_setopt(r->curl, CURLOPT_HEADERFUNCTION, token_header);
+	curl_easy_setopt(r->curl, CURLOPT_HEADERDATA, r);
 	curl_easy_setopt(r->curl, CURLOPT_TIMEOUT, r->timeout);
 	if (fyai_mcp_oauth_refresh_ctx(r)->link->user_agent)
 		curl_easy_setopt(r->curl, CURLOPT_USERAGENT, fyai_mcp_oauth_refresh_ctx(r)->link->user_agent);
@@ -258,10 +340,8 @@ static int token_submit(struct fyai_mcp_oauth_refresh *r)
 	r->transfer = fyai_curl_submit((fyai_mcp_oauth_refresh_ctx(r))->link, r->curl, token_complete, r);
 	rc = r->transfer ? 0 : -1;
 out:
-	curl_free(e_refresh);
-	curl_free(e_secret);
-	curl_free(e_client);
-	curl_free(e_resource);
+	fyai_buf_free(&body);
+	EVP_PKEY_free(key);
 	return rc;
 }
 
@@ -364,10 +444,15 @@ fyai_mcp_oauth_refresh_submit(struct fyai_ctx *ctx,
 	r->scopes = dup_or_empty(spec->scopes);
 	r->access_token = dup_or_empty(spec->access_token);
 	r->refresh_token = dup_or_empty(spec->refresh_token);
+	r->client_key = dup_or_empty(spec->client_key);
+	r->dpop_key = dup_or_empty(spec->dpop_key);
+	r->dpop_nonce = dup_or_empty(spec->dpop_nonce);
+	r->dpop_token = spec->dpop_token;
 	fyai_error_check(ctx, r->server && r->issuer && r->resource &&
 			 r->endpoint && r->client_id && r->client_secret &&
 			 r->store_secret && r->scopes && r->access_token &&
-			 r->refresh_token, err_free,
+			 r->refresh_token && r->client_key && r->dpop_key &&
+			 r->dpop_nonce, err_free,
 			 "could not copy the OAuth refresh");
 	el = fyai_ctx_loop(ctx);
 	fyai_error_check(ctx, el, err_free,

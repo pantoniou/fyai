@@ -214,6 +214,18 @@ out_r:
 	return root;
 }
 
+char *fyai_mcp_oauth_origin(const char *url)
+{
+	struct oauth_url u;
+	char *origin;
+
+	if (!oauth_url_split(url, &u))
+		return NULL;
+	origin = oauth_origin(&u);
+	oauth_url_free(&u);
+	return origin;
+}
+
 void fyai_mcp_oauth_urls_free(char *out[FYAI_MCP_OAUTH_CANDIDATES_MAX],
 			      size_t count)
 {

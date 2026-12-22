@@ -41,6 +41,9 @@ size_t fyai_mcp_oauth_issuer_urls(const char *issuer,
  */
 bool fyai_mcp_oauth_same_resource(const char *resource, const char *endpoint);
 
+/* The scheme, host and port of @url, allocated, or NULL. */
+char *fyai_mcp_oauth_origin(const char *url);
+
 /* Free the strings of a list. */
 void fyai_mcp_oauth_urls_free(char *out[FYAI_MCP_OAUTH_CANDIDATES_MAX],
 			      size_t count);

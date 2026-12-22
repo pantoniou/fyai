@@ -3240,6 +3240,7 @@ properties:
             auth:
               type: object
               description: Configure authentication for this MCP server.
+              additionalProperties: false
               properties:
                 type:
                   type: string
@@ -3256,7 +3257,76 @@ properties:
                     type: string
                     minLength: 1
                     description: Name one OAuth scope.
+                grant:
+                  x-fyai-model: read
+                  type: string
+                  enum: [authorization_code, client_credentials, jwt_bearer, enterprise]
+                  description: >-
+                    How a token is obtained. authorization_code, the default,
+                    uses a browser. The others use none: client_credentials
+                    with client.secret or client.private_key, jwt_bearer with
+                    assertion (the identity of a workload), and enterprise
+                    with idp.
+                assertion:
+                  x-fyai-model: hidden
+                  type: object
+                  required: [type, value]
+                  description: Reference the JWT of the jwt_bearer grant.
+                  additionalProperties: false
+                  properties:
+                    type:
+                      x-fyai-model: hidden
+                      type: string
+                      enum: [env, secret, file]
+                      description: Where the value is.
+                    value:
+                      x-fyai-model: hidden
+                      type: string
+                      minLength: 1
+                      description: The variable, the secret or the path.
+                idp:
+                  x-fyai-model: hidden
+                  type: object
+                  required: [token_endpoint, client_id, id_token]
+                  description: >-
+                    The identity provider of the enterprise grant.
+                  additionalProperties: false
+                  properties:
+                    token_endpoint:
+                      x-fyai-model: hidden
+                      type: string
+                      description: Its token endpoint.
+                    client_id:
+                      x-fyai-model: hidden
+                      type: string
+                      description: The client id of fyai there.
+                    client_secret:
+                      x-fyai-model: hidden
+                      type: object
+                      required: [type, value]
+                      description: Reference the secret of that client.
+                      additionalProperties: false
+                      properties:
+                        type: {x-fyai-model: hidden, type: string, enum: [env, secret, file], description: Where the value is.}
+                        value: {x-fyai-model: hidden, type: string, minLength: 1, description: "The variable, the secret or the path."}
+                    id_token:
+                      x-fyai-model: hidden
+                      type: object
+                      required: [type, value]
+                      description: Reference the ID token of the user.
+                      additionalProperties: false
+                      properties:
+                        type: {x-fyai-model: hidden, type: string, enum: [env, secret, file], description: Where the value is.}
+                        value: {x-fyai-model: hidden, type: string, minLength: 1, description: "The variable, the secret or the path."}
+                dpop:
+                  x-fyai-model: read
+                  type: boolean
+                  default: true
+                  description: >-
+                    Bind tokens to a key of fyai (RFC 9449) when the
+                    authorization server offers it. false sends bearer tokens.
                 client_metadata_url:
+                  x-fyai-model: read
                   type: string
                   description: >-
                     The https address of a client ID metadata document that
@@ -3266,10 +3336,16 @@ properties:
                 authorization_params:
                   type: object
                   description: Set additional OAuth authorization parameters.
+                  propertyNames:
+                    not:
+                      enum: [client_secret, client_assertion, password,
+                             refresh_token, access_token, assertion,
+                             private_key]
                 client:
                   type: object
-                  required: [id, redirect_uri]
+                  required: [id]
                   description: Configure the OAuth client registration.
+                  additionalProperties: false
                   properties:
                     id:
                       type: string
@@ -3278,7 +3354,9 @@ properties:
                     redirect_uri:
                       type: string
                       minLength: 1
-                      description: Set the OAuth redirect URI.
+                      description: >-
+                        Set the OAuth redirect URI. The authorization_code
+                        grant needs it.
                     token_endpoint_auth_method:
                       type: string
                       enum:
@@ -3286,15 +3364,27 @@ properties:
                         - client_secret_post
                         - client_secret_basic
                       description: Select the OAuth token endpoint authentication method.
+                    private_key:
+                      x-fyai-model: hidden
+                      type: object
+                      required: [type, value]
+                      description: >-
+                        Reference the PEM private key (P-256 or RSA) that signs
+                        the assertion of private_key_jwt.
+                      additionalProperties: false
+                      properties:
+                        type: {x-fyai-model: hidden, type: string, enum: [env, secret, file], description: Where the value is.}
+                        value: {x-fyai-model: hidden, type: string, minLength: 1, description: "The variable, the secret or the path."}
                     secret:
                       x-fyai-model: hidden
                       type: object
                       required: [type, value]
                       description: Reference the OAuth client secret.
+                      additionalProperties: false
                       properties:
                         type:
                           type: string
-                          enum: [env, secret]
+                          enum: [env, secret, file]
                           description: Select an environment or secret reference.
                         value:
                           type: string

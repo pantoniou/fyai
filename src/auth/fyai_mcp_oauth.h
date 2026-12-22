@@ -26,7 +26,11 @@ enum fyai_mcp_oauth_client_auth {
 	FYAI_MCP_CLIENT_NONE,
 	FYAI_MCP_CLIENT_POST,	/* client_secret in the body */
 	FYAI_MCP_CLIENT_BASIC,	/* HTTP basic */
+	FYAI_MCP_CLIENT_KEY,	/* private_key_jwt */
 };
+
+/* The token_endpoint_auth_method of @auth. */
+const char *fyai_mcp_oauth_client_auth_name(enum fyai_mcp_oauth_client_auth auth);
 
 /* What a refresh needs. The request copies every string. */
 struct fyai_mcp_oauth_spec {
@@ -42,6 +46,10 @@ struct fyai_mcp_oauth_spec {
 	const char *refresh_token;	/* in memory, replaced by the stored one */
 	enum fyai_mcp_oauth_client_auth auth;
 	long timeout;			/* seconds */
+	const char *client_key;		/* PEM of private_key_jwt, or NULL */
+	const char *dpop_key;		/* PEM of the DPoP key, or NULL */
+	const char *dpop_nonce;		/* the server asked for, or NULL */
+	bool dpop_token;		/* the token is bound to that key */
 };
 
 enum fyai_mcp_oauth_outcome {

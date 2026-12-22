@@ -44,6 +44,14 @@ struct jsonrpc_http_hooks {
 			   struct curl_slist **headers);
 	/* Observe one response header line (unterminated, @len bytes). */
 	void (*response_header)(void *userdata, const char *line, size_t len);
+	/*
+	 * Optional: a request of @http_method was answered with @status and
+	 * @challenge (WWW-Authenticate, or NULL). True sends it once more,
+	 * with the credential headers that this adds to @headers in place of
+	 * the old ones.
+	 */
+	bool (*retry)(void *userdata, long status, const char *challenge,
+		      const char *http_method, struct curl_slist **headers);
 };
 
 /*

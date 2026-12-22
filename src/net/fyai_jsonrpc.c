@@ -312,6 +312,7 @@ struct jsonrpc_request {
 	 */
 	struct fyai_event_source *resume_timer;
 	unsigned int resumes;
+	bool retried;		/* sent again with new credential headers */
 
 	/* A stream request: no timeout, and the notifications that are its. */
 	jsonrpc_stream_fn on_message;
@@ -1708,6 +1709,47 @@ static bool jsonrpc_resume_schedule(struct jsonrpc_request *req)
 	return true;
 }
 
+/*
+ * Send @req once more when the owner has new credentials for it: a server can
+ * ask for a nonce in the proof of a bound token.
+ */
+static bool jsonrpc_http_retry(struct jsonrpc_request *req)
+{
+	struct jsonrpc_conn *conn = req->conn;
+	struct curl_slist *headers = NULL, *h;
+	int rc = 0;
+
+	if (req->retried || req->resumes || req->status != 401 || !conn ||
+	    conn->closed || !conn->has_hooks || !conn->hooks.retry)
+		return false;
+	for (h = req->headers; h && !rc; h = h->next)
+		if (strncasecmp(h->data, "Authorization:", 14) &&
+		    strncasecmp(h->data, "DPoP:", 5))
+			rc = append_header(&headers, h->data);
+	if (rc || !conn->hooks.retry(conn->hooks.userdata, req->status,
+			jsonrpc_request_response_header(req,
+							"WWW-Authenticate"),
+			"POST", &headers))
+		goto no;
+	curl_slist_free_all(req->headers);
+	req->headers = headers;
+	curl_slist_free_all(req->response_headers);
+	req->response_headers = NULL;
+	fyai_buf_free(&req->response);
+	curl_easy_setopt(req->curl, CURLOPT_HTTPHEADER, req->headers);
+	req->retried = true;
+	req->transfer = fyai_curl_submit(jsonrpc_conn_ctx(conn)->link,
+					 req->curl, jsonrpc_http_complete, req);
+	if (!req->transfer)
+		fyai_error(jsonrpc_conn_ctx(conn),
+			   "%s %s could not be sent again with new credentials",
+			   conn->name, req->method);
+	return req->transfer != NULL;
+no:
+	curl_slist_free_all(headers);
+	return false;
+}
+
 static void jsonrpc_http_complete(struct fyai_curl_transfer *transfer,
 				  void *userdata)
 {
@@ -1722,7 +1764,7 @@ static void jsonrpc_http_complete(struct fyai_curl_transfer *transfer,
 		jsonrpc_finish(req, false, fy_invalid, req->status, req->code);
 		return;
 	}
-	if (jsonrpc_resume_schedule(req))
+	if (jsonrpc_http_retry(req) || jsonrpc_resume_schedule(req))
 		return;
 	result = jsonrpc_http_result(req);
 	jsonrpc_finish(req, fy_is_valid(result), result, req->status,
