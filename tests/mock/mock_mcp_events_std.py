@@ -119,6 +119,9 @@ for line in sys.stdin:
             sent_flood = len(FLOOD)
             for ident, data, c in FLOOD:
                 event(ident, data, c)
+            if os.environ.get("MCP_EVENTS_BAD"):
+                # Fails the payload schema: it must replace nothing.
+                event("flood-bad", 5, "c21")
         elif MODE == "order":
             # Sent out of order: the later event first.
             event("note-1", "late", "c1", "2026-01-01T00:00:02Z")

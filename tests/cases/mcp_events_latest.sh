@@ -12,7 +12,7 @@ set -eu
 run() {
     local name=$1 hint=$2 policy=$3
     fyai_test_setup
-    mock_start mcp_events_flood.json
+    mock_start mcp_events_latest.json
     LOG="$TEST_DIR/events-$name.jsonl"
     pty_run "$TEST_DIR/pty.out" \
         "$FYAI_BIN" -b main -k test-key --set display/stream=false \
@@ -22,7 +22,7 @@ run() {
 timeout: 30
 steps:
   - type: use src echo
-  - wait: flood-20
+  - wait: Listed.
     timeout: session
   - type: /exit
 PTY
@@ -38,12 +38,21 @@ seen = [i for i in range(1, 21) if 'id="flood-%d"' % i in text]
 dropped = [o for o in out if o["outcome"] == "dropped"
            and o.get("reason") == "superseded"]
 if sys.argv[3] == "queue":
-    assert seen == list(range(1, 21)), seen
+    # The run ends at the first listing: what came is in order, from 1.
+    assert seen == list(range(1, len(seen) + 1)) and seen, seen
     assert not dropped, dropped
 else:
     assert seen == [20], seen
     assert len(dropped) == 19, out
-assert not [o for o in out if o["outcome"] == "rejected"], out
+rejected = [o["eventId"] for o in out if o["outcome"] == "rejected"]
+assert rejected == (["flood-bad"] if sys.argv[4] else []), out
+row, = json.loads([m["content"] for r in reqs for m in r["body"]["messages"]
+                   if m.get("tool_call_id") == "call_list"][0])["sources"]
+if sys.argv[3] == "queue":
+    assert row["superseded"] == 0 and row["paused"] >= 1, row
+else:
+    assert row["superseded"] == 19 and row["paused"] == 0, row
+    assert row["dropped"] == 0, row
 PY
     mock_stop
 }
