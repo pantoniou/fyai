@@ -23,9 +23,11 @@
 #include <libfytimui.h>
 
 #include "fyai_ui.h"
+#include "fyai_tools.h"
 
 #include "fyai_test_registry.h"
 
+FYAI_TEST_ENTRY(workpane, foreign_owner, workpane_foreign_owner)
 FYAI_TEST_ENTRY(workpane, focus_keeps_layout, workpane_focus_keeps_layout)
 FYAI_TEST_ENTRY(workpane, keeps_preference, workpane_content_keeps_preference)
 FYAI_TEST_ENTRY(workpane, grant_not_preference, workpane_grant_is_not_preference)
@@ -123,6 +125,29 @@ static void wpt_register_pair(struct fyai_workpane_manager *wm)
 					    FYAI_WORKPANE_TILE_AGENT,
 					    &wpt_agent_id, &wpt_agent_ops,
 					    40, 0));
+}
+
+/*
+ * A remote client and `fyai term` register shell tiles with owners of their own
+ * types. A drag over such a tile must not read the owner as a shell session.
+ */
+int workpane_foreign_owner(void)
+{
+	static unsigned char owner[1 << 16];
+	struct fyai_workpane_manager *wm = wpt_open("half", 0);
+
+	memset(owner, 0xa5, sizeof(owner));
+	FYAI_TCHECK(!fyai_workpane_register(wm, WPT_SHELL,
+					    FYAI_WORKPANE_TILE_SHELL, owner,
+					    &wpt_shell_ops,
+					    FYAI_WORKPANE_FILL, 0));
+	FYAI_TCHECK(fyai_workpane_tile_owner_of(wm, WPT_SHELL,
+						&wpt_shell_ops) == owner);
+	FYAI_TCHECK(!fyai_workpane_tile_owner_of(wm, WPT_SHELL,
+						 &wpt_agent_ops));
+	FYAI_TCHECK(!fyai_tools_surface_text(&wpt_ctx, WPT_SHELL, 0, 0, 1, 1));
+	wpt_close(wm);
+	return 0;
 }
 
 int workpane_focus_keeps_layout(void)
