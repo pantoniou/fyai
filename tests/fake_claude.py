@@ -15,6 +15,7 @@ fake_claude_install in harness.sh.
 
 Scenario:
   {"account": {...},          # the initialize account; a subscription if absent
+   "era": "legacy" | "modern",  # the MCP handshake of the CLI (default legacy)
    "processes": [             # one entry for each start, in order
      {"turns": [...],         # one entry for each user message: {"replies", "result"}
       "replies": [            # or the replies of the one user message
@@ -38,6 +39,12 @@ import time
 SCENARIO, LOG = sys.argv[1], sys.argv[2]
 ARGV = sys.argv[3:]
 PREFIX = "mcp__fyai__"
+ERA = "legacy"
+MODERN_META = {
+    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+    "io.modelcontextprotocol/clientCapabilities": {},
+    "io.modelcontextprotocol/clientInfo": {"name": "fake-claude",
+                                           "version": "1"}}
 
 
 def log(**entry):
@@ -144,7 +151,8 @@ def reply(peer, r, n):
                 "jsonrpc": "2.0", "id": 100 + len(pending),
                 "method": "tools/call",
                 "params": {"name": b["tool"], "arguments": b["input"],
-                           "_meta": {"claudecode/toolUseId": t}}})))
+                           "_meta": dict(MODERN_META if ERA == "modern" else {},
+                                         **{"claudecode/toolUseId": t})}})))
     if fault == "unknown":
         pending.append(("toolu_unknown", peer.request({
             "jsonrpc": "2.0", "id": 999, "method": "tools/call",
@@ -198,6 +206,8 @@ def main():
     if os.path.exists(LOG):
         with open(LOG) as f:
             starts = sum(1 for line in f if '"event": "start"' in line)
+    global ERA
+    ERA = scenario.get("era", "legacy")
     procs = scenario.get("processes", [])
     proc = procs[min(starts, len(procs) - 1)]
     try:
@@ -233,14 +243,27 @@ def main():
         "subtype": "success", "request_id": init["request_id"],
         "response": {"account": account}}})
 
-    rid = peer.request({"jsonrpc": "2.0", "id": 0, "method": "initialize",
-                        "params": {"protocolVersion": "2025-11-25",
-                                   "capabilities": {}}})
-    peer.response(rid)
-    peer.response(peer.request({"jsonrpc": "2.0",
-                                "method": "notifications/initialized"}))
-    tools = peer.response(peer.request({"jsonrpc": "2.0", "id": 1,
-                                        "method": "tools/list"}))
+    if ERA == "modern":
+        # The era without a handshake: discover, then requests that each
+        # carry the version and the capabilities.
+        found = peer.response(peer.request({
+            "jsonrpc": "2.0", "id": 0, "method": "server/discover",
+            "params": {"_meta": MODERN_META}}))
+        log(event="discover",
+            result=found["response"]["mcp_response"].get("result"))
+        tools = peer.response(peer.request({
+            "jsonrpc": "2.0", "id": 1, "method": "tools/list",
+            "params": {"_meta": MODERN_META}}))
+    else:
+        rid = peer.request({"jsonrpc": "2.0", "id": 0,
+                            "method": "initialize",
+                            "params": {"protocolVersion": "2025-11-25",
+                                       "capabilities": {}}})
+        peer.response(rid)
+        peer.response(peer.request({"jsonrpc": "2.0",
+                                    "method": "notifications/initialized"}))
+        tools = peer.response(peer.request({"jsonrpc": "2.0", "id": 1,
+                                            "method": "tools/list"}))
     names = [t["name"] for t in
              tools["response"]["mcp_response"]["result"]["tools"]]
     log(event="tools", names=names)
