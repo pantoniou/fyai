@@ -34,11 +34,15 @@ def reply(request, result):
     out({"jsonrpc": "2.0", "id": request["id"], "result": result})
 
 
-def event(event_id, data, cursor, stamp="2026-01-01T00:00:00Z"):
+streams = {}		# the id of the stream of each type, in twokinds mode
+
+
+def event(event_id, data, cursor, stamp="2026-01-01T00:00:00Z", name="note"):
     out({"jsonrpc": "2.0", "method": "notifications/events/event",
-         "params": {"eventId": event_id, "name": "note", "data": data,
+         "params": {"eventId": event_id, "name": name, "data": data,
                     "timestamp": stamp, "cursor": cursor,
-                    "_meta": {META + "subscriptionId": stream_id}}})
+                    "_meta": {META + "subscriptionId":
+                              streams.get(name, stream_id)}}})
 
 
 def next_request():
@@ -72,6 +76,11 @@ for line in sys.stdin:
     elif method == "tools/list":
         reply(request, {"tools": [{"name": "echo", "description": "Echo",
                                    "inputSchema": {"type": "object"}}]})
+    elif method == "events/list" and MODE == "twokinds":
+        reply(request, {"events": [{
+            "name": name, "description": name, "delivery": ["push"],
+            "inputSchema": {"type": "object", "properties": {}},
+            "payloadSchema": {"type": "string"}} for name in ("note", "other")]})
     elif method == "events/list":
         reply(request, {"events": [{
             "name": "note", "description": "A note",
@@ -83,6 +92,7 @@ for line in sys.stdin:
                if os.environ.get("MCP_EVENTS_HINT") else {})}]})
     elif method == "events/stream":
         stream_id = request["id"]
+        streams[request["params"]["name"]] = stream_id
         if MODE == "flood":
             # Resend what follows the cursor of the client.
             cur = request["params"].get("cursor")
@@ -122,6 +132,9 @@ for line in sys.stdin:
             if os.environ.get("MCP_EVENTS_BAD"):
                 # Fails the payload schema: it must replace nothing.
                 event("flood-bad", 5, "c21")
+        elif MODE == "twokinds":
+            event("note-1", "n", "n1")
+            event("other-1", "o", "o1", name="other")
         elif MODE == "order":
             # Sent out of order: the later event first.
             event("note-1", "late", "c1", "2026-01-01T00:00:02Z")
