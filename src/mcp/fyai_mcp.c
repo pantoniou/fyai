@@ -238,6 +238,10 @@ struct fyai_mcp_ctx {
 	bool tools_dirty;		/* changed again during the relist */
 	bool tools_list_changed;	/* the server declared tools.listChanged */
 	struct jsonrpc_request *listen_req;	/* modern subscriptions/listen */
+	/* The restart of a listen that the server ended. */
+	struct fyai_event_source *listen_timer;
+	unsigned int listen_fails;	/* ends with no message in between */
+	bool listen_lost;		/* changes can be unseen: list again */
 	struct fyai_mcp_call_request *task_calls;	/* calls that wait on a task */
 	fy_generic event_relist_kinds;
 	fy_generic event_policy;	/* per kind settings of the user */
@@ -1881,6 +1885,11 @@ static fy_generic mcp_task_ids(struct fyai_mcp_ctx *mcp,
 			       struct fy_generic_builder *gb);
 
 /* A message on the subscriptions/listen stream of a modern server. */
+#define MCP_LISTEN_BACKOFF_MS	500
+#define MCP_LISTEN_TRIES	6
+
+static void mcp_subscribe(struct fyai_mcp_ctx *mcp);
+
 static void mcp_listen_message(struct jsonrpc_request *req, fy_generic msg,
 			       void *userdata)
 {
@@ -1888,6 +1897,13 @@ static void mcp_listen_message(struct jsonrpc_request *req, fy_generic msg,
 	const char *method = fy_get(msg, "method", "");
 
 	(void)req;
+	mcp->listen_fails = 0;
+	if (mcp->listen_lost &&
+	    !strcmp(method, "notifications/subscriptions/acknowledged")) {
+		mcp->listen_lost = false;
+		if (mcp->tools_list_changed)
+			mcp_tools_relist(mcp);
+	}
 	if (!strcmp(method, "notifications/tools/list_changed"))
 		mcp_tools_relist(mcp);
 	else if (!strncmp(method, "notifications/tasks", 19))
@@ -1895,12 +1911,50 @@ static void mcp_listen_message(struct jsonrpc_request *req, fy_generic msg,
 					fy_map_empty), "taskId", ""));
 }
 
+static enum fyai_event_action mcp_listen_retry(const struct fyai_event *ev)
+{
+	struct fyai_mcp_ctx *mcp = ev->userdata;
+
+	mcp->listen_timer = NULL;
+	mcp_subscribe(mcp);
+	return FYAIEA_CONTINUE;
+}
+
+/* The server ended the listen, or it failed: listen again, a little later. */
 static void mcp_listen_done(struct jsonrpc_request *req, void *userdata)
 {
 	struct fyai_mcp_ctx *mcp = userdata;
+	struct fyai_mcp *mc = mcp_owner(mcp);
+	struct fyai_event_loop *el;
 
 	jsonrpc_request_destroy(req);
 	mcp->listen_req = NULL;
+	if (mc->stopping)
+		return;
+	mcp->listen_lost = true;
+	el = fyai_loop_get(mc->loop);
+	if (mcp->listen_fails >= MCP_LISTEN_TRIES || !el ||
+	    fyai_event_add_timer(el, MCP_LISTEN_BACKOFF_MS << mcp->listen_fails,
+				 0, mcp_listen_retry, mcp, &mcp->listen_timer)) {
+		fyai_diag_type(mc->diag, FYAIET_WARNING,
+			       "MCP server '%s' keeps ending "
+			       "subscriptions/listen: its changes are no longer "
+			       "followed", mcp->name);
+		return;
+	}
+	mcp->listen_fails++;
+}
+
+static void mcp_listen_release(struct fyai_mcp_ctx *mcp)
+{
+	if (mcp->listen_timer) {
+		fyai_event_source_remove(mcp->listen_timer);
+		mcp->listen_timer = NULL;
+	}
+	if (mcp->listen_req) {
+		jsonrpc_request_destroy(mcp->listen_req);
+		mcp->listen_req = NULL;
+	}
 }
 
 /*
@@ -1924,6 +1978,11 @@ static void mcp_subscribe(struct fyai_mcp_ctx *mcp)
 	/* The tasks that calls wait on tell their status here. */
 	if (fy_len(tasks))
 		filters = fy_assoc(gb, filters, "taskIds", tasks);
+	/* A restart that waits is this one. */
+	if (mcp->listen_timer) {
+		fyai_event_source_remove(mcp->listen_timer);
+		mcp->listen_timer = NULL;
+	}
 	params = mcp_request_params(mcp, gb, fy_mapping(gb, "notifications",
 							filters));
 	mcp->listen_req = jsonrpc_request_submit_stream(mcp->conn,
@@ -2469,10 +2528,7 @@ static void mcp_events_release_keep(struct fyai_mcp_ctx *mcp, bool keep)
 		jsonrpc_request_destroy(mcp->tools_relist);
 		mcp->tools_relist = NULL;
 	}
-	if (mcp->listen_req) {
-		jsonrpc_request_destroy(mcp->listen_req);
-		mcp->listen_req = NULL;
-	}
+	mcp_listen_release(mcp);
 	mcp_ev_streams_release(mcp);
 	mcp_channel_close(mcp);
 	/* An event that waits for its decision is sent again next time. */
@@ -6169,10 +6225,7 @@ static enum fyai_event_action mcp_source_restart(const struct fyai_event *ev)
 		jsonrpc_request_destroy(mcp->tools_relist);
 		mcp->tools_relist = NULL;
 	}
-	if (mcp->listen_req) {
-		jsonrpc_request_destroy(mcp->listen_req);
-		mcp->listen_req = NULL;
-	}
+	mcp_listen_release(mcp);
 	mcp_ev_streams_release(mcp);
 	/* An event that waits for its decision is sent again after the
 	 * cursor; the ids that were seen drop what was taken already. */
@@ -7951,10 +8004,7 @@ static void mcp_task_wait(struct fyai_mcp_call_request *request, long long ms)
 /* The listen stream is sent again with the tasks that calls wait on. */
 static void mcp_listen_restart(struct fyai_mcp_ctx *mcp)
 {
-	if (mcp->listen_req) {
-		jsonrpc_request_destroy(mcp->listen_req);
-		mcp->listen_req = NULL;
-	}
+	mcp_listen_release(mcp);
 	mcp_subscribe(mcp);
 }
 
