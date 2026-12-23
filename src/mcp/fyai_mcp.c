@@ -233,7 +233,8 @@ struct fyai_mcp_ctx {
 	struct jsonrpc_request *event_relist;
 	/* The tool list again, after notifications/tools/list_changed. */
 	struct jsonrpc_request *tools_relist;
-	fy_generic tools_old, tools_raw_old;	/* restored if it fails */
+	fy_generic tools_new, tools_raw_new;	/* gathered until whole */
+	bool tools_dirty;		/* changed again during the relist */
 	bool tools_list_changed;	/* the server declared tools.listChanged */
 	struct jsonrpc_request *listen_req;	/* modern subscriptions/listen */
 	struct fyai_mcp_call_request *task_calls;	/* calls that wait on a task */
@@ -966,8 +967,8 @@ static void mcp_ctx_init_generics(struct fyai_mcp_ctx *mcp)
 {
 	mcp->tools = fy_seq_empty;
 	mcp->tools_raw = fy_invalid;
-	mcp->tools_old = fy_invalid;
-	mcp->tools_raw_old = fy_invalid;
+	mcp->tools_new = fy_invalid;
+	mcp->tools_raw_new = fy_invalid;
 	mcp->skills = fy_seq_empty;
 	mcp->skills_config = fy_invalid;
 	mcp->channel_config = fy_invalid;
@@ -2258,30 +2259,53 @@ static fy_generic mcp_request_params(struct fyai_mcp_ctx *mcp,
 				     struct fy_generic_builder *gb,
 				     fy_generic params);
 
-static void mcp_tools_relist_submit(struct fyai_mcp_ctx *mcp,
+static bool mcp_tools_relist_submit(struct fyai_mcp_ctx *mcp,
 				    const char *cursor);
+static void mcp_tools_relist(struct fyai_mcp_ctx *mcp);
+
+/*
+ * The pages of a relist are gathered apart. The list in use stays whole, for
+ * the calls that run meanwhile.
+ */
+static void mcp_tools_relist_collect(struct fyai_mcp_ctx *mcp,
+				     fy_generic result)
+{
+	fy_generic tools = mcp->tools, raw = mcp->tools_raw;
+
+	mcp->tools = mcp->tools_new;
+	mcp->tools_raw = mcp->tools_raw_new;
+	mcp_startup_collect(mcp, result);
+	mcp->tools_new = mcp->tools;
+	mcp->tools_raw_new = mcp->tools_raw;
+	mcp->tools = tools;
+	mcp->tools_raw = raw;
+}
 
 static void mcp_tools_relist_done(struct jsonrpc_request *req, void *userdata)
 {
 	struct fyai_mcp_ctx *mcp = userdata;
 	struct fyai_mcp *mc = mcp_owner(mcp);
 	fy_generic result = jsonrpc_request_result(req);
-	bool ok = jsonrpc_request_ok(req);
+	bool ok = jsonrpc_request_ok(req), more = false;
 	char *cursor = NULL;
 
 	if (ok) {
-		mcp_startup_collect(mcp, result);
+		mcp_tools_relist_collect(mcp, result);
 		cursor = strdup(fy_get(result, "nextCursor", ""));
+		ok = cursor != NULL;
 	}
 	jsonrpc_request_destroy(req);
 	mcp->tools_relist = NULL;
-	if (ok && cursor && *cursor) {
-		mcp_tools_relist_submit(mcp, cursor);
-		free(cursor);
-		return;
+	if (ok && *cursor) {
+		more = mcp_tools_relist_submit(mcp, cursor);
+		ok = more;
 	}
 	free(cursor);
+	if (more)
+		return;
 	if (ok) {
+		mcp->tools = mcp->tools_new;
+		mcp->tools_raw = mcp->tools_raw_new;
 		if (mcp->events_supported)
 			mcp_actions_apply(mcp);
 		if (mc->cfg->mcp_logging)
@@ -2291,18 +2315,17 @@ static void mcp_tools_relist_done(struct jsonrpc_request *req, void *userdata)
 					   (long long)fy_len(mcp->tools)));
 		fyai_mcp_publish_tools(fyai_mcp_state_ctx(mc));
 		(void)fyai_request_state_apply(fyai_mcp_state_ctx(mc));
-	} else {
-		mcp->tools = mcp->tools_old;
-		mcp->tools_raw = mcp->tools_raw_old;
+	} else
 		fyai_diag_type(mc->diag, FYAIET_WARNING,
 			       "MCP server '%s' changed its tools, but they "
 			       "could not be listed; the old ones stay",
 			       mcp->name);
-	}
-	mcp->tools_old = mcp->tools_raw_old = fy_invalid;
+	mcp->tools_new = mcp->tools_raw_new = fy_invalid;
+	if (mcp->tools_dirty)
+		mcp_tools_relist(mcp);
 }
 
-static void mcp_tools_relist_submit(struct fyai_mcp_ctx *mcp,
+static bool mcp_tools_relist_submit(struct fyai_mcp_ctx *mcp,
 				    const char *cursor)
 {
 	struct fyai_mcp *mc = mcp_owner(mcp);
@@ -2310,28 +2333,31 @@ static void mcp_tools_relist_submit(struct fyai_mcp_ctx *mcp,
 	fy_generic params;
 
 	if (!gb)
-		return;
+		return false;
 	params = cursor ? fy_mapping(gb, "cursor", cursor) : fy_map_empty;
 	params = mcp_request_params(mcp, gb, params);
 	mcp->tools_relist = jsonrpc_request_submit(mcp->conn, "tools/list",
 		params, jsonrpc_conn_next_id(mcp->conn), false,
 		mcp_tools_relist_done, mcp);
+	return mcp->tools_relist != NULL;
 }
 
 /* The server changed its tools: list them again, from the first page. */
 static void mcp_tools_relist(struct fyai_mcp_ctx *mcp)
 {
-	if (mcp->tools_relist || mcp->state != MCP_SRV_READY)
+	if (mcp->state != MCP_SRV_READY)
 		return;
-	mcp->tools_old = mcp->tools;
-	mcp->tools_raw_old = mcp->tools_raw;
-	mcp->tools = fy_seq_empty;
-	mcp->tools_raw = fy_invalid;
-	mcp_tools_relist_submit(mcp, NULL);
-	if (!mcp->tools_relist) {
-		mcp->tools = mcp->tools_old;
-		mcp->tools_raw = mcp->tools_raw_old;
-	}
+	/* The pages in flight can be of the list before this change. */
+	mcp->tools_dirty = mcp->tools_relist != NULL;
+	if (mcp->tools_relist)
+		return;
+	mcp->tools_new = fy_seq_empty;
+	mcp->tools_raw_new = fy_invalid;
+	if (!mcp_tools_relist_submit(mcp, NULL))
+		fyai_diag_type(mcp_owner(mcp)->diag, FYAIET_WARNING,
+			       "MCP server '%s' changed its tools, but they "
+			       "could not be listed; the old ones stay",
+			       mcp->name);
 }
 
 /* Release what the event source holds, before the connection goes. */
