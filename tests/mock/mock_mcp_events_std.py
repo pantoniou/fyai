@@ -76,7 +76,7 @@ for line in sys.stdin:
     elif method == "tools/list":
         reply(request, {"tools": [{"name": "echo", "description": "Echo",
                                    "inputSchema": {"type": "object"}}]})
-    elif method == "events/list" and MODE == "twokinds":
+    elif method == "events/list" and MODE in ("twokinds", "relist"):
         reply(request, {"events": [{
             "name": name, "description": name, "delivery": ["push"],
             "inputSchema": {"type": "object", "properties": {}},
@@ -113,7 +113,36 @@ for line in sys.stdin:
         reply(request, {"events": [], "cursor": "p0", "truncated": False,
                         "hasMore": False, "nextPollMs": 1000})
     elif method == "tools/call":
-        if MODE == "poll":
+        if MODE == "relist":
+            # The kinds change, and change again before the first relist is
+            # answered: note goes, third comes, and then fourth.
+            changed = {"jsonrpc": "2.0",
+                       "method": "notifications/events/list_changed",
+                       "params": {}}
+
+            def kinds(*names):
+                return {"events": [{
+                    "name": n, "description": n, "delivery": ["push"],
+                    "inputSchema": {"type": "object", "properties": {}},
+                    "payloadSchema": {"type": "string"}} for n in names]}
+
+            def subscribed(name):
+                sub = next_request()
+                assert sub["method"] == "events/stream", sub
+                assert sub["params"]["name"] == name, sub
+                streams[name] = sub["id"]
+
+            out(changed)
+            first = next_request()
+            out(changed)
+            reply(first, kinds("other", "third"))
+            subscribed("third")
+            second = next_request()
+            reply(second, kinds("other", "third", "fourth"))
+            subscribed("fourth")
+            event("third-1", "t", "t1", name="third")
+            event("fourth-1", "f", "f1", name="fourth")
+        elif MODE == "poll":
             # The events wait for the next poll; answer it before the call.
             again = next_request()
             reply(again, {"events": [
