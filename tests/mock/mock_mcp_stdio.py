@@ -305,7 +305,34 @@ for line in sys.stdin:
         else:
             result["structuredContent"] = {"count": 3}
     elif method == "tools/call":
-        if os.environ.get("MCP_LIST_CHANGED"):
+        if os.environ.get("MCP_LIST_CHANGED") == "paged":
+            # The list changes again between two pages of the relist: the
+            # client must list it once more.
+            params = {}
+            if ERA == "modern":
+                params = {"_meta": {META + "subscriptionId": listen_id}}
+            changed = {"jsonrpc": "2.0",
+                       "method": "notifications/tools/list_changed",
+                       "params": params}
+
+            def page(name, cursor=None):
+                again = json.loads(sys.stdin.readline())
+                record({"relist": again})
+                body = {"tools": [{"name": name, "description": name,
+                                   "inputSchema": {"type": "object"}}]}
+                if cursor:
+                    body["nextCursor"] = cursor
+                if ERA == "modern":
+                    body["resultType"] = "complete"
+                return {"jsonrpc": "2.0", "id": again["id"], "result": body}
+
+            print(json.dumps(changed), flush=True)
+            print(json.dumps(page("stale1", "p2")), flush=True)
+            last = page("stale2")
+            print(json.dumps(changed), flush=True)
+            print(json.dumps(last), flush=True)
+            print(json.dumps(page("echo2")), flush=True)
+        elif os.environ.get("MCP_LIST_CHANGED"):
             # The tools change: tell the client, and answer its new tools/list
             # before the result of the call.
             params = {}
