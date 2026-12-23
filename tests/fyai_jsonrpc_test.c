@@ -20,8 +20,11 @@
 #include <string.h>
 #include <unistd.h>
 #include <sys/socket.h>
+#include <netinet/in.h>
+#include <curl/curl.h>
 
 #include "fyai.h"
+#include "fyai_curl.h"
 #include "fyai_event.h"
 #include "fyai_host.h"
 #include "fyai_jsonrpc.h"
@@ -38,6 +41,7 @@ FYAI_TEST_ENTRY(jsonrpc, cancel, jsonrpc_cancel)
 FYAI_TEST_ENTRY(jsonrpc, cancel_notifies, jsonrpc_cancel_notifies)
 FYAI_TEST_ENTRY(jsonrpc, stream_routes, jsonrpc_stream_routes)
 FYAI_TEST_ENTRY(jsonrpc, stream_cancel, jsonrpc_stream_cancel)
+FYAI_TEST_ENTRY(jsonrpc, cancel_resume, jsonrpc_cancel_resume)
 FYAI_TEST_ENTRY(jsonrpc, serve_request, jsonrpc_serve_request)
 FYAI_TEST_ENTRY(jsonrpc, serve_notification, jsonrpc_serve_notification)
 FYAI_TEST_ENTRY(jsonrpc, serve_error, jsonrpc_serve_error)
@@ -429,6 +433,97 @@ static void test_stream_cancel(void)
 	jsonrpc_request_destroy(req);
 	peer_close(&p);
 	printf("ok - a cancelled stream completes once\n");
+}
+
+/* An HTTP server that answers each POST with a stream that it cuts. */
+struct cut_server {
+	int listener;
+	int fd;
+	int accepts;
+	struct fyai_event_source *src;
+};
+
+static enum fyai_event_action cut_server_read(const struct fyai_event *ev)
+{
+	static const char reply[] =
+		"HTTP/1.1 200 OK\r\n"
+		"Content-Type: text/event-stream\r\n"
+		"Connection: close\r\n\r\n"
+		"id: cut-1\nretry: 60000\ndata:\n\n";
+	struct cut_server *cs = ev->userdata;
+	char buf[4096];
+
+	/* The request is small and comes whole. */
+	FYAI_TCHECK(read(cs->fd, buf, sizeof(buf)) > 0);
+	FYAI_TCHECK(write(cs->fd, reply, sizeof(reply) - 1) ==
+		    (ssize_t)sizeof(reply) - 1);
+	fyai_event_source_remove(cs->src);
+	cs->src = NULL;
+	close(cs->fd);
+	return FYAIEA_CONTINUE;
+}
+
+static enum fyai_event_action cut_server_accept(const struct fyai_event *ev)
+{
+	struct cut_server *cs = ev->userdata;
+
+	cs->fd = accept(cs->listener, NULL, NULL);
+	FYAI_TCHECK(cs->fd >= 0);
+	cs->accepts++;
+	FYAI_TCHECK(!fyai_event_add_fd(loop(), cs->fd, FYAIEV_READ,
+				       cut_server_read, cs, &cs->src));
+	return FYAIEA_CONTINUE;
+}
+
+/*
+ * A cancel while a request waits to resume its stream ends it at once, and no
+ * resume is sent.
+ */
+static void test_cancel_resume(void)
+{
+	struct cut_server cs = { .fd = -1 };
+	struct sockaddr_in addr = { .sin_family = AF_INET };
+	socklen_t len = sizeof(addr);
+	struct fyai_event_source *src;
+	struct call_result cr = {};
+	struct jsonrpc_request *req;
+	struct jsonrpc_conn *conn;
+	char url[64];
+
+	FYAI_TCHECK(curl_global_init(CURL_GLOBAL_DEFAULT) == CURLE_OK);
+	cs.listener = socket(AF_INET, SOCK_STREAM, 0);
+	FYAI_TCHECK(cs.listener >= 0);
+	addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+	FYAI_TCHECK(!bind(cs.listener, (struct sockaddr *)&addr, sizeof(addr)));
+	FYAI_TCHECK(!listen(cs.listener, 2));
+	FYAI_TCHECK(!getsockname(cs.listener, (struct sockaddr *)&addr, &len));
+	snprintf(url, sizeof(url), "http://127.0.0.1:%u/",
+		 (unsigned int)ntohs(addr.sin_port));
+	FYAI_TCHECK(!fyai_event_add_fd(loop(), cs.listener, FYAIEV_READ,
+				       cut_server_accept, &cs, &src));
+
+	conn = jsonrpc_conn_http(&test_ctx, url, 0, "peer", NULL, NULL);
+	FYAI_TCHECK(conn);
+	jsonrpc_conn_resume(conn, true);
+	req = jsonrpc_request_submit(conn, "call", fy_map_empty, 1, false,
+				    on_complete, &cr);
+	FYAI_TCHECK(req);
+	FYAI_TCHECK(!fyai_event_loop_run_until(loop(), NULL, 300));
+	FYAI_TCHECK(cs.accepts == 1);
+	FYAI_TCHECK(!cr.done);
+	FYAI_TCHECK(!strcmp(jsonrpc_request_state(req), "streaming"));
+
+	jsonrpc_request_cancel(req);
+	FYAI_TCHECK(cr.done && !cr.ok);
+	FYAI_TCHECK(!strcmp(jsonrpc_request_state(req), "cancelled"));
+
+	jsonrpc_request_destroy(req);
+	jsonrpc_conn_destroy(conn);
+	fyai_event_source_remove(src);
+	close(cs.listener);
+	fyai_curl_cleanup(test_ctx.link);
+	curl_global_cleanup();
+	printf("ok - a cancel ends the wait of a resume\n");
 }
 
 static void test_serve_request(void)
@@ -1044,6 +1139,11 @@ int jsonrpc_cancel_notifies(void)
 int jsonrpc_stream_cancel(void)
 {
 	return jsonrpc_run(test_stream_cancel);
+}
+
+int jsonrpc_cancel_resume(void)
+{
+	return jsonrpc_run(test_cancel_resume);
 }
 
 int jsonrpc_stream_routes(void)

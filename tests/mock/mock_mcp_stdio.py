@@ -304,6 +304,19 @@ for line in sys.stdin:
             result["structuredContent"] = {"count": "many"}
         else:
             result["structuredContent"] = {"count": 3}
+        if os.environ.get("MCP_LIST_CHANGED") == "late":
+            # The result comes while the tools are being listed again: the
+            # schema of the old list still holds for it.
+            print(json.dumps({"jsonrpc": "2.0",
+                              "method": "notifications/tools/list_changed"}),
+                  flush=True)
+            again = json.loads(sys.stdin.readline())
+            record({"relist": again})
+            print(json.dumps({"jsonrpc": "2.0", "id": request["id"],
+                              "result": result}), flush=True)
+            print(json.dumps({"jsonrpc": "2.0", "id": again["id"],
+                              "result": {"tools": []}}), flush=True)
+            continue
     elif method == "tools/call":
         if os.environ.get("MCP_LISTEN_DROP"):
             # End the listen: the client listens again, and lists the tools
@@ -352,7 +365,7 @@ for line in sys.stdin:
             print(json.dumps(changed), flush=True)
             print(json.dumps(last), flush=True)
             print(json.dumps(page("echo2")), flush=True)
-        elif os.environ.get("MCP_LIST_CHANGED", "0") != "0":
+        elif os.environ.get("MCP_LIST_CHANGED", "0") not in ("0", "", "late"):
             # The tools change: tell the client, and answer its new tools/list
             # before the result of the call.
             params = {}
