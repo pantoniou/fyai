@@ -305,6 +305,26 @@ for line in sys.stdin:
         else:
             result["structuredContent"] = {"count": 3}
     elif method == "tools/call":
+        if os.environ.get("MCP_LISTEN_DROP"):
+            # End the listen: the client listens again, and lists the tools
+            # again, as a change can be lost in between.
+            print(json.dumps({"jsonrpc": "2.0", "id": listen_id,
+                              "result": {"resultType": "complete"}}),
+                  flush=True)
+            again = json.loads(sys.stdin.readline())
+            record({"request": again})
+            listen_id = again["id"]
+            print(json.dumps({"jsonrpc": "2.0",
+                "method": "notifications/subscriptions/acknowledged",
+                "params": {"_meta": {META + "subscriptionId": listen_id},
+                           "notifications":
+                               again["params"]["notifications"]}}), flush=True)
+            relist = json.loads(sys.stdin.readline())
+            record({"relist": relist})
+            print(json.dumps({"jsonrpc": "2.0", "id": relist["id"],
+                "result": {"resultType": "complete", "tools": [
+                    {"name": "echo2", "description": "New",
+                     "inputSchema": {"type": "object"}}]}}), flush=True)
         if os.environ.get("MCP_LIST_CHANGED") == "paged":
             # The list changes again between two pages of the relist: the
             # client must list it once more.
@@ -332,7 +352,7 @@ for line in sys.stdin:
             print(json.dumps(changed), flush=True)
             print(json.dumps(last), flush=True)
             print(json.dumps(page("echo2")), flush=True)
-        elif os.environ.get("MCP_LIST_CHANGED"):
+        elif os.environ.get("MCP_LIST_CHANGED", "0") != "0":
             # The tools change: tell the client, and answer its new tools/list
             # before the result of the call.
             params = {}
