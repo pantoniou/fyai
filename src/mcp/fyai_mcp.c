@@ -231,6 +231,7 @@ struct fyai_mcp_ctx {
 	/* Event core state: kinds, credits, trust, and routing. */
 	struct fyai_evcore ev;
 	struct jsonrpc_request *event_relist;
+	bool events_dirty;		/* changed again during the relist */
 	/* The tool list again, after notifications/tools/list_changed. */
 	struct jsonrpc_request *tools_relist;
 	fy_generic tools_new, tools_raw_new;	/* gathered until whole */
@@ -1382,6 +1383,7 @@ struct mcp_ev_stream {
 	struct jsonrpc_request *req;
 	char *name;
 	bool poll;			/* events/poll on a timer, not a stream */
+	bool removed;			/* its type went: freed when it ends */
 	char *poll_cursor;		/* the cursor of the last poll answer */
 	long long heartbeat_ms;
 	unsigned int backoff_ms;
@@ -1397,6 +1399,41 @@ static enum fyai_event_action mcp_ev_stream_silent(const struct fyai_event *ev);
 static void mcp_ev_stream_start(struct mcp_ev_stream *st);
 static void mcp_channel_drain_later(struct fyai_mcp_ctx *mcp);
 static void mcp_ev_poll_start(struct mcp_ev_stream *st);
+static void mcp_events_subscribe(struct fyai_mcp_ctx *mcp);
+
+static void mcp_ev_stream_free(struct mcp_ev_stream *st)
+{
+	struct mcp_ev_stream **pp;
+
+	for (pp = &st->mcp->ev_streams; *pp != st; pp = &(*pp)->next)
+		;
+	*pp = st->next;
+	if (st->silence)
+		fyai_event_source_remove(st->silence);
+	if (st->timer)
+		fyai_event_source_remove(st->timer);
+	if (st->req)
+		jsonrpc_request_destroy(st->req);
+	free(st->poll_cursor);
+	free(st->name);
+	free(st);
+}
+
+/* The type went: cancel its request; its end frees it. */
+static void mcp_ev_stream_remove(struct mcp_ev_stream *st)
+{
+	st->removed = true;
+	if (st->timer) {
+		fyai_event_source_remove(st->timer);
+		st->timer = NULL;
+	}
+	if (!st->req) {
+		mcp_ev_stream_free(st);
+		return;
+	}
+	st->end = MCP_EVEND_CANCELLED;
+	jsonrpc_request_cancel(st->req);
+}
 
 static void mcp_ev_stream_arm(struct mcp_ev_stream *st)
 {
@@ -1580,6 +1617,10 @@ static void mcp_ev_stream_done(struct jsonrpc_request *req, void *userdata)
 {
 	struct mcp_ev_stream *st = userdata;
 
+	if (st->removed) {
+		mcp_ev_stream_free(st);
+		return;
+	}
 	if (st->end == MCP_EVEND_OPEN && !jsonrpc_request_ok(req) &&
 	    st->report == MCP_EVREP_NONE && !mcp_owner(st->mcp)->stopping) {
 		st->report = MCP_EVREP_TOLD;
@@ -1614,6 +1655,8 @@ static bool mcp_ev_window_full(struct fyai_evcore *core)
 				 "streams pause", mcp->name);
 	}
 	for (st = mcp->ev_streams; st; st = st->next) {
+		if (st->removed)
+			continue;
 		if (st->timer) {
 			fyai_event_source_remove(st->timer);
 			st->timer = NULL;
@@ -1640,7 +1683,7 @@ static void mcp_ev_window_reopen(struct fyai_mcp_ctx *mcp)
 		free(st->poll_cursor);
 		st->poll_cursor = NULL;
 		st->backoff_ms = 0;
-		if (!st->req && !st->timer)
+		if (!st->removed && !st->req && !st->timer)
 			mcp_ev_stream_later(st, 0);
 	}
 }
@@ -1677,6 +1720,10 @@ static void mcp_ev_poll_done(struct jsonrpc_request *req, void *userdata)
 	fy_generic result = jsonrpc_request_result(req), ev, cursor;
 	long long next = 30000;
 
+	if (st->removed) {
+		mcp_ev_stream_free(st);
+		return;
+	}
 	if (ok) {
 		fy_foreach(ev, fy_get(result, "events", fy_seq_empty))
 			mcp_ev_deliver(mcp, ev);
@@ -1727,14 +1774,40 @@ static void mcp_ev_poll_start(struct mcp_ev_stream *st)
 		mcp_ev_stream_later(st, 30000);
 }
 
-/* Subscribe to each type that takes no arguments: push, else poll. */
+/* How to take the events of @kind, which needs no arguments: push, else poll. */
+static bool mcp_ev_kind_wanted(struct fy_generic_builder *gb, fy_generic kind,
+			       bool *pollp)
+{
+	fy_generic delivery, item, in;
+	bool push, poll = false;
+
+	delivery = fy_get(kind, "delivery", fy_invalid);
+	push = !fy_is_sequence(delivery) || !fy_len(delivery);
+	if (!push)
+		fy_foreach(item, delivery) {
+			if (!strcmp(fy_castp(&item, ""), "push"))
+				push = true;
+			else if (!strcmp(fy_castp(&item, ""), "poll"))
+				poll = true;
+		}
+	in = fy_get(kind, "inputSchema", fy_invalid);
+	*pollp = !push;
+	return (push || poll) && (fy_is_invalid(in) ||
+		fyai_schema_valid(fyai_schema_validate(gb, in, fy_map_empty)));
+}
+
+/*
+ * Subscribe to each type that is wanted and has no subscription, and end the
+ * subscriptions of types that went or changed their delivery.
+ */
 static void mcp_events_subscribe(struct fyai_mcp_ctx *mcp)
 {
 	struct fyai_mcp *mc = mcp_owner(mcp);
 	struct fy_generic_builder *gb = fyai_transient_get(mc->transient);
-	fy_generic key, kind, delivery, item, in;
-	struct mcp_ev_stream *st;
-	bool push, poll;
+	struct mcp_ev_stream *st, *next;
+	fy_generic key, kind;
+	const char *kname;
+	bool poll;
 	char *name;
 
 	if (!gb)
@@ -1742,24 +1815,25 @@ static void mcp_events_subscribe(struct fyai_mcp_ctx *mcp)
 	if (!mcp->ev.cursor && mcp->name)
 		mcp->ev.cursor = fyai_inbox_cursor(
 			fyai_mcp_state_ctx(mc), mcp->name);
+	for (st = mcp->ev_streams; st; st = next) {
+		next = st->next;
+		kind = fy_get(mcp->ev.kinds, st->name, fy_invalid);
+		if (!st->removed &&
+		    (fy_is_invalid(kind) ||
+		     !mcp_ev_kind_wanted(gb, kind, &poll) || poll != st->poll))
+			mcp_ev_stream_remove(st);
+	}
 	fy_foreach_key_value(key, kind, mcp->ev.kinds) {
-		delivery = fy_get(kind, "delivery", fy_invalid);
-		push = !fy_is_sequence(delivery) || !fy_len(delivery);
-		poll = false;
-		if (!push)
-			fy_foreach(item, delivery) {
-				if (!strcmp(fy_castp(&item, ""), "push"))
-					push = true;
-				else if (!strcmp(fy_castp(&item, ""), "poll"))
-					poll = true;
-			}
-		in = fy_get(kind, "inputSchema", fy_invalid);
-		if ((!push && !poll) || (fy_is_valid(in) &&
-			      !fyai_schema_valid(fyai_schema_validate(gb, in,
-							     fy_map_empty))))
+		if (!mcp_ev_kind_wanted(gb, kind, &poll))
+			continue;
+		kname = fy_castp(&key, "");
+		for (st = mcp->ev_streams; st; st = st->next)
+			if (!st->removed && !strcmp(st->name, kname))
+				break;
+		if (st)
 			continue;
 		st = calloc(1, sizeof(*st));
-		name = st ? strdup(fy_castp(&key, "")) : NULL;
+		name = st ? strdup(kname) : NULL;
 		if (!name) {
 			fyai_diag_type(mcp_owner(mcp)->diag, FYAIET_ERROR,
 				       "MCP server '%s': out of memory for its "
@@ -1769,11 +1843,14 @@ static void mcp_events_subscribe(struct fyai_mcp_ctx *mcp)
 		}
 		st->mcp = mcp;
 		st->name = name;
-		st->poll = !push;
+		st->poll = poll;
 		st->heartbeat_ms = mcp->heartbeat_s > 0 ? mcp->heartbeat_s * 1000 :
 				   MCP_EV_HEARTBEAT_MS;
 		st->next = mcp->ev_streams;
 		mcp->ev_streams = st;
+		/* A full window starts it with the others. */
+		if (mcp->ev_window != MCP_EVWIN_OPEN)
+			continue;
 		if (st->poll)
 			mcp_ev_poll_start(st);
 		else
@@ -2188,8 +2265,9 @@ static fy_generic mcp_events_collect(struct fyai_mcp_ctx *mcp,
 	return kinds;
 }
 
-static void mcp_events_relist_submit(struct fyai_mcp_ctx *mcp,
+static bool mcp_events_relist_submit(struct fyai_mcp_ctx *mcp,
 				     const char *cursor);
+static void mcp_events_relist(struct fyai_mcp_ctx *mcp);
 
 static void mcp_events_relist_done(struct jsonrpc_request *req,
 				   void *userdata)
@@ -2197,26 +2275,29 @@ static void mcp_events_relist_done(struct jsonrpc_request *req,
 	struct fyai_mcp_ctx *mcp = userdata;
 	struct fyai_mcp *mc = mcp_owner(mcp);
 	fy_generic result = jsonrpc_request_result(req);
+	bool ok = jsonrpc_request_ok(req), more = false;
 	char *cursor = NULL;
-	bool ok = jsonrpc_request_ok(req);
 
 	if (ok) {
 		mcp->event_relist_kinds = mcp_events_collect(mcp,
 			mcp->event_relist_kinds, result);
 		cursor = strdup(fy_get(result, "nextCursor", ""));
+		ok = cursor != NULL;
 	}
 	jsonrpc_request_destroy(req);
 	mcp->event_relist = NULL;
-	if (ok && cursor && *cursor) {
-		mcp_events_relist_submit(mcp, cursor);
-		free(cursor);
-		return;
+	if (ok && *cursor) {
+		more = mcp_events_relist_submit(mcp, cursor);
+		ok = more;
 	}
 	free(cursor);
+	if (more)
+		return;
 	if (ok) {
 		mcp->ev.kinds = mcp->event_relist_kinds;
-		/* The actions follow the kinds. */
+		/* The actions and the subscriptions follow the kinds. */
 		mcp_actions_apply(mcp);
+		mcp_events_subscribe(mcp);
 		fyai_mcp_publish_tools(fyai_mcp_state_ctx(mc));
 	} else
 		fyai_diag_type(mc->diag, FYAIET_WARNING,
@@ -2224,9 +2305,11 @@ static void mcp_events_relist_done(struct jsonrpc_request *req,
 			       "they could not be listed; the old ones stay",
 			       mcp->name);
 	mcp->event_relist_kinds = fy_invalid;
+	if (mcp->events_dirty)
+		mcp_events_relist(mcp);
 }
 
-static void mcp_events_relist_submit(struct fyai_mcp_ctx *mcp,
+static bool mcp_events_relist_submit(struct fyai_mcp_ctx *mcp,
 				     const char *cursor)
 {
 	struct fyai_mcp *mc = mcp_owner(mcp);
@@ -2234,24 +2317,31 @@ static void mcp_events_relist_submit(struct fyai_mcp_ctx *mcp,
 	fy_generic params;
 
 	if (!gb)
-		return;
+		return false;
 	params = cursor ? fy_mapping(gb, "cursor", cursor) : fy_map_empty;
 	params = mcp_request_params(mcp, gb, params);
 	mcp->event_relist = jsonrpc_request_submit(mcp->conn,
 		"events/list", params, jsonrpc_conn_next_id(mcp->conn),
 		false, mcp_events_relist_done, mcp);
+	return mcp->event_relist != NULL;
 }
 
 /* The server changed its kinds: list them again, from the first page. */
 static void mcp_events_relist(struct fyai_mcp_ctx *mcp)
 {
-	/* A relist in flight reads the kinds as they are when it reaches them. */
-	if (mcp->event_relist || !mcp->ev.listed)
+	if (!mcp->ev.listed)
+		return;
+	/* The pages in flight can be of the list before this change. */
+	mcp->events_dirty = mcp->event_relist != NULL;
+	if (mcp->event_relist)
 		return;
 	mcp->event_relist_kinds = fy_map_empty;
-	mcp_events_relist_submit(mcp, NULL);
+	if (!mcp_events_relist_submit(mcp, NULL))
+		fyai_diag_type(mcp_owner(mcp)->diag, FYAIET_WARNING,
+			       "MCP server '%s' changed its event kinds, but "
+			       "they could not be listed; the old ones stay",
+			       mcp->name);
 }
-
 
 
 static void mcp_startup_collect(struct fyai_mcp_ctx *mcp, fy_generic result);
