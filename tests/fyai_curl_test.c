@@ -13,6 +13,7 @@
 #include <sys/socket.h>
 #include <sys/wait.h>
 #include <netinet/in.h>
+#include <poll.h>
 #include <unistd.h>
 
 #include "fyai.h"
@@ -140,6 +141,17 @@ static void server_child(int listener, int ready_fd, int release_fd)
 	int i;
 
 	for (i = 0; i < 2; i++) {
+		struct pollfd fds[2] = {
+			{ .fd = listener, .events = POLLIN },
+			{ .fd = release_fd, .events = POLLIN },
+		};
+
+		/*
+		 * The test releases after both requests. An event on its pipe
+		 * here means that it ended; do not outlive it.
+		 */
+		if (poll(fds, 2, -1) < 0 || fds[1].revents)
+			_exit(1);
 		clients[i] = accept(listener, NULL, NULL);
 		if (clients[i] < 0)
 			_exit(1);

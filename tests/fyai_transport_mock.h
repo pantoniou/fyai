@@ -6,6 +6,8 @@
  *
  * The provider is a forked process that listens on a loopback port. It reports
  * the request it read on a pipe, so a test can check what reached the wire.
+ * It exits when the test process ends: an orphan would hold the output of the
+ * test open, and CTest would wait for it.
  */
 
 #ifndef FYAI_TRANSPORT_MOCK_H
@@ -43,6 +45,7 @@ struct tmock {
 	pid_t pid;
 	int port;
 	int report;		/* the request head and body */
+	int lifeline;		/* closes when the test process ends */
 };
 
 /* Serve one connection, and close the report. */

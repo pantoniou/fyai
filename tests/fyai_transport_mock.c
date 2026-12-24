@@ -7,7 +7,10 @@
 
 #include <fcntl.h>
 #include <netinet/in.h>
+#include <poll.h>
+#include <pthread.h>
 #include <signal.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -112,8 +115,23 @@ static void tmock_serve(int listener, enum tmock_mode mode, int report, bool man
 	close(c);
 }
 
-static void tmock_child(int listener, enum tmock_mode mode, int report, bool many)
+/* The test never writes: the read returns when its end closes. */
+static void *tmock_watch(void *arg)
 {
+	char c;
+
+	if (read((int)(intptr_t)arg, &c, 1) >= 0)
+		_exit(0);
+	_exit(5);
+}
+
+static void tmock_child(int listener, enum tmock_mode mode, int report,
+			int lifeline, bool many)
+{
+	pthread_t watch;
+
+	if (pthread_create(&watch, NULL, tmock_watch, (void *)(intptr_t)lifeline))
+		_exit(6);
 	do
 		tmock_serve(listener, mode, report, many);
 	while (many);
@@ -124,7 +142,7 @@ static void tmock_start_opt(struct tmock *m, enum tmock_mode mode, bool many)
 {
 	struct sockaddr_in sa = { .sin_family = AF_INET };
 	socklen_t sl = sizeof(sa);
-	int l, rp[2];
+	int l, rp[2], lp[2];
 
 	sa.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
 	l = socket(AF_INET, SOCK_STREAM, 0);
@@ -134,15 +152,21 @@ static void tmock_start_opt(struct tmock *m, enum tmock_mode mode, bool many)
 	FYAI_TCHECK(!getsockname(l, (struct sockaddr *)&sa, &sl));
 	m->port = ntohs(sa.sin_port);
 	FYAI_TCHECK(!pipe(rp));
+	FYAI_TCHECK(!pipe(lp));
+	/* A program that the test executes must not keep the mock alive. */
+	FYAI_TCHECK(!fcntl(lp[1], F_SETFD, FD_CLOEXEC));
 	m->pid = fork();
 	FYAI_TCHECK(m->pid >= 0);
 	if (!m->pid) {
 		close(rp[0]);
-		tmock_child(l, mode, rp[1], many);
+		close(lp[1]);
+		tmock_child(l, mode, rp[1], lp[0], many);
 	}
 	close(l);
 	close(rp[1]);
+	close(lp[0]);
 	m->report = rp[0];
+	m->lifeline = lp[1];
 }
 
 void tmock_start(struct tmock *m, enum tmock_mode mode)
@@ -161,16 +185,25 @@ void tmock_stop(struct tmock *m)
 	kill(m->pid, SIGKILL);
 	waitpid(m->pid, NULL, 0);
 	close(m->report);
+	close(m->lifeline);
 }
 
-/* What the mock saw, as one string. */
+/*
+ * What the mock saw, as one string. A mock that gets no request never closes
+ * the report, so the wait for each part is bounded.
+ */
 size_t tmock_report(struct tmock *m, char *buf, size_t size)
 {
+	struct pollfd pfd = { .fd = m->report, .events = POLLIN };
 	size_t got = 0;
 	ssize_t n;
 
-	while (got < size - 1 && (n = read(m->report, buf + got, size - 1 - got)) > 0)
+	while (got < size - 1 && poll(&pfd, 1, tmock_bound_ms()) > 0) {
+		n = read(m->report, buf + got, size - 1 - got);
+		if (n <= 0)
+			break;
 		got += n;
+	}
 	buf[got] = '\0';
 	return got;
 }
