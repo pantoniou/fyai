@@ -3196,6 +3196,16 @@ commands:
         render:
           message: "catalog: the branch uses the embedded catalogue"
 
+      - command: sync
+        title: take the changes of the built-in catalogue
+        description: |
+          Merge what changed in the built-in catalogue since the branch copied
+          it, such as new models. A value that both changed stays as the branch
+          has it. A session uses the catalogue of the program that runs it.
+        handler: catalog_sync
+        render:
+          message: "catalog: {summary}"
+
       - command: update
         title: update the catalogue from the providers
         description: |

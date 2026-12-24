@@ -68,6 +68,7 @@ struct fyai_branch {
 	/* Members of the store. */
 	fy_generic config;	/* this branch's configuration document */
 	fy_generic catalog;	/* this branch's provider and model catalogue */
+	fy_generic catalog_base; /* built-in catalogue that it came from */
 	fy_generic todos;	/* this branch's todo list, a sequence */
 	fy_generic skills;	/* this branch's skills, a mapping by name */
 	fy_generic pending;	/* live owner's pending work (sequence) */

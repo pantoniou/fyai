@@ -347,6 +347,7 @@ bool fyai_branch_decode(fy_generic entry, struct fyai_branch *b)
 	b->store = fy_invalid;
 	b->config = fy_invalid;
 	b->catalog = fy_invalid;
+	b->catalog_base = fy_invalid;
 	b->todos = fy_invalid;
 	b->pending = fy_invalid;
 	b->skills = fy_invalid;
@@ -386,6 +387,7 @@ bool fyai_branch_decode_store(fy_generic store, struct fyai_branch *b)
 	b->store = store;
 	b->config = fyai_branch_member(store, "config");
 	b->catalog = fyai_branch_member(store, "catalog");
+	b->catalog_base = fyai_branch_member(store, "catalog_base");
 	b->todos = fyai_branch_member(store, "todos");
 	b->pending = fyai_branch_member(store, "pending");
 	b->skills = fyai_branch_member(store, "skills");
@@ -454,6 +456,7 @@ fy_generic fyai_branch_store_build(struct fy_generic_builder *gb,
 	store = fy_is_mapping(b->store) ? b->store : fy_map_empty;
 	store = store_member_set(gb, store, "config", b->config);
 	store = store_member_set(gb, store, "catalog", b->catalog);
+	store = store_member_set(gb, store, "catalog_base", b->catalog_base);
 	store = store_member_set(gb, store, "todos", b->todos);
 	store = store_member_set(gb, store, "pending", b->pending);
 	store = store_member_set(gb, store, "skills", b->skills);
@@ -503,6 +506,29 @@ static fy_generic store_item_name(fy_generic item)
 }
 
 /*
+ * A provider can offer one model under more than one id, so an offering is
+ * keyed by both ids. A count tells true repeats apart.
+ */
+static fy_generic store_offering_key(struct fy_generic_builder *gb,
+				     fy_generic idx, fy_generic item,
+				     fy_generic canonical)
+{
+	char key[FYAI_STORE_PATH_MAX];
+	fy_generic id, v;
+	unsigned int n;
+
+	id = fy_get(item, "provider_model_id", fy_invalid);
+	n = 0;
+	do {
+		snprintf(key, sizeof(key), "%s %s %u",
+			 fy_castp(&canonical, ""),
+			 fy_is_string(id) ? fy_castp(&id, "") : "", n++);
+		v = fy_value(gb, key);
+	} while (fy_is_valid(v) && fy_is_valid(fy_get(idx, v, fy_invalid)));
+	return v;
+}
+
+/*
  * Index a sequence whose items are mappings with distinct names. fy_invalid
  * when it is not one, which makes the sequence one value.
  */
@@ -517,9 +543,16 @@ static fy_generic store_seq_index(struct fy_generic_builder *gb, fy_generic seq)
 	idx = fy_map_empty;
 	fy_foreach(item, seq) {
 		name = store_item_name(item);
-		if (fy_is_invalid(name) ||
-		    fy_is_valid(fy_get(idx, name, fy_invalid)))
+		if (fy_is_invalid(name))
 			return fy_invalid;
+		if (fy_is_string(fy_get(item, "name", fy_invalid))) {
+			if (fy_is_valid(fy_get(idx, name, fy_invalid)))
+				return fy_invalid;
+		} else {
+			name = store_offering_key(gb, idx, item, name);
+			if (fy_is_invalid(name))
+				return name;
+		}
 		idx = fy_assoc(gb, idx, name, item);
 		if (fy_is_invalid(idx))
 			return idx;
@@ -539,7 +572,7 @@ static fy_generic store_merge_named(struct fy_generic_builder *gb,
 				    bool *failp)
 {
 	char sub[FYAI_STORE_PATH_MAX];
-	fy_generic bi, oi, ti, out, item, v, name;
+	fy_generic bi, oi, ti, out, v, name, key;
 	int pass;
 
 	bi = store_seq_index(gb, base);
@@ -550,16 +583,17 @@ static fy_generic store_merge_named(struct fy_generic_builder *gb,
 
 	out = fy_seq_empty;
 	for (pass = 0; pass < 2; pass++) {
-		fy_foreach(item, pass ? theirs : ours) {
-			name = store_item_name(item);
+		fy_foreach(key, pass ? ti : oi) {
 			/* The second pass adds what only they have. */
-			if (pass && fy_is_valid(fy_get(oi, name, fy_invalid)))
+			if (pass && fy_is_valid(fy_get(oi, key, fy_invalid)))
 				continue;
+			name = store_item_name(fy_get(pass ? ti : oi, key,
+						      fy_invalid));
 			snprintf(sub, sizeof(sub), "%s/%s", path,
 				 fy_castp(&name, ""));
-			v = store_merge3(gb, fy_get(bi, name, fy_invalid),
-					 fy_get(oi, name, fy_invalid),
-					 fy_get(ti, name, fy_invalid),
+			v = store_merge3(gb, fy_get(bi, key, fy_invalid),
+					 fy_get(oi, key, fy_invalid),
+					 fy_get(ti, key, fy_invalid),
 					 sub, depth + 1, conflictsp, failp);
 			if (*failp)
 				return fy_invalid;
@@ -1315,6 +1349,7 @@ static int branch_create(struct fyai_ctx *ctx, const char *name,
 		head = ctx->turn->last_message;
 		nb.config = ctx->bstate->config;
 		nb.catalog = ctx->bstate->catalog;
+		nb.catalog_base = ctx->bstate->catalog_base;
 		nb.skills = ctx->bstate->skills;
 	}
 
@@ -1392,6 +1427,7 @@ int fyai_branch_import(struct fyai_ctx *ctx, const char *name, fy_generic head,
 	fyai_branch_decode(fy_invalid, &nb);
 	nb.config = ctx->bstate->config;
 	nb.catalog = ctx->bstate->catalog;
+	nb.catalog_base = ctx->bstate->catalog_base;
 	nb.head = head;
 	nb.created = now;
 	nb.updated = now;
@@ -1604,6 +1640,7 @@ int fyai_branch_adopt(struct fyai_ctx *ctx, const char *name, bool keep_head)
 	ctx->turn->last_message = b.head;
 	ctx->bstate->config = b.config;
 	ctx->bstate->catalog = b.catalog;
+	ctx->bstate->catalog_base = b.catalog_base;
 	ctx->bstate->skills = b.skills;
 	ctx->bstate->desc = b.description;
 	ctx->bstate->agent = b.agent;

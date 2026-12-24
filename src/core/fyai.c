@@ -3096,6 +3096,7 @@ int fyai_setup(struct fyai_ctx *ctx, struct fyai_app *app)
 	ctx->usage->agents_root = fy_invalid;
 	ctx->bstate->config = fy_invalid;
 	ctx->bstate->catalog = fy_invalid;
+	ctx->bstate->catalog_base = fy_invalid;
 	ctx->bstate->skills = fy_invalid;
 	ctx->toolspec->allow = fy_invalid;
 	ctx->turn->output_schema = fy_invalid;
@@ -3728,6 +3729,7 @@ int fyai_prompt_interactive(struct fyai_ctx *ctx)
 		cfg->prompt_marker : "> ";
 	/* A resumed session has a stored branch from the start: tell the terminal. */
 	fyai_session_resume_publish(ctx);
+	fyai_catalog_sync_notice(ctx);
 	if (cfg->markdown && ctx->tty->stdout_tty) {
 		/* The top row and the bottom status row (both {key} templates)
 		 * are installed by the banner update, which frames the input. */

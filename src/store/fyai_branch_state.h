@@ -32,6 +32,8 @@ struct fyai_branch_state {
 
 	fy_generic config;		/* the active branch's config, or fy_invalid */
 	fy_generic catalog;		/* catalogue of the branch, or fy_invalid */
+	/* Built-in catalogue that it came from, or fy_invalid. */
+	fy_generic catalog_base;
 	/* Skills of the branch, a mapping by name, or fy_invalid. */
 	fy_generic skills;
 	fy_generic branches;		/* the branch table of the root */

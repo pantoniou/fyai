@@ -64,6 +64,7 @@ void fyai_branch_state_init(struct fyai_branch_state *bs,
 	/* A zeroed fy_generic is an empty sequence, not fy_invalid. */
 	bs->config = fy_invalid;
 	bs->catalog = fy_invalid;
+	bs->catalog_base = fy_invalid;
 	bs->skills = fy_invalid;
 	bs->branches = fy_invalid;
 	bs->prev = fy_invalid;

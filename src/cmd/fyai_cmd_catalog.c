@@ -153,6 +153,18 @@ int fyai_cmd_catalog_reset(struct fyai_cmd_call *call, fy_generic *result)
 	return 0;
 }
 
+int fyai_cmd_catalog_sync(struct fyai_cmd_call *call, fy_generic *result)
+{
+	fy_generic summary;
+
+	summary = fy_invalid;
+	if (catalog_changed(call, fyai_catalog_sync(fyai_cmd_call_ctx(call),
+						    call->gb, &summary)))
+		return -1;
+	*result = fy_mapping(call->gb, "summary", summary);
+	return 0;
+}
+
 /* A session edits in a tile of the work pane and applies between turns. */
 int fyai_cmd_catalog_edit(struct fyai_cmd_call *call, fy_generic *result)
 {

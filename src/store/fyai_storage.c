@@ -974,9 +974,11 @@ int fyai_setup_storage(struct fyai_ctx *ctx)
 				 "only a sub-agent creates one", fyai_ctx_branch(ctx));
 		if (!exists && name && fyai_branch_lookup(r.branches, name, &lb)) {
 			ctx->bstate->catalog = lb.catalog;
+			ctx->bstate->catalog_base = lb.catalog_base;
 			ctx->bstate->skills = lb.skills;
 		} else {
 			ctx->bstate->catalog = b.catalog;
+			ctx->bstate->catalog_base = b.catalog_base;
 			ctx->bstate->skills = b.skills;
 		}
 		ctx->bstate->config = b.config;
@@ -1011,8 +1013,11 @@ int fyai_setup_storage(struct fyai_ctx *ctx)
 				fyai_branch_lookup(r.branches, last, &lb);
 				if (fy_is_valid(lb.config))
 					ctx->bstate->config = lb.config;
-				if (fy_is_valid(lb.catalog))
+				if (fy_is_valid(lb.catalog)) {
 					ctx->bstate->catalog = lb.catalog;
+					ctx->bstate->catalog_base =
+						lb.catalog_base;
+				}
 				/* Skills follow the configuration. */
 				if (fy_is_valid(lb.config))
 					ctx->bstate->skills = lb.skills;
@@ -1263,6 +1268,7 @@ static fy_generic fyai_branches_commit(struct fyai_ctx *ctx)
 		nb.store = ctx->bstate->store;
 	nb.config = ctx->bstate->config;
 	nb.catalog = ctx->bstate->catalog;
+	nb.catalog_base = ctx->bstate->catalog_base;
 	nb.skills = ctx->bstate->skills;
 	nb.head = ctx->turn->last_message;
 	nb.created = fy_is_valid(prev.created) ? prev.created : now;
@@ -1760,6 +1766,7 @@ static int publish_store_merge(struct fyai_ctx *ctx, const struct fyai_branch *c
 		ours.store = ctx->bstate->store;
 	ours.config = ctx->bstate->config;
 	ours.catalog = ctx->bstate->catalog;
+	ours.catalog_base = ctx->bstate->catalog_base;
 	ours.skills = ctx->bstate->skills;
 	ours.description = ctx->bstate->desc;
 	ours.agent = ctx->bstate->agent;
@@ -1811,6 +1818,7 @@ static int publish_store_merge(struct fyai_ctx *ctx, const struct fyai_branch *c
 
 	ctx->bstate->config = merged.config;
 	ctx->bstate->catalog = merged.catalog;
+	ctx->bstate->catalog_base = merged.catalog_base;
 	ctx->bstate->skills = merged.skills;
 	ctx->bstate->desc = merged.description;
 	ctx->bstate->agent = merged.agent;
@@ -2637,6 +2645,7 @@ int fyai_close_storage(struct fyai_ctx *ctx)
 	ctx->turn->last_message = fy_invalid;
 	ctx->bstate->config = fy_invalid;
 	ctx->bstate->catalog = fy_invalid;
+	ctx->bstate->catalog_base = fy_invalid;
 	ctx->bstate->skills = fy_invalid;
 	ctx->bstate->branches = fy_invalid;
 	fyai_ctx_branch_prev_set(ctx, fy_invalid);
@@ -3005,6 +3014,9 @@ int fyai_init_storage(struct fyai_ctx *ctx)
 	}
 	ctx->bstate->config = config;
 	ctx->bstate->catalog = catalog;
+	if (fy_is_valid(catalog))
+		ctx->bstate->catalog_base =
+			fyai_catalog_effective(fy_invalid, ctx->cfg->gb);
 	ctx->turn->last_message = head;
 	rc = fyai_root_publish_try(ctx);
 	if (rc) {

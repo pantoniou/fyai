@@ -223,6 +223,7 @@ static const struct {
 	{ "catalog_validate",	fyai_cmd_catalog_validate },
 	{ "catalog_schema",	fyai_cmd_catalog_schema },
 	{ "catalog_reset",	fyai_cmd_catalog_reset },
+	{ "catalog_sync",	fyai_cmd_catalog_sync },
 	{ "catalog_edit",	fyai_cmd_catalog_edit },
 	{ "catalog_update",	fyai_cmd_catalog_update },
 	{ "auth_accounts",	fyai_cmd_auth_accounts },

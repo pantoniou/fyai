@@ -2773,6 +2773,7 @@ static void sdk_model_start(struct sdk_server *srv, fy_generic id)
 				 "phase", "end", "request_id", id));
 	/* The header is written when it changes: write it for the client. */
 	fyai_session_banner_update(ctx);
+	fyai_catalog_sync_notice(ctx);
 }
 
 static void sdk_respond_init(struct sdk_server *srv, fy_generic id)

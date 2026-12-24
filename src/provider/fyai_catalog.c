@@ -21,6 +21,7 @@
 #include "fyai_transport_boot.h"
 #include "fyai_sink.h"
 #include "fyai_catalog.h"
+#include "fyai_branch.h"
 #include "fyai_image.h"
 #include "fyai_config.h"
 #include "fyai_grammar.h"
@@ -299,7 +300,7 @@ static int catalog_check(struct fyai_ctx *ctx, fy_generic doc,
 int fyai_catalog_commit(struct fyai_ctx *ctx, fy_generic doc,
 			const char *origin, fy_generic store)
 {
-	fy_generic effective, new_config;
+	fy_generic effective, new_config, base;
 
 	if (!ctx->arena->durable_gb) {
 		fyai_error(ctx, "no arena; run fyai init");
@@ -316,6 +317,17 @@ int fyai_catalog_commit(struct fyai_ctx *ctx, fy_generic doc,
 	new_config = fy_is_valid(ctx->bstate->config) ?
 		fyai_config_sync_catalog(ctx->arena->gb, effective, ctx->bstate->config) :
 		fy_invalid;
+	/* The first copy of the branch records what it was copied from. */
+	base = ctx->bstate->catalog_base;
+	if (fy_is_null(doc)) {
+		base = fy_invalid;
+	} else if (fy_is_invalid(ctx->bstate->catalog)) {
+		base = fy_gb_internalize(ctx->arena->gb,
+				fyai_catalog_effective(fy_invalid, ctx->cfg->gb));
+		fyai_error_check(ctx, fy_is_valid(base), err_out,
+				 "cannot keep the built-in catalogue");
+	}
+	ctx->bstate->catalog_base = base;
 	if (fy_is_valid(store))
 		ctx->bstate->store = store;
 	/* A null catalogue removes the member; the branch uses the embedded one. */
@@ -324,6 +336,9 @@ int fyai_catalog_commit(struct fyai_ctx *ctx, fy_generic doc,
 	if (fy_is_null(ctx->bstate->catalog))
 		ctx->bstate->catalog = fy_invalid;
 	return fyai_config_adopt_catalog(ctx);
+
+err_out:
+	return -1;
 }
 
 int fyai_catalog_import(struct fyai_ctx *ctx, const char *path)
@@ -654,6 +669,108 @@ int fyai_catalog_validate(struct fyai_ctx *ctx)
 			  "the embedded catalogue"))
 		return -1;
 	return 0;
+}
+
+/* Most paths that a sync names when it keeps the values of the branch. */
+#define CATALOG_SYNC_PATHS_SHOWN	10
+
+bool fyai_catalog_sync_pending(struct fyai_ctx *ctx)
+{
+	if (fy_is_invalid(ctx->bstate->catalog) ||
+	    fy_is_invalid(ctx->bstate->catalog_base))
+		return false;
+	return !fy_equal(ctx->bstate->catalog_base,
+			 fyai_catalog_effective(fy_invalid, ctx->cfg->gb));
+}
+
+void fyai_catalog_sync_notice(struct fyai_ctx *ctx)
+{
+	if (fyai_catalog_sync_pending(ctx))
+		fyai_notice(ctx, "catalog: the built-in catalogue changed; "
+			    "/catalog sync takes the changes");
+}
+
+/* The number of items of @after whose name @before does not have. */
+static size_t catalog_names_added(fy_generic before, fy_generic after)
+{
+	fy_generic item;
+	size_t n;
+
+	n = 0;
+	fy_foreach(item, after)
+		if (catalog_seq_find(before, fy_get(item, "name", "")) < 0)
+			n++;
+	return n;
+}
+
+static void catalog_sync_report_kept(struct fyai_ctx *ctx, fy_generic conflicts)
+{
+	struct fyai_buf paths = {0};
+	fy_generic p;
+	size_t n;
+
+	n = 0;
+	fy_foreach(p, conflicts) {
+		if (n++ == CATALOG_SYNC_PATHS_SHOWN ||
+		    fyai_buf_append(&paths, "\n  ") ||
+		    fyai_buf_append(&paths, fy_castp(&p, "")))
+			break;
+	}
+	fyai_notice(ctx, "catalog: both the branch and the built-in catalogue "
+		    "changed %zu values; kept those of the branch:%s%s",
+		    fy_len(conflicts), paths.len ? paths.data : "",
+		    fy_len(conflicts) > CATALOG_SYNC_PATHS_SHOWN ?
+		    "\n  ..." : "");
+	free(paths.data);
+}
+
+int fyai_catalog_sync(struct fyai_ctx *ctx, struct fy_generic_builder *gb,
+		      fy_generic *summaryp)
+{
+	fy_generic builtin, base, merged, conflicts;
+	size_t models, providers;
+
+	fyai_error_check(ctx, ctx->arena->durable_gb, err_out,
+			 "no arena; run fyai init");
+	if (fy_is_invalid(ctx->bstate->catalog)) {
+		*summaryp = fy_value(gb, "the branch uses the built-in catalogue");
+		return 0;
+	}
+	base = ctx->bstate->catalog_base;
+	fyai_error_check(ctx, fy_is_valid(base), err_out,
+			 "catalog: the branch does not record what its "
+			 "catalogue came from; 'catalog reset' drops its "
+			 "changes and takes the built-in one");
+	if (!fyai_catalog_sync_pending(ctx)) {
+		*summaryp = fy_value(gb, "up to date with the built-in catalogue");
+		return 0;
+	}
+	builtin = fyai_catalog_effective(fy_invalid, ctx->cfg->gb);
+	conflicts = fy_seq_empty;
+	merged = fyai_branch_store_merge(ctx->arena->gb, base,
+					 ctx->bstate->catalog, builtin,
+					 &conflicts);
+	fyai_error_check(ctx, fy_is_mapping(merged), err_out,
+			 "catalog: cannot merge the built-in catalogue");
+	models = catalog_names_added(fy_get(ctx->bstate->catalog, "models"),
+				     fy_get(merged, "models"));
+	providers = catalog_names_added(fy_get(ctx->bstate->catalog, "providers"),
+					fy_get(merged, "providers"));
+	ctx->bstate->catalog_base = fy_gb_internalize(ctx->arena->gb, builtin);
+	if (fy_is_invalid(ctx->bstate->catalog_base) ||
+	    fyai_catalog_commit(ctx, merged, "the synced catalogue", fy_invalid)) {
+		ctx->bstate->catalog_base = base;
+		goto err_out;
+	}
+	if (!fy_empty(conflicts))
+		catalog_sync_report_kept(ctx, conflicts);
+	*summaryp = fy_value(gb, fy_sprintfa("synced; %zu new models, "
+					     "%zu new providers",
+					     models, providers));
+	return 0;
+
+err_out:
+	return -1;
 }
 
 int fyai_catalog_reset(struct fyai_ctx *ctx)

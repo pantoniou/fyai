@@ -560,9 +560,11 @@ static int fyai_import_publish(struct fyai_import *im,
 		config = s.config;
 		if (fy_is_valid(s.catalog)) {
 			ctx->bstate->catalog = s.catalog;
+			ctx->bstate->catalog_base = s.catalog_base;
 			im->catalog_seen = true;
 		} else if (im->catalog_seen) {
 			ctx->bstate->catalog = fy_invalid;
+			ctx->bstate->catalog_base = fy_invalid;
 		}
 		ctx->bstate->skills = s.skills;
 		ctx->bstate->desc = s.description;

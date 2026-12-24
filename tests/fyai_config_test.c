@@ -177,6 +177,32 @@ static void test_root_decode(struct fy_generic_builder *gb)
 	      !strcmp(fy_get_at(conflicts, 0, ""), "models/m1/cw"),
 	      "store merge: a conflict in a named item is named by its path");
 
+	/* A provider can offer one model under two ids: both merge. */
+	merged = fyai_branch_store_merge(gb,
+		fy_gb_mapping(gb, "models", fy_gb_sequence(gb,
+			fy_gb_mapping(gb, "canonical_id", "m",
+				      "provider_model_id", "a", "in", 1LL),
+			fy_gb_mapping(gb, "canonical_id", "m",
+				      "provider_model_id", "b", "in", 1LL))),
+		fy_gb_mapping(gb, "models", fy_gb_sequence(gb,
+			fy_gb_mapping(gb, "canonical_id", "m",
+				      "provider_model_id", "a", "in", 2LL),
+			fy_gb_mapping(gb, "canonical_id", "m",
+				      "provider_model_id", "b", "in", 1LL))),
+		fy_gb_mapping(gb, "models", fy_gb_sequence(gb,
+			fy_gb_mapping(gb, "canonical_id", "m",
+				      "provider_model_id", "a", "in", 1LL),
+			fy_gb_mapping(gb, "canonical_id", "m",
+				      "provider_model_id", "b", "in", 3LL),
+			fy_gb_mapping(gb, "canonical_id", "n",
+				      "provider_model_id", "c", "in", 4LL))),
+		&conflicts);
+	check(fy_empty(conflicts) && fy_len(fy_get(merged, "models")) == 3 &&
+	      fy_get(fy_get_at(fy_get(merged, "models"), 0), "in", 0LL) == 2 &&
+	      fy_get(fy_get_at(fy_get(merged, "models"), 1), "in", 0LL) == 3 &&
+	      fy_get(fy_get_at(fy_get(merged, "models"), 2), "in", 0LL) == 4,
+	      "store merge: offerings of one model merge by both ids");
+
 	/* The same change on both sides is not a conflict. */
 	merged = fyai_branch_store_merge(gb,
 		fy_gb_mapping(gb, "a", 1LL),

@@ -111,6 +111,16 @@ int fyai_catalog_patch_models_prepare(struct fyai_ctx *ctx,
 		fy_generic changes, fy_generic *docp);
 int fyai_catalog_validate(struct fyai_ctx *ctx);
 int fyai_catalog_reset(struct fyai_ctx *ctx);
+/* True when the built-in catalogue changed since the branch copied it. */
+bool fyai_catalog_sync_pending(struct fyai_ctx *ctx);
+/* Tell the user of a session when a sync is pending. */
+void fyai_catalog_sync_notice(struct fyai_ctx *ctx);
+/*
+ * Merge the changes of the built-in catalogue into that of the branch. A value
+ * that both changed stays as the branch has it. @summaryp says what was done.
+ */
+int fyai_catalog_sync(struct fyai_ctx *ctx, struct fy_generic_builder *gb,
+		      fy_generic *summaryp);
 /*
  * Run catalog_update/command and commit what it writes. With @count provider
  * names, merge only the providers and models that it describes.

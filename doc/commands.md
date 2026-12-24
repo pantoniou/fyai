@@ -2646,7 +2646,7 @@ Edit the configuration with $VISUAL or $EDITOR.
 
 inspect or change the model catalogue of the branch
 
-**Usage:** `fyai catalog {delete|edit|export|get|import|list|reset|schema|set|show|tools|update|validate} ...`
+**Usage:** `fyai catalog {delete|edit|export|get|import|list|reset|schema|set|show|sync|tools|update|validate} ...`
 
 The catalogue lists the providers, their endpoints, and the models
 they offer. Each branch owns its catalogue. A path is slash-separated;
@@ -2670,6 +2670,7 @@ provider gives it. A '/' in a name is written `~1` and a '~' `~0`:
 | `schema` | write the catalogue schema |
 | `set` | set the value at a path |
 | `show` | summarize the catalogue |
+| `sync` | take the changes of the built-in catalogue |
 | `tools` | list the tools of a coding agent |
 | `update` | update the catalogue from the providers |
 | `validate` | check the catalogue against the schema |
@@ -2899,6 +2900,24 @@ return to the embedded catalogue
 **Usage:** `fyai catalog reset`
 
 Remove the catalogue of the branch; the embedded one applies.
+
+### Options
+
+| Option | Description |
+| --- | --- |
+| `--output FORMAT` | write the result as markdown, json, or yaml; see `help output` |
+| `-h`, `--help` | show this help |
+
+## fyai catalog sync
+
+take the changes of the built-in catalogue
+
+**Usage:** `fyai catalog sync`
+
+Merge what changed in the built-in catalogue since the branch copied
+it, such as new models. A value that both changed stays as the branch
+has it. A session uses the catalogue of the program that runs it.
+
 
 ### Options
 
@@ -6639,7 +6658,7 @@ Name the file of the recording, or say that there is none.
 
 inspect or change the model catalogue of the branch
 
-**Usage:** `/catalog {delete|edit|export|get|import|list|reset|schema|set|show|tools|update|validate} ...`
+**Usage:** `/catalog {delete|edit|export|get|import|list|reset|schema|set|show|sync|tools|update|validate} ...`
 
 The catalogue lists the providers, their endpoints, and the models
 they offer. Each branch owns its catalogue. A path is slash-separated;
@@ -6663,6 +6682,7 @@ provider gives it. A '/' in a name is written `~1` and a '~' `~0`:
 | `schema` | write the catalogue schema |
 | `set` | set the value at a path |
 | `show` | summarize the catalogue |
+| `sync` | take the changes of the built-in catalogue |
 | `tools` | list the tools of a coding agent |
 | `update` | update the catalogue from the providers |
 | `validate` | check the catalogue against the schema |
@@ -6881,6 +6901,23 @@ return to the embedded catalogue
 **Usage:** `/catalog reset`
 
 Remove the catalogue of the branch; the embedded one applies.
+
+### Options
+
+| Option | Description |
+| --- | --- |
+| `-h`, `--help` | show this help |
+
+## /catalog sync
+
+take the changes of the built-in catalogue
+
+**Usage:** `/catalog sync`
+
+Merge what changed in the built-in catalogue since the branch copied
+it, such as new models. A value that both changed stays as the branch
+has it. A session uses the catalogue of the program that runs it.
+
 
 ### Options
 
