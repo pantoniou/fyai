@@ -1199,7 +1199,7 @@ The commands of the login:
 | `fyai auth login`, `logout`, `status`, `accounts` | A verb is its own process, with no transport. | It reads and writes the store itself. It is not an isolated run. |
 | `/auth status`, `info`, `accounts`, `logout` in an isolated session | The transport. The image forwards the command and presents the result. | The store is loaded in the transport only. The result holds no token. |
 | `/auth login` in an isolated session | A program of its own, `fyai auth openai login`, in a tile. | The program receives the tokens and writes the store. No agent image receives them. |
-| `/usage`, `fyai auth usage` | The agent image. | It shows recorded token totals and a settings link. It reads no token and sends no request. |
+| `/usage`, `fyai auth usage` | The agent image; a provider usage query uses the usage profile of the transport. | It shows recorded token totals and a settings link. For OpenCode Go, `/usage` and `/auth opencode-go usage` send a GET through the usage profile, so the transport holds the key. The CLI `fyai auth usage` verb runs as its own process. |
 
 The transport is a full image, so a command is forwarded as it is. The `cmd`
 control op carries the CLI words and the output format. The transport parses
@@ -1284,7 +1284,8 @@ The following parts of the complete protected-mode design remain open:
 - The login store is not denied to tools at level B (section 5.6).
 - The ChatGPT login runs isolated, but model discovery reads the login store
   in the agent and is refused. It needs an egress profile. `/usage` shows
-  recorded token totals and needs no credential.
+  recorded token totals for ChatGPT and needs no credential; the OpenCode Go
+  usage query uses its own transport profile.
 - A secondary connection must preserve any optional model narrowing in its
   own grant when it admits or grants a descendant. Current control checks
   constrain profile names; they do not enforce that additional inheritance.

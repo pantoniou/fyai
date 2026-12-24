@@ -4,13 +4,22 @@
 
 ### Added
 
+- Show the active subscription and its limits in the footer of the input
+  pane. Report the usage of a Claude subscription through the Claude Code CLI,
+  and show reset times in the local time zone.
+- Show the limits of a ChatGPT subscription through the Codex CLI, when it is
+  signed in to the same account.
+
+- **OpenCode Go Responses and Messages.** Go models also work with
+  `api=responses` and `api=messages`.
+
+- **OpenCode Go usage.** `fyai auth opencode-go usage`, or `/usage` with a
+  Go model, shows the usage windows of the subscription.
+
 - **Clearer provider errors.** A rejected key, a missing entitlement, an
   exhausted allowance, and a context overflow are reported with specific
   diagnostics and not retried. A missing key names its environment variable
   and secret.
-
-- **OpenCode Go Responses and Messages.** Go models also work with
-  `api=responses` and `api=messages`.
 
 - **OpenCode Go provider.** The `opencode-go` provider has its own key,
   `OPENCODE_GO_API_KEY` or the secret `api-key/opencode-go`. Each request

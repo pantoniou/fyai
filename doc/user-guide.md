@@ -751,6 +751,22 @@ and an exhausted included allowance are reported as distinct failures. Only
 transient throttling and temporary server failures are retried, and every
 attempt sends the same conversation ID.
 
+An explicit usage check reads the documented Go usage endpoint and shows its
+rolling 5-hour, weekly, and monthly meters with the percent used, status,
+reset time, and observation time:
+
+```sh
+fyai -m opencode-go/kimi-k3 auth opencode-go usage
+fyai -m opencode-go/kimi-k3 auth opencode-go usage --output json
+```
+
+In a session with an `opencode-go` model selected, `/usage` and
+`/auth opencode-go usage` give the same result. The footer of a session
+also shows the percent used of each window, and asks again at most every two
+minutes. An isolated session sends the request through the usage profile
+of the transport, which holds the key; the usage request carries no
+conversation identity.
+
 The included Go allowance consists of rolling 5-hour, weekly, and monthly
 limits. When **Use balance** is enabled in the Go subscription settings,
 OpenCode can charge the workspace balance after that allowance is exhausted. fyai
@@ -2051,8 +2067,10 @@ fyai context
 Interactive `/stats` reports cumulative usage over the selected conversation
 chain, including turns from earlier invocations. `/usage` shows recorded
 conversation token totals and links to ChatGPT Settings for account-wide app
-limits and credit permissions. Remaining plan allowance is unavailable through
-the documented direct-client API; local totals do not measure that allowance.
+limits and credit permissions, or the subscription usage meters when the
+selected provider has a usage endpoint (such as OpenCode Go). Remaining ChatGPT
+plan allowance is unavailable through the documented direct-client API; local
+totals do not measure that allowance.
 
 ### Logging
 

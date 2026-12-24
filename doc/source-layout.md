@@ -208,6 +208,12 @@ This document gives the owner of each source file and of each shared component. 
   (`fyai_secret_keyctl.c`), the macOS keychain (`fyai_secret_keychain.c`), the
   Secret Service (`fyai_secret_libsecret.c`) and none. The login uses
   `fyai_secret_store_keyring()`.
+- `src/auth/fyai_sub.c`: the subscriptions: their lookup, one query of the
+  meters, their presentation and the footer. `src/auth/fyai_sub.h` is the
+  interface of the backends: ChatGPT (`fyai_sub_chatgpt.c`), the Claude Code
+  CLI (`fyai_sub_claude.c`) and OpenCode Go (`fyai_sub_go.c`); see
+  `doc/subscription-backends.md`. `src/provider/fyai_codex_cli.c` asks
+  `codex app-server` for the ChatGPT limits.
 - `src/auth/fyai_oauth.c`: provider-independent OAuth browser flow.
 - `src/auth/fyai_cred.c`: the credential sources (`env:`, `secret:`, `mem:`,
   `oauth:chatgpt`) and the one refresh of the login for each process: waiters,

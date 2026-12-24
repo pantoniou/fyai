@@ -54,6 +54,15 @@ when the CLI:
   Vertex: set `claude_code/api_billing` to use it; or
 - has no subscription login: run `claude` and sign in with `/login`.
 
+## Subscription usage
+
+`/usage` and `fyai auth claude-code usage` start a CLI of their own, which
+answers the `get_usage` control request with the meters of its login. It gets
+no model request. A session with a subscription also shows the meters in the
+footer, such as `team 5h 30% wk 63%`, and asks again after two
+minutes. Each window is named by its length, so a plan with other windows, such
+as five days, shows them. Reset times are in the local time zone.
+
 ## How a request runs
 
 A CLI process serves an exchange: the user message and every model reply and

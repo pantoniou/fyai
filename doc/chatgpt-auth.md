@@ -41,11 +41,14 @@ flowchart TD
 
 The granted `chatgpt.tokens.use.direct` scope authorizes the subscription route.
 ChatGPT Settings can permit credit use after plan limits. Subscription access
-therefore does not promise zero charges. `fyai auth usage` and `/usage` show recorded token totals for the selected
-conversation and link to
-[ChatGPT usage settings](https://chatgpt.com/settings/usage); they do not query
-private usage endpoints. The implementation has mock coverage, but live account
-eligibility and billing behavior require verification with the account in use.
+therefore does not promise zero charges. With the Codex CLI signed in to the same account, `fyai auth usage`,
+`/usage` and the footer of a session show the limits of the plan
+(`subscription-backends.md`). Without it, `/usage` shows the recorded token
+totals of the selected conversation and links to
+[ChatGPT usage settings](https://chatgpt.com/settings/usage), and the footer
+shows the plan. fyai queries no private usage endpoint itself. The
+implementation has mock coverage, but live account eligibility and billing
+behavior require verification with the account in use.
 
 ## First registration and returning login
 
