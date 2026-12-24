@@ -1,0 +1,117 @@
+{
+  "steps": [
+    {
+      "match": {
+        "http": "POST",
+        "path": "/openai/v1/chat/completions",
+        "last_role": "user",
+        "last_contains": "delegate both"
+      },
+      "response": {
+        "id": "chatcmpl-go-agents-parallel-1",
+        "object": "chat.completion",
+        "created": 1735689600,
+        "model": "go-wire",
+        "choices": [
+          {
+            "index": 0,
+            "finish_reason": "tool_calls",
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_go_alpha",
+                  "type": "function",
+                  "function": {
+                    "name": "agent",
+                    "arguments": "{\"name\":\"alpha\",\"description\":\"first half\",\"task\":\"work on TASK-ALPHA-GO and report\"}"
+                  }
+                },
+                {
+                  "id": "call_go_beta",
+                  "type": "function",
+                  "function": {
+                    "name": "agent",
+                    "arguments": "{\"name\":\"beta\",\"description\":\"second half\",\"task\":\"work on TASK-BETA-GO and report\"}"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "http": "POST",
+        "path": "/openai/v1/chat/completions",
+        "last_role": "user",
+        "last_contains": "TASK-ALPHA-GO"
+      },
+      "response": {
+        "id": "chatcmpl-go-agents-alpha",
+        "object": "chat.completion",
+        "created": 1735689600,
+        "model": "go-wire",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "REPORT-ALPHA-GO: first half done."
+            },
+            "finish_reason": "stop"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "http": "POST",
+        "path": "/openai/v1/chat/completions",
+        "last_role": "user",
+        "last_contains": "TASK-BETA-GO"
+      },
+      "response": {
+        "id": "chatcmpl-go-agents-beta",
+        "object": "chat.completion",
+        "created": 1735689600,
+        "model": "go-wire",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "REPORT-BETA-GO: second half done."
+            },
+            "finish_reason": "stop"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "http": "POST",
+        "path": "/openai/v1/chat/completions",
+        "last_role": "tool"
+      },
+      "response": {
+        "id": "chatcmpl-go-agents-parallel-2",
+        "object": "chat.completion",
+        "created": 1735689600,
+        "model": "go-wire",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "Both Go sub-agents reported."
+            },
+            "finish_reason": "stop"
+          }
+        ]
+      }
+    }
+  ]
+}

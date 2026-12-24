@@ -1,0 +1,113 @@
+{
+  "steps": [
+    {
+      "match": {
+        "http": "POST",
+        "path": "/openai/v1/chat/completions",
+        "last_role": "user",
+        "last_contains": "delegate go work"
+      },
+      "repeat": true,
+      "response": {
+        "id": "chatcmpl-go-agent-1",
+        "object": "chat.completion",
+        "created": 1735689600,
+        "model": "go-wire",
+        "choices": [
+          {
+            "index": 0,
+            "finish_reason": "tool_calls",
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_go_worker",
+                  "type": "function",
+                  "function": {
+                    "name": "agent",
+                    "arguments": "{\"name\": \"worker\", \"description\": \"the go job\", \"task\": \"go-worker-task-XYZ\"}"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "http": "POST",
+        "path": "/openai/v1/chat/completions",
+        "last_role": "user",
+        "last_contains": "follow up"
+      },
+      "repeat": true,
+      "response": {
+        "id": "chatcmpl-go-agent-follow",
+        "object": "chat.completion",
+        "created": 1735689600,
+        "model": "go-wire",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "Worker follow up."
+            },
+            "finish_reason": "stop"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "http": "POST",
+        "path": "/openai/v1/chat/completions",
+        "last_role": "user",
+        "last_contains": "go-worker-task-XYZ"
+      },
+      "repeat": true,
+      "response": {
+        "id": "chatcmpl-go-agent-2",
+        "object": "chat.completion",
+        "created": 1735689600,
+        "model": "go-wire",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "Worker reply."
+            },
+            "finish_reason": "stop"
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "http": "POST",
+        "path": "/openai/v1/chat/completions",
+        "last_role": "tool"
+      },
+      "repeat": true,
+      "response": {
+        "id": "chatcmpl-go-agent-3",
+        "object": "chat.completion",
+        "created": 1735689600,
+        "model": "go-wire",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "Parent done."
+            },
+            "finish_reason": "stop"
+          }
+        ]
+      }
+    }
+  ]
+}

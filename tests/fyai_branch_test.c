@@ -6,6 +6,7 @@
 
 #include "fyai.h"
 #include "fyai_branch.h"
+#include "fyai_storage.h"
 #include "fyai_test.h"
 #include "fyai_test_registry.h"
 #include "fyai_test_diag.h"
@@ -17,6 +18,7 @@ FYAI_TEST_ENTRY(branch, pick_last, branch_pick_last_newest)
 FYAI_TEST_ENTRY(branch, import_provenance, branch_import_provenance)
 FYAI_TEST_ENTRY(branch, adopt_ends_unstored, branch_adopt_ends_unstored)
 FYAI_TEST_ENTRY(branch, name_outlives_change, branch_name_outlives_change)
+FYAI_TEST_ENTRY(branch, conversation_id, branch_conversation_id)
 
 /* An entry with both timestamps and a directory. */
 static fy_generic entry_new(struct fy_generic_builder *gb, long long created,
@@ -198,6 +200,53 @@ int branch_import_provenance(void)
 					  "content_type"),
 			     "input_image"));
 
+	fy_generic_builder_destroy(gb);
+	return 0;
+}
+
+/* An old branch gets an ID once; later requests keep the staged value. */
+int branch_conversation_id(void)
+{
+	struct fyai_cfg cfg;
+	struct fyai_ctx ctx;
+	struct fyai_branch old;
+	fy_generic id, first, branches, entry;
+	struct fy_generic_builder *gb;
+
+	gb = builder_new();
+	FYAI_TCHECK(gb);
+	memset(&cfg, 0, sizeof(cfg));
+	memset(&ctx, 0, sizeof(ctx));
+	fyai_test_attach(&ctx);
+	ctx.cfg = &cfg;
+	cfg.gb = gb;
+	ctx.turn->last_message = fy_invalid;
+	ctx.bstate->config = fy_invalid;
+	ctx.bstate->catalog = fy_invalid;
+	ctx.bstate->skills = fy_invalid;
+	ctx.bstate->store = fy_invalid;
+	ctx.bstate->name = "main";
+	fyai_test_arena_of(&ctx)->gb = gb;
+	entry = entry_new(gb, 10, 20, "/w");
+	branches = fy_mapping(gb, "main", entry);
+	ctx.bstate->branches = branches;
+
+	FYAI_TCHECK(!fyai_conversation_id_ensure(&ctx, &id));
+	FYAI_TCHECK(fyai_access_session_id_valid(fy_castp(&id, "")));
+	first = id;
+	FYAI_TCHECK(!fyai_conversation_id_ensure(&ctx, &id));
+	FYAI_TCHECK(id.v == first.v);
+	FYAI_TCHECK(fy_equal(fy_get(ctx.bstate->store, "conversation_id"),
+			     id));
+
+	ctx.cfg->transient = true;
+	ctx.bstate->store = fy_invalid;
+	FYAI_TCHECK(fyai_branch_decode(entry, &old));
+	old.conversation_id = fy_value(gb, "bad");
+	ctx.bstate->branches = fy_mapping(gb, "main",
+		fyai_branch_build(gb, &old));
+	FYAI_TCHECK(fyai_conversation_id_ensure(&ctx, &id) == -1);
+	FYAI_TCHECK(!fyai_access_session_id_valid("bad"));
 	fy_generic_builder_destroy(gb);
 	return 0;
 }

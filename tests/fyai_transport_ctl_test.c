@@ -46,6 +46,11 @@ int transport_ctl_profiles_roundtrip(void)
 		.name = "cli", .program = "/opt/bin/claude", .api_billing = true,
 		.auth = FYAI_TA_NONE,
 	};
+	struct fyai_transport_profile_spec go = {
+		.name = "go", .url = "https://go.example/v1/chat",
+		.auth = FYAI_TA_BEARER, .credential = "env:KEY",
+		.access_policy = FYAI_ACCESS_OPENCODE_GO,
+	};
 	struct fy_generic_builder *gb = new_gb();
 	const struct fyai_transport_profile *p;
 	const char *why = "";
@@ -60,9 +65,10 @@ int transport_ctl_profiles_roundtrip(void)
 						     "anthropic-version", "2023-06-01"));
 	FYAI_TCHECK(!fyai_transport_grant_add_spec(&in, &lan));
 	FYAI_TCHECK(!fyai_transport_grant_add_spec(&in, &cli));
+	FYAI_TCHECK(!fyai_transport_grant_add_spec(&in, &go));
 
 	FYAI_TCHECK(!fyai_ctl_profiles_parse(fyai_ctl_profiles_encode(gb, &in), &out, &why));
-	FYAI_TCHECK(out.count == 4);
+	FYAI_TCHECK(out.count == 5);
 	p = fyai_transport_grant_find(&out, "main");
 	FYAI_TCHECK(p && p->auth == FYAI_TA_BEARER && !strcmp(p->model, "m1"));
 	FYAI_TCHECK(!strcmp(p->credential, "env:KEY") && !strcmp(p->tag, "responses"));
@@ -74,6 +80,8 @@ int transport_ctl_profiles_roundtrip(void)
 	p = fyai_transport_grant_find(&out, "cli");
 	FYAI_TCHECK(p && !p->url && p->api_billing && p->auth == FYAI_TA_NONE &&
 		    !strcmp(p->program, "/opt/bin/claude"));
+	p = fyai_transport_grant_find(&out, "go");
+	FYAI_TCHECK(p && p->access_policy == FYAI_ACCESS_OPENCODE_GO);
 
 	fyai_transport_grant_clear(&in);
 	fyai_transport_grant_clear(&out);
@@ -103,6 +111,8 @@ int transport_ctl_profiles_rejected(void)
 	FYAI_TCHECK(parse_json("[1]", &why) == -EINVAL);
 	FYAI_TCHECK(parse_json("[{\"name\":\"a\"}]", &why) == -EINVAL);
 	FYAI_TCHECK(parse_json("[{\"name\":\"a\",\"url\":\"https://x.example/\",\"auth\":\"magic\"}]", &why) == -EINVAL);
+	FYAI_TCHECK(parse_json("[{\"name\":\"a\",\"url\":\"https://x.example/\",\"auth\":\"none\",\"access_policy\":\"magic\"}]", &why) == -EINVAL);
+	FYAI_TCHECK(parse_json("[{\"name\":\"a\",\"program\":\"claude\",\"auth\":\"none\",\"access_policy\":\"opencode-go\"}]", &why) == -EINVAL);
 	FYAI_TCHECK(parse_json("[{\"name\":\"a\",\"url\":5,\"auth\":\"none\"}]", &why) == -EINVAL);
 	FYAI_TCHECK(parse_json("[{\"name\":\"a\",\"url\":\"http://evil.example/\",\"auth\":\"none\"}]", &why) == -EINVAL);
 	FYAI_TCHECK(parse_json("[{\"name\":\"a\",\"url\":\"https://x.example/\",\"auth\":\"bearer\"}]", &why) == -EINVAL);

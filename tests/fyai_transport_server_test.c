@@ -405,6 +405,13 @@ int transport_server_headers_build(void)
 	};
 	struct curl_slist *l, *it;
 	bool bearer = false, key = false, ver = false, ct = false, expect = false;
+	bool session = false;
+	struct fyai_transport_profile_spec go = {
+		.name = "go", .url = "https://go.example/v1/chat",
+		.auth = FYAI_TA_BEARER, .credential = "env:K",
+		.access_policy = FYAI_ACCESS_OPENCODE_GO,
+	};
+	static const char id[] = "0123456789abcdef0123456789abcdef";
 
 	FYAI_TCHECK(!fyai_transport_grant_add(&g, "b", "https://a.example/", NULL,
 					      NULL, FYAI_TA_BEARER, NULL, "env:K"));
@@ -421,6 +428,23 @@ int transport_server_headers_build(void)
 	}
 	FYAI_TCHECK(bearer && ct && expect);
 	curl_slist_free_all(l);
+
+	FYAI_TCHECK(!fyai_transport_grant_add_spec(&g, &go));
+	rq.conversation_id = id;
+	FYAI_TCHECK(!fyai_transport_headers_build(fyai_transport_grant_find(&g, "go"),
+						  &rq, "sekret", &l));
+	for (it = l; it; it = it->next)
+		session |= !strcmp(it->data,
+			"x-opencode-session: 0123456789abcdef0123456789abcdef");
+	FYAI_TCHECK(session);
+	curl_slist_free_all(l);
+	rq.conversation_id = NULL;
+	FYAI_TCHECK(fyai_transport_headers_build(fyai_transport_grant_find(&g, "go"),
+						 &rq, "sekret", &l) == -EINVAL);
+	rq.conversation_id = id;
+	FYAI_TCHECK(fyai_transport_headers_build(fyai_transport_grant_find(&g, "b"),
+						 &rq, "sekret", &l) == -EINVAL);
+	rq.conversation_id = NULL;
 
 	FYAI_TCHECK(!fyai_transport_headers_build(fyai_transport_grant_find(&g, "h"),
 						  &rq, "sekret", &l));
@@ -638,6 +662,8 @@ int transport_server_refuses_bad_requests(void)
 		"{\"profile\":\"main\",\"proxy\":\"http://p/\"}",
 		"{\"profile\":\"main\",\"method\":\"DELETE\"}",
 		"{\"profile\":\"main\",\"content_type\":\"text/x\\r\\nX: y\"}",
+		"{\"profile\":\"main\",\"conversation_id\":\"short\"}",
+		"{\"profile\":\"main\",\"conversation_id\":\"0123456789abcdef0123456789ABCDEF\"}",
 		"{\"profile\":\"other\"}",
 		"{\"method\":\"POST\"}",
 		"[1]",

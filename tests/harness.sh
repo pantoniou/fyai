@@ -301,7 +301,7 @@ fyai_test_setup_bare() {
 	export FYAI_AUTH_STORAGE=file
 	mkdir -p "$HOME"
 	unset OPENAI_API_KEY OPENROUTER_API_KEY DEEPSEEK_API_KEY ANTHROPIC_API_KEY \
-	      GOOGLE_API_KEY || true
+	      GOOGLE_API_KEY OPENCODE_GO_API_KEY OPENCODE_API_KEY || true
 }
 
 # Create the sandbox: scratch dir, redirected HOME/XDG_*, scrubbed provider
