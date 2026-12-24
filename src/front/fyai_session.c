@@ -1088,6 +1088,7 @@ static int session_model(struct fyai_ctx *ctx, const char *name, bool live,
 	struct fyai_cfg *cfg = ctx->cfg;
 	struct fyai_cfg tmp;
 	const struct fyai_grammar *stored;
+	const char *env_key;
 	bool grammar_changed;
 
 	/*
@@ -1112,10 +1113,14 @@ static int session_model(struct fyai_ctx *ctx, const char *name, bool live,
 	if (live && (!fyai_cfg_session_mode(cfg) || !persist) &&
 	    !fyai_transport_have_credential(ctx->transport, &tmp) &&
 	    !session_chatgpt_capable(ctx, &tmp)) {
-		fyai_error(ctx, "model: no API key for provider '%s' (set %s%s)",
+		env_key = tmp.provider ?
+			fyai_config_provider_env_key(tmp.gb, tmp.provider) :
+			NULL;
+		fyai_error(ctx, "model: no API key for provider '%s' "
+			   "(set %s, --api-key, or the secret api-key/%s)",
 			   tmp.provider ? tmp.provider : "?",
-			tmp.provider ? tmp.provider : "PROVIDER",
-			"_API_KEY or use --api-key");
+			   env_key ? env_key : "<PROVIDER>_API_KEY",
+			   tmp.provider ? tmp.provider : "PROVIDER");
 		return -1;
 	}
 
@@ -1167,6 +1172,7 @@ int fyai_session_api(struct fyai_ctx *ctx, const char *arg, bool live)
 	enum fyai_api_mode mode;
 	fy_generic catalog;
 	fy_generic prov;
+	const char *env_key;
 
 	if (!arg || !*arg)
 		return 0;
@@ -1220,10 +1226,14 @@ int fyai_session_api(struct fyai_ctx *ctx, const char *arg, bool live)
 	if (live && !fyai_cfg_session_mode(cfg) &&
 	    !fyai_transport_have_credential(ctx->transport, &tmp) &&
 	    !session_chatgpt_capable(ctx, &tmp)) {
-		fyai_error(ctx, "api: no API key for provider '%s' (set %s%s)",
+		env_key = tmp.provider ?
+			fyai_config_provider_env_key(tmp.gb, tmp.provider) :
+			NULL;
+		fyai_error(ctx, "api: no API key for provider '%s' "
+			   "(set %s, --api-key, or the secret api-key/%s)",
 			   tmp.provider ? tmp.provider : "?",
-			tmp.provider ? tmp.provider : "PROVIDER",
-			"_API_KEY or use --api-key");
+			   env_key ? env_key : "<PROVIDER>_API_KEY",
+			   tmp.provider ? tmp.provider : "PROVIDER");
 		return -1;
 	}
 

@@ -26,6 +26,7 @@
 #include "fyai_log.h"
 #include "fyai_grammar.h"
 #include "fyai_provider.h"
+#include "fyai_provider_error.h"
 #include "fyai_curl.h"
 #include "fyai_xfer.h"
 #include "fyai_event.h"
@@ -603,9 +604,12 @@ static void stream_report_failure(struct stream_response *stream,
 				  fy_generic type, fy_generic event)
 {
 	struct fyai_ctx *ctx = stream_response_ctx(stream);
+	struct fyai_provider_error perr;
 	fy_generic err, msg, resp;
 	const char *what;
 	char *text;
+	char textbuf[512];
+	bool have_err;
 
 	msg = fy_get(event, "message", fy_invalid);
 	err = fy_get(event, "error", fy_invalid);
@@ -625,9 +629,22 @@ static void stream_report_failure(struct stream_response *stream,
 		text = fy_sprintfa("%s: %s", what, fy_castp(&msg, ""));
 	else
 		text = fy_sprintfa("provider sent %s and no reason", what);
+	have_err = fyai_provider_error_decode(ctx->transient->gb, err, 0,
+					      &perr);
+	if (!have_err && fy_is_mapping(event))
+		have_err = fyai_provider_error_decode(ctx->transient->gb,
+						      event, 0, &perr);
+	if (have_err &&
+	    ctx->cfg->access_policy == FYAI_ACCESS_OPENCODE_GO &&
+	    (perr.message || perr.type || perr.code)) {
+		fyai_provider_error_describe(&perr, ctx->cfg->access_policy,
+					     textbuf, sizeof(textbuf));
+		text = textbuf;
+	}
 	/* Keep the cause until all retry attempts fail. */
-	if (fyai_provider_error_transient(err) ||
-	    fyai_provider_error_transient(event)) {
+	if (have_err ? perr.retryable :
+	    (fyai_provider_error_transient(err) ||
+	     fyai_provider_error_transient(event))) {
 		free(stream->retry_cause);
 		stream->retry_cause = strdup(text);
 		stream->retry_hint = true;
@@ -964,7 +981,7 @@ static int stream_request_resubmit(struct stream_response *stream)
 static enum fyai_event_action stream_retry_fire(const struct fyai_event *ev);
 
 static int stream_retry_arm(struct stream_response *stream, long status,
-			    CURLcode res)
+			    CURLcode res, bool retryable)
 {
 	struct fyai_ctx *ctx = stream_response_ctx(stream);
 	struct fyai_cfg *cfg = ctx->cfg;
@@ -976,8 +993,7 @@ static int stream_retry_arm(struct stream_response *stream, long status,
 		return 0;
 	if (stream->retry.attempt >= cfg->retry_max_attempts)
 		return 0;
-	/* Check transport failures and provider errors inside HTTP 200 streams. */
-	if (!fyai_http_transient(res, status) && !stream->retry_hint)
+	if (!retryable)
 		return 0;
 	/* Do not repeat content that the user has already seen. */
 	if (stream->printed_content || stream->printed_reasoning)
@@ -1037,13 +1053,17 @@ err_out:
 
 static void stream_request_complete(struct fyai_xfer *transfer, void *userdata)
 {
+	struct fyai_provider_error perr;
 	struct stream_response *stream;
 	struct fyai_ctx *ctx;
 	CURLcode res;
 	fy_generic ret;
 	fy_generic tool_calls;
 	fy_generic tool_call;
+	char text[512];
 	long status;
+	bool parsed;
+	bool retryable;
 	int rc;
 	int retry_rc;
 	size_t tool_index;
@@ -1066,7 +1086,8 @@ static void stream_request_complete(struct fyai_xfer *transfer, void *userdata)
 	/* Use the stream error before the curl callback error. */
 	if (stream->parse.failed && (!status || (status >= 200 && status < 300))) {
 		stream->retry.attempt++;
-		retry_rc = stream_retry_arm(stream, 0, CURLE_OK);
+		retry_rc = stream_retry_arm(stream, 0, CURLE_OK,
+					    stream->retry_hint);
 		if (retry_rc > 0)
 			return;
 		if (retry_rc < 0) {
@@ -1080,7 +1101,8 @@ static void stream_request_complete(struct fyai_xfer *transfer, void *userdata)
 	}
 	if (res != CURLE_OK) {
 		stream->retry.attempt++;
-		retry_rc = stream_retry_arm(stream, 0, res);
+		retry_rc = stream_retry_arm(stream, 0, res,
+					    fyai_http_transient(res, 0));
 		if (retry_rc > 0)
 			return;
 		if (retry_rc < 0) {
@@ -1093,8 +1115,22 @@ static void stream_request_complete(struct fyai_xfer *transfer, void *userdata)
 	}
 
 	if (status < 200 || status >= 300) {
+		parsed = fyai_provider_error_parse(stream->gb, status,
+					stream->raw.data,
+					fyai_buf_pending(&stream->raw),
+					&perr);
+		retryable = parsed ? perr.retryable :
+				    fyai_http_transient(res, status);
+		if (parsed && retryable &&
+		    (perr.message || perr.type || perr.code)) {
+			fyai_provider_error_describe(&perr,
+						     ctx->cfg->access_policy,
+						     text, sizeof(text));
+			free(stream->retry_cause);
+			stream->retry_cause = strdup(text);
+		}
 		stream->retry.attempt++;
-		retry_rc = stream_retry_arm(stream, status, res);
+		retry_rc = stream_retry_arm(stream, status, res, retryable);
 		if (retry_rc > 0)
 			return;
 		if (retry_rc < 0) {
@@ -1106,9 +1142,16 @@ static void stream_request_complete(struct fyai_xfer *transfer, void *userdata)
 			stream_state_transition(stream, FYAISS_FAILED);
 			goto done;
 		}
-		fyai_error(ctx, "request returned HTTP %ld%s%s", status,
-			   stream->raw.data ? "\n" : "",
-			   stream->raw.data ? stream->raw.data : "");
+		if (parsed && (perr.message || perr.type || perr.code)) {
+			fyai_provider_error_describe(&perr,
+						     ctx->cfg->access_policy,
+						     text, sizeof(text));
+			fyai_error(ctx, "%s", text);
+		} else {
+			fyai_error(ctx, "request returned HTTP %ld%s%s", status,
+				   stream->raw.data ? "\n" : "",
+				   stream->raw.data ? stream->raw.data : "");
+		}
 		stream_state_transition(stream, FYAISS_FAILED);
 		goto done;
 	}
@@ -1277,7 +1320,7 @@ static void buffered_request_notify(struct fyai_buffered_request *request);
 
 /* Arm a retry for a request that has not presented its buffered response. */
 static int buffered_retry_arm(struct fyai_buffered_request *request,
-			      long status, CURLcode res)
+			      long status, CURLcode res, bool retryable)
 {
 	struct fyai_ctx *ctx = fyai_buffered_request_ctx(request);
 	struct fyai_cfg *cfg = ctx->cfg;
@@ -1289,7 +1332,7 @@ static int buffered_retry_arm(struct fyai_buffered_request *request,
 		return 0;
 	if (request->retry.attempt >= cfg->retry_max_attempts)
 		return 0;
-	if (!fyai_http_transient(res, status))
+	if (!retryable)
 		return 0;
 	el = fyai_ctx_loop(ctx);
 	assert(el);
@@ -1344,11 +1387,15 @@ static void buffered_request_notify(struct fyai_buffered_request *request)
 
 static void buffered_request_complete(struct fyai_xfer *transfer, void *userdata)
 {
+	struct fyai_provider_error perr;
 	struct fyai_buffered_request *request;
 	struct fyai_ctx *ctx;
 	fy_generic response_doc;
 	CURLcode res;
+	char text[512];
 	long status;
+	bool parsed;
+	bool retryable;
 	int retry_rc;
 
 	request = userdata;
@@ -1367,7 +1414,8 @@ static void buffered_request_complete(struct fyai_xfer *transfer, void *userdata
 	}
 	if (res != CURLE_OK) {
 		request->retry.attempt++;
-		retry_rc = buffered_retry_arm(request, 0, res);
+		retry_rc = buffered_retry_arm(request, 0, res,
+					      fyai_http_transient(res, 0));
 		if (retry_rc > 0)
 			return;
 		if (retry_rc < 0)
@@ -1378,8 +1426,15 @@ static void buffered_request_complete(struct fyai_xfer *transfer, void *userdata
 
 	status = fyai_xfer_last_status(ctx);
 	if (status < 200 || status >= 300) {
+		parsed = fyai_provider_error_parse(ctx->transient->gb, status,
+					request->response.data,
+					fyai_buf_pending(&request->response),
+					&perr);
+		retryable = parsed ? perr.retryable :
+				    fyai_http_transient(res, status);
 		request->retry.attempt++;
-		retry_rc = buffered_retry_arm(request, status, res);
+		retry_rc = buffered_retry_arm(request, status, res,
+					      retryable);
 		if (retry_rc > 0)
 			return;
 		if (retry_rc < 0)
@@ -1389,10 +1444,17 @@ static void buffered_request_complete(struct fyai_xfer *transfer, void *userdata
 			ctx->turn->response_chain = FYAI_CHAIN_MISSED;
 			goto done;
 		}
-		fyai_error(ctx, "request returned HTTP %ld%s%s", status,
-			   request->response.data ? "\n" : "",
-			   request->response.data ?
-				request->response.data : "");
+		if (parsed && (perr.message || perr.type || perr.code)) {
+			fyai_provider_error_describe(&perr,
+						     ctx->cfg->access_policy,
+						     text, sizeof(text));
+			fyai_error(ctx, "%s", text);
+		} else {
+			fyai_error(ctx, "request returned HTTP %ld%s%s", status,
+				   request->response.data ? "\n" : "",
+				   request->response.data ?
+					request->response.data : "");
+		}
 		goto done;
 	}
 

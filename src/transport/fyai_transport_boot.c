@@ -452,6 +452,7 @@ int fyai_transport_bootstrap(struct fyai_cfg *cfg, int argc, char **argv)
 	const char *why = NULL;
 	bool login, has_credential, session = fyai_cfg_session_mode(cfg);
 	char **nargv = NULL, fdbuf[16];
+	const char *env_key;
 	int ctl[2] = { -1, -1 }, agent[2] = { -1, -1 };
 	pid_t pid = -1;
 	int rc;
@@ -509,9 +510,19 @@ int fyai_transport_bootstrap(struct fyai_cfg *cfg, int argc, char **argv)
 	/* A local program holds its own login (fyai_claude_cli.c). */
 	has_credential = login || cfg->no_auth || !fy_str_empty(cfg->api_key) ||
 			 fyai_api_local(cfg->api_mode);
-	fyai_cfg_error_check(cfg, has_credential || session,
-			     err, "no API key: credential isolation needs "
-			     "an API key, a login, or a provider that takes none");
+	if (!has_credential && !session) {
+		env_key = cfg->provider ?
+			fyai_config_provider_env_key(cfg->gb, cfg->provider) :
+			NULL;
+		fyai_cfg_error(cfg, "no API key for provider '%s' (set %s, "
+			       "--api-key, or the secret api-key/%s); credential "
+			       "isolation needs an API key, a login, or a "
+			       "provider that takes none",
+			       cfg->provider ? cfg->provider : "?",
+			       env_key ? env_key : "<PROVIDER>_API_KEY",
+			       cfg->provider ? cfg->provider : "PROVIDER");
+		goto err;
+	}
 
 	rc = fyai_transport_profiles_add(&grant, cfg, &why);
 	if (rc) {

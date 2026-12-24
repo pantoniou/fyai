@@ -2927,6 +2927,7 @@ int fyai_request_state_apply(struct fyai_ctx *ctx)
 	struct curl_slist *login_check = NULL;
 	fy_generic native, mt, tool, fn, converted;
 	fy_generic conversation_id;
+	const char *env_key;
 	const char *session_header;
 	const char *name;
 	int rc;
@@ -2970,10 +2971,20 @@ int fyai_request_state_apply(struct fyai_ctx *ctx)
 				    cfg->api_key) :
 			make_header("Authorization: Bearer ", cfg->api_key);
 		if (!ctx->link->auth_header) {
-			if (!cfg->api_key || !*cfg->api_key)
-				fyai_error(ctx, "no API key (set one via --api-key, the "
-					   "provider's <PROVIDER>_API_KEY env var, or "
-					   "the env mapping in config)");
+			if (!cfg->api_key || !*cfg->api_key) {
+				env_key = cfg->provider ?
+					fyai_config_provider_env_key(cfg->gb,
+								     cfg->provider) :
+					NULL;
+				fyai_error(ctx, "no API key for provider '%s' "
+					   "(set %s, --api-key, or the secret "
+					   "api-key/%s)",
+					   cfg->provider ? cfg->provider : "?",
+					   env_key ? env_key :
+						"<PROVIDER>_API_KEY",
+					   cfg->provider ? cfg->provider :
+						"PROVIDER");
+			}
 			return -1;
 		}
 	}
