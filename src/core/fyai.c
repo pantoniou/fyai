@@ -34,6 +34,7 @@
 #include "fyai_tool_registry.h"
 #include "fyai_catalog.h"
 #include "fyai_claude_cli.h"
+#include "fyai_sub.h"
 #include "fyai_config.h"
 #include "fyai_grammar.h"
 #include "fyai_crash.h"
@@ -2832,6 +2833,7 @@ void fyai_cleanup(struct fyai_ctx *ctx)
 	fyai_mcp_cleanup(ctx->mcp);
 	fyai_ui_close(ctx);
 
+	fyai_sub_release(ctx);
 	fyai_auth_drain(ctx->cred);
 
 	/* Before the easy handle: the multi still references it. */
@@ -3706,6 +3708,33 @@ static enum fyai_event_action interactive_follow_cb(const struct fyai_event *ev)
 	return FYAIEA_CONTINUE;
 }
 
+/*
+ * In non-TTY interactive mode, no event loop runs between input lines.
+ * Step the loop until an async slash command finishes (or pauses for prompt
+ * input) before reading the next line.
+ */
+static int interactive_wait_command(struct fyai_ctx *ctx)
+{
+	struct fyai_event_loop *el;
+	struct fyai_cmd_call *call;
+	int step;
+
+	el = fyai_ctx_loop(ctx);
+	while ((call = ctx->screen->cmd_call) && !call->input) {
+		if (ctx->loop->interrupt_pending) {
+			fyai_event_interrupt_ack(ctx->loop);
+			fyai_cmd_session_interrupt(ctx);
+		}
+		step = fyai_event_loop_step(el, -1);
+		if (step < 0) {
+			fyai_cmd_session_cancel(ctx);
+			return -1;
+		}
+		(void)fyai_cmd_session_step(ctx);
+	}
+	return 0;
+}
+
 int fyai_prompt_interactive(struct fyai_ctx *ctx)
 {
 	struct fyai_cfg *cfg = ctx->cfg;
@@ -3820,6 +3849,12 @@ int fyai_prompt_interactive(struct fyai_ctx *ctx)
 			continue;
 		}
 		rc = fyai_interactive_handle_slash(ctx, histfile, line, true);
+		if (rc >= 0 && !fyai_ui_active(ctx) &&
+		    interactive_wait_command(ctx)) {
+			free(line);
+			line = NULL;
+			goto err_out;
+		}
 		if (rc >= 0) {
 			free(line);
 			line = NULL;

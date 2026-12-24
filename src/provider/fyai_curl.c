@@ -560,6 +560,54 @@ bool fyai_http_transient(CURLcode rc, long status)
 		status == 502 || status == 503 || status == 504;
 }
 
+static bool curl_url_authority_loopback(const char *a, size_t len)
+{
+	size_t hlen;
+	const char *e;
+
+	if (len && a[0] == '[') {
+		e = memchr(a, ']', len);
+		if (!e)
+			return false;
+		hlen = (size_t)(e - a) + 1;
+		if (hlen != sizeof("[::1]") - 1 || memcmp(a, "[::1]", hlen))
+			return false;
+		return hlen == len || a[hlen] == ':';
+	}
+	hlen = 0;
+	while (hlen < len && a[hlen] != ':')
+		hlen++;
+	return (hlen == 9 && !strncmp(a, "localhost", 9)) ||
+	       (hlen == 9 && !strncmp(a, "127.0.0.1", 9));
+}
+
+bool fyai_http_url_safe(const char *url)
+{
+	const char *authority;
+	size_t len;
+	bool https;
+
+	if (!url || !*url)
+		return false;
+	if (!strncmp(url, "https://", 8)) {
+		authority = url + 8;
+		https = true;
+	} else if (!strncmp(url, "http://", 7)) {
+		authority = url + 7;
+		https = false;
+	} else {
+		return false;
+	}
+	for (len = 0; url[len]; len++)
+		if ((unsigned char)url[len] <= ' ' || url[len] == 0x7f ||
+		    url[len] == '#' || url[len] == '\\')
+			return false;
+	len = strcspn(authority, "/?");
+	if (!len || memchr(authority, '@', len))
+		return false;
+	return https || curl_url_authority_loopback(authority, len);
+}
+
 void fyai_link_init(struct fyai_link *link, struct fyai_loop *loop,
 		    struct fyai_cred *cred, struct fyai_diag *diag)
 {

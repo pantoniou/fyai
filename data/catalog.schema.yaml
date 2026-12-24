@@ -173,6 +173,10 @@ $defs:
         enum:
         - standard
         - opencode-go
+      usage_url:
+        description: Endpoint that reports the included usage meters of this provider's subscription, when it has one. It is called with the provider API key and no conversation identity.
+        type: string
+        format: uri
       endpoints:
         description: The API surfaces this provider exposes. The same model behaves differently and exposes different built-in tools under different protocols, which is why tools and capabilities hang off the endpoint rather than the provider.
         type: array

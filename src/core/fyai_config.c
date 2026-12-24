@@ -3378,6 +3378,7 @@ void fyai_config_set_defaults(struct fyai_cfg *cfg)
 	cfg->auth_mode = FYAI_AUTH_AUTO;
 	cfg->api_mode = fyai_grammar_next(NULL)->mode;
 	cfg->api_url = NULL;
+	cfg->usage_url = NULL;
 	cfg->system_prompt = DEFAULT_SYSTEM_PROMPT;
 	cfg->parallel_tool_calls_prompt =
 		DEFAULT_PARALLEL_TOOL_CALLS_PROMPT;
@@ -3920,10 +3921,49 @@ static bool config_resolve_local_model(struct fyai_cfg *cfg, fy_generic catalog)
 	return true;
 }
 
+int fyai_config_usage_target(const struct fyai_cfg *cfg, const char *name,
+			     struct fyai_cfg *out)
+{
+	fy_generic catalog, prov, url;
+	const char *policy, *provider;
+
+	*out = *cfg;
+	catalog = fyai_catalog_effective(out->catalog, out->gb);
+	prov = fyai_catalog_provider(catalog, name);
+	url = fy_get(prov, "usage_url", fy_invalid);
+	if (!fy_is_string(url) || !*fy_castp(&url, ""))
+		return 0;
+	provider = fy_gb_intern_string(out->gb, fy_get(prov, "name", ""));
+	out->usage_url = fy_gb_intern_string(out->gb, fy_castp(&url, ""));
+	if (!provider || !out->usage_url) {
+		fyai_cfg_error(out, "cannot retain the usage endpoint of "
+			       "provider '%s'", name);
+		return -1;
+	}
+	policy = fy_get(prov, "access_policy", "standard");
+	if (!fyai_access_policy_parse(policy, &out->access_policy)) {
+		fyai_cfg_error(out, "provider '%s' has unknown access policy '%s'",
+			       provider, policy);
+		return -1;
+	}
+	if (!cfg->provider || strcasecmp(cfg->provider, provider)) {
+		out->api_key = NULL;
+		out->api_key_ref = NULL;
+		out->no_auth = false;
+		out->chatgpt_auth = false;
+	}
+	out->provider = provider;
+	/* A local program grammar has no HTTP profile. */
+	if (fyai_grammar(out)->cli)
+		out->api_mode = fyai_grammar_next(NULL)->mode;
+	return 1;
+}
+
 /* Resolve model settings from the catalogue and provider defaults. */
 int fyai_config_resolve_model(struct fyai_cfg *cfg)
 {
 	fy_generic catalog, cat_prov, cat_ep, cat_model, search_type;
+	fy_generic usage_url;
 	const char *env, *val;
 	const char *secret_name;
 	char *secret = NULL;
@@ -3931,6 +3971,7 @@ int fyai_config_resolve_model(struct fyai_cfg *cfg)
 	long long max_out;
 
 	cfg->access_policy = FYAI_ACCESS_STANDARD;
+	cfg->usage_url = NULL;
 
 	/* Use a grammar-specific model when none is configured. */
 	if (!cfg->model || !*cfg->model)
@@ -4007,6 +4048,17 @@ int fyai_config_resolve_model(struct fyai_cfg *cfg)
 		fyai_cfg_error(cfg, "provider '%s' has unknown access policy '%s'",
 			       cfg->provider ? cfg->provider : "", val);
 		return -1;
+	}
+	usage_url = fy_get(cat_prov, "usage_url", fy_invalid);
+	if (fy_is_string(usage_url) && *fy_castp(&usage_url, "")) {
+		cfg->usage_url = fy_gb_intern_string(cfg->gb,
+						     fy_castp(&usage_url, ""));
+		if (!cfg->usage_url) {
+			fyai_cfg_error(cfg, "cannot retain the usage endpoint of "
+				       "provider '%s'",
+				       cfg->provider ? cfg->provider : "?");
+			return -1;
+		}
 	}
 	cat_ep = fyai_catalog_endpoint(cat_prov, cfg->api_mode);
 	cfg->shell_tool_supported = fy_get(fy_get(cat_ep, "capabilities"),

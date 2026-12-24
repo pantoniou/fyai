@@ -72,10 +72,12 @@ bool fyai_transport_profile_name(const struct fyai_cfg *cfg, const char *kind,
 	char url[1024], cred[512];
 	uint32_t h = 2166136261u;
 	bool compact = !strcmp(kind, FYAI_TPC_COMPACT);
+	bool usage = !strcmp(kind, FYAI_TPC_USAGE);
+	const char *policy;
 
 	/* A program serves only the model request. */
 	if (fyai_grammar(cfg)->cli) {
-		if (compact)
+		if (compact || usage)
 			return false;
 		h = fnv(h, fyai_grammar(cfg)->name);
 		h = fnv(h, profile_program(cfg));
@@ -84,7 +86,11 @@ bool fyai_transport_profile_name(const struct fyai_cfg *cfg, const char *kind,
 		return true;
 	}
 
-	if (compact) {
+	if (usage) {
+		if (fy_str_empty(cfg->usage_url) ||
+		    snprintf(url, sizeof(url), "%s", cfg->usage_url) >= (int)sizeof(url))
+			return false;
+	} else if (compact) {
 		if (!fyai_transport_compact_url(cfg, url, sizeof(url)))
 			return false;
 	} else {
@@ -93,11 +99,14 @@ bool fyai_transport_profile_name(const struct fyai_cfg *cfg, const char *kind,
 	}
 	if (!fyai_transport_credential_source(cfg, cred, sizeof(cred)))
 		cred[0] = '\0';
+	if (usage)
+		h = fnv(h, "usage");
 	h = fnv(h, url);
 	h = fnv(h, fyai_grammar(cfg)->key_header ? fyai_grammar(cfg)->name :
 						  "other");
 	h = fnv(h, cred);
-	h = fnv(h, fyai_access_policy_name(cfg->access_policy));
+	policy = usage ? "standard" : fyai_access_policy_name(cfg->access_policy);
+	h = fnv(h, policy ? policy : "");
 	snprintf(out, size, "%s-%08x", compact ? "c" : "m", h);
 	return true;
 }
@@ -143,7 +152,9 @@ static int add_one(struct fyai_transport_grant *grant, const struct fyai_cfg *cf
 		return 0;			/* this endpoint has no such kind */
 	if (fyai_transport_grant_find(grant, name))
 		return 0;
-	if (!strcmp(kind, FYAI_TPC_COMPACT))
+	if (!strcmp(kind, FYAI_TPC_USAGE))
+		snprintf(url, sizeof(url), "%s", cfg->usage_url);
+	else if (!strcmp(kind, FYAI_TPC_COMPACT))
 		fyai_transport_compact_url(cfg, url, sizeof(url));
 	else
 		snprintf(url, sizeof(url), "%s", cfg->api_url);
@@ -151,7 +162,8 @@ static int add_one(struct fyai_transport_grant *grant, const struct fyai_cfg *cf
 	spec.name = name;
 	spec.url = url;
 	spec.plain_http = !strncmp(url, "http://", 7);
-	spec.access_policy = cfg->access_policy;
+	spec.access_policy = !strcmp(kind, FYAI_TPC_USAGE) ?
+			     FYAI_ACCESS_STANDARD : cfg->access_policy;
 	if (cfg->no_auth) {
 		spec.auth = FYAI_TA_NONE;
 	} else {
@@ -160,7 +172,7 @@ static int add_one(struct fyai_transport_grant *grant, const struct fyai_cfg *cf
 			return -EINVAL;
 		}
 		spec.credential = cred;
-		if (grammar->key_header) {
+		if (grammar->key_header && strcmp(kind, FYAI_TPC_USAGE)) {
 			spec.auth = FYAI_TA_HEADER;
 			spec.header = grammar->key_header;
 		} else {
@@ -173,6 +185,8 @@ static int add_one(struct fyai_transport_grant *grant, const struct fyai_cfg *cf
 		       "the endpoint is not one that the transport accepts";
 		return rc == -ENOMEM ? rc : -EINVAL;
 	}
+	if (!strcmp(kind, FYAI_TPC_USAGE))
+		return 0;
 	for (hdr = grammar->headers; hdr->name; hdr++) {
 		rc = fyai_transport_grant_add_header(grant, name, hdr->name,
 						     hdr->value);
@@ -198,7 +212,17 @@ int fyai_transport_profiles_add(struct fyai_transport_grant *grant,
 	rc = add_one(grant, cfg, FYAI_TPC_MODEL, why);
 	if (rc)
 		return rc;
-	return add_one(grant, cfg, FYAI_TPC_COMPACT, why);
+	rc = add_one(grant, cfg, FYAI_TPC_COMPACT, why);
+	if (rc)
+		return rc;
+	return add_one(grant, cfg, FYAI_TPC_USAGE, why);
+}
+
+int fyai_transport_usage_profile_add(struct fyai_transport_grant *grant,
+				     const struct fyai_cfg *cfg,
+				     const char **why)
+{
+	return add_one(grant, cfg, FYAI_TPC_USAGE, why);
 }
 
 size_t fyai_transport_allow_for(const struct fyai_cfg *cfg,
@@ -206,7 +230,7 @@ size_t fyai_transport_allow_for(const struct fyai_cfg *cfg,
 				struct fyai_transport_allow allow[FYAI_TPC_KINDS])
 {
 	static const char *const kinds[FYAI_TPC_KINDS] = {
-		FYAI_TPC_MODEL, FYAI_TPC_COMPACT,
+		FYAI_TPC_MODEL, FYAI_TPC_COMPACT, FYAI_TPC_USAGE,
 	};
 	size_t n = 0;
 	int i;

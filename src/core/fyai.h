@@ -195,7 +195,7 @@ static inline fy_generic fyai_generic_or_null(fy_generic v)
  * defaults; the bottom row is a {key} template reproducing the classic banner. */
 #define DEFAULT_PROMPT_BOTTOM \
 	" {model}{effort} · {provider}{credential}{summary}{tokens}{cache}" \
-	"{cost}{isolation}{view}"
+	"{subscription}{cost}{isolation}{view}"
 #define DEFAULT_PROMPT_TOP " {fleet}{location}{sandbox}{recording}{status}"
 /* Streaming markdown render cadence / colour / theme defaults. */
 #define DEFAULT_MARKDOWN_MODE "line"	/* oneshot | line | stream */
@@ -272,6 +272,8 @@ struct fyai_cfg {
 	const char *api_url;
 	/* Catalogue-derived request policy; never persisted. */
 	enum fyai_access_policy access_policy;
+	/* Catalogue-derived subscription usage endpoint; never persisted. */
+	const char *usage_url;
 	const char *system_prompt;
 	const char *parallel_tool_calls_prompt;
 	const char *model;
@@ -879,6 +881,8 @@ struct fyai_ctx {
 	struct fyai_mcp *mcp;
 	/* The shared refresh of the login and its waiters (fyai_cred.h). */
 	struct fyai_cred *cred;
+	/* The footer field of the subscription (fyai_sub.c). */
+	struct fyai_sub_footer_state *sub_footer;
 	/* The tool jobs component, owned by struct fyai_app. */
 	struct fyai_jobs *jobs;
 	/* The waits component, owned by struct fyai_app. */

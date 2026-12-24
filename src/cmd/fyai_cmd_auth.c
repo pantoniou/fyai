@@ -14,16 +14,20 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "fyai.h"
 #include "fyai_cmd.h"
 #include "fyai_cmd_int.h"
 #include "fyai_auth.h"
+#include "fyai_config.h"
+#include "fyai_grammar.h"
 #include "fyai_tools.h"
 #include "fyai_transport_boot.h"
 #include "fyai_ui.h"
 #include "fyai_sink.h"
 #include "fyai_session.h"
+#include "fyai_sub.h"
 
 #define FYAI_MODULE FYAIEM_AUTH
 
@@ -80,14 +84,87 @@ err:
 	return -1;
 }
 
-/* Report recorded usage and the available plan information. */
-int fyai_cmd_auth_usage(struct fyai_cmd_call *call, fy_generic *result)
+/* The recorded usage and the plan settings: what there is without meters. */
+static int auth_usage_recorded(struct fyai_cmd_call *call, fy_generic *result)
 {
-	if (fy_is_valid(fy_get(call->args, "provider", fy_invalid)) &&
-	    auth_provider(call))
-		return -1;
 	return fyai_auth_usage(fyai_cmd_call_ctx(call), call->gb,
 			       call->format != FYAI_CMD_OUT_MARKDOWN, result);
+}
+
+static void auth_usage_complete(struct fyai_usage_request *request,
+				void *userdata)
+{
+	struct fyai_cmd_call *call = userdata;
+	fy_generic meters;
+	int rc;
+
+	if (!fyai_usage_done(request))
+		return;
+	rc = fyai_usage_collect(request, call->gb, &meters);
+	if (!rc)
+		meters = fyai_usage_localize(call->gb, meters,
+					     (long long)time(NULL));
+	fyai_cmd_done(call, rc ? -1 : 0, rc ? fy_invalid : meters);
+}
+
+static void auth_usage_cancel(struct fyai_cmd_call *call)
+{
+	fyai_usage_cancel(call->priv);
+}
+
+static void auth_usage_cleanup(struct fyai_cmd_call *call)
+{
+	fyai_usage_destroy(call->priv);
+	call->priv = NULL;
+}
+
+static int auth_usage_fetch(struct fyai_cmd_call *call,
+			    const struct fyai_sub *sub,
+			    const struct fyai_cfg *target, fy_generic *result)
+{
+	struct fyai_usage_request *request;
+
+	request = fyai_usage_submit(fyai_cmd_call_ctx(call), sub, target,
+				    auth_usage_complete, call);
+	if (!request)
+		return -1;
+	call->priv = request;
+	call->cleanup = auth_usage_cleanup;
+	call->cancel = auth_usage_cancel;
+	if (fyai_usage_done(request)) {
+		auth_usage_complete(request, call);
+		*result = call->result;
+		return call->rc;
+	}
+	return FYAI_CMD_PENDING;
+}
+
+/*
+ * Report the usage of a subscription, or the recorded usage. `auth PROVIDER
+ * usage` names the provider; the session `/usage` command follows the
+ * selected model.
+ */
+int fyai_cmd_auth_usage(struct fyai_cmd_call *call, fy_generic *result)
+{
+	struct fyai_ctx *ctx = fyai_cmd_call_ctx(call);
+	const char *provider = fyai_cmd_arg_str(call, "provider");
+	const struct fyai_sub *sub;
+	struct fyai_cfg target;
+	int rc;
+
+	if (provider) {
+		rc = fyai_sub_for_provider(ctx, provider, &target, &sub);
+		if (rc < 0)
+			return -1;
+		if (!rc && auth_provider(call))
+			return -1;
+	} else {
+		target = *ctx->cfg;
+		sub = fyai_sub_of(ctx->cfg);
+	}
+	if (!sub)
+		return auth_usage_recorded(call, result);
+	return auth_usage_fetch(call, sub, &target, result);
 }
 
 static int auth_session_refresh(struct fyai_cmd_call *call)

@@ -719,6 +719,8 @@ set(FYAI_SOURCES
     src/transport/fyai_transport_cfg.c
     src/transport/fyai_transport_boot.c
     src/auth/fyai_auth.c
+    src/auth/fyai_sub.c
+    src/auth/fyai_sub_go.c
     src/auth/fyai_cred.c
     src/auth/fyai_oauth.c
     src/auth/fyai_auth_util.c

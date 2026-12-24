@@ -24,11 +24,15 @@
 struct fyai_cfg;
 
 #define FYAI_TPC_NAME_MAX	64
-#define FYAI_TPC_KINDS		2
+#define FYAI_TPC_KINDS		3
 
-/* Profile kinds. The model request, and the Responses compact request. */
+/*
+ * Profile kinds: the model request, the Responses compact request, and the
+ * subscription usage request of a provider that has one.
+ */
 #define FYAI_TPC_MODEL		"model"
 #define FYAI_TPC_COMPACT	"compact"
+#define FYAI_TPC_USAGE		"usage"
 
 /*
  * Write the credential source of @cfg: "env:NAME", "secret:NAME",
@@ -40,7 +44,8 @@ bool fyai_transport_credential_source(const struct fyai_cfg *cfg, char *out,
 
 /*
  * Write the name of the profile of @kind for @cfg. Return false if @cfg has no
- * such profile: the compact endpoint exists only for a Responses URL.
+ * such profile: the compact endpoint exists only for a Responses URL, and the
+ * usage profile only for a provider with a usage endpoint.
  */
 bool fyai_transport_profile_name(const struct fyai_cfg *cfg, const char *kind,
 				 char *out, size_t size);
@@ -54,6 +59,11 @@ bool fyai_transport_profile_name(const struct fyai_cfg *cfg, const char *kind,
  */
 int fyai_transport_profiles_add(struct fyai_transport_grant *grant,
 				const struct fyai_cfg *cfg, const char **why);
+
+/* Add only the usage profile of @cfg, if @cfg has a usage endpoint. */
+int fyai_transport_usage_profile_add(struct fyai_transport_grant *grant,
+				     const struct fyai_cfg *cfg,
+				     const char **why);
 
 /*
  * Fill @allow with the grant of an agent that runs @cfg, in @names storage.

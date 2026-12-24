@@ -4216,6 +4216,7 @@ providers:
 - name: opencode-go
   root_url: https://opencode.ai/inference/go
   access_policy: opencode-go
+  usage_url: https://opencode.ai/inference/go/v1/usage
   endpoints:
   - protocol: chat_completions
     endpoint: /openai/v1/chat/completions

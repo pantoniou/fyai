@@ -181,6 +181,15 @@ char *fyai_discover_project_root_from(const char *dir);
  * clears api_url/provider (and api_key unless explicit).
  */
 int fyai_config_resolve_model(struct fyai_cfg *cfg);
+
+/*
+ * Make @out a copy of @cfg that addresses the usage endpoint of provider
+ * @name. A key of @cfg goes to @out only when @name is the provider of @cfg.
+ * Return 1, 0 if @name has no usage endpoint, or -1 with a diagnostic.
+ */
+int fyai_config_usage_target(const struct fyai_cfg *cfg, const char *name,
+			     struct fyai_cfg *out);
+
 /* The conventional key variable of a provider, such as OPENAI_API_KEY. */
 const char *fyai_config_provider_env_key(struct fy_generic_builder *gb,
 					 const char *name);

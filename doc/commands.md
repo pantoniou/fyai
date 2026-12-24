@@ -3037,7 +3037,9 @@ manage the subscription login of a provider
 **Usage:** `fyai auth [PROVIDER] {accounts|info|login|logout|status|usage} ...`
 
 Manage the machine-local ChatGPT subscription credentials. PROVIDER
-names the subscription provider; only `openai` is supported.
+names the subscription provider. Login and status support only
+`openai`; `usage` also supports a provider whose catalogue entry has
+a `usage_url`.
 
 
 ### Commands
@@ -3097,7 +3099,10 @@ show recorded usage and subscription settings
 
 **Usage:** `fyai auth usage`
 
-Show selected-conversation token totals and the ChatGPT settings link for account limits and credit permissions.
+Show the usage meters of the subscription of the named or selected
+provider (`opencode-go`), else the recorded token totals
+and the ChatGPT settings link.
+
 
 ### Options
 
@@ -7032,7 +7037,9 @@ manage the subscription login of a provider
 **Usage:** `/auth [PROVIDER] {accounts|info|login|logout|status|usage} ...`
 
 Manage the machine-local ChatGPT subscription credentials. PROVIDER
-names the subscription provider; only `openai` is supported.
+names the subscription provider. Login and status support only
+`openai`; `usage` also supports a provider whose catalogue entry has
+a `usage_url`.
 
 
 ### Commands
@@ -7090,7 +7097,10 @@ show recorded usage and subscription settings
 
 **Usage:** `/auth usage`
 
-Show selected-conversation token totals and the ChatGPT settings link for account limits and credit permissions.
+Show the usage meters of the subscription of the named or selected
+provider (`opencode-go`), else the recorded token totals
+and the ChatGPT settings link.
+
 
 ### Options
 
@@ -8278,7 +8288,9 @@ show recorded usage and subscription settings
 
 **Usage:** `/usage`
 
-Show selected-conversation token totals and the ChatGPT settings link for account limits and credit permissions.
+Show the usage meters of the subscription of the selected provider,
+else the recorded token totals and the ChatGPT settings link.
+
 
 ### Options
 

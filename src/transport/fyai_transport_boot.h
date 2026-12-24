@@ -93,6 +93,14 @@ bool fyai_transport_holds_control(const struct fyai_transport_state *tp);
  */
 bool fyai_transport_have_source(struct fyai_transport_state *tp, const char *src);
 
+/*
+ * Register the usage profile for @cfg (which may name a provider other than
+ * the active one) with the transport and grant it to this execution.
+ * Return 0 or -1.
+ */
+int fyai_transport_ensure_usage(struct fyai_ctx *ctx,
+				const struct fyai_cfg *cfg);
+
 int fyai_transport_ensure_url(struct fyai_ctx *ctx, const char *url,
 			      const char *credential, const char *key_header,
 			      const char *const *headers,

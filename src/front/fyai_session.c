@@ -66,6 +66,7 @@
 #include "fyai_agent.h"
 #include "fyai_agents.h"
 #include "fyai_session.h"
+#include "fyai_sub.h"
 #include "fyai_cmd.h"
 #include "fyai_stream.h"
 #include "fyai_transport_boot.h"
@@ -1778,7 +1779,7 @@ static void session_token_count(char *buf, size_t size, long long tokens)
 		snprintf(buf, size, "%lld", tokens);
 }
 
-#define SESSION_HEADER_VARS	21
+#define SESSION_HEADER_VARS	22
 
 static const char *session_status_role(const struct fyai_cfg *cfg,
 				       enum fyai_pstatus_state s);
@@ -1862,6 +1863,7 @@ static int session_header_expand(struct fyai_ctx *ctx,
 	top_vars[18] = vars[18];
 	top_vars[19] = vars[19];
 	top_vars[20] = vars[20];
+	top_vars[21] = vars[21];
 	/* The recording mark is red, as a failure is. */
 	if (colour_ok && *vars[20].val) {
 		rec_c = session_recording_mark(cfg);
@@ -2052,6 +2054,12 @@ fy_generic fyai_session_values(struct fyai_ctx *ctx,
 			"input", ctx->usage->input, "cached", ctx->usage->cached));
 	else
 		v = session_drop(gb, v, "cache");
+	/*
+	 * The owner of the model asks; a mirror keeps the field that it got, so
+	 * a terminal process never reads a credential.
+	 */
+	if (!fyai_uimodel_mirrored(ctx))
+		v = session_put_str(gb, v, "subscription", fyai_sub_footer(ctx));
 	v = session_put_str(gb, v, "attached", attached);
 	state = attached ? fyai_agents_state(ctx, attached) : NULL;
 	v = session_put_str(gb, v, "attached_state", state);
@@ -2394,6 +2402,8 @@ int fyai_session_header_format(struct fyai_ctx *ctx, fy_generic values,
 	vars[19] = (struct fyai_tmpl_var){ "status", status ? status : "" };
 	recording = !attached && fyai_ui_cast_path(ctx) ? " \u00b7 \u25cf rec" : "";
 	vars[20] = (struct fyai_tmpl_var){ "recording", recording };
+	vars[21] = (struct fyai_tmpl_var){ "subscription",
+		attached ? "" : fy_get(values, "subscription", "") };
 	if (attached) {
 		vars[1].val = "agent";
 		vars[2].val = fy_get(values, "attached_state", (const char *)NULL);

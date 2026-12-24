@@ -970,6 +970,31 @@ err:
 	return -1;
 }
 
+int fyai_transport_ensure_usage(struct fyai_ctx *ctx,
+				const struct fyai_cfg *cfg)
+{
+	struct fyai_transport_grant grant = { 0 };
+	char names[1][FYAI_TPC_NAME_MAX];
+	const char *why = NULL;
+	int rc;
+
+	if (!ensure_can_state(ctx) ||
+	    !fyai_transport_profile_name(cfg, FYAI_TPC_USAGE, names[0],
+					 sizeof(names[0])) ||
+	    names_have(ctx->transport, names[0]))
+		return 0;
+	rc = fyai_transport_usage_profile_add(&grant, cfg, &why);
+	fyai_error_check(ctx, !rc, err, "credential isolation: %s", why);
+	rc = ensure_send(ctx, &grant, names, 1);
+	if (rc)
+		goto err;
+	fyai_transport_grant_clear(&grant);
+	return 0;
+err:
+	fyai_transport_grant_clear(&grant);
+	return -1;
+}
+
 int fyai_transport_ensure_url(struct fyai_ctx *ctx, const char *url,
 			      const char *credential, const char *key_header,
 			      const char *const *headers, bool images, char *name, size_t size)
