@@ -201,6 +201,8 @@ This document gives the owner of each source file and of each shared component. 
   (`src/transport/fyai_transport_server.c`).
 - `src/provider/fyai_access.c`: the access policies that the catalogue can name,
   and the conversation ID header of each.
+- `src/provider/fyai_provider_error.c`: decodes and classifies provider error
+  replies, and writes the diagnostic for each class.
 - `src/auth/fyai_secret.c`: the `secret` verb and the machine-local secrets.
   `src/auth/fyai_secret_store.h` is the interface of the stores: the kernel keyring
   (`fyai_secret_keyctl.c`), the macOS keychain (`fyai_secret_keychain.c`), the

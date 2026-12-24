@@ -745,6 +745,19 @@ clear, reset, and import get a new one. Each sub-agent runs on its own branch
 with its own ID, including sub-agents running in parallel. Go does not use
 `OPENCODE_API_KEY`, the ChatGPT login, or Zen billing fallback.
 
+A missing key names `OPENCODE_GO_API_KEY` and the `api-key/opencode-go`
+secret. A rejected key, a key not covered by Go, a rejected session header,
+and an exhausted included allowance are reported as distinct failures. Only
+transient throttling and temporary server failures are retried, and every
+attempt sends the same conversation ID.
+
+The included Go allowance consists of rolling 5-hour, weekly, and monthly
+limits. When **Use balance** is enabled in the Go subscription settings,
+OpenCode can charge the workspace balance after that allowance is exhausted. fyai
+does not enable that setting, but only the server knows the current allowance
+and the billing decision. See the
+[OpenCode Go limits](https://opencode.ai/docs/console/go/#usage-limits).
+
 ### The catalogue
 
 Each branch has its own provider and model catalogue. A branch that has none uses the catalogue built into `fyai`. Edit it as you edit the configuration:

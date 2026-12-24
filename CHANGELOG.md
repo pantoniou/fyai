@@ -4,6 +4,11 @@
 
 ### Added
 
+- **Clearer provider errors.** A rejected key, a missing entitlement, an
+  exhausted allowance, and a context overflow are reported with specific
+  diagnostics and not retried. A missing key names its environment variable
+  and secret.
+
 - **OpenCode Go Responses and Messages.** Go models also work with
   `api=responses` and `api=messages`.
 
