@@ -1004,6 +1004,21 @@ int main(void) { return 0; }
         vg_shell_interrupt
     )
 
+    # Every deadline in the suite is multiplied by this. A sanitized build, or
+    # a suite run with many jobs at once, takes several times as long for the
+    # same work, and a case that waits for output must wait that much longer
+    # rather than report a failure that says nothing about the code. The cases,
+    # the PTY drivers, and the CTest budget all read it. A run raises it
+    # without reconfiguring by exporting FYAI_TIMEOUT_SCALE, which the cases
+    # prefer to this default; the CTest budget takes `ctest --timeout`.
+    if(HAVE_ASAN)
+        set(FYAI_TIMEOUT_SCALE_DEFAULT 3)
+    else()
+        set(FYAI_TIMEOUT_SCALE_DEFAULT 1)
+    endif()
+    set(FYAI_TIMEOUT_SCALE ${FYAI_TIMEOUT_SCALE_DEFAULT} CACHE STRING
+        "Multiplier for every test deadline (integer, 1 or more)")
+
     # Add one CTest test for each registry entry. Each runs through
     # tests/unit_run.sh so that a run can put FYAI_VALGRIND in front of the
     # binary, the same variable the functional cases take.
@@ -1019,6 +1034,11 @@ int main(void) { return 0; }
         add_test(NAME fyai/unit/${_suite}/${_name}
             COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/unit_run.sh
                 $<TARGET_FILE:fyai_test> ${_suite}/${_name})
+        # A hung test must not hold a job slot for the CTest default of
+        # 1500 s. The limit is above the 120 s wait bound inside the tests.
+        math(EXPR unit_timeout "180 * ${FYAI_TIMEOUT_SCALE}")
+        set_tests_properties(fyai/unit/${_suite}/${_name} PROPERTIES
+            TIMEOUT ${unit_timeout})
         if(FYAI_FILC AND "${_suite}/${_name}" IN_LIST FYAI_FILC_DISABLED_UNIT)
             set_tests_properties(fyai/unit/${_suite}/${_name} PROPERTIES DISABLED TRUE)
         endif()
@@ -1073,21 +1093,6 @@ int main(void) { return 0; }
     set(FYAI_CASE_TIMEOUT_transport_reload 300)
     set(FYAI_CASE_TIMEOUT_transport_indicator 300)
     set(FYAI_CASE_TIMEOUT_transport_indicator_pty 300)
-
-    # Every deadline in the suite is multiplied by this. A sanitized build, or
-    # a suite run with many jobs at once, takes several times as long for the
-    # same work, and a case that waits for output must wait that much longer
-    # rather than report a failure that says nothing about the code. The cases,
-    # the PTY drivers, and the CTest budget all read it. A run raises it
-    # without reconfiguring by exporting FYAI_TIMEOUT_SCALE, which the cases
-    # prefer to this default; the CTest budget takes `ctest --timeout`.
-    if(HAVE_ASAN)
-        set(FYAI_TIMEOUT_SCALE_DEFAULT 3)
-    else()
-        set(FYAI_TIMEOUT_SCALE_DEFAULT 1)
-    endif()
-    set(FYAI_TIMEOUT_SCALE ${FYAI_TIMEOUT_SCALE_DEFAULT} CACHE STRING
-        "Multiplier for every test deadline (integer, 1 or more)")
 
     file(GLOB FYAI_TEST_CASES ${CMAKE_CURRENT_SOURCE_DIR}/tests/cases/*.sh)
     foreach(case_script ${FYAI_TEST_CASES})
