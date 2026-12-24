@@ -23,6 +23,9 @@ steps:
     timeout: session
   - wait-screen: "got "
     timeout: session
+  # Keys go to the program until fyai sees that it ended.
+  - wait-screen: "Esc closes"
+    timeout: session
   - write: "\\e"
   - type: /exit
 PTY
