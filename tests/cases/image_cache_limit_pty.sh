@@ -69,9 +69,13 @@ steps:
     timeout: session
   - wait-count: "_Ga=T,U=1,f=100,"
     count: 2
+  # The image goes out before the frame that draws its cells: a resize
+  # at that point would clip them.
+  - wait-frame: "_Ga=T,U=1,f=100,"
   - resize: 40
   - wait-count: "_Ga=T,U=1,f=100,"
     count: 3
+  - wait-frame: "_Ga=T,U=1,f=100,"
   - type: "/exit"
 PTY
 

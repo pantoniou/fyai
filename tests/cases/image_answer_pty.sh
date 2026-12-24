@@ -44,6 +44,8 @@ steps:
   - type: "show me"
   - wait: the end
     timeout: session
+  # The image can follow the text: leave only when it is drawn.
+  - wait-frame: "_Ga=T,U=1,f=100,"
   - type: "/exit"
 PTY
 
