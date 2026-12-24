@@ -264,7 +264,7 @@ int fyai_session_clear(struct fyai_ctx *ctx)
 
 	if (fyai_publish_state(ctx))
 		return -1;
-	return 0;
+	return fyai_request_identity_sync(ctx);
 }
 
 /*
@@ -2825,6 +2825,10 @@ int fyai_session_follow(struct fyai_ctx *ctx)
 	/* Newly queued inbox deliveries wake the session via the wait queue. */
 	if (!(changed & ~FYAI_FOLLOW_INBOX))
 		return 0;
+	rc = fyai_request_identity_sync(ctx);
+	fyai_error_check(ctx, !rc, err_out,
+			 "could not apply the conversation identity of branch '%s'",
+			 fyai_ctx_branch(ctx));
 	/* The transcript view takes the new head on its next frame. */
 	fyai_session_banner_update(ctx);
 	fyai_ui_repaint(ctx);

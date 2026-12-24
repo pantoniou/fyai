@@ -2813,6 +2813,7 @@ void fyai_cleanup(struct fyai_ctx *ctx)
 	ctx->bstate->name = NULL;
 	ctx->bstate->head_branch = NULL;
 	ctx->bstate->session_unstored = NULL;
+	ctx->link->conversation_id = NULL;
 	ctx->bstate->agent_branch = NULL;
 	ctx->astate->spawn = fy_invalid;
 	free(ctx->jobs->submit_error);
@@ -2908,6 +2909,14 @@ bool fyai_credential_available(const struct fyai_ctx *ctx)
 	return !fy_str_empty(cfg->api_key) || cfg->chatgpt_auth;
 }
 
+int fyai_request_identity_sync(struct fyai_ctx *ctx)
+{
+	/* A replaced conversation must not continue under the cached identity. */
+	if (!ctx->link->conversation_id || !ctx->transient->gb)
+		return 0;
+	return fyai_request_state_apply(ctx);
+}
+
 /* A run with no transport has no request state: there is nothing to apply. */
 int fyai_request_state_apply(struct fyai_ctx *ctx)
 {
@@ -2917,6 +2926,8 @@ int fyai_request_state_apply(struct fyai_ctx *ctx)
 	const struct fyai_grammar_header *hdr;
 	struct curl_slist *login_check = NULL;
 	fy_generic native, mt, tool, fn, converted;
+	fy_generic conversation_id;
+	const char *session_header;
 	const char *name;
 	int rc;
 
@@ -2933,6 +2944,17 @@ int fyai_request_state_apply(struct fyai_ctx *ctx)
 	if (ctx->link->auth_header) {
 		free(ctx->link->auth_header);
 		ctx->link->auth_header = NULL;
+	}
+	ctx->link->conversation_id = NULL;
+	session_header = fyai_access_session_header(cfg->access_policy);
+	if (session_header) {
+		rc = fyai_conversation_id_ensure(ctx, &conversation_id);
+		fyai_error_check(ctx, !rc, err,
+				 "cannot prepare the conversation identity");
+		ctx->link->conversation_id = fy_gb_intern_string(cfg->gb,
+						fy_castp(&conversation_id, ""));
+		fyai_error_check(ctx, ctx->link->conversation_id, err,
+				 "cannot retain the conversation identity");
 	}
 	ctx->tools = fy_invalid;
 	ctx->link->transport_credential = ctx->transport->client &&
@@ -2975,6 +2997,13 @@ int fyai_request_state_apply(struct fyai_ctx *ctx)
 	for (hdr = grammar->headers; hdr->name; hdr++) {
 		rc = append_header(&ctx->link->headers,
 				   fy_sprintfa("%s: %s", hdr->name, hdr->value));
+		if (rc)
+			return -1;
+	}
+	if (session_header && !ctx->transport->client) {
+		rc = append_header(&ctx->link->headers,
+				   fy_sprintfa("%s: %s", session_header,
+					       ctx->link->conversation_id));
 		if (rc)
 			return -1;
 	}

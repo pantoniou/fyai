@@ -704,6 +704,7 @@ set(FYAI_SOURCES
     src/tools/fyai_shell_capture.c
     src/front/fyai_editor.c
     src/provider/fyai_catalog.c
+    src/provider/fyai_access.c
     src/core/fyai_cost.c
     src/core/fyai_config.c
     src/provider/fyai_curl.c

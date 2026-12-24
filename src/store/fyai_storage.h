@@ -18,6 +18,12 @@ int fyai_setup_storage(struct fyai_ctx *ctx);
  */
 int fyai_storage_bootstrap_confirm(struct fyai_ctx *ctx);
 int fyai_publish_state(struct fyai_ctx *ctx);
+
+/*
+ * Return the active conversation ID in @out, creating and publishing one
+ * when absent. A transient or pinned context keeps it in memory only.
+ */
+int fyai_conversation_id_ensure(struct fyai_ctx *ctx, fy_generic *out);
 int fyai_close_storage(struct fyai_ctx *ctx);
 /*
  * Re-read the branch table, which a sub-agent may have added to. The entry

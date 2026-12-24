@@ -108,6 +108,8 @@ struct mock_fields {
 	const char *method;
 	const char *auth;
 	const char *session;
+	const char *opencode_session;
+	const char *user_agent;
 	const char *body;
 	fy_generic last;	/* the last conversation item, or fy_invalid */
 	const char *last_role;
@@ -414,6 +416,10 @@ static const char *field_value(const struct mock_fields *f, const char *key)
 		return f->auth;
 	if (!strcmp(key, "session"))
 		return f->session;
+	if (!strcmp(key, "opencode_session"))
+		return f->opencode_session;
+	if (!strcmp(key, "user_agent"))
+		return f->user_agent;
 	return "";
 }
 
@@ -871,13 +877,16 @@ static int mock_handle(struct mock_conn *c, const struct fyai_http_request *r)
 {
 	struct mock *m = c->m;
 	struct mock_fields f;
-	const char *auth, *session, *xkey, *aver, *proto, *ctype;
+	const char *auth, *session, *opencode_session, *user_agent;
+	const char *xkey, *aver, *proto, *ctype;
 	fy_generic parsed, v, rec, step;
 	const char *rpc = "", *line;
 	bool post, get, del;
 
 	auth = hdr(r, "Authorization");
 	session = hdr(r, "Mcp-Session-Id");
+	opencode_session = hdr(r, "x-opencode-session");
+	user_agent = hdr(r, "User-Agent");
 	xkey = hdr(r, "x-api-key");
 	aver = hdr(r, "anthropic-version");
 	proto = hdr(r, "MCP-Protocol-Version");
@@ -911,6 +920,8 @@ static int mock_handle(struct mock_conn *c, const struct fyai_http_request *r)
 	f.method = rpc;
 	f.auth = auth;
 	f.session = post || del ? session : "";
+	f.opencode_session = opencode_session;
+	f.user_agent = user_agent;
 	f.body = post ? r->body : "";
 	f.last = post ? request_last_item(parsed) : fy_invalid;
 	/* A Responses item without a role names itself by its type. */
@@ -931,6 +942,8 @@ static int mock_handle(struct mock_conn *c, const struct fyai_http_request *r)
 			"x_api_key", xkey,
 			"anthropic_version", aver,
 			"mcp_session_id", session,
+			"x_opencode_session", opencode_session,
+			"user_agent", user_agent,
 			"mcp_protocol_version", proto,
 			"client_port", (long long)c->peer_port,
 			"content_type", ctype,
@@ -941,6 +954,8 @@ static int mock_handle(struct mock_conn *c, const struct fyai_http_request *r)
 			"path", r->target,
 			"method", "GET",
 			"auth", auth,
+			"x_opencode_session", opencode_session,
+			"user_agent", user_agent,
 			"client_port", (long long)c->peer_port,
 			"body", "");
 	else
@@ -949,6 +964,8 @@ static int mock_handle(struct mock_conn *c, const struct fyai_http_request *r)
 			"method", "DELETE",
 			"auth", auth,
 			"mcp_session_id", session,
+			"x_opencode_session", opencode_session,
+			"user_agent", user_agent,
 			"mcp_protocol_version", proto,
 			"client_port", (long long)c->peer_port,
 			"body", "");

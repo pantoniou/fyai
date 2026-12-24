@@ -366,11 +366,15 @@ int fyai_transport_grant_add_spec(struct fyai_transport_grant *grant,
 	if (!name_ok(name))
 		return -EINVAL;
 	if (spec->program ? url || auth != FYAI_TA_NONE || spec->plain_http ||
+			    spec->access_policy != FYAI_ACCESS_STANDARD ||
 			    !program_ok(spec->program) :
 			    !url || !url_allowed(url, spec->plain_http))
 		return -EINVAL;
+	if (!fyai_access_policy_name(spec->access_policy))
+		return -EINVAL;
 	pr.plain_http = spec->plain_http;
 	pr.api_billing = spec->api_billing;
+	pr.access_policy = spec->access_policy;
 	if (auth == FYAI_TA_NONE) {
 		if (header || credential)
 			return -EINVAL;
@@ -467,6 +471,7 @@ static int grant_copy_profile(struct fyai_transport_grant *dst,
 		.auth = p->auth, .header = p->header, .credential = p->credential,
 		.plain_http = p->plain_http, .program = p->program,
 		.api_billing = p->api_billing,
+		.access_policy = p->access_policy,
 	};
 	size_t i;
 	int rc;

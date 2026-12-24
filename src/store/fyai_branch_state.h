@@ -60,6 +60,8 @@ struct fyai_branch_state {
 	 */
 	const char *op;
 	const char *op_from;
+	/* The next publish must store the conversation identity, not defer. */
+	bool conversation_needed;
 	fy_generic agent;		/* sub-agent provenance for this branch */
 	/*
 	 * Store that the next publish starts from in place of the store of

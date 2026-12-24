@@ -3930,6 +3930,8 @@ int fyai_config_resolve_model(struct fyai_cfg *cfg)
 	size_t secret_len = 0;
 	long long max_out;
 
+	cfg->access_policy = FYAI_ACCESS_STANDARD;
+
 	/* Use a grammar-specific model when none is configured. */
 	if (!cfg->model || !*cfg->model)
 		cfg->model = fyai_grammar(cfg)->default_model;
@@ -4000,6 +4002,12 @@ int fyai_config_resolve_model(struct fyai_cfg *cfg)
 	 */
 	if (fy_is_invalid(cat_prov) && cfg->provider)
 		cat_prov = fyai_catalog_provider(catalog, cfg->provider);
+	val = fy_get(cat_prov, "access_policy", "standard");
+	if (!fyai_access_policy_parse(val, &cfg->access_policy)) {
+		fyai_cfg_error(cfg, "provider '%s' has unknown access policy '%s'",
+			       cfg->provider ? cfg->provider : "", val);
+		return -1;
+	}
 	cat_ep = fyai_catalog_endpoint(cat_prov, cfg->api_mode);
 	cfg->shell_tool_supported = fy_get(fy_get(cat_ep, "capabilities"),
 					   "shell_tool_supported", false);

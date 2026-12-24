@@ -4213,6 +4213,102 @@ providers:
     - muse-wonder-1.0
     - gpt-6.3-astra
     - claude-fable-5-2
+- name: opencode-go
+  root_url: https://opencode.ai/inference/go
+  access_policy: opencode-go
+  endpoints:
+  - protocol: chat_completions
+    endpoint: /openai/v1/chat/completions
+    local_tools:
+    - function_calling
+    capabilities:
+      streaming_supported: true
+      function_calling_supported: true
+      tool_choice_supported: true
+      shell_tool_supported: false
+      mcp_supported: false
+      system_prompt_supported: true
+  - protocol: responses
+    endpoint: /openai/v1/responses
+    local_tools:
+    - function_calling
+    capabilities:
+      streaming_supported: true
+      function_calling_supported: true
+      tool_choice_supported: true
+      shell_tool_supported: false
+      mcp_supported: false
+      system_prompt_supported: true
+      developer_role_supported: true
+  - protocol: messages
+    endpoint: /anthropic/v1/messages
+    local_tools:
+    - function_calling
+    capabilities:
+      streaming_supported: true
+      function_calling_supported: true
+      tool_choice_supported: true
+      shell_tool_supported: false
+      mcp_supported: false
+      system_prompt_supported: true
+      developer_role_supported: false
+  models:
+  - canonical_id: deepseek-v4.1-flash
+    provider_model_id: deepseek-v4.1-flash
+    pricing:
+      currency: USD
+      unit: per_million_tokens
+      input: 0.15
+      output: 0.6
+      extra:
+        cache_read: 0.003
+  - canonical_id: glm-5.3
+    provider_model_id: glm-5.3
+    pricing:
+      currency: USD
+      unit: per_million_tokens
+      input: 1.4
+      output: 4.4
+      extra:
+        cache_read: 0.26
+  - canonical_id: glm-5.3-flash
+    provider_model_id: glm-5.3-flash
+    pricing:
+      currency: USD
+      unit: per_million_tokens
+      input: 0.15
+      output: 0.5
+      extra:
+        cache_read: 0.03
+  - canonical_id: kimi-k3
+    provider_model_id: kimi-k3
+    pricing:
+      currency: USD
+      unit: per_million_tokens
+      input: 3.0
+      output: 15.0
+      extra:
+        cache_read: 0.3
+        cache_write: 3.0
+  - canonical_id: kimi-k3.1-pro
+    provider_model_id: kimi-k3.1-pro
+    pricing:
+      currency: USD
+      unit: per_million_tokens
+      input: 2.0
+      output: 10.0
+      extra:
+        cache_read: 0.2
+        cache_write: 2.0
+  - canonical_id: minimax-m3.1-flash
+    provider_model_id: minimax-m3.1-flash
+    pricing:
+      currency: USD
+      unit: per_million_tokens
+      input: 0.15
+      output: 0.6
+      extra:
+        cache_read: 0.015
 - name: openrouter
   root_url: https://openrouter.ai
   endpoints:

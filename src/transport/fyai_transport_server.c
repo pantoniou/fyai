@@ -220,7 +220,7 @@ int fyai_transport_headers_build(const struct fyai_transport_profile *pr,
 {
 	struct curl_slist *list = NULL;
 	char *line;
-	const char *p;
+	const char *p, *session_header;
 	size_t i;
 	int rc;
 
@@ -261,6 +261,25 @@ int fyai_transport_headers_build(const struct fyai_transport_profile *pr,
 		rc = header_add(&list, pr->headers[i]);
 		if (rc)
 			goto err;
+	}
+	session_header = fyai_access_session_header(pr->access_policy);
+	if (session_header) {
+		if (!fyai_access_session_id_valid(rq->conversation_id)) {
+			rc = -EINVAL;
+			goto err;
+		}
+		if (asprintf(&line, "%s: %s", session_header,
+			     rq->conversation_id) < 0) {
+			rc = -ENOMEM;
+			goto err;
+		}
+		rc = header_add(&list, line);
+		free(line);
+		if (rc)
+			goto err;
+	} else if (rq->conversation_id) {
+		rc = -EINVAL;
+		goto err;
 	}
 	if (pr->auth != FYAI_TA_NONE) {
 		if (asprintf(&line, "%s: %s%s",
@@ -831,6 +850,22 @@ static const char *model_check(const struct fyai_transport_profile *pr,
 	return why;
 }
 
+/* A profile that requires identity accepts exactly one valid local ID. */
+static const char *conversation_check(const struct fyai_transport_profile *pr,
+				      const struct fyai_transport_request *rq)
+{
+	const char *header = fyai_access_session_header(pr->access_policy);
+
+	if (!header)
+		return rq->conversation_id ?
+		       "conversation ID is not allowed" : NULL;
+	if (!rq->conversation_id)
+		return "profile needs a conversation ID";
+	if (!fyai_access_session_id_valid(rq->conversation_id))
+		return "conversation ID is not valid";
+	return NULL;
+}
+
 static void req_setup_curl(struct req *rq, const struct fyai_transport_request *r)
 {
 	const struct fyai_transport_profile *pr = rq->profile;
@@ -843,7 +878,7 @@ static void req_setup_curl(struct req *rq, const struct fyai_transport_request *
 	curl_easy_setopt(rq->easy, CURLOPT_URL, pr->url);
 	curl_easy_setopt(rq->easy, CURLOPT_NOSIGNAL, 1L);
 	curl_easy_setopt(rq->easy, CURLOPT_TIMEOUT_MS, timeout);
-	curl_easy_setopt(rq->easy, CURLOPT_USERAGENT, "fyai-transport");
+	curl_easy_setopt(rq->easy, CURLOPT_USERAGENT, "fyai/" VERSION);
 	curl_easy_setopt(rq->easy, CURLOPT_HTTPHEADER, rq->headers);
 	curl_easy_setopt(rq->easy, CURLOPT_WRITEFUNCTION, req_write_cb);
 	curl_easy_setopt(rq->easy, CURLOPT_WRITEDATA, rq);
@@ -1101,6 +1136,11 @@ static void req_run(struct req *rq, const uint8_t *payload, size_t plen,
 		goto out;
 	}
 	why = model_check(rq->profile, narrow, &r);
+	if (why) {
+		req_fail(rq, -1, why, false);
+		goto out;
+	}
+	why = conversation_check(rq->profile, &r);
 	if (why) {
 		req_fail(rq, -1, why, false);
 		goto out;

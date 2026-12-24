@@ -1735,7 +1735,7 @@ int fyai_branch_reset(struct fyai_ctx *ctx, const char *spec)
 	if (fyai_publish_state(ctx))
 		return -1;
 
-	return 0;
+	return fyai_request_identity_sync(ctx);
 }
 
 int fyai_branch_describe(struct fyai_ctx *ctx, const char *name,

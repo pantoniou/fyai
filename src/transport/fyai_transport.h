@@ -21,6 +21,8 @@
 #include <stdint.h>
 #include <sys/types.h>
 
+#include "fyai_access.h"
+
 #define FYAI_TRANSPORT_MAGIC		0x31545946u	/* "FYT1" */
 #define FYAI_TRANSPORT_VERSION		1
 #define FYAI_TRANSPORT_HDR_SIZE		40
@@ -115,6 +117,7 @@ struct fyai_transport_profile {
 	enum fyai_transport_auth auth;
 	char *header;			/* FYAI_TA_HEADER only */
 	char *credential;		/* not FYAI_TA_NONE */
+	enum fyai_access_policy access_policy;
 	char **headers;			/* fixed "Name: value" lines, trusted */
 	size_t nheaders;
 	bool plain_http;		/* http to a host that is not loopback */
@@ -136,6 +139,7 @@ struct fyai_transport_profile_spec {
 	enum fyai_transport_auth auth;
 	const char *header;		/* FYAI_TA_HEADER only */
 	const char *credential;		/* not FYAI_TA_NONE */
+	enum fyai_access_policy access_policy;
 	bool plain_http;
 };
 

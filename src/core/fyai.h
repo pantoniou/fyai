@@ -46,6 +46,7 @@
 #include "fyai_transient.h"
 #include "fyai_arena.h"
 #include "fyai_media.h"
+#include "fyai_access.h"
 
 struct fyai_fenced_stream;	/* live progressive shell output (fyai_markdown.h) */
 struct fyai_ui;
@@ -269,6 +270,8 @@ struct fyai_cfg {
 	fy_generic canned_decisions;	/* Built-in definitions owned by gb. */
 	enum fyai_api_mode api_mode;
 	const char *api_url;
+	/* Catalogue-derived request policy; never persisted. */
+	enum fyai_access_policy access_policy;
 	const char *system_prompt;
 	const char *parallel_tool_calls_prompt;
 	const char *model;
@@ -1075,6 +1078,8 @@ fy_generic fyai_report_diag(struct fyai_ctx *ctx, fy_generic v);
  * transient builder. Used at setup and after a mid-session /model switch.
  */
 int fyai_request_state_apply(struct fyai_ctx *ctx);
+/* Apply the request state again if the branch can have a new conversation ID. */
+int fyai_request_identity_sync(struct fyai_ctx *ctx);
 
 /*
  * Create the model curl handle and apply its base options. Do not reuse a curl

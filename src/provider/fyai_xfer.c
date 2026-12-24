@@ -454,6 +454,7 @@ static struct fyai_xfer *xfer_tp_submit(struct fyai_ctx *ctx, struct fyai_xfer *
 		.profile = name,
 		.method = "POST",
 		.content_type = "application/json",
+		.conversation_id = ctx->link->conversation_id,
 		.body = (const uint8_t *)(ctx->link->body ? ctx->link->body : ""),
 		.body_len = ctx->link->body ? strlen(ctx->link->body) : 0,
 	};

@@ -97,6 +97,7 @@ bool fyai_transport_profile_name(const struct fyai_cfg *cfg, const char *kind,
 	h = fnv(h, fyai_grammar(cfg)->key_header ? fyai_grammar(cfg)->name :
 						  "other");
 	h = fnv(h, cred);
+	h = fnv(h, fyai_access_policy_name(cfg->access_policy));
 	snprintf(out, size, "%s-%08x", compact ? "c" : "m", h);
 	return true;
 }
@@ -150,6 +151,7 @@ static int add_one(struct fyai_transport_grant *grant, const struct fyai_cfg *cf
 	spec.name = name;
 	spec.url = url;
 	spec.plain_http = !strncmp(url, "http://", 7);
+	spec.access_policy = cfg->access_policy;
 	if (cfg->no_auth) {
 		spec.auth = FYAI_TA_NONE;
 	} else {

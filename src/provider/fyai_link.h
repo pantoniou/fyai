@@ -34,6 +34,7 @@ struct fyai_link {
 	struct curl_slist *headers;
 	char *auth_header;
 	bool transport_credential;	/* selected source when request state was applied */
+	const char *conversation_id;	/* for the active access policy, or NULL */
 	char *user_agent;
 	/* The curl multi state of this run; it stands on the loop. */
 	struct fyai_curl_state *curl_state;

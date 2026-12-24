@@ -1195,6 +1195,8 @@ static bool storage_session_defer(struct fyai_ctx *ctx)
 {
 	fy_generic cur;
 
+	if (ctx->bstate->conversation_needed)
+		return false;
 	/* An explicit reload publishes even a session with no exchange. */
 	if (ctx->cfg->reload_branch)
 		return false;
@@ -1782,6 +1784,13 @@ static int publish_store_merge(struct fyai_ctx *ctx, const struct fyai_branch *c
 	ours = base;
 	if (fy_is_mapping(ctx->bstate->store))
 		ours.store = ctx->bstate->store;
+	/*
+	 * If two first requests initialize an older branch, both see no ID.
+	 * The published one wins; this run must not report a conflict for it.
+	 */
+	if (fy_is_invalid(base.conversation_id) &&
+	    fy_is_string(cur->conversation_id))
+		ours.conversation_id = cur->conversation_id;
 	ours.config = ctx->bstate->config;
 	ours.catalog = ctx->bstate->catalog;
 	ours.catalog_base = ctx->bstate->catalog_base;
@@ -2043,6 +2052,7 @@ int fyai_publish_state(struct fyai_ctx *ctx)
 	    fy_is_invalid(ctx->bstate->config) &&
 	    fy_is_invalid(ctx->bstate->catalog) &&
 	    fy_is_invalid(ctx->bstate->prev) &&
+	    !ctx->bstate->conversation_needed &&
 	    !fyai_waitq_inbox_dirty(ctx->waitq)) {
 		fyai_waitq_published(ctx->waitq);
 		return 0;
@@ -2670,6 +2680,73 @@ int fyai_close_storage(struct fyai_ctx *ctx)
 	ctx->bstate->desc = fy_invalid;
 	ctx->bstate->agent = fy_invalid;
 	ctx->bstate->store = fy_invalid;
+	return 0;
+}
+
+int fyai_conversation_id_ensure(struct fyai_ctx *ctx, fy_generic *out)
+{
+	struct fyai_branch b;
+	fy_generic id, store;
+	bool stored;
+	int rc;
+
+	*out = fy_invalid;
+	stored = fyai_branch_lookup(ctx->bstate->branches,
+				    fyai_ctx_branch(ctx), &b);
+	id = stored ? b.conversation_id : fy_invalid;
+	if (fy_is_string(id) && !fyai_access_session_id_valid(fy_castp(&id, ""))) {
+		fyai_error(ctx, "branch '%s' has an invalid conversation ID",
+			   fyai_ctx_branch(ctx));
+		return -1;
+	}
+	if (fy_is_mapping(ctx->bstate->store))
+		store = ctx->bstate->store;
+	else if (stored && fy_is_mapping(b.store))
+		store = b.store;
+	else
+		store = fy_gb_mapping(ctx->arena->gb);
+	if (fy_is_invalid(store))
+		return -1;
+	if (fy_is_invalid(id))
+		id = fy_get(store, "conversation_id", fy_invalid);
+	if (fy_is_string(id) &&
+	    !fyai_access_session_id_valid(fy_castp(&id, ""))) {
+		fyai_error(ctx, "branch '%s' has an invalid conversation ID",
+			   fyai_ctx_branch(ctx));
+		return -1;
+	}
+	if (fy_is_invalid(id)) {
+		id = fyai_branch_new_conversation_id(ctx->arena->gb);
+		if (fy_is_invalid(id)) {
+			fyai_error(ctx, "could not allocate a conversation ID for '%s'",
+				   fyai_ctx_branch(ctx));
+			return -1;
+		}
+		store = fy_assoc(ctx->arena->gb, store, "conversation_id", id);
+		if (fy_is_invalid(store)) {
+			fyai_error(ctx, "could not stage a conversation ID for '%s'",
+				   fyai_ctx_branch(ctx));
+			return -1;
+		}
+		ctx->bstate->store = store;
+		if (ctx->arena->durable_allocator && !ctx->cfg->transient &&
+		    !ctx->cfg->root_pinned) {
+			ctx->bstate->conversation_needed = true;
+			rc = fyai_publish_state(ctx);
+			ctx->bstate->conversation_needed = false;
+			if (rc)
+				return -1;
+			if (!fyai_branch_lookup(ctx->bstate->branches,
+						fyai_ctx_branch(ctx), &b) ||
+			    !fy_is_string(b.conversation_id)) {
+				fyai_error(ctx, "could not store a conversation ID for '%s'",
+					   fyai_ctx_branch(ctx));
+				return -1;
+			}
+			id = b.conversation_id;
+		}
+	}
+	*out = id;
 	return 0;
 }
 

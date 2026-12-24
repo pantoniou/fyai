@@ -194,7 +194,8 @@ static const char *opt_string(struct fy_generic_builder *gb, fy_generic m,
 static int profile_validate(fy_generic profiles, const char **why)
 {
 	static const char *const optional[] = {
-		"tag", "model", "header", "credential", "url", "program"
+		"tag", "model", "header", "credential", "url", "program",
+		"access_policy"
 	};
 	fy_generic item, hdrs, key, val, field;
 	const char *auth;
@@ -276,6 +277,8 @@ int fyai_ctl_profiles_parse(fy_generic profiles, struct fyai_transport_grant *ou
 	fy_generic item, hdrs, key, val;
 	enum fyai_transport_auth auth;
 	const char *name, *url, *program, *tag, *model, *header, *cred, *as;
+	const char *policy_name;
+	enum fyai_access_policy policy;
 	const char *k, *v;
 	struct fyai_transport_profile_spec spec;
 	int rc = 0;
@@ -298,6 +301,14 @@ int fyai_ctl_profiles_parse(fy_generic profiles, struct fyai_transport_grant *ou
 		header = opt_string(gb, item, "header", NULL);
 		cred = opt_string(gb, item, "credential", NULL);
 		as = opt_string(gb, item, "auth", NULL);
+		policy_name = opt_string(gb, item, "access_policy", NULL);
+		if (!policy_name)
+			policy_name = "standard";
+		if (!fyai_access_policy_parse(policy_name, &policy)) {
+			*why = "access_policy is not a known policy";
+			rc = -EINVAL;
+			goto err_out;
+		}
 		if (!name || (!url && !program) || !as) {
 			*why = "out of memory";
 			rc = -ENOMEM;
@@ -320,6 +331,7 @@ int fyai_ctl_profiles_parse(fy_generic profiles, struct fyai_transport_grant *ou
 			.credential = cred, .program = program,
 			.plain_http = fy_get(item, "plain_http", (_Bool)false),
 			.api_billing = fy_get(item, "api_billing", (_Bool)false),
+			.access_policy = policy,
 		};
 		rc = fyai_transport_grant_add_spec(out, &spec);
 		if (rc) {
@@ -380,6 +392,9 @@ fy_generic fyai_ctl_profiles_encode(struct fy_generic_builder *gb,
 			"url", p->url ? fy_value(gb, p->url) : fy_null,
 			"program", p->program ? fy_value(gb, p->program) : fy_null,
 			"api_billing", p->api_billing ? fy_value(gb, true) : fy_null,
+			"access_policy", p->access_policy == FYAI_ACCESS_STANDARD ?
+				fy_null : fy_value(gb,
+					fyai_access_policy_name(p->access_policy)),
 			"auth", p->auth == FYAI_TA_NONE ? "none" :
 				p->auth == FYAI_TA_BEARER ? "bearer" : "header",
 			"plain_http", p->plain_http ? fy_value(gb, true) : fy_null,

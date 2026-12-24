@@ -29,6 +29,7 @@ struct fyai_transport_request {
 	const char *method;		/* "POST" (default) or "GET" */
 	const char *content_type;	/* application/json or form; may be NULL */
 	const char *accept;		/* application/json or text/event-stream */
+	const char *conversation_id;	/* opaque local identity; may be NULL */
 	long timeout_ms;		/* 0 selects the transport default */
 	const uint8_t *body;
 	size_t body_len;
