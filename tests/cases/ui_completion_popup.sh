@@ -87,7 +87,9 @@ if popup[1] >= popup[0]:
     sys.exit("the popup is not above the prompt")
 # The completion slot under the prompt shows the keys of the popup; the
 # status under it keeps its row.
-if popup[0] != before[0] or popup[2][-1] != before[1][-1]:
+# The work mark of the status goes when the turn ends; the row is the same.
+if popup[0] != before[0] or \
+   popup[2][-1].lstrip(" \u25cf") != before[1][-1].lstrip(" \u25cf"):
     sys.exit("the popup moved the prompt or the status")
 if not any("Enter take" in r for r in popup[2]):
     sys.exit("the completion slot does not name the keys of the popup")
