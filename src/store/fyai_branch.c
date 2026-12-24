@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <openssl/rand.h>
 
 #include "fyai_sink.h"
 #include "fyai.h"
@@ -352,6 +353,7 @@ bool fyai_branch_decode(fy_generic entry, struct fyai_branch *b)
 	b->pending = fy_invalid;
 	b->skills = fy_invalid;
 	b->created = fy_invalid;
+	b->conversation_id = fy_invalid;
 	b->cwd = fy_invalid;
 	b->description = fy_invalid;
 	b->agent = fy_invalid;
@@ -392,6 +394,7 @@ bool fyai_branch_decode_store(fy_generic store, struct fyai_branch *b)
 	b->pending = fyai_branch_member(store, "pending");
 	b->skills = fyai_branch_member(store, "skills");
 	b->created = fyai_branch_member(store, "created");
+	b->conversation_id = fyai_branch_member(store, "conversation_id");
 	b->cwd = fyai_branch_member(store, "cwd");
 	b->description = fyai_branch_member(store, "description");
 	b->agent = fyai_branch_member(store, "agent");
@@ -423,6 +426,23 @@ uint64_t fyai_branch_updated(const struct fyai_branch *b)
 uint64_t fyai_branch_created(const struct fyai_branch *b)
 {
 	return (uint64_t)fy_number(b->created, 0);
+}
+
+fy_generic fyai_branch_new_conversation_id(struct fy_generic_builder *gb)
+{
+	static const char hex[] = "0123456789abcdef";
+	unsigned char random[16];
+	char id[sizeof(random) * 2 + 1];
+	size_t i;
+
+	if (RAND_bytes(random, sizeof(random)) != 1)
+		return fy_invalid;
+	for (i = 0; i < sizeof(random); i++) {
+		id[2 * i] = hex[random[i] >> 4];
+		id[2 * i + 1] = hex[random[i] & 15];
+	}
+	id[sizeof(id) - 1] = '\0';
+	return fy_value(gb, id);
 }
 
 const char *fyai_branch_cwd(const struct fyai_branch *b)
@@ -461,6 +481,7 @@ fy_generic fyai_branch_store_build(struct fy_generic_builder *gb,
 	store = store_member_set(gb, store, "pending", b->pending);
 	store = store_member_set(gb, store, "skills", b->skills);
 	store = store_member_set(gb, store, "created", b->created);
+	store = store_member_set(gb, store, "conversation_id", b->conversation_id);
 	store = store_member_set(gb, store, "cwd", b->cwd);
 	store = store_member_set(gb, store, "description", b->description);
 	store = store_member_set(gb, store, "agent", b->agent);
@@ -1252,6 +1273,7 @@ int fyai_branch_show_data(struct fyai_ctx *ctx, struct fy_generic_builder *gb,
 		"turns", fy_value(gb, fyai_branch_turn_count(b.head,
 					FYAI_BRANCH_WALK_MAX)),
 		"model", fy_value(gb, fy_get(b.config, "model", "-")),
+		"conversation_id", fy_value(gb, fy_castp(&b.conversation_id, "-")),
 		"created", fy_value(gb, (long long)fyai_branch_created(&b)),
 		"updated", fy_value(gb, (long long)fyai_branch_updated(&b)),
 		"directory", fy_value(gb, fyai_branch_cwd(&b) ? : "-"),
@@ -1360,6 +1382,9 @@ static int branch_create(struct fyai_ctx *ctx, const char *name,
 	now = fy_value(ctx->arena->gb, (long long)fyai_branch_timestamp());
 	nb.head = head;
 	nb.created = now;
+	nb.conversation_id = fyai_branch_new_conversation_id(ctx->arena->gb);
+	fyai_error_check(ctx, fy_is_valid(nb.conversation_id), err_out,
+			 "could not allocate a conversation ID for '%s'", name);
 	nb.updated = now;
 	nb.cwd = fyai_branch_cwd_generic(ctx->arena->gb);
 	nb.description = desc;
@@ -1430,6 +1455,9 @@ int fyai_branch_import(struct fyai_ctx *ctx, const char *name, fy_generic head,
 	nb.catalog_base = ctx->bstate->catalog_base;
 	nb.head = head;
 	nb.created = now;
+	nb.conversation_id = fyai_branch_new_conversation_id(ctx->arena->gb);
+	fyai_error_check(ctx, fy_is_valid(nb.conversation_id), err_out,
+			 "could not allocate a conversation ID for '%s'", name);
 	nb.updated = now;
 	nb.cwd = fy_is_valid(cwd) ? cwd : fyai_branch_cwd_generic(ctx->arena->gb);
 	nb.description = description ?

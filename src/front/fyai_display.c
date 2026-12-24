@@ -389,14 +389,14 @@ static fy_generic fyai_export_store_delta(struct fy_generic_builder *gb,
 
 /*
  * The store members that a conversation carries to another arena. The
- * directory, the creation time and the provenance describe this arena and are
- * made again by the import.
+ * directory, creation time, provenance and conversation ID belong to this
+ * arena. Import does not copy them.
  */
 static fy_generic fyai_export_store_portable(struct fy_generic_builder *gb,
 					     fy_generic store)
 {
 	static const char *const local[] = {
-		"cwd", "created", "agent", "import",
+		"cwd", "created", "agent", "import", "conversation_id",
 	};
 	size_t i;
 

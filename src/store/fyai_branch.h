@@ -73,6 +73,7 @@ struct fyai_branch {
 	fy_generic skills;	/* this branch's skills, a mapping by name */
 	fy_generic pending;	/* live owner's pending work (sequence) */
 	fy_generic created;	/* first publication of the branch */
+	fy_generic conversation_id;	/* opaque local conversation identity */
 	fy_generic cwd;		/* directory the branch started in */
 	fy_generic description;	/* free-text purpose of the branch */
 	fy_generic agent;	/* sub-agent provenance, if any */
@@ -119,6 +120,9 @@ fy_generic fyai_branch_store_merge(struct fy_generic_builder *gb,
 /* Entry metadata. */
 uint64_t fyai_branch_updated(const struct fyai_branch *b);
 uint64_t fyai_branch_created(const struct fyai_branch *b);
+
+/* Allocate a new 128-bit conversation ID as lowercase hex in @gb. */
+fy_generic fyai_branch_new_conversation_id(struct fy_generic_builder *gb);
 const char *fyai_branch_cwd(const struct fyai_branch *b);
 
 /* Operations stored in branch ref-log entries. */
@@ -138,6 +142,8 @@ const char *fyai_branch_cwd(const struct fyai_branch *b);
 #define FYAI_BRANCH_OP_COMMAND	"command"
 #define FYAI_BRANCH_OP_SETTINGS	"settings"
 #define FYAI_BRANCH_OP_CHECKPOINT	"checkpoint"
+/* Sentinel, not stored: a native import replaces the conversation once. */
+#define FYAI_BRANCH_OP_IMPORT_START	"import-start"
 /* Sentinel, not stored: replaces the previous entry and preserves its op. */
 #define FYAI_BRANCH_OP_AMEND	"amend"
 

@@ -205,6 +205,7 @@ bool fyai_branch_entry_contained(struct fy_allocator *a, fy_generic entry,
 		    !root_ref_contained(a, b.pending) ||
 		    !root_ref_contained(a, b.skills) ||
 		    !root_ref_contained(a, b.head) ||
+		    !root_ref_contained(a, b.conversation_id) ||
 		    !root_ref_contained(a, b.cwd) ||
 		    !root_ref_contained(a, b.description) ||
 		    !root_ref_contained(a, b.agent) ||
@@ -1067,6 +1068,7 @@ int fyai_setup_storage(struct fyai_ctx *ctx)
 		else if (!cfg->new_conversation)
 			ctx->turn->last_message = b.head;
 		else {
+			fyai_branch_op_set(ctx, FYAI_BRANCH_OP_CLEAR, NULL);
 			rc = fyai_publish_state(ctx);
 			fyai_error_check(ctx, !rc, err_out,
 					 "could not publish new conversation");
@@ -1234,7 +1236,7 @@ static fy_generic fyai_branches_commit(struct fyai_ctx *ctx)
 	fy_generic entry, now;
 	struct fyai_branch prev, nb;
 	const char *name, *op;
-	bool same, amend;
+	bool same, amend, replace_id;
 
 	name = fyai_ctx_branch(ctx);
 	now = fy_value(ctx->arena->gb, (long long)fyai_branch_timestamp());
@@ -1242,6 +1244,11 @@ static fy_generic fyai_branches_commit(struct fyai_ctx *ctx)
 
 	/* Infer an unlabeled publish from whether the head changed. */
 	op = ctx->bstate->op;
+	replace_id = op && (!strcmp(op, FYAI_BRANCH_OP_RESET) ||
+			    !strcmp(op, FYAI_BRANCH_OP_CLEAR) ||
+			    !strcmp(op, FYAI_BRANCH_OP_IMPORT_START));
+	if (op && !strcmp(op, FYAI_BRANCH_OP_IMPORT_START))
+		op = "import";
 	amend = op && !strcmp(op, FYAI_BRANCH_OP_AMEND) &&
 		fy_is_mapping(prev.entry) && fy_is_string(prev.op);
 	if (amend)
@@ -1272,6 +1279,17 @@ static fy_generic fyai_branches_commit(struct fyai_ctx *ctx)
 	nb.skills = ctx->bstate->skills;
 	nb.head = ctx->turn->last_message;
 	nb.created = fy_is_valid(prev.created) ? prev.created : now;
+	/* A merge may have adopted the ID of a concurrent first publisher. */
+	if (fy_is_invalid(nb.conversation_id) && fy_is_mapping(nb.store))
+		nb.conversation_id = fy_get(nb.store, "conversation_id", fy_invalid);
+	if (replace_id || fy_is_invalid(nb.conversation_id)) {
+		nb.conversation_id = fyai_branch_new_conversation_id(ctx->arena->gb);
+		if (fy_is_invalid(nb.conversation_id)) {
+			fyai_error(ctx, "could not allocate a conversation ID for '%s'",
+				   name);
+			return fy_invalid;
+		}
+	}
 	nb.updated = now;
 	if (fy_is_invalid(nb.cwd))
 		nb.cwd = fyai_branch_cwd_generic(ctx->arena->gb);
@@ -3085,6 +3103,9 @@ int fyai_arena_create(struct fyai_ctx *ctx, const char *project_dir,
 	now = fy_value(na.gb, (long long)fyai_branch_timestamp());
 	nb.config = config;
 	nb.created = now;
+	nb.conversation_id = fyai_branch_new_conversation_id(na.gb);
+	fyai_error_check(ctx, fy_is_valid(nb.conversation_id), out,
+			 "init: cannot allocate a conversation ID in %s", arena_dir);
 	nb.updated = now;
 	nb.cwd = fy_value(na.gb, project_dir);
 	nb.op = fy_value(na.gb, FYAI_BRANCH_OP_CONFIG);

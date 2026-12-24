@@ -81,6 +81,7 @@ struct fyai_import {
 	fy_generic pending;		/* results owed to the next turn */
 	unsigned int call_seq;
 	bool catalog_seen;		/* a store of the stream held a catalogue */
+	bool published;			/* first boundary replaced the conversation */
 	bool ignore_compact;
 	bool request_ready;
 };
@@ -548,8 +549,9 @@ static int fyai_import_publish(struct fyai_import *im,
 {
 	struct fyai_ctx *ctx = fyai_import_ctx(im);
 	struct fyai_branch s;
-	fy_generic config;
+	fy_generic config, store;
 	bool decoded;
+	int rc;
 
 	config = fy_invalid;
 	if (fy_is_valid(pu->store)) {
@@ -568,9 +570,20 @@ static int fyai_import_publish(struct fyai_import *im,
 		}
 		ctx->bstate->skills = s.skills;
 		ctx->bstate->desc = s.description;
-		ctx->bstate->store = pu->store;
+		/* Do not let a foreign ID take part in the local store merge. */
+		store = pu->store;
+		if (fy_is_valid(fy_get(store, "conversation_id", fy_invalid)))
+			store = fy_disassoc(im->gb, store, "conversation_id");
+		fyai_error_check(ctx, fy_is_mapping(store), err,
+				 "import: cannot prepare the portable branch store");
+		ctx->bstate->store = store;
 	}
-	return fyai_publish_root(ctx, config, fy_invalid, head);
+	fyai_branch_op_set(ctx, im->published ? "import" :
+			    FYAI_BRANCH_OP_IMPORT_START, NULL);
+	rc = fyai_publish_root(ctx, config, fy_invalid, head);
+	if (!rc)
+		im->published = true;
+	return rc;
 err:
 	return -1;
 }
@@ -590,7 +603,6 @@ static int fyai_import_compact(struct fyai_import *im,
 	fyai_error_check(ctx, !rc, err,
 			 "import: cannot prepare the compaction request");
 	ctx->turn->last_message = head;
-	fyai_branch_op_set(ctx, "import", NULL);
 	rc = fyai_import_publish(im, pu, head);
 	fyai_error_check(ctx, !rc, err,
 			 "import: cannot materialize before compaction");
@@ -641,7 +653,6 @@ static int fyai_import_replay(struct fyai_import *im)
 					 "import: cannot build a turn");
 			head = turn;
 		}
-		fyai_branch_op_set(ctx, "import", NULL);
 		rc = fyai_import_publish(im, pu, head);
 		fyai_error_check(ctx, !rc, err,
 				 "import: cannot publish a boundary");
