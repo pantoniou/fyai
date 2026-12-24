@@ -78,7 +78,7 @@ int fyai_auth_logout_collect(const struct fyai_auth_logout_request *request);
 void fyai_auth_logout_destroy(struct fyai_auth_logout_request *request);
 /* Return recorded conversation usage and the plan-settings link in out_gb. */
 int fyai_auth_usage(struct fyai_ctx *ctx, struct fy_generic_builder *out_gb,
-		    bool raw, fy_generic *datap);
+		    bool chatgpt, fy_generic *datap);
 /*
  * Choose the credentials of the request. It never waits: a token that is due
  * is renewed on the loop by the request that needs it (fyai_cred_prepare()).

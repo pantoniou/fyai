@@ -2219,21 +2219,33 @@ fy_generic fyai_auth_status_overlay(struct fyai_ctx *ctx,
 }
 
 int fyai_auth_usage(struct fyai_ctx *ctx, struct fy_generic_builder *out_gb,
-			bool raw, fy_generic *datap)
+			bool chatgpt, fy_generic *datap)
 {
 	fy_generic stats = fyai_stats_data(ctx, out_gb);
+	fy_generic data;
 
-	(void)raw;
-	*datap = fy_mapping(out_gb,
+	data = fy_mapping(out_gb,
 		"scope", "Selected conversation",
 		"calls", fy_get(stats, "calls", 0LL),
 		"input_tokens", fy_get(stats, "input", 0LL),
 		"cached_tokens", fy_get(stats, "cached", 0LL),
 		"output_tokens", fy_get(stats, "output", 0LL),
-		"total_tokens", fy_get(stats, "total", 0LL),
-		"plan_remaining", "Unavailable through the documented direct-client API",
-		"usage", "https://chatgpt.com/settings/usage",
-		"message", "Review account-wide app limits and credit permissions in ChatGPT Settings");
+		"total_tokens", fy_get(stats, "total", 0LL));
+	/* Only the ChatGPT subscription has a plan and settings to name. */
+	if (chatgpt) {
+		data = fy_assoc(out_gb, data,
+			"plan", !ctx->cred ? "" :
+				fy_get(fyai_auth_status_data(ctx, out_gb, true),
+				       "plan", ""));
+		data = fy_assoc(out_gb, data, "plan_remaining",
+			"Unavailable through the documented direct-client API");
+		data = fy_assoc(out_gb, data,
+			"usage", "https://chatgpt.com/settings/usage");
+		data = fy_assoc(out_gb, data, "message",
+			"Review account-wide app limits and credit permissions "
+			"in ChatGPT Settings");
+	}
+	*datap = data;
 	return fy_is_valid(*datap) ? 0 : -1;
 }
 

@@ -35,6 +35,7 @@
 /* In the order that a configuration or a provider name is tried. */
 static const struct fyai_sub *const subs[] = {
 	&fyai_sub_claude,
+	&fyai_sub_chatgpt,
 	&fyai_sub_go,
 };
 
@@ -121,8 +122,8 @@ fyai_usage_submit(struct fyai_ctx *ctx, const struct fyai_sub *sub,
 	const char *why;
 
 	request = usage_start(ctx, sub, cfg, complete, userdata, &why);
-	/* An empty reason was raised at its source. */
-	if (!request && *why)
+	/* A query with a fallback says nothing: the caller has another answer. */
+	if (!request && !sub->recorded_fallback && *why)
 		fyai_error(ctx, "usage: %s", why);
 	return request;
 }
@@ -130,6 +131,12 @@ fyai_usage_submit(struct fyai_ctx *ctx, const struct fyai_sub *sub,
 bool fyai_usage_done(const struct fyai_usage_request *request)
 {
 	return request && request->done;
+}
+
+bool fyai_usage_fallback(const struct fyai_usage_request *request)
+{
+	return request && !request->cancelled &&
+	       request->sub->recorded_fallback;
 }
 
 int fyai_usage_collect(struct fyai_usage_request *request,
@@ -150,7 +157,8 @@ int fyai_usage_collect(struct fyai_usage_request *request,
 		why = request->sub->collect(request, gb, out);
 	if (!why)
 		return 0;
-	fyai_error(ctx, "usage: %s", why);
+	if (request->cancelled || !request->sub->recorded_fallback)
+		fyai_error(ctx, "usage: %s", why);
 	return -1;
 }
 
@@ -315,6 +323,13 @@ struct fyai_sub_footer_state {
 	char text[160];
 };
 
+/* The field of a subscription with no meters. */
+static void footer_plan(struct fyai_ctx *ctx, struct fyai_sub_footer_state *st)
+{
+	snprintf(st->text, sizeof(st->text), " \u00b7 %s",
+		 st->sub->plan(ctx, fyai_ctx_transient_gb(ctx)));
+}
+
 static void footer_complete(struct fyai_usage_request *request, void *userdata)
 {
 	struct fyai_sub_footer_state *st = userdata;
@@ -328,10 +343,13 @@ static void footer_complete(struct fyai_usage_request *request, void *userdata)
 	/* A background refresh raises no diagnostic. */
 	if (request->sub->collect(request, gb, &rows)) {
 		st->next_at = (long long)time(NULL) + FOOTER_RETRY_S;
-		return;
+		if (!request->sub->plan)
+			return;
+		footer_plan(ctx, st);
+	} else {
+		fyai_usage_footer_format(request->sub->title(gb, rows), rows,
+					 st->text, sizeof(st->text));
 	}
-	fyai_usage_footer_format(request->sub->title(gb, rows), rows,
-				 st->text, sizeof(st->text));
 	fyai_session_banner_update(ctx);
 }
 
@@ -370,6 +388,9 @@ const char *fyai_sub_footer(struct fyai_ctx *ctx)
 	if (!sub || now < st->next_at || (st->request && !st->request->done))
 		return st->text;
 	st->next_at = now + FOOTER_TTL_S;
+	/* The plan names the subscription until it reports its meters. */
+	if (sub->plan && !st->text[0])
+		footer_plan(ctx, st);
 	/* A finished request is released here, outside its own callback. */
 	old = st->request;
 	st->request = NULL;

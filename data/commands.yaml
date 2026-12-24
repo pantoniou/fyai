@@ -3402,8 +3402,9 @@ commands:
         title: show recorded usage and subscription settings
         description: |
           Show the usage meters of the subscription of the named or selected
-          provider (`claude-code` or `opencode-go`), else the recorded token totals
-          and the ChatGPT settings link.
+          provider (ChatGPT, `claude-code` or `opencode-go`), else the token
+          totals of the selected conversation. The ChatGPT settings link is
+          shown only for that subscription.
         flags: [storage-optional, transient]
         handler: auth_usage
         mode: async
@@ -4720,7 +4721,7 @@ commands:
     title: show recorded usage and subscription settings
     description: |
       Show the usage meters of the subscription of the selected provider,
-      else the recorded token totals and the ChatGPT settings link.
+      else the token totals of the selected conversation.
     surfaces: [session]
     handler: auth_usage
     mode: async

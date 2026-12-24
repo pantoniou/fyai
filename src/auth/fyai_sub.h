@@ -9,6 +9,7 @@
  * reaches it through fyai_sub_of() or fyai_sub_for_provider(); nothing else
  * names one.
  *
+ *   ChatGPT            fyai_sub_chatgpt.c
  *   Claude Code CLI    fyai_sub_claude.c
  *   OpenCode Go        fyai_sub_go.c
  *
@@ -54,6 +55,8 @@ fyai_usage_request_ctx(const struct fyai_usage_request *o)
 struct fyai_sub {
 	const char *name;
 	size_t state_size;
+	/* Without meters, a command shows the usage that fyai recorded. */
+	bool recorded_fallback;
 
 	/* True when this subscription serves the requests of @cfg. */
 	bool (*serves)(const struct fyai_cfg *cfg);
@@ -82,8 +85,12 @@ struct fyai_sub {
 	void (*release)(struct fyai_usage_request *request);
 	/* The name of the subscription in the footer, before its @rows. */
 	const char *(*title)(struct fy_generic_builder *gb, fy_generic rows);
+	/* The footer name when there are no meters; NULL shows nothing. */
+	const char *(*plan)(struct fyai_ctx *ctx,
+			    struct fy_generic_builder *gb);
 };
 
+extern const struct fyai_sub fyai_sub_chatgpt;
 extern const struct fyai_sub fyai_sub_claude;
 extern const struct fyai_sub fyai_sub_go;
 
@@ -105,6 +112,8 @@ fyai_usage_submit(struct fyai_ctx *ctx, const struct fyai_sub *sub,
 		  const struct fyai_cfg *cfg,
 		  fyai_usage_complete_fn complete, void *userdata);
 bool fyai_usage_done(const struct fyai_usage_request *request);
+/* True when a failed @request gives way to the recorded usage. */
+bool fyai_usage_fallback(const struct fyai_usage_request *request);
 /* Normalize the collected response into @out, raising the reason on failure. */
 int fyai_usage_collect(struct fyai_usage_request *request,
 		       struct fy_generic_builder *gb, fy_generic *out);
@@ -135,6 +144,10 @@ bool fyai_usage_go_parse(struct fy_generic_builder *gb, const char *provider,
 bool fyai_usage_claude_parse(struct fy_generic_builder *gb, const char *body,
 			     size_t len, long long observed_at,
 			     fy_generic *out);
+/* The account/rateLimits/read result of Codex. */
+bool fyai_usage_codex_parse(struct fy_generic_builder *gb, const char *body,
+			    size_t len, long long observed_at,
+			    fy_generic *out);
 
 /* The presentation of the rows. */
 

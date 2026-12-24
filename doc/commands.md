@@ -3100,8 +3100,9 @@ show recorded usage and subscription settings
 **Usage:** `fyai auth usage`
 
 Show the usage meters of the subscription of the named or selected
-provider (`claude-code` or `opencode-go`), else the recorded token totals
-and the ChatGPT settings link.
+provider (ChatGPT, `claude-code` or `opencode-go`), else the token
+totals of the selected conversation. The ChatGPT settings link is
+shown only for that subscription.
 
 
 ### Options
@@ -7098,8 +7099,9 @@ show recorded usage and subscription settings
 **Usage:** `/auth usage`
 
 Show the usage meters of the subscription of the named or selected
-provider (`claude-code` or `opencode-go`), else the recorded token totals
-and the ChatGPT settings link.
+provider (ChatGPT, `claude-code` or `opencode-go`), else the token
+totals of the selected conversation. The ChatGPT settings link is
+shown only for that subscription.
 
 
 ### Options
@@ -8289,7 +8291,7 @@ show recorded usage and subscription settings
 **Usage:** `/usage`
 
 Show the usage meters of the subscription of the selected provider,
-else the recorded token totals and the ChatGPT settings link.
+else the token totals of the selected conversation.
 
 
 ### Options

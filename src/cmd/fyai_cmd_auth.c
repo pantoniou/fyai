@@ -20,6 +20,7 @@
 #include "fyai_cmd.h"
 #include "fyai_cmd_int.h"
 #include "fyai_auth.h"
+#include "fyai_catalog.h"
 #include "fyai_config.h"
 #include "fyai_grammar.h"
 #include "fyai_tools.h"
@@ -84,11 +85,33 @@ err:
 	return -1;
 }
 
-/* The recorded usage and the plan settings: what there is without meters. */
-static int auth_usage_recorded(struct fyai_cmd_call *call, fy_generic *result)
+/*
+ * The recorded usage: what there is without meters. @chatgpt adds the plan
+ * settings of that subscription; the catalogue entry of a provider billed by
+ * key can name the provider of the subscription.
+ */
+static int auth_usage_recorded(struct fyai_cmd_call *call,
+			       const char *provider, bool chatgpt,
+			       fy_generic *result)
 {
-	return fyai_auth_usage(fyai_cmd_call_ctx(call), call->gb,
-			       call->format != FYAI_CMD_OUT_MARKDOWN, result);
+	struct fyai_ctx *ctx = fyai_cmd_call_ctx(call);
+	fy_generic cat, prov, other;
+	const char *name, *text;
+	int rc;
+
+	rc = fyai_auth_usage(ctx, call->gb, chatgpt, result);
+	if (rc || chatgpt || !provider)
+		return rc;
+	cat = fyai_catalog_effective(ctx->bstate->catalog, ctx->cfg->gb);
+	prov = fyai_catalog_provider(cat, provider);
+	other = fy_get(prov, "usage_provider", fy_invalid);
+	name = fy_castp(&other, "");
+	if (!*name)
+		return 0;
+	text = fy_sprintfa("An API key has no subscription limits; for a "
+			   "subscription use `auth %s usage`", name);
+	*result = fy_assoc(call->gb, *result, "message", text);
+	return 0;
 }
 
 static void auth_usage_complete(struct fyai_usage_request *request,
@@ -101,6 +124,12 @@ static void auth_usage_complete(struct fyai_usage_request *request,
 	if (!fyai_usage_done(request))
 		return;
 	rc = fyai_usage_collect(request, call->gb, &meters);
+	/* Without meters, show what fyai recorded, when the subscription says so. */
+	if (rc && fyai_usage_fallback(request)) {
+		rc = auth_usage_recorded(call, NULL, true, &meters);
+		fyai_cmd_done(call, rc ? -1 : 0, rc ? fy_invalid : meters);
+		return;
+	}
 	if (!rc)
 		meters = fyai_usage_localize(call->gb, meters,
 					     (long long)time(NULL));
@@ -127,7 +156,8 @@ static int auth_usage_fetch(struct fyai_cmd_call *call,
 	request = fyai_usage_submit(fyai_cmd_call_ctx(call), sub, target,
 				    auth_usage_complete, call);
 	if (!request)
-		return -1;
+		return sub->recorded_fallback ?
+		       auth_usage_recorded(call, NULL, true, result) : -1;
 	call->priv = request;
 	call->cleanup = auth_usage_cleanup;
 	call->cancel = auth_usage_cancel;
@@ -150,20 +180,30 @@ int fyai_cmd_auth_usage(struct fyai_cmd_call *call, fy_generic *result)
 	const char *provider = fyai_cmd_arg_str(call, "provider");
 	const struct fyai_sub *sub;
 	struct fyai_cfg target;
+	fy_generic cat;
 	int rc;
 
 	if (provider) {
 		rc = fyai_sub_for_provider(ctx, provider, &target, &sub);
 		if (rc < 0)
 			return -1;
-		if (!rc && auth_provider(call))
-			return -1;
+		/* A provider of the catalogue can have no subscription. */
+		if (!rc) {
+			cat = fyai_catalog_effective(ctx->bstate->catalog,
+						     ctx->cfg->gb);
+			if (fy_is_invalid(fyai_catalog_provider(cat,
+							       provider)) &&
+			    auth_provider(call))
+				return -1;
+		}
 	} else {
 		target = *ctx->cfg;
 		sub = fyai_sub_of(ctx->cfg);
 	}
 	if (!sub)
-		return auth_usage_recorded(call, result);
+		return auth_usage_recorded(call,
+				provider ? provider : ctx->cfg->provider,
+				false, result);
 	return auth_usage_fetch(call, sub, &target, result);
 }
 

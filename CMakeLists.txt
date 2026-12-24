@@ -645,6 +645,7 @@ set(FYAI_SOURCES
     src/provider/fyai_grammar_messages.c
     src/provider/fyai_grammar_claude_code.c
     src/provider/fyai_claude_cli.c
+    src/provider/fyai_codex_cli.c
     src/provider/fyai_grammar_responses.c
     src/provider/fyai_provider.c
     src/core/fyai_render.c
@@ -720,6 +721,7 @@ set(FYAI_SOURCES
     src/transport/fyai_transport_boot.c
     src/auth/fyai_auth.c
     src/auth/fyai_sub.c
+    src/auth/fyai_sub_chatgpt.c
     src/auth/fyai_sub_claude.c
     src/auth/fyai_sub_go.c
     src/auth/fyai_cred.c

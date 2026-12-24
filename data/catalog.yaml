@@ -1945,6 +1945,7 @@ models:
 providers:
 - name: anthropic
   root_url: https://api.anthropic.com
+  usage_provider: claude-code
   endpoints:
   - protocol: messages
     endpoint: /v1/messages
