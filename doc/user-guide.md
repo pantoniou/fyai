@@ -787,6 +787,7 @@ fyai catalog edit
 fyai catalog validate
 fyai catalog sync
 fyai catalog reset
+fyai catalog refresh opencode-go
 ```
 
 A path is slash-separated. An item of a sequence is named by its index or by its name; a model that a provider offers is named by its `canonical_id`, or by the id the provider gives it. A name that holds a `/` or a `~` writes them as `~1` and `~0`, as in JSON Pointer: `providers/fireworks/models/accounts~1fireworks~1models~1glm-5p3`. Configuration paths read the same escapes: `fyai config get display/keys/prompt/Ctrl-~1`. A `set` on an item that does not exist adds it. Every change is checked against the catalogue schema (`fyai catalog schema`), and a change that fails it writes nothing.
@@ -794,6 +795,28 @@ A path is slash-separated. An item of a sequence is named by its index or by its
 The first change copies the built-in catalogue to the branch, so a later `fyai` with new models does not show them there. `fyai catalog sync` merges what changed in the built-in catalogue since that copy. Your changes stay; where both changed one value, the value of the branch stays and `fyai` names it. A session says at its start when there is something to take. A branch whose catalogue records no copy needs `fyai catalog reset`, which drops its changes.
 
 `fyai catalog update` runs `catalog_update/command`, `scrape-providers` by default, and takes the catalogue that it writes. `--provider NAME` replaces only that provider and the models that the scrape describes; `--curated` is passed to the command. The command gets only the provider keys that `catalog_update/credentials` names. In a session, `/catalog update` takes the same options and runs the command in a tile of the work pane. The session commits the catalogue when the command ends and no turn runs.
+
+`fyai catalog refresh [PROVIDER]` fetches the `models_url` of a provider and
+replaces that provider's offerings with the chat models the list holds. With no
+provider named, the selected model's provider is used. `models_format` names the
+form of the list, and `models_key` says that the list needs the provider API
+key. The key is sent only to a `models_url` under the provider's `root_url`,
+and under credential isolation the transport sends it.
+
+| Provider | Key | What the list holds |
+|---|---|---|
+| `openrouter` | no | prices, limits and capabilities; new models are added |
+| `opencode`, `opencode-go` | no | prices, limits and capabilities; new models are added |
+| `anthropic` | yes | names and limits; new models are added |
+| `openai`, `deepseek`, `fireworks`, `meta`, `google` | yes | names; only models the catalogue knows are added |
+| `nvidia` | no | names; only models the catalogue knows are added |
+
+A list of names keeps the price and description of each offering. The report
+counts the offerings that were removed because the provider no longer lists
+them, and the listed models that were left out; `--output json` names both. The
+reviewed provider endpoints and access policy are kept. A failed fetch or an
+invalid list leaves the catalogue unchanged. A branch with its own copy of the
+catalogue gets the list addresses with `fyai catalog sync`.
 
 `fyai context` reports the projected fill of the next request. The same
 projection is enforced: a prompt that cannot fit the model's context window is

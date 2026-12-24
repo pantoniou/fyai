@@ -245,6 +245,12 @@ This document gives the owner of each source file and of each shared component. 
   and root via upward directory traversal with ceiling rules) and recursive
   scanning of projects under a root (`doc/fyai-fleet-sdd.md`, sections 5.1 and 6.1).
 - `src/provider/fyai_catalog.c`: provider and model catalogue.
+- `src/provider/fyai_catalog_refresh.c`: replaces the offerings of a provider
+  from its model list.
+- `src/provider/fyai_model_list.h`: the interface of the model list formats,
+  which `fyai_model_list.c` looks up by the `models_format` of a provider:
+  `fyai_model_list_opencode.c`, `_openrouter.c`, `_openai.c`, `_anthropic.c`
+  and `_google.c`.
 - `src/core/fyai_media.c`: attachments that a message carries, their bytes, and
   the clipboard helper (`doc/media.md`). `fyai_image.*` is something else:
   the prebuilt embedded YAML images.

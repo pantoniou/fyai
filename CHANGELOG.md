@@ -9,6 +9,9 @@
   and show reset times in the local time zone.
 - Show the limits of a ChatGPT subscription through the Codex CLI, when it is
   signed in to the same account.
+- **`catalog refresh`.** `fyai catalog refresh [PROVIDER]` replaces the
+  models of a provider from its model list. Every built-in provider has one;
+  the provider API key is used only for a list that needs it.
 
 - **OpenCode Go Responses and Messages.** Go models also work with
   `api=responses` and `api=messages`.
