@@ -42,6 +42,11 @@ There are three important differences from `git`:
 
 The default branch is `main`. `fyai init` makes it.
 
+Each stored conversation has an opaque `conversation_id` in its branch store.
+Ordinary publishes, branch renames, and model changes preserve it. New
+branches get a fresh ID, and `clear`, `reset`, and `import` replace it. An
+older branch gets an ID on its next publication. Portable exports omit the ID.
+
 ## 3. Selection of the branch
 
 At the start of an invocation, `fyai` selects a branch in this sequence. The

@@ -4,6 +4,10 @@
 
 ### Added
 
+- **Conversation ID of a branch.** Each branch keeps an opaque ID, which
+  `branch show` reports. Fork, clear, reset, and import generate a new ID;
+  portable exports omit it.
+
 - **The diff of a tool group is an object of the project CAS.** With
   `view/tool_diff`, the turn stores each group diff as a BLAKE3 object in the
   CAS next to the project files. The `tool_text` fragment of the diff records
