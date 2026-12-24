@@ -238,6 +238,7 @@ bool fyai_transport_url_profile_name(const char *url, const char *credential,
 
 int fyai_transport_url_profile_add(struct fyai_transport_grant *grant,
 				   const char *url, const char *credential,
+				   const char *key_header,
 				   const char *const *headers, bool images,
 				   const char **why)
 {
@@ -258,7 +259,8 @@ int fyai_transport_url_profile_add(struct fyai_transport_grant *grant,
 	spec.name = name;
 	spec.url = url;
 	spec.plain_http = !strncmp(url, "http://", 7);
-	spec.auth = FYAI_TA_BEARER;
+	spec.auth = key_header ? FYAI_TA_HEADER : FYAI_TA_BEARER;
+	spec.header = key_header;
 	spec.credential = credential;
 	rc = fyai_transport_grant_add_spec(grant, &spec);
 	if (rc) {

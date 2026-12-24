@@ -353,7 +353,7 @@ fy_generic fyai_systemone_ask(struct fyai_ctx *ctx,
 	if (isolated) {
 		/* The transport adds the key; no header carries it here. */
 		cred = fyai_systemone_credential(gb, provider);
-		if (fyai_transport_ensure_url(ctx, url, cred,
+		if (fyai_transport_ensure_url(ctx, url, cred, NULL,
 				fyai_systemone_headers(images), images,
 				profile, sizeof(profile))) {
 			*whyp = "cannot state the request to the transport";

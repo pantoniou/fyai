@@ -73,12 +73,14 @@ bool fyai_transport_url_profile_name(const char *url, const char *credential,
 				     bool images, char *out, size_t size);
 
 /*
- * Add that profile to @grant, with the fixed "NAME: VALUE" lines of
+ * Add that profile to @grant, with the credential in @key_header (NULL:
+ * a bearer token) and the fixed "NAME: VALUE" lines of
  * @headers (NULL-terminated, may be NULL). Return 0, -EINVAL or -ENOMEM;
  * @why then names the reason in static storage.
  */
 int fyai_transport_url_profile_add(struct fyai_transport_grant *grant,
 				   const char *url, const char *credential,
+				   const char *key_header,
 				   const char *const *headers, bool images,
 				   const char **why);
 

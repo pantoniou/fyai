@@ -903,7 +903,7 @@ static void ensure_deciders(struct fyai_ctx *ctx, struct fyai_transport_grant *g
 			continue;
 		for (images = false; ; images = true) {
 			if (!fyai_transport_url_profile_add(grant,
-					fy_castp(&url, ""), fy_castp(&cred, ""),
+					fy_castp(&url, ""), fy_castp(&cred, ""), NULL,
 					fyai_systemone_headers(images), images,
 					&why) &&
 			    fyai_transport_url_profile_name(fy_castp(&url, ""),
@@ -971,8 +971,8 @@ err:
 }
 
 int fyai_transport_ensure_url(struct fyai_ctx *ctx, const char *url,
-			      const char *credential, const char *const *headers,
-			      bool images, char *name, size_t size)
+			      const char *credential, const char *key_header,
+			      const char *const *headers, bool images, char *name, size_t size)
 {
 	struct fyai_transport_grant grant = { 0 };
 	char names[1][FYAI_TPC_NAME_MAX];
@@ -984,8 +984,8 @@ int fyai_transport_ensure_url(struct fyai_ctx *ctx, const char *url,
 			 "no URL or no credential source");
 	if (!ensure_can_state(ctx) || names_have(ctx->transport, name))
 		return 0;
-	rc = fyai_transport_url_profile_add(&grant, url, credential, headers,
-					    images, &why);
+	rc = fyai_transport_url_profile_add(&grant, url, credential,
+					    key_header, headers, images, &why);
 	fyai_error_check(ctx, !rc, err, "credential isolation: %s", why);
 	snprintf(names[0], sizeof(names[0]), "%s", name);
 	rc = ensure_send(ctx, &grant, names, 1);

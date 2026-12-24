@@ -94,7 +94,8 @@ bool fyai_transport_holds_control(const struct fyai_transport_state *tp);
 bool fyai_transport_have_source(struct fyai_transport_state *tp, const char *src);
 
 int fyai_transport_ensure_url(struct fyai_ctx *ctx, const char *url,
-			      const char *credential, const char *const *headers,
+			      const char *credential, const char *key_header,
+			      const char *const *headers,
 			      bool images, char *name, size_t size);
 
 /*
