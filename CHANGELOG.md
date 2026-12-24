@@ -4,6 +4,14 @@
 
 ### Added
 
+- **OpenCode Go Responses and Messages.** Go models also work with
+  `api=responses` and `api=messages`.
+
+- **OpenCode Go provider.** The `opencode-go` provider has its own key,
+  `OPENCODE_GO_API_KEY` or the secret `api-key/opencode-go`. Each request
+  sends the conversation ID in `x-opencode-session`, directly and under
+  credential isolation.
+
 - **Conversation ID of a branch.** Each branch keeps an opaque ID, which
   `branch show` reports. Fork, clear, reset, and import generate a new ID;
   portable exports omit it.

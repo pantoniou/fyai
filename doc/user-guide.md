@@ -720,6 +720,31 @@ Interactive equivalents include:
 
 Changing the model re-resolves provider, endpoint, API grammar, wire model identifier, context window, token limit, and credentials where appropriate.
 
+### OpenCode Go
+
+OpenCode Go is a separate provider from OpenCode Zen:
+
+```sh
+export OPENCODE_GO_API_KEY=...
+fyai -m opencode-go/kimi-k3 "review this patch"
+```
+
+The Go provider uses normal API-key authentication and its documented
+endpoints. Under `https://opencode.ai/inference/go`, it offers the documented
+Chat Completions (`/openai/v1/chat/completions`), Responses
+(`/openai/v1/responses`), and Anthropic Messages (`/anthropic/v1/messages`)
+paths. Every Go text model is served through each path; OpenCode translates
+when a model's native API differs. After the model is selected, choose the
+grammar with `fyai config set api messages` (or `responses`, or
+`chat-completions`), or with `/api` in a session. When no grammar has been
+chosen, fyai prefers Responses for a provider that offers it.
+
+Each request identifies fyai by version and sends the conversation's stored ID
+in `x-opencode-session`. The ID survives normal updates and resumes; forks,
+clear, reset, and import get a new one. Each sub-agent runs on its own branch
+with its own ID, including sub-agents running in parallel. Go does not use
+`OPENCODE_API_KEY`, the ChatGPT login, or Zen billing fallback.
+
 ### The catalogue
 
 Each branch has its own provider and model catalogue. A branch that has none uses the catalogue built into `fyai`. Edit it as you edit the configuration:

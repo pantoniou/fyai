@@ -26,7 +26,7 @@ The mock writes these files in RUNDIR (default: the current directory):
 | `stream-wait-failed` | Created when a wait for a marker file expired. |
 
 A `POST` record has `path`, `auth`, `x_api_key`, `anthropic_version`,
-`mcp_session_id`, `mcp_protocol_version`, `client_port`, `content_type` and
+`mcp_session_id`, `x_opencode_session`, `user_agent`, `mcp_protocol_version`, `client_port`, `content_type` and
 `body`. The body is the parsed JSON, or the text when it is not JSON. A `GET`
 or `DELETE` record has `path`, `method`, `auth`, `client_port` and an empty
 `body`. A `DELETE` record also has the two MCP fields.
@@ -72,7 +72,8 @@ reply is `raw`. `wait_for` and `delay` apply to `POST` only.
 
 `match` is a mapping. Every key must fit. The keys `http` (the method), `path`,
 `method` (the `method` of a JSON-RPC body), `auth` (the `Authorization`
-header) and `session` (the `Mcp-Session-Id` header) must be equal to the value.
+header), `session` (the `Mcp-Session-Id` header), `opencode_session` (the
+`x-opencode-session` header) and `user_agent` must be equal to the value.
 The key `body_contains` is a substring test on the request body. The keys
 `last_contains` and `last_role` test the last item of the conversation of a
 model request: the last of `messages`, else of `input`. `last_contains` is a

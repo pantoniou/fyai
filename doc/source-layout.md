@@ -199,6 +199,8 @@ This document gives the owner of each source file and of each shared component. 
   serves the tools of fyai to it (`doc/claude-code-backend.md`). An agent
   hosts the session, or, under credential isolation, the transport does
   (`src/transport/fyai_transport_server.c`).
+- `src/provider/fyai_access.c`: the access policies that the catalogue can name,
+  and the conversation ID header of each.
 - `src/auth/fyai_secret.c`: the `secret` verb and the machine-local secrets.
   `src/auth/fyai_secret_store.h` is the interface of the stores: the kernel keyring
   (`fyai_secret_keyctl.c`), the macOS keychain (`fyai_secret_keychain.c`), the
