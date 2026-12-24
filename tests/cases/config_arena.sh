@@ -77,10 +77,10 @@ assert_stderr_contains "nested inside the fyai project"
 [ -e .fyai/arena ] || fail "nested init created no arena"
 # ... which shadows the enclosing arena from here down: the nested arena is
 # seeded from the embedded config sample, so it carries the sample's model
-# (gpt-5.4-mini), not the enclosing arena's arena-model.
+# (gpt-6-luna), not the enclosing arena's arena-model.
 run_fyai config get model
 assert_status 0
-assert_stdout_contains "gpt-5.4-mini"
+assert_stdout_contains "gpt-6-luna"
 run_fyai config get sandbox_profile
 assert_status 0
 assert_stdout_contains "dev"

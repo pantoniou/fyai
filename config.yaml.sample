@@ -20,7 +20,7 @@
 # The catalogue maps model to provider, endpoint, API grammar, and wire ID.
 # Prefix a model with `provider/` to select a specific provider; for example,
 # `openrouter/glm-5.2`. --model/-m overrides this setting for one invocation.
-model: gpt-5.4-mini
+model: gpt-6-luna
 
 # Provider is derived from the selected model; it is not a configuration key.
 
