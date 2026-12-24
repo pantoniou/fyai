@@ -131,6 +131,8 @@ unset OPENCODE_GO_API_KEY
 OPENCODE_API_KEY=zen-secret run_go -m go-model "wrong key"
 assert_status 1
 assert_stderr_contains "no API key"
+assert_stderr_contains "OPENCODE_GO_API_KEY"
+assert_stderr_contains "api-key/opencode-go"
 
 # The embedded catalogue exposes Go independently of Zen.
 unset OPENCODE_GO_API_KEY

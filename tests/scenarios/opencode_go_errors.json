@@ -1,0 +1,97 @@
+{
+  "steps": [
+    {
+      "status": 401,
+      "response": {
+        "error": {
+          "type": "authentication_error",
+          "message": "Invalid credential"
+        }
+      }
+    },
+    {
+      "status": 401,
+      "response": {
+        "error": {
+          "type": "authentication_error",
+          "message": "Invalid credential"
+        }
+      }
+    },
+    {
+      "status": 403,
+      "response": {
+        "type": "error",
+        "error": {
+          "type": "EntitlementError",
+          "message": "OpenCode Go subscription required."
+        }
+      }
+    },
+    {
+      "status": 400,
+      "response": {
+        "type": "error",
+        "error": {
+          "type": "MissingSessionID",
+          "message": "Request is missing x-opencode-session and cannot be routed efficiently."
+        }
+      }
+    },
+    {
+      "status": 429,
+      "response": {
+        "error": {
+          "type": "insufficient_quota",
+          "message": "You exceeded your current quota"
+        }
+      }
+    },
+    {
+      "status": 429,
+      "headers": {
+        "Retry-After": "0"
+      },
+      "response": {
+        "error": {
+          "type": "rate_limit_error",
+          "message": "Rate limit reached"
+        }
+      }
+    },
+    {
+      "sse": [
+        {
+          "id": "chatcmpl-go-retry",
+          "object": "chat.completion.chunk",
+          "created": 1735689600,
+          "model": "go-wire",
+          "choices": [
+            {
+              "index": 0,
+              "delta": {
+                "role": "assistant",
+                "content": "served after retry"
+              },
+              "finish_reason": null
+            }
+          ]
+        },
+        {
+          "id": "chatcmpl-go-retry",
+          "object": "chat.completion.chunk",
+          "created": 1735689600,
+          "model": "go-wire",
+          "choices": [
+            {
+              "index": 0,
+              "delta": {},
+              "finish_reason": "stop"
+            }
+          ]
+        }
+      ],
+      "done": true
+    }
+  ]
+}
