@@ -1,0 +1,130 @@
+{
+  "steps": [
+    {
+      "match": { "http": "GET", "path": "/v1/models" },
+      "repeat": true,
+      "response": {
+        "object": "list",
+        "data": [
+          {
+            "id": "deepseek-v4.1-flash",
+            "type": "chat",
+            "name": "DeepSeek V4.1 Flash 1214",
+            "canonical_id": "deepseek/deepseek-v4.1-flash-1214",
+            "open_weights": true,
+            "release_date": "2026-12-14",
+            "last_updated": "2026-12-14",
+            "modalities": {
+              "input": ["text", "image/png"],
+              "output": ["text"]
+            },
+            "capabilities": {
+              "tools": { "supported": true },
+              "reasoning": { "supported": true, "effort": ["low", "high", "max"] },
+              "structured_output": true,
+              "temperature": true
+            },
+            "limit": { "context": 1000000, "output": 384000 },
+            "cost": {
+              "text": {
+                "input": { "price": 0.15, "cache": { "read": 0.003 } },
+                "output": { "price": 0.6 }
+              }
+            },
+            "api": {
+              "chat-completions": {
+                "base_url": "{{BASE_URL}}/openai/v1"
+              }
+            }
+          },
+          {
+            "id": "deepseek-v4.1-flash-fast",
+            "type": "chat",
+            "canonical_id": "deepseek/deepseek-v4.1-flash-1214",
+            "limit": { "context": 1000000, "output": 384000 },
+            "cost": {
+              "text": {
+                "input": { "price": 0.3, "cache": { "read": 0.006 } },
+                "output": { "price": 1.2 }
+              }
+            },
+            "api": {
+              "chat-completions": {
+                "base_url": "{{BASE_URL}}/openai/v1"
+              }
+            }
+          },
+          {
+            "id": "claude-haiku-5-5",
+            "type": "chat",
+            "name": "Claude Haiku 5.5",
+            "canonical_id": "anthropic/claude-haiku-5-5",
+            "modalities": {
+              "input": ["text", "image/png", "application/pdf"],
+              "output": ["text"]
+            },
+            "capabilities": {
+              "tools": { "supported": true },
+              "reasoning": { "supported": true, "effort": ["low", "high"] }
+            },
+            "limit": { "context": 1000000, "output": 128000 },
+            "cost": {
+              "text": {
+                "input": { "price": 0.1, "cache": { "read": 0.01, "write": 0.125 } },
+                "output": { "price": 0.5 }
+              }
+            },
+            "api": {
+              "messages": {
+                "base_url": "{{BASE_URL}}/anthropic/v1"
+              }
+            }
+          },
+          {
+            "id": "new-model",
+            "type": "chat",
+            "name": "New Model",
+            "canonical_id": "vendor/new-model-2026",
+            "open_weights": false,
+            "release_date": "2026-12-20",
+            "last_updated": "2026-12-21",
+            "modalities": {
+              "input": ["text", "image/png", "audio/wav", "application/pdf"],
+              "output": ["text"]
+            },
+            "capabilities": {
+              "tools": { "supported": true },
+              "reasoning": { "supported": true, "effort": ["low", "high", "max"] },
+              "structured_output": true
+            },
+            "limit": { "context": 131072, "output": 32768 },
+            "cost": {
+              "text": {
+                "input": {
+                  "price": 0.2,
+                  "cache": { "read": 0.02, "write": { "30m": 0.25, "12h": 0.5 } }
+                },
+                "output": { "price": 1.2 }
+              }
+            },
+            "api": {
+              "responses": {
+                "base_url": "{{BASE_URL}}/openai/v1"
+              }
+            }
+          },
+          {
+            "id": "text-embedding-3-small",
+            "type": "embedding",
+            "canonical_id": "openai/text-embedding-3-small"
+          },
+          {
+            "id": "jev-1.14",
+            "type": "decision",
+            "canonical_id": "typesafe/jev-1.14.0"
+          }
+        ]
+      }
+    }
+  ]
+}

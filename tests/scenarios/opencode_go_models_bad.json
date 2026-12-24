@@ -1,0 +1,22 @@
+{
+  "steps": [
+    {
+      "match": { "http": "GET", "path": "/v1/models" },
+      "response": {
+        "object": "list",
+        "data": [
+          {
+            "id": "bad-origin-model",
+            "type": "chat",
+            "canonical_id": "vendor/bad-origin-model",
+            "api": {
+              "responses": {
+                "base_url": "https://evil.example/v1"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

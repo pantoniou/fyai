@@ -1,0 +1,56 @@
+{
+  "steps": [
+    {
+      "match": { "http": "GET", "path": "/oa/v1/models" },
+      "repeat": true,
+      "response": {
+        "object": "list",
+        "data": [
+          { "id": "kept-1", "object": "model" },
+          { "id": "known-2", "object": "model" },
+          { "id": "text-embedding-x", "object": "model" }
+        ]
+      }
+    },
+    {
+      "match": { "http": "GET", "path": "/an/v1/models?limit=1000" },
+      "repeat": true,
+      "response": {
+        "data": [
+          { "type": "model", "id": "kept-1-20261001", "display_name": "Kept" },
+          { "type": "model", "id": "fresh-9-20261101", "display_name": "Fresh 9",
+            "max_input_tokens": 200000, "max_tokens": 64000 }
+        ],
+        "has_more": false
+      }
+    },
+    {
+      "match": { "http": "GET", "path": "/or/api/v1/models" },
+      "repeat": true,
+      "response": {
+        "data": [
+          {
+            "id": "vendor/fresh-9:free",
+            "name": "Vendor: Fresh 9",
+            "context_length": 1000,
+            "architecture": { "input_modalities": ["text", "file"], "output_modalities": ["text"] },
+            "pricing": { "prompt": "0.000000035", "completion": "0.0000001405" },
+            "supported_parameters": ["tools", "reasoning", "temperature"]
+          },
+          {
+            "id": "vendor/decider",
+            "name": "Decider",
+            "architecture": { "input_modalities": ["text"], "output_modalities": ["decisions"] },
+            "pricing": { "prompt": "-1", "completion": "-1" },
+            "supported_parameters": []
+          },
+          {
+            "id": "vendor/no-tools",
+            "architecture": { "output_modalities": ["text"] },
+            "supported_parameters": []
+          }
+        ]
+      }
+    }
+  ]
+}
