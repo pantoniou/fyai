@@ -3100,7 +3100,7 @@ show recorded usage and subscription settings
 **Usage:** `fyai auth usage`
 
 Show the usage meters of the subscription of the named or selected
-provider (`opencode-go`), else the recorded token totals
+provider (`claude-code` or `opencode-go`), else the recorded token totals
 and the ChatGPT settings link.
 
 
@@ -7098,7 +7098,7 @@ show recorded usage and subscription settings
 **Usage:** `/auth usage`
 
 Show the usage meters of the subscription of the named or selected
-provider (`opencode-go`), else the recorded token totals
+provider (`claude-code` or `opencode-go`), else the recorded token totals
 and the ChatGPT settings link.
 
 

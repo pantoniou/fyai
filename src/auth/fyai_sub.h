@@ -9,6 +9,7 @@
  * reaches it through fyai_sub_of() or fyai_sub_for_provider(); nothing else
  * names one.
  *
+ *   Claude Code CLI    fyai_sub_claude.c
  *   OpenCode Go        fyai_sub_go.c
  *
  * The meters are rows: provider, window, percent, observed_at, and whichever
@@ -83,6 +84,7 @@ struct fyai_sub {
 	const char *(*title)(struct fy_generic_builder *gb, fy_generic rows);
 };
 
+extern const struct fyai_sub fyai_sub_claude;
 extern const struct fyai_sub fyai_sub_go;
 
 /* The subscription that serves @cfg, or NULL. */
@@ -129,6 +131,10 @@ void fyai_sub_window_label(const char *window, long long duration,
 bool fyai_usage_go_parse(struct fy_generic_builder *gb, const char *provider,
 			 const char *body, size_t len, long long observed_at,
 			 fy_generic *out);
+/* The answer of the Claude Code CLI to get_usage. */
+bool fyai_usage_claude_parse(struct fy_generic_builder *gb, const char *body,
+			     size_t len, long long observed_at,
+			     fy_generic *out);
 
 /* The presentation of the rows. */
 

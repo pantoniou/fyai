@@ -34,6 +34,7 @@
 
 /* In the order that a configuration or a provider name is tried. */
 static const struct fyai_sub *const subs[] = {
+	&fyai_sub_claude,
 	&fyai_sub_go,
 };
 

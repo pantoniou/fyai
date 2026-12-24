@@ -75,6 +75,7 @@ struct fyai_claude_cli {
 	char *command;
 	char *config_dir;	/* CLAUDE_CONFIG_DIR of the CLI, or NULL */
 	bool api_billing;
+	bool usage;		/* asks for the meters, and no model */
 	pid_t pid;
 	int in_fd;		/* the standard input of the CLI */
 	int out_fd;		/* its standard output */
@@ -432,14 +433,40 @@ static const char *ccli_account_check(struct fyai_claude_cli *cli,
 	return NULL;
 }
 
+static void ccli_forward(struct fyai_claude_cli *cli, fy_generic event);
+
+/* The answer to get_usage ends a usage session. */
+static void ccli_usage_response(struct fyai_claude_cli *cli, fy_generic resp)
+{
+	if (!fy_equal(fy_get(resp, "request_id"), "fyai-usage"))
+		return;
+	if (!fy_equal(fy_get(resp, "subtype"), "success")) {
+		ccli_fail(cli, FYAI_CLAUDE_CLI_FAILED, 0,
+			  fy_sprintfa("the CLI cannot report usage: %s",
+				      fy_get(resp, "error", "no reason")));
+		return;
+	}
+	ccli_forward(cli, fy_get(resp, "response", fy_map_empty));
+	if (cli->retired)
+		return;
+	cli->phase = CCLI_ENDED;
+	ccli_end(cli, FYAI_CLAUDE_CLI_OK, 200, NULL);
+	ccli_retire(cli);
+}
+
 static void ccli_control_response(struct fyai_claude_cli *cli, fy_generic frame)
 {
+	struct fy_generic_builder *gb;
 	fy_generic resp;
 	const char *why;
 
+	resp = fy_get(frame, "response", fy_map_empty);
+	if (cli->usage && cli->phase == CCLI_RUNNING) {
+		ccli_usage_response(cli, resp);
+		return;
+	}
 	if (cli->phase != CCLI_STARTING)
 		return;
-	resp = fy_get(frame, "response", fy_map_empty);
 	if (!fy_equal(fy_get(resp, "subtype"), "success")) {
 		ccli_fail(cli, FYAI_CLAUDE_CLI_FAILED, 0,
 			  fy_sprintfa("the CLI refused to start: %s",
@@ -453,6 +480,14 @@ static void ccli_control_response(struct fyai_claude_cli *cli, fy_generic frame)
 		return;
 	}
 	cli->phase = CCLI_RUNNING;
+	if (cli->usage) {
+		gb = fyai_ctx_transient_gb(fyai_claude_cli_ctx(cli));
+		(void)ccli_send(cli, fy_mapping(gb, "type", "control_request",
+			"request_id", "fyai-usage",
+			"request", fy_mapping(gb, "subtype", "get_usage",
+					      "skip_behaviors", true)));
+		return;
+	}
 	(void)ccli_send(cli, cli->user);
 }
 
@@ -873,6 +908,13 @@ static int ccli_spawn(struct fyai_claude_cli *cli, fy_generic req)
 	/* No built-in tool: every tool is a tool of fyai. */
 	argv[argc++] = "--tools";
 	argv[argc++] = "";
+	if (cli->usage) {
+		/* No model, so no tools and no prompt. */
+		argv[argc++] = "--strict-mcp-config";
+		argv[argc++] = "--setting-sources";
+		argv[argc++] = "";
+		goto args_done;
+	}
 	argv[argc++] = "--mcp-config";
 	argv[argc++] = mcp;
 	argv[argc++] = "--strict-mcp-config";
@@ -893,6 +935,7 @@ static int ccli_spawn(struct fyai_claude_cli *cli, fy_generic req)
 		argv[argc++] = "--effort";
 		argv[argc++] = strcmp(effort, "minimal") ? effort : "low";
 	}
+args_done:
 	argv[argc] = NULL;
 
 	/* pipe2() is not portable: macOS has none. */
@@ -991,6 +1034,7 @@ ccli_start(struct fyai_ctx *ctx, const struct fyai_claude_cli_opts *opts,
 	cli->block_open = -1;
 	cli->identity = fy_invalid;
 	cli->api_billing = opts->api_billing;
+	cli->usage = fy_get(req, "usage", false);
 	cli->command = strdup(fy_str_empty(opts->command) ? "claude" :
 			      opts->command);
 	fyai_error_check(ctx, cli->command, err_free,
@@ -1165,6 +1209,22 @@ fyai_claude_cli_submit(struct fyai_ctx *ctx, struct fyai_claude_cli **slot,
 	call->cb = *cb;
 
 	cli = *slot;
+	/*
+	 * A usage request has a CLI of its own. It takes a free slot, so the
+	 * host can stop it; it never takes the place of a kept session.
+	 */
+	if (fy_get(req, "usage", false)) {
+		cli = ccli_start(ctx, opts, req);
+		if (!cli)
+			goto err_free;
+		if (!*slot) {
+			cli->slot = slot;
+			*slot = cli;
+		}
+		cli->call = call;
+		call->cli = cli;
+		return call;
+	}
 	/* The next step of the exchange: the results that the CLI waits for. */
 	if (ccli_continues(cli, fy_get(req, "results", fy_seq_empty))) {
 		rc = ccli_seen_set(cli, fy_get(req, "turns", fy_seq_empty));
