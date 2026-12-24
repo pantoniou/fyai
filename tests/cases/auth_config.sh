@@ -75,6 +75,18 @@ run_fyai auth anthropic status
 assert_status_nonzero
 assert_stderr_contains "not supported yet"
 
+# A provider with no subscription shows the recorded usage, not ChatGPT.
+run_fyai auth anthropic usage
+assert_status 0
+assert_stdout_contains 'auth claude-code usage'
+assert_stdout_not_contains 'chatgpt.com'
+run_fyai auth deepseek usage
+assert_status 0
+assert_stdout_contains 'Selected conversation'
+assert_stdout_not_contains 'ChatGPT'
+run_fyai auth nosuchprovider usage
+assert_status_nonzero
+
 # The arena stores only intent, never the token material.
 run_fyai config effective
 assert_stdout_contains "auth: chatgpt"

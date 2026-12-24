@@ -422,6 +422,10 @@ int auth_recorded_usage(void)
 	FYAI_TCHECK(fy_get(result, "total_tokens", -1LL) == 0);
 	FYAI_TCHECK(fy_equal(fy_get(result, "scope"), "Selected conversation"));
 	FYAI_TCHECK(fy_is_string(fy_get(result, "plan_remaining")));
+	/* Without the subscription there is no plan and no settings link. */
+	FYAI_TCHECK(!fyai_auth_usage(&ctx, gb, false, &result));
+	FYAI_TCHECK(fy_is_invalid(fy_get(result, "plan", fy_invalid)));
+	FYAI_TCHECK(fy_is_invalid(fy_get(result, "usage", fy_invalid)));
 	usage = fy_mapping(gb, "input", 120, "output", 30, "total", 150);
 	meta = fy_mapping(gb, "usage", usage);
 	usage = fy_mapping(gb, "input", 80, "cached", 40, "output", 20, "total", 100);

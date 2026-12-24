@@ -1,0 +1,27 @@
+{
+  "steps": [
+    {
+      "match": { "http": "GET", "path": "/v1/usage" },
+      "repeat": true,
+      "response": {
+        "usage": {
+          "rolling": {
+            "status": "ok",
+            "percent": 30,
+            "resetsAt": "2026-11-21T15:00:00.000Z"
+          },
+          "weekly": {
+            "status": "rate-limited",
+            "percent": 100,
+            "resetsAt": "2026-11-23T00:00:00.000Z"
+          },
+          "monthly": {
+            "status": "ok",
+            "percent": 50,
+            "resetsAt": "2026-12-01T00:00:00.000Z"
+          }
+        }
+      }
+    }
+  ]
+}

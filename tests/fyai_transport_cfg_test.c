@@ -30,6 +30,7 @@ FYAI_TEST_ENTRY(transport_cfg, providers_share_a_set, transport_cfg_providers_sh
 FYAI_TEST_ENTRY(transport_cfg, isolation_change_restarts, transport_cfg_isolation_change_restarts)
 FYAI_TEST_ENTRY(transport_cfg, secret_stays_at_the_transport, transport_cfg_secret_stays_at_the_transport)
 FYAI_TEST_ENTRY(transport_cfg, program_profile, transport_cfg_program_profile)
+FYAI_TEST_ENTRY(transport_cfg, usage_profile, transport_cfg_usage_profile)
 
 static struct fy_generic_builder *new_gb(void)
 {
@@ -393,6 +394,73 @@ int transport_cfg_program_profile(void)
 	FYAI_TCHECK(strcmp(a, b));
 
 	fyai_transport_grant_clear(&g);
+	fy_generic_builder_destroy(gb);
+	return 0;
+}
+
+/*
+ * A provider with a usage endpoint registers its own profile: a bearer GET
+ * to that endpoint with the same credential source and no conversation header.
+ */
+int transport_cfg_usage_profile(void)
+{
+	struct fy_generic_builder *gb = new_gb();
+	struct fyai_cfg cfg;
+	struct fyai_transport_grant g = { 0 };
+	struct fyai_transport_allow allow[FYAI_TPC_KINDS];
+	const struct fyai_transport_profile *p;
+	char names[FYAI_TPC_KINDS][FYAI_TPC_NAME_MAX];
+	char n[FYAI_TPC_NAME_MAX], m[FYAI_TPC_NAME_MAX];
+	const char *why = NULL;
+	size_t i;
+	bool model_seen = false, usage_seen = false;
+
+	openai(&cfg, gb);
+	cfg.provider = "opencode-go";
+	cfg.api_mode = FYAI_API_CHAT_COMPLETIONS;
+	cfg.api_url = "https://opencode.ai/inference/go/openai/v1/chat/completions";
+	cfg.access_policy = FYAI_ACCESS_OPENCODE_GO;
+	cfg.usage_url = "https://opencode.ai/inference/go/v1/usage";
+
+	FYAI_TCHECK(fyai_transport_profile_name(&cfg, FYAI_TPC_MODEL, m,
+						sizeof(m)));
+	FYAI_TCHECK(fyai_transport_profile_name(&cfg, FYAI_TPC_USAGE, n,
+						sizeof(n)));
+	FYAI_TCHECK(strcmp(m, n));
+	FYAI_TCHECK(!fyai_transport_profiles_add(&g, &cfg, &why));
+	FYAI_TCHECK(g.count == 2);	/* model and usage; no compact route */
+
+	p = fyai_transport_grant_find(&g, n);
+	FYAI_TCHECK(p && p->url && !strcmp(p->url, cfg.usage_url));
+	FYAI_TCHECK(p->auth == FYAI_TA_BEARER && !p->header);
+	FYAI_TCHECK(p->access_policy == FYAI_ACCESS_STANDARD);
+	FYAI_TCHECK(p->credential &&
+		    !strcmp(p->credential,
+			    "env:OPENCODE_GO_API_KEY|secret:api-key/opencode-go"));
+
+	/* The model profile keeps the Go policy so the model request has its ID. */
+	p = fyai_transport_grant_find(&g, m);
+	FYAI_TCHECK(p && p->access_policy == FYAI_ACCESS_OPENCODE_GO);
+
+	FYAI_TCHECK(fyai_transport_allow_for(&cfg, names, allow) == 2);
+	for (i = 0; i < 2; i++) {
+		if (!strcmp(allow[i].profile, m))
+			model_seen = true;
+		if (!strcmp(allow[i].profile, n))
+			usage_seen = true;
+	}
+	FYAI_TCHECK(model_seen && usage_seen);
+	fyai_transport_grant_clear(&g);
+
+	/* Without a usage endpoint no usage profile is registered. */
+	cfg.usage_url = NULL;
+	FYAI_TCHECK(!fyai_transport_profile_name(&cfg, FYAI_TPC_USAGE, n,
+						sizeof(n)));
+	FYAI_TCHECK(!fyai_transport_profiles_add(&g, &cfg, &why));
+	FYAI_TCHECK(g.count == 1);
+	FYAI_TCHECK(fyai_transport_allow_for(&cfg, names, allow) == 1);
+	fyai_transport_grant_clear(&g);
+
 	fy_generic_builder_destroy(gb);
 	return 0;
 }

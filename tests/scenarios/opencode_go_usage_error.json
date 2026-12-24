@@ -1,0 +1,14 @@
+{
+  "steps": [
+    {
+      "match": { "http": "GET", "path": "/v1/usage" },
+      "status": 401,
+      "response": {
+        "error": {
+          "type": "authentication_error",
+          "message": "Invalid credential"
+        }
+      }
+    }
+  ]
+}

@@ -166,7 +166,32 @@ def reply(peer, r, n):
             result=mcp.get("result"), error=mcp.get("error"))
 
 
+def usage_process():
+    """Answer initialize and get_usage, as a process that asks for no model."""
+    peer = Peer()
+    init = peer.wait(lambda f: f.get("type") == "control_request")
+    send({"type": "control_response", "response": {
+        "subtype": "success", "request_id": init["request_id"],
+        "response": {"account": {"subscriptionType": "Claude Team",
+                                 "apiProvider": "firstParty"}}}})
+    ask = peer.wait(lambda f: f.get("type") == "control_request")
+    send({"type": "control_response", "response": {
+        "subtype": "success", "request_id": ask["request_id"],
+        "response": {
+            "subscription_type": "team", "rate_limits_available": True,
+            "rate_limits": {
+                "five_hour": {"utilization": 30,
+                              "resets_at": "2099-01-01T16:00:00+00:00"},
+                "seven_day": {"utilization": 63,
+                              "resets_at": "2099-01-02T04:00:00+00:00"},
+                "seven_day_opus": None}}}})
+
+
 def main():
+    if "--mcp-config" not in sys.argv:
+        log(event="start", argv=ARGV)
+        usage_process()
+        return
     with open(SCENARIO) as f:
         scenario = json.load(f)
     starts = 0
