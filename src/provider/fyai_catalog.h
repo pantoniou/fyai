@@ -128,6 +128,35 @@ int fyai_catalog_sync(struct fyai_ctx *ctx, struct fy_generic_builder *gb,
 int fyai_catalog_update(struct fyai_ctx *ctx, const char *const *providers,
 			size_t count, bool curated);
 
+/*
+ * Refresh one provider from its models_url list, with its API key only when
+ * models_key says so. A successful refresh replaces the provider's offerings
+ * and reconciles canonical models; a failed fetch or validation changes
+ * nothing. @reportp takes the counts and the removed and skipped ids.
+ */
+bool fyai_catalog_refresh_merge(struct fy_generic_builder *gb,
+				fy_generic cat, const char *provider,
+				fy_generic api_doc, fy_generic *outp,
+				fy_generic *reportp,
+				char *why, size_t why_size);
+
+struct fyai_catalog_refresh_request;
+typedef void (*fyai_catalog_refresh_complete_fn)(
+		struct fyai_catalog_refresh_request *request, void *userdata);
+
+struct fyai_catalog_refresh_request *
+fyai_catalog_refresh_submit(struct fyai_ctx *ctx, const char *provider,
+			    fyai_catalog_refresh_complete_fn complete,
+			    void *userdata);
+bool fyai_catalog_refresh_done(
+		const struct fyai_catalog_refresh_request *request);
+/* Commit the refresh and build the result mapping in @gb. */
+int fyai_catalog_refresh_collect(struct fyai_catalog_refresh_request *request,
+				 struct fy_generic_builder *gb,
+				 fy_generic *resultp);
+void fyai_catalog_refresh_cancel(struct fyai_catalog_refresh_request *request);
+void fyai_catalog_refresh_destroy(struct fyai_catalog_refresh_request *request);
+
 /* Most names catalog_update/credentials gives the command. */
 #define FYAI_CATALOG_ENV_KEEP_MAX	32
 /* Most providers one session update selects. */

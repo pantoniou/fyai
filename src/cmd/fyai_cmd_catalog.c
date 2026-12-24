@@ -215,3 +215,95 @@ int fyai_cmd_catalog_update(struct fyai_cmd_call *call, fy_generic *result)
 err:
 	return -1;
 }
+
+/*
+ * Determine the provider to refresh without full model resolution, which
+ * would read credentials from the secret store that a public refresh does
+ * not need. Prefer an explicit provider argument, then the active provider,
+ * then the provider named by a provider/model prefix or a catalogue
+ * offering.
+ */
+static const char *catalog_refresh_provider(struct fyai_cmd_call *call,
+					    struct fyai_ctx *ctx,
+					    const char *named)
+{
+	fy_generic cat, prov;
+	const char *model, *slash;
+	char *pfx;
+
+	if (named)
+		return named;
+	if (!fy_str_empty(ctx->cfg->provider))
+		return ctx->cfg->provider;
+	model = ctx->cfg->model;
+	if (fy_str_empty(model))
+		return NULL;
+	cat = fyai_catalog_effective(ctx->bstate->catalog, ctx->cfg->gb);
+	slash = strchr(model, '/');
+	if (slash) {
+		pfx = strndup(model, (size_t)(slash - model));
+		if (!pfx)
+			return NULL;
+		prov = fyai_catalog_provider(cat, pfx);
+		free(pfx);
+		if (fy_is_valid(prov))
+			return fy_gb_intern_string(call->gb,
+						   fy_get(prov, "name", ""));
+	}
+	prov = fyai_catalog_provider_for_model(cat, model, NULL);
+	if (fy_is_valid(prov))
+		return fy_gb_intern_string(call->gb,
+					   fy_get(prov, "name", ""));
+	return NULL;
+}
+
+static void catalog_refresh_complete(
+		struct fyai_catalog_refresh_request *request, void *userdata)
+{
+	struct fyai_cmd_call *call = userdata;
+	fy_generic result;
+	int rc;
+
+	if (!fyai_catalog_refresh_done(request))
+		return;
+	rc = fyai_catalog_refresh_collect(request, call->gb, &result);
+	fyai_cmd_done(call, rc ? -1 : 0, rc ? fy_invalid : result);
+}
+
+static void catalog_refresh_cancel(struct fyai_cmd_call *call)
+{
+	fyai_catalog_refresh_cancel(call->priv);
+}
+
+static void catalog_refresh_cleanup(struct fyai_cmd_call *call)
+{
+	fyai_catalog_refresh_destroy(call->priv);
+	call->priv = NULL;
+}
+
+int fyai_cmd_catalog_refresh(struct fyai_cmd_call *call, fy_generic *result)
+{
+	struct fyai_ctx *ctx = fyai_cmd_call_ctx(call);
+	struct fyai_catalog_refresh_request *request;
+	const char *provider;
+
+	provider = catalog_refresh_provider(call, ctx,
+					    fyai_cmd_arg_str(call, "provider"));
+	if (!provider || !*provider) {
+		fyai_error(ctx, "refresh: name a provider");
+		return -1;
+	}
+	request = fyai_catalog_refresh_submit(ctx, provider,
+					      catalog_refresh_complete, call);
+	if (!request)
+		return -1;
+	call->priv = request;
+	call->cleanup = catalog_refresh_cleanup;
+	call->cancel = catalog_refresh_cancel;
+	if (fyai_catalog_refresh_done(request)) {
+		catalog_refresh_complete(request, call);
+		*result = call->result;
+		return call->rc;
+	}
+	return FYAI_CMD_PENDING;
+}

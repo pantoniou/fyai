@@ -954,6 +954,8 @@ static int mock_handle(struct mock_conn *c, const struct fyai_http_request *r)
 			"path", r->target,
 			"method", "GET",
 			"auth", auth,
+			"x_api_key", xkey,
+			"anthropic_version", aver,
 			"x_opencode_session", opencode_session,
 			"user_agent", user_agent,
 			"client_port", (long long)c->peer_port,

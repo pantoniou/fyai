@@ -2646,7 +2646,7 @@ Edit the configuration with $VISUAL or $EDITOR.
 
 inspect or change the model catalogue of the branch
 
-**Usage:** `fyai catalog {delete|edit|export|get|import|list|reset|schema|set|show|sync|tools|update|validate} ...`
+**Usage:** `fyai catalog {delete|edit|export|get|import|list|refresh|reset|schema|set|show|sync|tools|update|validate} ...`
 
 The catalogue lists the providers, their endpoints, and the models
 they offer. Each branch owns its catalogue. A path is slash-separated;
@@ -2666,6 +2666,7 @@ provider gives it. A '/' in a name is written `~1` and a '~' `~0`:
 | `get` | write the value at a path |
 | `import` | store a catalogue file |
 | `list` | list the models or the providers |
+| `refresh` | refresh a provider from its model list |
 | `reset` | return to the embedded catalogue |
 | `schema` | write the catalogue schema |
 | `set` | set the value at a path |
@@ -2949,6 +2950,36 @@ names. A session runs it in the work pane.
 | --- | --- |
 | `--curated` | keep only the curated models |
 | `--provider NAME` | update only this provider |
+| `--output FORMAT` | write the result as markdown, json, or yaml; see `help output` |
+| `-h`, `--help` | show this help |
+
+## fyai catalog refresh
+
+refresh a provider from its model list
+
+**Usage:** `fyai catalog refresh [PROVIDER]`
+
+Fetch PROVIDER's `models_url` list and replace that provider's
+offerings with the chat models it lists. The provider API key is
+sent only when the catalogue says the list needs one (`models_key`),
+and only to an address under the provider root. No conversation
+identity is sent. A list that only names models keeps the price and
+description of each offering, and leaves out a model that the
+catalogue does not know (`--output json` names those, and the removed
+ones). A failed fetch or validation leaves the catalogue unchanged.
+With no PROVIDER, the provider of the selected model is used.
+
+
+### Arguments
+
+| Argument | Description |
+| --- | --- |
+| `PROVIDER` | the provider to refresh |
+
+### Options
+
+| Option | Description |
+| --- | --- |
 | `--output FORMAT` | write the result as markdown, json, or yaml; see `help output` |
 | `-h`, `--help` | show this help |
 
@@ -6664,7 +6695,7 @@ Name the file of the recording, or say that there is none.
 
 inspect or change the model catalogue of the branch
 
-**Usage:** `/catalog {delete|edit|export|get|import|list|reset|schema|set|show|sync|tools|update|validate} ...`
+**Usage:** `/catalog {delete|edit|export|get|import|list|refresh|reset|schema|set|show|sync|tools|update|validate} ...`
 
 The catalogue lists the providers, their endpoints, and the models
 they offer. Each branch owns its catalogue. A path is slash-separated;
@@ -6684,6 +6715,7 @@ provider gives it. A '/' in a name is written `~1` and a '~' `~0`:
 | `get` | write the value at a path |
 | `import` | store a catalogue file |
 | `list` | list the models or the providers |
+| `refresh` | refresh a provider from its model list |
 | `reset` | return to the embedded catalogue |
 | `schema` | write the catalogue schema |
 | `set` | set the value at a path |
@@ -6954,6 +6986,35 @@ names. A session runs it in the work pane.
 | --- | --- |
 | `--curated` | keep only the curated models |
 | `--provider NAME` | update only this provider |
+| `-h`, `--help` | show this help |
+
+## /catalog refresh
+
+refresh a provider from its model list
+
+**Usage:** `/catalog refresh [PROVIDER]`
+
+Fetch PROVIDER's `models_url` list and replace that provider's
+offerings with the chat models it lists. The provider API key is
+sent only when the catalogue says the list needs one (`models_key`),
+and only to an address under the provider root. No conversation
+identity is sent. A list that only names models keeps the price and
+description of each offering, and leaves out a model that the
+catalogue does not know (`--output json` names those, and the removed
+ones). A failed fetch or validation leaves the catalogue unchanged.
+With no PROVIDER, the provider of the selected model is used.
+
+
+### Arguments
+
+| Argument | Description |
+| --- | --- |
+| `PROVIDER` | the provider to refresh |
+
+### Options
+
+| Option | Description |
+| --- | --- |
 | `-h`, `--help` | show this help |
 
 ## /schema

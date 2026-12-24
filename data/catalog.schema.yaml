@@ -177,6 +177,22 @@ $defs:
         description: Endpoint that reports the included usage meters of this provider's subscription, when it has one. It is called with the provider API key and no conversation identity.
         type: string
         format: uri
+      models_url:
+        description: Endpoint that lists this provider's models, for `catalog refresh`.
+        type: string
+        format: uri
+      models_format:
+        description: The format of the list at models_url. `opencode` when absent.
+        type: string
+        enum:
+        - opencode
+        - openrouter
+        - openai
+        - anthropic
+        - google
+      models_key:
+        description: The list at models_url needs the provider API key. The key is sent only to a models_url under root_url.
+        type: boolean
       usage_provider:
         description: The provider whose usage command reports the subscription for the models of this one, which is billed by key.
         type: string

@@ -1946,6 +1946,9 @@ providers:
 - name: anthropic
   root_url: https://api.anthropic.com
   usage_provider: claude-code
+  models_url: https://api.anthropic.com/v1/models?limit=1000
+  models_format: anthropic
+  models_key: true
   endpoints:
   - protocol: messages
     endpoint: /v1/messages
@@ -2108,6 +2111,9 @@ providers:
     - claude-opus-5-6
 - name: deepseek
   root_url: https://api.deepseek.com
+  models_url: https://api.deepseek.com/models
+  models_format: openai
+  models_key: true
   endpoints:
   - protocol: chat_completions
     endpoint: /chat/completions
@@ -2230,6 +2236,9 @@ providers:
     - deepseek-v4-pro
 - name: fireworks
   root_url: https://api.fireworks.ai/inference/v1
+  models_url: https://api.fireworks.ai/inference/v1/models
+  models_format: openai
+  models_key: true
   endpoints:
   - protocol: chat_completions
     endpoint: /chat/completions
@@ -2787,6 +2796,9 @@ providers:
     - accounts/fireworks/routers/kimi-k3-fast
 - name: google
   root_url: https://generativelanguage.googleapis.com
+  models_url: https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000
+  models_format: google
+  models_key: true
   endpoints:
   - protocol: generate_content
     endpoint: /v1beta/models/{model}:generateContent
@@ -3151,6 +3163,9 @@ providers:
     - gemini-4-carbon
 - name: meta
   root_url: https://api.meta.ai/v1
+  models_url: https://api.meta.ai/v1/models
+  models_format: openai
+  models_key: true
   endpoints:
   - protocol: chat_completions
     endpoint: /chat/completions
@@ -3293,6 +3308,8 @@ providers:
     - muse-wonder-1.0
 - name: nvidia
   root_url: https://integrate.api.nvidia.com/v1
+  models_url: https://integrate.api.nvidia.com/v1/models
+  models_format: openai
   endpoints:
   - protocol: chat_completions
     endpoint: /chat/completions
@@ -3372,6 +3389,9 @@ providers:
     - z-ai/glm-5.3-flash
 - name: openai
   root_url: https://api.openai.com
+  models_url: https://api.openai.com/v1/models
+  models_format: openai
+  models_key: true
   endpoints:
   - protocol: responses
     endpoint: /v1/responses
@@ -3641,6 +3661,8 @@ providers:
     - gpt-5.4-mini
 - name: opencode
   root_url: https://opencode.ai/zen/v1
+  models_url: https://opencode.ai/zen/v1/models
+  models_format: opencode
   endpoints:
   - protocol: chat_completions
     endpoint: /chat/completions
@@ -4218,6 +4240,7 @@ providers:
   root_url: https://opencode.ai/inference/go
   access_policy: opencode-go
   usage_url: https://opencode.ai/inference/go/v1/usage
+  models_url: https://opencode.ai/inference/go/v1/models
   endpoints:
   - protocol: chat_completions
     endpoint: /openai/v1/chat/completions
@@ -4313,6 +4336,8 @@ providers:
         cache_read: 0.015
 - name: openrouter
   root_url: https://openrouter.ai
+  models_url: https://openrouter.ai/api/v1/models?output_modalities=all
+  models_format: openrouter
   endpoints:
   - protocol: chat_completions
     endpoint: /api/v1/chat/completions

@@ -3235,6 +3235,33 @@ commands:
               x-fyai-meta: PROVIDER
               x-fyai-complete: provider
 
+      - command: refresh
+        title: refresh a provider from its model list
+        description: |
+          Fetch PROVIDER's `models_url` list and replace that provider's
+          offerings with the chat models it lists. The provider API key is
+          sent only when the catalogue says the list needs one (`models_key`),
+          and only to an address under the provider root. No conversation
+          identity is sent. A list that only names models keeps the price and
+          description of each offering, and leaves out a model that the
+          catalogue does not know (`--output json` names those, and the removed
+          ones). A failed fetch or validation leaves the catalogue unchanged.
+          With no PROVIDER, the provider of the selected model is used.
+        handler: catalog_refresh
+        mode: async
+        arguments:
+          type: object
+          additionalProperties: false
+          properties:
+            provider:
+              type: string
+              description: the provider to refresh
+              x-fyai-positional: 0
+              x-fyai-meta: PROVIDER
+              x-fyai-complete: provider
+        render:
+          message: "catalog: refreshed {provider} ({models} models, {added} new, {removed} removed, {skipped} unknown)"
+
   - command: schema
     title: export the schemas that fyai supports
     description: |

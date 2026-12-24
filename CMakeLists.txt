@@ -705,6 +705,13 @@ set(FYAI_SOURCES
     src/tools/fyai_shell_capture.c
     src/front/fyai_editor.c
     src/provider/fyai_catalog.c
+    src/provider/fyai_catalog_refresh.c
+    src/provider/fyai_model_list.c
+    src/provider/fyai_model_list_anthropic.c
+    src/provider/fyai_model_list_google.c
+    src/provider/fyai_model_list_openai.c
+    src/provider/fyai_model_list_opencode.c
+    src/provider/fyai_model_list_openrouter.c
     src/provider/fyai_access.c
     src/provider/fyai_provider_error.c
     src/core/fyai_cost.c
