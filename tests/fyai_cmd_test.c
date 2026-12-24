@@ -20,6 +20,7 @@
 #include "fyai_config.h"
 
 #include "fyai_test.h"
+#include "fyai_test_catalog.h"
 #include "fyai_test_registry.h"
 #include "fyai_test_diag.h"
 
@@ -806,20 +807,26 @@ int cmd_complete_catalog(void)
  */
 int cmd_complete_program_models(void)
 {
+	char name[128], line[192], want[160];
 	struct cands c;
 	unsigned int d;
+
+	fyai_test_catalog_model("anthropic", name, sizeof(name));
+	snprintf(want, sizeof(want), "claude-code/%s\n", name);
 
 	d = complete(FYAI_CMD_CLI, "model claude-c", &c);
 	FYAI_TCHECK(!strcmp(c.buf, "claude-code/\n"));
 	FYAI_TCHECK(d & FYAI_CMD_COMPLETE_NOSPACE);
 	complete(FYAI_CMD_CLI, "model claude-code/", &c);
 	FYAI_TCHECK(strstr(c.buf, "claude-code/default\n") &&
-		    strstr(c.buf, "claude-code/claude-sonnet-5.5\n") &&
-		    strstr(c.buf, "claude-code/claude-opus-5.5\n"));
-	complete(FYAI_CMD_CLI, "model claude-code/claude-ha", &c);
-	FYAI_TCHECK(!strcmp(c.buf, "claude-code/claude-haiku-5.5\n"));
-	complete(FYAI_CMD_SESSION, "model claude-code/claude-so", &c);
-	FYAI_TCHECK(!strcmp(c.buf, "claude-code/claude-sonnet-5.5\n"));
+		    strstr(c.buf, want));
+	/* Part of the name completes to it, on each surface. */
+	snprintf(line, sizeof(line), "model claude-code/%.*s",
+		 (int)strlen(name) - 1, name);
+	complete(FYAI_CMD_CLI, line, &c);
+	FYAI_TCHECK(strstr(c.buf, want));
+	complete(FYAI_CMD_SESSION, line, &c);
+	FYAI_TCHECK(strstr(c.buf, want));
 	return 0;
 }
 

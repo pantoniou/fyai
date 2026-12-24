@@ -306,6 +306,13 @@ fyai_test_setup_bare() {
 
 # Create the sandbox: scratch dir, redirected HOME/XDG_*, scrubbed provider
 # env, and a local .fyai so the arena walk-up lands here.
+# catalog_pick PROVIDER [OPTION...]: "NAME ID" for each matching model of the
+# catalogue, so that a case names no model. See tests/catalog_pick.py.
+catalog_pick() {
+	"$FYAI_BIN" catalog export --output json </dev/null |
+		"$PYTHON" -I "$TESTS_DIR/catalog_pick.py" "$@"
+}
+
 fyai_test_setup() {
 	fyai_test_setup_bare
 

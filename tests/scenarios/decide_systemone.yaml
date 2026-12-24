@@ -95,7 +95,6 @@ steps:
   # G7, H8: a decision model of the catalogue, served by OpenRouter.
   - match: {path: /v1/systemone, body_contains: G7}
     response:
-      model: typesafe/jev-1.14
       answers:
         decision: {type: choice, choice: other, probabilities: {billing: 0.3, other: 0.7}}
   - match: {path: /v1/systemone, body_contains: H8}

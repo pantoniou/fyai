@@ -5,13 +5,15 @@ set -eu
 . "$(dirname "$0")/../harness.sh"
 
 fyai_test_setup
+picked=$(catalog_pick anthropic --renamed) || fail "no model to test with"
+read -r model _ <<<"$picked"
 
-run_fyai tool settings '{"document":"catalog","action":"search","query":"opus"}'
+run_fyai tool settings '{"document":"catalog","action":"search","query":"'"$model"'"}'
 assert_status 0
-assert_stdout_contains '"models/claude-opus-5.5"'
+assert_stdout_contains "\"models/$model\""
 assert_stdout_contains '"anthropic"'
 
-run_fyai tool settings '{"document":"catalog","action":"get","path":"models/claude-opus-5.5"}'
+run_fyai tool settings '{"document":"catalog","action":"get","path":"models/'"$model"'"}'
 assert_status 0
 assert_stdout_contains '"context_window"'
 

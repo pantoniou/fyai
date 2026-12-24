@@ -8,6 +8,8 @@ set -eu
 . "$(dirname "$0")/../harness.sh"
 
 fyai_test_setup
+picked=$(catalog_pick anthropic --renamed) || fail "no model to test with"
+read -r model wire <<<"$picked"
 unset OPENAI_API_KEY
 export FYAI_AUTH_STORAGE=file
 store="$XDG_STATE_HOME/fyai"
@@ -59,7 +61,7 @@ if [ "${FYAI_TEST_TRANSPORT:-}" != level-b ]; then
 	assert_status 0
 	ANTHROPIC_API_KEY=test https_proxy=http://127.0.0.1:1 no_proxy= NO_PROXY= \
 		run_nokey --set retry/max_attempts=1 \
-		-m anthropic/claude-sonnet-5.5 decide t --input '"hello"'
+		-m "anthropic/$model" decide t --input '"hello"'
 	cat "$TEST_DIR/stdout" "$TEST_DIR/stderr" > "$TEST_DIR/switch"
 	grep -q '127.0.0.1\|connect' "$TEST_DIR/switch" ||
 		fail "the switched model did not send a request"
@@ -84,14 +86,14 @@ PTY
 # A provider with an API key can be selected in the same kind of session.
 ANTHROPIC_API_KEY=test pty_run "$TEST_DIR/pty.out" "$FYAI_BIN" \
 	--set display/markdown=true --set auth=auto -m gpt-5.4-mini -i \
-	<<'PTY' || fail "provider switch"
+	<<PTY || fail "provider switch"
 cols: 100
 rows: 28
 exit: {status: 0}
 steps:
   - wait-screen: "openai (no credentials)"
-  - type: "/model anthropic/claude-sonnet-5.5"
-  - wait-screen: "claude-sonnet-5-5 · anthropic"
+  - type: "/model anthropic/$model"
+  - wait-screen: "$wire · anthropic"
   - type: "/exit"
 PTY
 

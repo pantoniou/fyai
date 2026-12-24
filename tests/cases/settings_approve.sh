@@ -7,6 +7,8 @@ set -eu
 . "$(dirname "$0")/../harness.sh"
 
 fyai_test_setup
+picked=$(catalog_pick anthropic --renamed) || fail "no model to test with"
+read -r model _ <<<"$picked"
 run_fyai tool settings '{"action":"change","changes":[{"path":"temperature","value":0.5}],"explanation":"Warmer."}'
 assert_status 0
 assert_stdout_contains '"id": "p1"'
@@ -49,7 +51,7 @@ run_fyai config proposals --output json
 assert_stdout_contains '"approved"'
 
 # A catalogue proposal uses the same session review and approval path.
-run_fyai tool settings '{"document":"catalog","action":"change","source":"https://example.test/model","changes":[{"path":"models/claude-opus-5.5/context_window","value":123456}],"explanation":"Correct the context window."}'
+run_fyai tool settings '{"document":"catalog","action":"change","source":"https://example.test/model","changes":[{"path":"models/'"$model"'/context_window","value":123456}],"explanation":"Correct the context window."}'
 assert_status 0
 assert_stdout_contains '"id": "p2"'
 mock_start settings_approve.json
@@ -79,7 +81,7 @@ if [ "$driver" -ne 0 ]; then
 fi
 assert_request 0 'any("[config \x27p2\x27 approved]" in str(m.get("content")) for m in r["body"]["messages"])'
 mock_stop 1
-run_fyai catalog get models/claude-opus-5.5/context_window
+run_fyai catalog get models/$model/context_window
 assert_stdout_contains '123456'
 
 pass

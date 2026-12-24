@@ -23,6 +23,7 @@
 #include "utils.h"
 
 #include "fyai_test.h"
+#include "fyai_test_catalog.h"
 #include "fyai_test_registry.h"
 #include "fyai_test_diag.h"
 
@@ -374,6 +375,7 @@ static bool rows_have(fy_generic rows, const char *key, const char *value)
 int settings_catalog(void)
 {
 	const struct fyai_tool_def *def = fyai_tool_find("settings");
+	char name[128], query[256], path[160];
 	fy_generic r, row, v;
 	char *text;
 	bool ok;
@@ -381,10 +383,13 @@ int settings_catalog(void)
 	if (settings_setup())
 		return 1;
 
-	r = run("{document: catalog, action: search, query: opus}", &ok);
+	fyai_test_catalog_model("anthropic", name, sizeof(name));
+	snprintf(query, sizeof(query),
+		 "{document: catalog, action: search, query: '%s'}", name);
+	snprintf(path, sizeof(path), "models/%s", name);
+	r = run(query, &ok);
 	FYAI_TCHECK(ok && fy_get(r, "found", 0LL) >= 1);
-	FYAI_TCHECK(rows_have(fy_get(r, "models", fy_invalid), "path",
-			      "models/claude-opus-5.5"));
+	FYAI_TCHECK(rows_have(fy_get(r, "models", fy_invalid), "path", path));
 	row = fy_get_at(fy_get(r, "models", fy_invalid), 0, fy_invalid);
 	FYAI_TCHECK(fy_len(fy_get(row, "providers", fy_seq_empty)) >= 1);
 

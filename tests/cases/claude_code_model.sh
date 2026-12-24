@@ -47,13 +47,15 @@ assert_status 0
 cli_model opus
 
 # A catalogue name of the provider of its models.
-run_fyai model claude-code/claude-sonnet-5.5
+picked=$(catalog_pick anthropic --renamed) || fail "no model to test with"
+read -r model wire <<<"$picked"
+run_fyai model claude-code/$model
 assert_status 0
-assert_stdout_contains "model: claude-sonnet-5-5 (provider claude-code"
-stored model "'claude-code/claude-sonnet-5-5'"
+assert_stdout_contains "model: $wire (provider claude-code"
+stored model "'claude-code/$wire'"
 run_fyai "hello"
 assert_status 0
-cli_model claude-sonnet-5-5
+cli_model "$wire"
 
 run_fyai model openai/gpt-5.4-mini
 assert_status 0
