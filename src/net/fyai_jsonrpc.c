@@ -87,9 +87,15 @@ struct jsonrpc_conn {
 	 * @tx at once. The builder has a tag of its own, so a reset gives its
 	 * memory back. */
 	struct fy_generic_builder *frame_gb;
-	/* Parses each line that a raw frame handler gets. A handler keeps no
-	 * borrowed value, so each line resets it. */
+	/* Parses each line. A response and the line of a raw frame handler are
+	 * not kept, so each line resets it. */
 	struct fy_generic_builder *rx_gb;
+	/* Builds a frame that is encoded or carried at once. A send can enter
+	 * another one, so only the outer use resets it. */
+	struct fy_generic_builder *scratch_gb;
+	unsigned int scratch_depth;
+	/* Holds the responses of the batch in hand. */
+	struct fy_generic_builder *batch_gb;
 	/* Image mode: each frame is a length and the image of a generic. The
 	 * image of the frame in hand stays until the next one arrives. */
 	bool image;
@@ -286,6 +292,8 @@ struct jsonrpc_request {
 	struct fyai_event_source *timer_src;
 	struct jsonrpc_request *next;
 
+	/* Owns @result and @error_data. */
+	struct fy_generic_builder *gb;
 	fy_generic result;
 	long status;
 	CURLcode code;
@@ -323,20 +331,80 @@ struct jsonrpc_request {
 static void jsonrpc_request_free(struct jsonrpc_request *req);
 static void jsonrpc_conn_unlink(struct jsonrpc_request *req);
 
+/* Reset the builder at @gbp, or create it. */
+static struct fy_generic_builder *
+jsonrpc_builder_renew(struct fy_generic_builder **gbp)
+{
+	if (!*gbp)
+		*gbp = fy_generic_builder_create(NULL);
+	else
+		fy_generic_builder_reset(*gbp);
+	return *gbp;
+}
+
+/* Take the scratch builder; jsonrpc_scratch_put() ends the use. */
+static struct fy_generic_builder *jsonrpc_scratch_get(struct jsonrpc_conn *conn)
+{
+	struct fy_generic_builder *gb;
+
+	gb = conn->scratch_depth ? conn->scratch_gb :
+				   jsonrpc_builder_renew(&conn->scratch_gb);
+	if (gb)
+		conn->scratch_depth++;
+	return gb;
+}
+
+static void jsonrpc_scratch_put(struct jsonrpc_conn *conn)
+{
+	conn->scratch_depth--;
+}
+
+/* The builder of what @req owns: it lasts as long as the request. */
+static struct fy_generic_builder *jsonrpc_req_gb(struct jsonrpc_request *req)
+{
+	if (!req->gb)
+		req->gb = fy_generic_builder_create(NULL);
+	return req->gb;
+}
+
+/*
+ * The builder of what the peer sends and a handler may keep: a request or a
+ * notification. It lasts to the end of the turn.
+ */
+static struct fy_generic_builder *jsonrpc_peer_gb(struct jsonrpc_conn *conn)
+{
+	return fyai_ctx_transient_gb(jsonrpc_conn_ctx(conn));
+}
+
+/*
+ * The owner of a connection builds its answers in the builder of the turn,
+ * also outside a turn. Make it before a send and before a completion.
+ */
+static void jsonrpc_turn_hold(struct jsonrpc_conn *conn)
+{
+	(void)jsonrpc_peer_gb(conn);
+}
+
+/* Copy @v into the builder of @req. */
+static fy_generic jsonrpc_req_keep(struct jsonrpc_request *req, fy_generic v)
+{
+	struct fy_generic_builder *gb;
+
+	if (fy_is_invalid(v))
+		return fy_invalid;
+	gb = jsonrpc_req_gb(req);
+	return gb ? fy_gb_internalize(gb, v) : fy_invalid;
+}
+
 /* Keep the code and data of a JSON-RPC @error for the owner of @req. */
 static void jsonrpc_req_note_error(struct jsonrpc_request *req,
 				   fy_generic error)
 {
-	struct fy_generic_builder *gb;
-	fy_generic data;
-
 	if (!fy_is_mapping(error))
 		return;
 	req->error_code = fy_get(error, "code", 0LL);
-	data = fy_get(error, "data", fy_invalid);
-	gb = fyai_ctx_transient_gb(jsonrpc_conn_ctx(req->conn));
-	req->error_data = gb && fy_is_valid(data) ?
-		fy_gb_internalize(gb, data) : fy_invalid;
+	req->error_data = jsonrpc_req_keep(req, fy_get(error, "data",
+						       fy_invalid));
 }
 
 /*
@@ -408,6 +476,16 @@ static void jsonrpc_finish(struct jsonrpc_request *req, bool ok,
 
 	if (jsonrpc_req_final(req->state))
 		return;
+	if (fy_is_valid(result)) {
+		result = jsonrpc_req_keep(req, result);
+		if (fy_is_invalid(result)) {
+			fyai_error(jsonrpc_conn_ctx(req->conn),
+				   "%s %s could not keep its result",
+				   req->conn->name, req->method);
+			ok = false;
+		}
+	}
+	jsonrpc_turn_hold(req->conn);
 	/* Remove the request before another frame can use its ID. */
 	jsonrpc_conn_unlink(req);
 	jsonrpc_stdio_sources_drop(req);
@@ -507,7 +585,8 @@ static int jsonrpc_conn_reply(struct jsonrpc_conn *conn, fy_generic id,
 	fy_generic frame;
 	const char *body;
 
-	gb = fyai_ctx_transient_gb(jsonrpc_conn_ctx(conn));
+	jsonrpc_turn_hold(conn);
+	gb = jsonrpc_scratch_get(conn);
 	if (!gb)
 		goto err;
 	if (fy_is_valid(error))
@@ -518,30 +597,47 @@ static int jsonrpc_conn_reply(struct jsonrpc_conn *conn, fy_generic id,
 				   "result", fy_is_valid(result) ?
 					     result : fy_null);
 	if (conn->batch_active) {
-		conn->batch_responses = fy_append(gb, conn->batch_responses, frame);
+		conn->batch_responses = fy_append(conn->batch_gb,
+						  conn->batch_responses, frame);
 		if (fy_is_invalid(conn->batch_responses))
-			goto err;
-		return 0;
-	}
-	if (conn->transport == JSONRPC_TUNNEL) {
+			goto err_put;
+	} else if (conn->transport == JSONRPC_TUNNEL) {
 		if (conn->tunnel_send(conn->tunnel_userdata, frame))
-			goto err;
-		return 0;
-	}
-	/* An HTTP server takes the answer as a POST of its own. */
-	if (conn->transport == JSONRPC_HTTP) {
+			goto err_put;
+	} else if (conn->transport == JSONRPC_HTTP) {
+		/* An HTTP server takes the answer as a POST of its own. */
 		if (jsonrpc_http_post(conn, frame))
-			goto err;
-		return 0;
+			goto err_put;
+	} else {
+		body = emit_json_string(gb, frame);
+		if (!body || jsonrpc_conn_send(conn, body))
+			goto err_put;
 	}
-	body = emit_json_string(gb, frame);
-	if (!body || jsonrpc_conn_send(conn, body))
-		goto err;
+	jsonrpc_scratch_put(conn);
 	return 0;
+err_put:
+	jsonrpc_scratch_put(conn);
 err:
 	fyai_error(jsonrpc_conn_ctx(conn), "%s could not send JSON-RPC response", conn->name);
 	conn->protocol_failed = true;
 	return -1;
+}
+
+/* Answer the request @id with an error of the protocol. */
+static int jsonrpc_conn_refuse(struct jsonrpc_conn *conn, fy_generic id,
+			       long long code, const char *message)
+{
+	struct fy_generic_builder *gb;
+	int rc;
+
+	gb = jsonrpc_scratch_get(conn);
+	rc = jsonrpc_conn_reply(conn, id, fy_invalid,
+				gb ? fy_mapping(gb, "code", code,
+						"message", message) :
+				     fy_invalid);
+	if (gb)
+		jsonrpc_scratch_put(conn);
+	return rc;
 }
 
 /*
@@ -592,11 +688,8 @@ static void jsonrpc_conn_frame(struct jsonrpc_conn *conn, fy_generic doc)
 		if (!conn->serve) {
 			/* Reject a request when no handler is available. */
 			if (fy_is_valid(id))
-				jsonrpc_conn_reply(conn, id, fy_invalid,
-					fy_mapping(
-					    fyai_ctx_transient_gb(ctx),
-					    "code", -32601LL,
-					    "message", "method not found"));
+				jsonrpc_conn_refuse(conn, id, -32601LL,
+						    "method not found");
 			return;
 		}
 		if (!fy_is_valid(id) && jsonrpc_stream_route(conn, doc))
@@ -652,26 +745,41 @@ static void jsonrpc_conn_line(struct jsonrpc_conn *conn, const char *line)
 			   conn->name, line);
 		return;
 	}
-	if (conn->frame) {
-		if (!conn->rx_gb)
-			conn->rx_gb = fy_generic_builder_create(NULL);
-		else
-			fy_generic_builder_reset(conn->rx_gb);
-		gb = conn->rx_gb;
-	} else {
-		gb = fyai_ctx_transient_gb(jsonrpc_conn_ctx(conn));
-	}
+	gb = jsonrpc_builder_renew(&conn->rx_gb);
 	if (!gb) {
-		fyai_error(jsonrpc_conn_ctx(conn), "%s could not acquire transient storage",
+		fyai_error(jsonrpc_conn_ctx(conn), "%s could not acquire parse storage",
 			   conn->name);
 		return;
 	}
 	doc = parse_json_string(gb, line);
+	/*
+	 * A handler may keep what a request or a notification holds, and may
+	 * run the loop, which reads the next line. Such a line goes to the
+	 * builder of the turn.
+	 */
+	if (!conn->frame && (fy_is_sequence(doc) ||
+	    (fy_is_mapping(doc) &&
+	     fy_is_valid(fy_get(doc, "method", fy_invalid))))) {
+		gb = jsonrpc_peer_gb(conn);
+		if (!gb) {
+			fyai_error(jsonrpc_conn_ctx(conn),
+				   "%s could not acquire transient storage",
+				   conn->name);
+			return;
+		}
+		doc = fy_gb_internalize(gb, doc);
+	}
 	if (conn->accept_batches && fy_is_sequence(doc)) {
 		if (fy_empty(doc)) {
-			jsonrpc_conn_reply(conn, fy_null, fy_invalid,
-				fy_mapping(gb, "code", -32600LL,
-					   "message", "invalid request"));
+			jsonrpc_conn_refuse(conn, fy_null, -32600LL,
+					    "invalid request");
+			return;
+		}
+		if (!jsonrpc_builder_renew(&conn->batch_gb)) {
+			fyai_error(jsonrpc_conn_ctx(conn),
+				   "%s could not hold a JSON-RPC batch",
+				   conn->name);
+			conn->protocol_failed = true;
 			return;
 		}
 		conn->batch_active = true;
@@ -685,9 +793,8 @@ static void jsonrpc_conn_line(struct jsonrpc_conn *conn, const char *line)
 			    !fy_is_string(method) ||
 			    (fy_is_valid(id) && !fy_is_string(id) &&
 			     !fy_generic_is_int(id))) {
-				if (jsonrpc_conn_reply(conn, fy_null, fy_invalid,
-					fy_mapping(gb, "code", -32600LL,
-						   "message", "invalid request")))
+				if (jsonrpc_conn_refuse(conn, fy_null, -32600LL,
+							"invalid request"))
 					break;
 				continue;
 			}
@@ -698,7 +805,8 @@ static void jsonrpc_conn_line(struct jsonrpc_conn *conn, const char *line)
 		conn->batch_active = false;
 		if (!conn->protocol_failed &&
 		    !fy_empty(conn->batch_responses)) {
-			body = emit_json_string(gb, conn->batch_responses);
+			body = emit_json_string(conn->batch_gb,
+						conn->batch_responses);
 			if (!body || jsonrpc_conn_send(conn, body)) {
 				fyai_error(jsonrpc_conn_ctx(conn),
 					   "%s could not send JSON-RPC batch",
@@ -1235,17 +1343,6 @@ static int jsonrpc_stdio_submit(struct jsonrpc_request *req, fy_generic params)
 	el = fyai_ctx_loop(ctx);
 	fyai_error_check(ctx, el, err_out,
 			 "could not acquire the application event loop");
-	gb = fyai_ctx_transient_gb(ctx);
-	fyai_error_check(ctx, gb, err_out,
-			 "could not acquire transient storage");
-	rpc = fy_mapping(gb, "jsonrpc", "2.0",
-			 "method", req->method, "params", params);
-	if (!req->notification)
-		rpc = fy_assoc(gb, rpc, "id", req->id);
-	body = emit_request_body(gb, rpc);
-	fyai_error_check(ctx, body, err_out,
-			 "could not encode JSON-RPC stdio request");
-
 	flags = fcntl(conn->stdin_fd, F_GETFL);
 	fyai_error_check(ctx, flags >= 0, err_out,
 			 "could not inspect stdin: %s", strerror(errno));
@@ -1253,6 +1350,17 @@ static int jsonrpc_stdio_submit(struct jsonrpc_request *req, fy_generic params)
 	fyai_error_check(ctx, !rc, err_out,
 			 "could not make stdin non-blocking: %s",
 			 strerror(errno));
+
+	gb = jsonrpc_scratch_get(conn);
+	fyai_error_check(ctx, gb, err_out,
+			 "could not acquire encode storage");
+	rpc = fy_mapping(gb, "jsonrpc", "2.0",
+			 "method", req->method, "params", params);
+	if (!req->notification)
+		rpc = fy_assoc(gb, rpc, "id", req->id);
+	body = emit_request_body(gb, rpc);
+	fyai_error_check(ctx, body, err_put,
+			 "could not encode JSON-RPC stdio request");
 
 	/* Register the request before the peer can reply. */
 	if (req->notification) {
@@ -1266,6 +1374,7 @@ static int jsonrpc_stdio_submit(struct jsonrpc_request *req, fy_generic params)
 	}
 
 	rc = jsonrpc_conn_send(conn, body);
+	jsonrpc_scratch_put(conn);
 	fyai_error_check(ctx, !rc, err_dequeue, "could not queue the request");
 	if (req->notification)
 		return 0;
@@ -1286,6 +1395,9 @@ err_dequeue:
 	jsonrpc_list_remove(&conn->pending, req);
 	jsonrpc_list_remove(&conn->flush_wait, req);
 	jsonrpc_req_to(req, JSONRPC_REQ_NEW);
+	goto err_out;
+err_put:
+	jsonrpc_scratch_put(conn);
 err_out:
 	jsonrpc_stdio_sources_drop(req);
 	return -1;
@@ -1459,14 +1571,16 @@ static bool jsonrpc_http_is_sse(struct jsonrpc_request *req, const char *body)
  * message with the id of the request is the answer.
  */
 static fy_generic jsonrpc_http_sse_answer(struct jsonrpc_request *req,
-					  struct fy_generic_builder *gb,
 					  const char *body)
 {
 	struct jsonrpc_conn *conn = req->conn;
+	struct fy_generic_builder *gb = jsonrpc_peer_gb(conn);
 	struct jsonrpc_sse s = {0};
 	struct jsonrpc_sse_collect c = { .gb = gb, .docs = fy_seq_empty };
 	fy_generic doc, answer = fy_invalid;
 
+	if (!gb)
+		return fy_invalid;
 	jsonrpc_sse_feed(&s, body, strlen(body), jsonrpc_sse_collect_one, &c);
 	/* An answer that ends without its empty line still ends its event. */
 	jsonrpc_sse_feed(&s, "\n\n", 2, jsonrpc_sse_collect_one, &c);
@@ -1490,12 +1604,10 @@ static fy_generic jsonrpc_http_sse_answer(struct jsonrpc_request *req,
 }
 
 /*
- * Parse one message of an event stream. A message that is used only during
- * the call that serves it (progress, a log line, or a message that goes to a
- * stream owner) is parsed in a builder of the connection that is reset for
- * each message, so that a long stream does not grow the transient builder,
- * which lives as long as the exchange. Any other message may be kept by its
- * handler (an event), so it goes to the transient builder.
+ * Parse one message of an event stream, in a builder of the connection that is
+ * reset for each message, so that a long stream does not grow the transient
+ * builder, which lives as long as the exchange. A request or a notification
+ * that its handler may keep (an event) goes to the transient builder.
  */
 static fy_generic jsonrpc_sse_parse(struct jsonrpc_conn *conn, const char *json,
 				    bool owned)
@@ -1504,23 +1616,19 @@ static fy_generic jsonrpc_sse_parse(struct jsonrpc_conn *conn, const char *json,
 	fy_generic doc, method;
 	const char *name;
 
-	if (!conn->rx_gb)
-		conn->rx_gb = fy_generic_builder_create(NULL);
-	else
-		fy_generic_builder_reset(conn->rx_gb);
-	doc = conn->rx_gb ? parse_json_string(conn->rx_gb, json) : fy_invalid;
-	if (!fy_is_mapping(doc))
-		goto keep;
-	if (owned)
+	gb = jsonrpc_builder_renew(&conn->rx_gb);
+	doc = gb ? parse_json_string(gb, json) : fy_invalid;
+	if (!fy_is_mapping(doc) || owned)
 		return doc;
 	method = fy_get(doc, "method", fy_invalid);
-	name = fy_is_valid(method) ? fy_castp(&method, "") : "";
+	if (fy_is_invalid(method))
+		return doc;
+	name = fy_castp(&method, "");
 	if (!strcmp(name, "notifications/progress") ||
 	    !strcmp(name, "notifications/message"))
 		return doc;
-keep:
-	gb = fyai_ctx_transient_gb(jsonrpc_conn_ctx(conn));
-	return gb ? parse_json_string(gb, json) : fy_invalid;
+	gb = jsonrpc_peer_gb(conn);
+	return gb ? fy_gb_internalize(gb, doc) : fy_invalid;
 }
 
 static void jsonrpc_sse_serve(void *userdata);
@@ -1539,7 +1647,7 @@ static fy_generic jsonrpc_http_result(struct jsonrpc_request *req)
 	if (req->code == CURLE_OK && !req->notification &&
 	    (req->status < 200 || req->status >= 300) && req->response.data) {
 		/* An error status may carry a JSON-RPC error body. */
-		gb = fyai_ctx_transient_gb(ctx);
+		gb = jsonrpc_builder_renew(&req->conn->rx_gb);
 		doc = gb ? parse_json_string(gb, req->response.data) : fy_invalid;
 		if (fy_is_mapping(doc))
 			jsonrpc_req_note_error(req, fy_get(doc, "error",
@@ -1549,9 +1657,9 @@ static fy_generic jsonrpc_http_result(struct jsonrpc_request *req)
 		return fy_invalid;
 	if (req->notification)
 		return fy_null;
-	gb = fyai_ctx_transient_gb(ctx);
+	gb = jsonrpc_req_gb(req);
 	fyai_error_check(ctx, gb, err_out, "%s %s could not acquire "
-			 "transient storage", req->conn->name, req->method);
+			 "answer storage", req->conn->name, req->method);
 	if (req->state == JSONRPC_REQ_STREAMING) {
 		/* Serve what is left, in order, then take the answer. */
 		jsonrpc_sse_serve(req);
@@ -1563,7 +1671,7 @@ static fy_generic jsonrpc_http_result(struct jsonrpc_request *req)
 	} else {
 		json = req->response.data ? req->response.data : "";
 		doc = jsonrpc_http_is_sse(req, json) ?
-			jsonrpc_http_sse_answer(req, gb, json) :
+			jsonrpc_http_sse_answer(req, json) :
 			parse_json_string(gb, json);
 	}
 	if (!fy_is_valid(doc)) {
@@ -1950,13 +2058,14 @@ static int jsonrpc_http_send(struct jsonrpc_request *req, fy_generic rpc)
 	const char *body;
 	int rc;
 
-	gb = fyai_ctx_transient_gb(ctx);
+	gb = jsonrpc_scratch_get(conn);
 	fyai_error_check(ctx, gb, err_out, "%s %s could not acquire "
-			 "transient storage", conn->name, req->method);
+			 "encode storage", conn->name, req->method);
 	body = emit_request_body(gb, rpc);
+	req->body = body ? strdup(body) : NULL;
+	jsonrpc_scratch_put(conn);
 	fyai_error_check(ctx, body, err_out, "%s %s could not encode request",
 			 conn->name, req->method);
-	req->body = strdup(body);
 	fyai_error_check(ctx, req->body, err_out, "out of memory");
 	rc = append_header(&req->headers, "Content-Type: application/json");
 	if (!rc)
@@ -2009,15 +2118,18 @@ static int jsonrpc_http_submit(struct jsonrpc_request *req, fy_generic params)
 	struct fyai_ctx *ctx = jsonrpc_conn_ctx(conn);
 	struct fy_generic_builder *gb;
 	fy_generic rpc;
+	int rc;
 
-	gb = fyai_ctx_transient_gb(ctx);
+	gb = jsonrpc_scratch_get(conn);
 	fyai_error_check(ctx, gb, err_out, "%s %s could not acquire "
-			 "transient storage", conn->name, req->method);
+			 "encode storage", conn->name, req->method);
 	rpc = fy_mapping(gb, "jsonrpc", "2.0",
 			 "method", req->method, "params", params);
 	if (!req->notification)
 		rpc = fy_assoc(gb, rpc, "id", req->id);
-	return jsonrpc_http_send(req, rpc);
+	rc = jsonrpc_http_send(req, rpc);
+	jsonrpc_scratch_put(conn);
+	return rc;
 
 err_out:
 	return -1;
@@ -2459,6 +2571,10 @@ void jsonrpc_conn_destroy(struct jsonrpc_conn *conn)
 	if (conn) {
 		fy_generic_builder_destroy(conn->rx_gb);
 		conn->rx_gb = NULL;
+		fy_generic_builder_destroy(conn->scratch_gb);
+		conn->scratch_gb = NULL;
+		fy_generic_builder_destroy(conn->batch_gb);
+		conn->batch_gb = NULL;
 	}
 	free(conn);
 }
@@ -2500,14 +2616,14 @@ static int jsonrpc_tunnel_submit(struct jsonrpc_request *req, fy_generic params)
 	el = fyai_ctx_loop(ctx);
 	fyai_error_check(ctx, el, err_out,
 			 "could not acquire the application event loop");
-	gb = fyai_ctx_transient_gb(ctx);
+	gb = jsonrpc_scratch_get(conn);
 	fyai_error_check(ctx, gb, err_out,
-			 "could not acquire transient storage");
+			 "could not acquire encode storage");
 	rpc = fy_mapping(gb, "jsonrpc", "2.0",
 			 "method", req->method, "params", params);
 	if (!req->notification)
 		rpc = fy_assoc(gb, rpc, "id", req->id);
-	fyai_error_check(ctx, fy_is_valid(rpc), err_out,
+	fyai_error_check(ctx, fy_is_valid(rpc), err_put,
 			 "could not build the JSON-RPC tunnel request");
 
 	/* Register the request before the peer can reply. */
@@ -2521,6 +2637,7 @@ static int jsonrpc_tunnel_submit(struct jsonrpc_request *req, fy_generic params)
 		conn->pending = req;
 	}
 	rc = conn->tunnel_send(conn->tunnel_userdata, rpc);
+	jsonrpc_scratch_put(conn);
 	fyai_error_check(ctx, !rc, err_dequeue,
 			 "%s could not carry the request", conn->name);
 	/* A notification completes after the submit returns, as on stdio. */
@@ -2538,6 +2655,9 @@ static int jsonrpc_tunnel_submit(struct jsonrpc_request *req, fy_generic params)
 err_dequeue:
 	jsonrpc_conn_unlink(req);
 	jsonrpc_req_to(req, JSONRPC_REQ_NEW);
+	goto err_out;
+err_put:
+	jsonrpc_scratch_put(conn);
 err_out:
 	return -1;
 }
@@ -2609,6 +2729,7 @@ jsonrpc_submit(struct jsonrpc_conn *conn, const char *method,
 	req->result = fy_invalid;
 	req->code = CURLE_OK;
 	clock_gettime(CLOCK_MONOTONIC, &req->started);
+	jsonrpc_turn_hold(conn);
 
 	rc = conn->transport == JSONRPC_STDIO ?
 		jsonrpc_stdio_submit(req, params) :
@@ -2681,14 +2802,17 @@ void jsonrpc_conn_cancel_post(struct jsonrpc_conn *conn, bool on)
 /* Tell the peer that @req is not wanted any more. */
 static void jsonrpc_notify_cancelled(struct jsonrpc_request *req)
 {
+	struct jsonrpc_conn *conn = req->conn;
 	struct fy_generic_builder *gb;
 
-	gb = fyai_ctx_transient_gb(jsonrpc_conn_ctx(req->conn));
+	gb = jsonrpc_scratch_get(conn);
+	if (!gb)
+		return;
 	/* jsonrpc_notify() records its own failure. */
-	if (gb)
-		(void)jsonrpc_notify(req->conn, "notifications/cancelled",
-			fy_mapping(gb, "requestId", req->id,
-				   "reason", "cancelled by the user"));
+	(void)jsonrpc_notify(conn, "notifications/cancelled",
+			     fy_mapping(gb, "requestId", req->id,
+					"reason", "cancelled by the user"));
+	jsonrpc_scratch_put(conn);
 }
 
 void jsonrpc_request_cancel(struct jsonrpc_request *req)
@@ -2801,6 +2925,7 @@ static void jsonrpc_request_free(struct jsonrpc_request *req)
 	curl_slist_free_all(req->response_headers);
 	free(req->response.data);
 	free(req->body);
+	fy_generic_builder_destroy(req->gb);
 	free(req);
 }
 

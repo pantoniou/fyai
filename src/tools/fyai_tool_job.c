@@ -1511,10 +1511,12 @@ static fy_generic fyai_tool_job_serve(struct jsonrpc_conn *conn,
 static void fyai_tool_job_run_done(struct jsonrpc_request *req, void *userdata)
 {
 	struct fyai_tool_job *job = userdata;
+	fy_generic r;
+	struct fy_generic_builder *gb;
 
 	job->phase = FYAI_JOB_ANSWERED;
 	if (jsonrpc_request_ok(req)) {
-		fy_generic r = jsonrpc_request_result(req);
+		r = jsonrpc_request_result(req);
 
 		job->result = fy_get(r, "result", fy_invalid);
 		fyai_tool_job_verdict_set(job, fy_get(r, "ok", false));
@@ -1525,17 +1527,17 @@ static void fyai_tool_job_run_done(struct jsonrpc_request *req, void *userdata)
 		if (fyai_tool_job_ctx(job)->cfg->sandbox_scope_kind == FYAI_SCOPE_CALL)
 			fyai_orphan_sweep(fyai_tool_job_ctx(job)->scope);
 		/*
-		 * The reply is in the transient builder, which the turn
-		 * releases when it ends. A retained call is collected later,
-		 * so its reply moves to the builder that the job owns.
+		 * The reply goes with its request. A retained call is
+		 * collected later, so its reply moves to the builder that the
+		 * job owns; any other one lasts to the end of the turn.
 		 */
-		if (job->call_gb) {
-			job->result = fy_gb_internalize(job->call_gb,
-							job->result);
-			job->display = fy_gb_internalize(job->call_gb,
-							 job->display);
-			job->diag = fy_gb_internalize(job->call_gb, job->diag);
-		}
+		gb = job->call_gb ? job->call_gb :
+			fyai_ctx_transient_gb(fyai_tool_job_ctx(job));
+		job->result = gb ? fy_gb_internalize(gb, job->result) :
+				   fy_invalid;
+		job->display = gb ? fy_gb_internalize(gb, job->display) :
+				    fy_invalid;
+		job->diag = gb ? fy_gb_internalize(gb, job->diag) : fy_invalid;
 		if (fy_is_string(job->display))
 			fyai_patch_display_record(fyai_tool_job_ctx(job), job->call,
 					fy_castp(&job->display, ""));

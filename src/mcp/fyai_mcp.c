@@ -5727,6 +5727,7 @@ static void mcp_startup_req_done(struct jsonrpc_request *req, void *userdata)
 	const char *response_body;
 	long long ecode = jsonrpc_request_error_code(req);
 	fy_generic edata = jsonrpc_request_error_data(req);
+	struct fy_generic_builder *gb;
 	fy_generic caps, tools;
 
 	if (su->phase == MCP_SU_PROBE && su->timer) {
@@ -5751,6 +5752,10 @@ static void mcp_startup_req_done(struct jsonrpc_request *req, void *userdata)
 				      mcp_startup_phase_name(su->phase),
 				      curl_easy_strerror(code), status);
 	}
+	/* The answer goes with the request: copy what is read after it. */
+	gb = fyai_ctx_transient_gb(fyai_mcp_state_ctx(mc));
+	result = gb ? fy_gb_internalize(gb, result) : fy_invalid;
+	edata = gb ? fy_gb_internalize(gb, edata) : fy_invalid;
 	jsonrpc_request_destroy(req);
 	su->req = NULL;
 
@@ -8212,6 +8217,8 @@ static void fyai_mcp_call_req_done(struct jsonrpc_request *req, void *userdata)
 				      request->method,
 				      mcp_transport_name(request->mcp->transport));
 	}
+	/* The answer goes with the request: copy what is read after it. */
+	result = fy_gb_internalize(mc->transient->gb, result);
 	jsonrpc_request_destroy(req);
 	request->req = NULL;
 
