@@ -1,7 +1,8 @@
 # Software Design Document: components of fyai as libraries
 
-Status: proposal. No code is changed. Section 11 lists the decisions that are
-made and those that are open.
+Status: in progress. Section 11 lists the decisions that are made and those
+that are open. Section 12 says what is done. Sections 2 to 9 describe the code
+before the work started.
 
 Related documents: `doc/context-components.md` (the components of the
 context), `doc/future-cleanups.md` (the split of the TUI from the core),
@@ -1143,6 +1144,7 @@ Made:
 | Where the byte buffer goes | `libfybuf`, a library of its own. The present code is good enough for now; a segmented form can come later (section 3.3). |
 | Buffer types | Two: `struct fybuf`, contiguous with public fields, and `struct fybuf_queue`, used by calls only (section 3.3). |
 | Is there a wrapper project | Yes, `fyaiwrapper` with submodules (section 7.2). |
+| How the work starts | First move the components into `lib/` and make their objects opaque, as libfyaml does. They are not libraries yet (section 12). |
 
 Open:
 
@@ -1153,3 +1155,42 @@ Open:
 | 3 | Rename `x-fyai-` in the command definitions? | Yes, for the keywords of the parser only. |
 | 4 | Do `libfybroker` and `libfyview` become public? | Deferred. Extract them inside fyai first. |
 | 5 | Other names and prefixes | Those of section 3. |
+
+## 12. Progress
+
+The first pass moves each component into `lib/libfyX/` and hides the structures
+of its objects. It does not make a library: there is no CMake project, public
+include directory or export list, and `fyai` and `fyai_test` compile the
+sources. Files and symbols keep their `fyai_` names. This changes the order of
+the common steps of section 9.3: the move comes first, and the project frame
+and the rename come later.
+
+### 12.1 Done
+
+| Component | Content now | Patches | Note |
+| --------- | ----------- | ------- | ---- |
+| `lib/libfydiag` | `libfydiag.h`, `fyai_diag.c` | D1; `fyai_ctx_diag()` and `fyai_cfg_diag()` of P0.5 | `struct fyai_diag` is opaque. `src/core/fyai_diag.h` keeps the context and configuration macros. |
+| `lib/libfybuf` | `fyai_buf.c`, `fyai_buf.h` | move only | The fields stay public (section 3.3). |
+| `lib/libfyschema` | `fyai_schema.c`, `fyai_schema.h` | move only; the `fyai_sink.h` include of P0.11 | It no longer includes `fyai.h`. It has no object to hide. |
+| `lib/libfyutil` | `fyai_path.c` (`fyai_mkdir_p()`), `fyai_utf8.c` | parts of P0.2 and P0.3 | `utils.h` includes `fyai_utf8.h`, so no caller changes. |
+
+`tests/sink-only.sh` and `tests/ctx-accessor.sh` also check `lib/`.
+
+Checked with the normal Linux build and the full suite: 1631 tests, no
+failures, 4 skipped. The ASAN suite is deferred to a later point. Run it before
+phase 1 ends.
+
+### 12.2 Left in the moved components
+
+- **libfydiag:** D2 (process-wide drain settings), D3 (domain string), D4
+  (trace options) and D5 (filter for `adopt`). It still reads `FYAI_TRACE`,
+  `FYAI_TRACE_LEVEL` and `HOME`. It needs `fyai_mkdir_p()` of `libfyutil`
+  until D4 gives that task to the caller.
+- **libfybuf:** B0 to B4.
+- **All four:** the project frame, tests of their own, references, examples
+  and the rename.
+
+### 12.3 Next
+
+The event loop (section 9.4, L1): `struct fyai_loop` becomes opaque. P0.1, the
+edge test, and track W are not started.
