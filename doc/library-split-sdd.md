@@ -1205,6 +1205,10 @@ P0.9 is done: the caller of a view resolves the tmpfs list of the profile
 (`fyai_view_enter()` in `fyai_shell_sandbox.c`) and gives it to
 `fyai_fsview_enter()`.
 
+P0.10 is done, still under `src/sandbox`: the namespace and mount functions
+are `fyai_ns_*` (`fyai_ns.h`), with `fyai_ns_linux.c` and `fyai_ns_none.c`. One
+`_none` file serves macOS and other systems.
+
 ### 12.2 Left in the moved components
 
 - **libfydiag:** D2 (process-wide drain settings), D3 (domain string), D4
