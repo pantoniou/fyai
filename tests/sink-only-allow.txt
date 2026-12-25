@@ -66,3 +66,7 @@ src/remote/fyai_remote_relay.c
 # no sink exists.
 src/cmd/fyai_cmd_source.c
 src/cmd/fyai_cmd_source_decide.c
+
+# The refusal to signal a process group is safe after fork(), so it writes to
+# the descriptor.
+lib/libfyev/fyai_proc.c
