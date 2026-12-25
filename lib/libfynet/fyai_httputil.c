@@ -1,0 +1,67 @@
+/*
+ * fyai_httputil.c - headers and bodies of libcurl
+ *
+ * Copyright (c) 2026 Pantelis Antoniou <pantelis.antoniou@konsulko.com>
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "fyai_buf.h"
+#include "fyai_httputil.h"
+
+size_t write_response(void *ptr, size_t size, size_t nmemb, void *userdata)
+{
+	struct fyai_buf *buf = userdata;
+	size_t bytes;
+
+	bytes = size * nmemb;
+
+	if (!bytes)
+		return 0;
+
+	if (fyai_buf_reserve(buf, buf->len + bytes + 1))
+		return 0;
+
+	memcpy(buf->data + buf->len, ptr, bytes);
+	buf->len += bytes;
+	buf->data[buf->len] = '\0';
+
+	return bytes;
+}
+
+int append_header(struct curl_slist **headers, const char *header)
+{
+	struct curl_slist *next;
+
+	next = curl_slist_append(*headers, header);
+	if (!next)
+		return -1;
+
+	*headers = next;
+	return 0;
+}
+
+char *make_header(const char *prefix, const char *value)
+{
+	size_t len;
+	char *header;
+
+	if (!value)
+		return NULL;
+
+	len = strlen(prefix) + strlen(value) + 1;
+	header = malloc(len);
+	if (!header)
+		return NULL;
+
+	snprintf(header, len, "%s%s", prefix, value);
+	return header;
+}

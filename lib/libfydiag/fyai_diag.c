@@ -378,6 +378,33 @@ void fyai_diag_record(struct fyai_diag *diag, const char *channel,
 		diag->record(diag->record_user, channel, record);
 }
 
+/* Format the first collected parser diagnostic without its input address. */
+bool fyai_diag_parse_text(fy_generic v, char *buf, size_t size)
+{
+	fy_generic diag, rec, gmsg, gcontent;
+	const char *msg, *content, *excerpt;
+	long long line, column;
+	size_t len;
+
+	diag = fy_generic_get_diag(v);
+	if (!fy_is_valid(diag) || fy_is_null(diag) || !fy_len(diag))
+		return false;
+	/* The first record is the cause; the rest follow from it. */
+	rec = fy_is_sequence(diag) ? fy_get_at(diag, 0) : diag;
+	gmsg = fy_get(rec, "message");
+	msg = fy_is_string(gmsg) ? fy_castp(&gmsg, "") : "malformed JSON";
+	line = fy_get(rec, "line", 0LL);
+	column = fy_get(rec, "column", 0LL);
+	gcontent = fy_get(rec, "content");
+	content = fy_is_string(gcontent) ? fy_castp(&gcontent, "") : "";
+	len = strlen(content);
+	excerpt = len > 76 ? content + len - 76 : content;
+	snprintf(buf, size, "%s at line %lld column %lld%s%s%s", msg, line,
+		 column, *excerpt ? ": " : "", len > 76 ? "..." : "",
+		 excerpt);
+	return true;
+}
+
 struct fyai_diag *fyai_diag_create(void)
 {
 	struct fy_generic_builder_cfg gb_cfg;

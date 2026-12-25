@@ -72,6 +72,8 @@ bool generic_ptr_in_dead_stack(fy_generic v, const void *live_floor);
 	(((void)(_v)), false)
 #endif
 
+#include "fyai_json.h"
+#include "fyai_httputil.h"
 #include "fyai_proc.h"
 #include "fyai_utf8.h"
 
@@ -125,9 +127,6 @@ fy_generic fyai_bytes_to_generic(struct fy_generic_builder *gb,
 				 const char *data, size_t len);
 /* Take the bytes back out. The caller frees the result. */
 char *fyai_bytes_from_generic(fy_generic value, size_t *lenp);
-size_t write_response(void *ptr, size_t size, size_t nmemb, void *userdata);
-int append_header(struct curl_slist **headers, const char *header);
-char *make_header(const char *prefix, const char *value);
 char *join_args(int argc, char **argv);
 char *read_text_file(const char *path);
 /* The longest size label: "-9223372036854775808 B" and its NUL. */
@@ -192,8 +191,6 @@ void emit_generic_to_sink(struct fyai_ctx *ctx, const char *label,
 void emit_generic_to_sink_anchored(struct fyai_ctx *ctx, const char *label,
 				     fy_generic value,
 				     bool pretty, bool auto_anchor);
-const char *emit_request_body(struct fy_generic_builder *gb,
-			      fy_generic request);
 fy_generic parse_response(struct fy_generic_builder *gb, const char *response);
 void parse_diag_report(struct fyai_ctx *ctx, fy_generic v,
 		       const char *fallback, const char *what);
@@ -219,11 +216,7 @@ bool is_readable_file(const char *path);
 bool is_writable_file(const char *path);
 bool is_writable_directory(const char *path);
 
-fy_generic parse_json_string(struct fy_generic_builder *gb, const char *str);
-fy_generic parse_json_string_size(struct fy_generic_builder *gb,
-				  const char *str, size_t len);
 
-const char *emit_json_string(struct fy_generic_builder *gb, fy_generic v);
 
 int mkdir_private(const char *path);
 

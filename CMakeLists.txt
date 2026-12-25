@@ -718,12 +718,13 @@ set(FYAI_SOURCES
     src/provider/fyai_reqcache.c
     lib/libfybuf/fyai_buf.c
     lib/libfyutil/fyai_utf8.c
+    lib/libfyutil/fyai_json.c
     lib/libfyutil/fyai_base64.c
     lib/libfyutil/fyai_random.c
     src/core/utils.c
     src/core/fyai_app.c
     src/store/fyai_arena.c
-    src/store/fyai_transient.c
+    lib/libfyutil/fyai_transient.c
     src/tools/fyai_shell_capture.c
     src/front/fyai_editor.c
     src/provider/fyai_catalog.c
@@ -739,6 +740,7 @@ set(FYAI_SOURCES
     src/core/fyai_cost.c
     src/core/fyai_config.c
     lib/libfynet/fyai_curl.c
+    lib/libfynet/fyai_httputil.c
     src/provider/fyai_xfer.c
     src/transport/fyai_transport.c
     src/transport/fyai_transport_msg.c

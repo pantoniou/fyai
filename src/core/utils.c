@@ -47,26 +47,6 @@
 #include "fyai_ui.h"
 #include "fyai_uimodel.h"
 
-size_t write_response(void *ptr, size_t size, size_t nmemb, void *userdata)
-{
-	struct fyai_buf *buf = userdata;
-	size_t bytes;
-
-	bytes = size * nmemb;
-
-	if (!bytes)
-		return 0;
-
-	if (fyai_buf_reserve(buf, buf->len + bytes + 1))
-		return 0;
-
-	memcpy(buf->data + buf->len, ptr, bytes);
-	buf->len += bytes;
-	buf->data[buf->len] = '\0';
-
-	return bytes;
-}
-
 /*
  * Detect binary data the way git does: a NUL byte within the inspected
  * prefix marks the buffer as non-text. This is also exactly the condition
@@ -330,35 +310,6 @@ char *fyai_bytes_from_generic(fy_generic value, size_t *lenp)
 		return NULL;
 	out = (char *)fyai_base64url_decode(fy_castp(&held, ""), lenp);
 	return out;
-}
-
-int append_header(struct curl_slist **headers, const char *header)
-{
-	struct curl_slist *next;
-
-	next = curl_slist_append(*headers, header);
-	if (!next)
-		return -1;
-
-	*headers = next;
-	return 0;
-}
-
-char *make_header(const char *prefix, const char *value)
-{
-	size_t len;
-	char *header;
-
-	if (!value)
-		return NULL;
-
-	len = strlen(prefix) + strlen(value) + 1;
-	header = malloc(len);
-	if (!header)
-		return NULL;
-
-	snprintf(header, len, "%s%s", prefix, value);
-	return header;
 }
 
 char *join_args(int argc, char **argv)
@@ -836,60 +787,10 @@ void emit_generic_to_sink_anchored(struct fyai_ctx *ctx, const char *label,
 err:
 	return;
 }
-const char *emit_request_body(struct fy_generic_builder *gb, fy_generic request)
-{
-	fy_generic emitted;
-	const char *body;
-
-	emitted = fy_emit(gb, request,
-		FYOPEF_DISABLE_DIRECTORY |
-		FYOPEF_MODE_JSON |
-		FYOPEF_STYLE_COMPACT |
-		FYOPEF_WIDTH_INF |
-		FYOPEF_NO_ENDING_NEWLINE,
-		NULL);
-
-	if (fy_is_invalid(emitted))
-		return NULL;
-
-	body = fy_castp(&emitted, "");
-	if (!*body)
-		return NULL;
-
-	return fy_gb_intern_string(gb, body);
-}
-
 /* Preserve parser diagnostics on the returned value. */
 fy_generic parse_response(struct fy_generic_builder *gb, const char *response)
 {
 	return parse_json_string(gb, response);
-}
-
-/* Format the first collected parser diagnostic without its input address. */
-static bool parse_diag_text(fy_generic v, char *buf, size_t size)
-{
-	fy_generic diag, rec, gmsg, gcontent;
-	const char *msg, *content, *excerpt;
-	long long line, column;
-	size_t len;
-
-	diag = fy_generic_get_diag(v);
-	if (!fy_is_valid(diag) || fy_is_null(diag) || !fy_len(diag))
-		return false;
-	/* The first record is the cause; the rest follow from it. */
-	rec = fy_is_sequence(diag) ? fy_get_at(diag, 0) : diag;
-	gmsg = fy_get(rec, "message");
-	msg = fy_is_string(gmsg) ? fy_castp(&gmsg, "") : "malformed JSON";
-	line = fy_get(rec, "line", 0LL);
-	column = fy_get(rec, "column", 0LL);
-	gcontent = fy_get(rec, "content");
-	content = fy_is_string(gcontent) ? fy_castp(&gcontent, "") : "";
-	len = strlen(content);
-	excerpt = len > 76 ? content + len - 76 : content;
-	snprintf(buf, size, "%s at line %lld column %lld%s%s%s", msg, line,
-		 column, *excerpt ? ": " : "", len > 76 ? "..." : "",
-		 excerpt);
-	return true;
 }
 
 void parse_diag_report(struct fyai_ctx *ctx, fy_generic v,
@@ -898,7 +799,7 @@ void parse_diag_report(struct fyai_ctx *ctx, fy_generic v,
 	char why[512];
 	bool have_why;
 
-	have_why = parse_diag_text(v, why, sizeof(why));
+	have_why = fyai_diag_parse_text(v, why, sizeof(why));
 	fyai_error(ctx, "%s: %s", what, have_why ? why : fallback);
 }
 
@@ -1091,55 +992,6 @@ bool is_readable_file(const char *path)
 bool is_writable_directory(const char *path)
 {
 	return is_mode_directory(path, W_OK);
-}
-
-/* Collect parser diagnostics on the failed value instead of standard error. */
-fy_generic parse_json_string(struct fy_generic_builder *gb, const char *str)
-{
-	return fy_parse(gb, str,
-		FYOPPF_DISABLE_DIRECTORY |
-		FYOPPF_INPUT_TYPE_STRING |
-		FYOPPF_MODE_JSON |
-		FYOPPF_COLLECT_DIAG,
-		NULL);
-}
-
-fy_generic parse_json_string_size(struct fy_generic_builder *gb,
-				  const char *str, size_t len)
-{
-	const fy_generic_sized_string szstr = {
-		.data = str,
-		.size = len,
-	};
-
-	return fy_parse(gb, szstr,
-		FYOPPF_DISABLE_DIRECTORY |
-		FYOPPF_INPUT_TYPE_STRING |
-		FYOPPF_MODE_JSON |
-		FYOPPF_COLLECT_DIAG,
-		NULL);
-}
-
-const char *emit_json_string(struct fy_generic_builder *gb, fy_generic v)
-{
-	fy_generic emitted;
-	const char *body;
-
-	emitted = fy_emit(gb, v,
-		FYOPEF_DISABLE_DIRECTORY |
-		FYOPEF_MODE_JSON |
-		FYOPEF_STYLE_COMPACT |
-		FYOPEF_WIDTH_INF |
-		FYOPEF_NO_ENDING_NEWLINE,
-		NULL);
-
-	if (fy_is_invalid(emitted))
-		return NULL;
-
-	/* intern while `emitted` is still in scope: a short result lives
-	 * inline in the generic word itself (see CLAUDE.md on fy_cast) */
-	body = fy_castp(&emitted, "");
-	return fy_gb_intern_string(gb, body);
 }
 
 /*

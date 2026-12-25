@@ -182,6 +182,12 @@ void fyai_diag_set_record_tap(struct fyai_diag *diag, fyai_diag_record_fn fn,
 void fyai_diag_record(struct fyai_diag *diag, const char *channel,
 		      fy_generic record);
 
+/*
+ * The cause of the failed parse that made @v, with its line and column, in
+ * @buf. False when @v carries no diagnostic.
+ */
+bool fyai_diag_parse_text(fy_generic v, char *buf, size_t size);
+
 /* Set the process label used in later trace records. */
 void fyai_diag_trace_tag(const char *tag);
 
