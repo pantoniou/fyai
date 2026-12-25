@@ -154,6 +154,7 @@ This document gives the owner of each source file and of each shared component. 
 - `lib/libfydiag/fyai_diag.c`: collected diagnostics; `struct fyai_diag` is
   opaque. `src/core/fyai_diag.h` holds the context and configuration macros.
 - `lib/libfyutil/fyai_utf8.c`: UTF-8 scan and length.
+- `lib/libfyutil/fyai_base64.c`, `fyai_random.c`: codecs and random bytes.
 - `lib/libfyutil/fyai_path.c`: path helpers that more than one component needs.
 - `src/core/utils.c`: HTTP buffers, file helpers, and generic serialization.
 - `src/tools/fyai_shell_capture.c`: shell capture on the event loop, and the child
