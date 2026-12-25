@@ -374,6 +374,7 @@ int fyai_transport_grant_add_spec(struct fyai_transport_grant *grant,
 		return -EINVAL;
 	pr.plain_http = spec->plain_http;
 	pr.api_billing = spec->api_billing;
+	pr.codex_limits = spec->codex_limits;
 	pr.access_policy = spec->access_policy;
 	if (auth == FYAI_TA_NONE) {
 		if (header || credential)
@@ -471,6 +472,7 @@ static int grant_copy_profile(struct fyai_transport_grant *dst,
 		.auth = p->auth, .header = p->header, .credential = p->credential,
 		.plain_http = p->plain_http, .program = p->program,
 		.api_billing = p->api_billing,
+		.codex_limits = p->codex_limits,
 		.access_policy = p->access_policy,
 	};
 	size_t i;

@@ -86,6 +86,12 @@ bool fyai_transport_profile_name(const struct fyai_cfg *cfg, const char *kind,
 		return true;
 	}
 
+	/* The Codex CLI reports the limits of a ChatGPT login. */
+	if (usage && cfg->chatgpt_auth) {
+		snprintf(out, size, "u-codex");
+		return true;
+	}
+
 	if (usage) {
 		if (fy_str_empty(cfg->usage_url) ||
 		    snprintf(url, sizeof(url), "%s", cfg->usage_url) >= (int)sizeof(url))
@@ -139,6 +145,24 @@ static int add_program(struct fyai_transport_grant *grant,
 	return 0;
 }
 
+/* The transport runs the Codex CLI: no agent gets a channel to its login. */
+static int add_codex(struct fyai_transport_grant *grant, const char *name,
+		     const char **why)
+{
+	struct fyai_transport_profile_spec spec = {
+		.name = name,
+		.program = "codex",
+		.codex_limits = true,
+		.auth = FYAI_TA_NONE,
+	};
+	int rc;
+
+	rc = fyai_transport_grant_add_spec(grant, &spec);
+	if (rc)
+		*why = "out of memory";
+	return rc;
+}
+
 static int add_one(struct fyai_transport_grant *grant, const struct fyai_cfg *cfg,
 		   const char *kind, const char **why)
 {
@@ -152,6 +176,8 @@ static int add_one(struct fyai_transport_grant *grant, const struct fyai_cfg *cf
 		return 0;			/* this endpoint has no such kind */
 	if (fyai_transport_grant_find(grant, name))
 		return 0;
+	if (!strcmp(kind, FYAI_TPC_USAGE) && cfg->chatgpt_auth)
+		return add_codex(grant, name, why);
 	if (!strcmp(kind, FYAI_TPC_USAGE))
 		snprintf(url, sizeof(url), "%s", cfg->usage_url);
 	else if (!strcmp(kind, FYAI_TPC_COMPACT))

@@ -6,7 +6,8 @@
  *
  * fyai's own sign-in cannot read the limits of the plan. The Codex CLI can
  * report those of its login (fyai_codex_cli.c); they count only when it is
- * signed in with the email of fyai's login. Without them the plan of the
+ * signed in with the email of fyai's login. Under credential isolation the
+ * transport runs it and checks the account. Without them the plan of the
  * login is what there is to show.
  */
 
@@ -27,11 +28,16 @@
 #include "fyai_codex_cli.h"
 #include "fyai_grammar.h"
 #include "fyai_sub.h"
+#include "fyai_transport_boot.h"
+#include "fyai_transport_cfg.h"
 #include "fyai_transport_client.h"
 #include "utils.h"
 
 struct sub_chatgpt {
-	struct fyai_codex_query *query;
+	struct fyai_codex_query *query;	/* the direct program */
+	struct fyai_tcall *call;	/* under credential isolation */
+	bool ok;
+	char message[256];
 };
 
 /* The primary and the secondary window of one limit of Codex. */
@@ -117,16 +123,78 @@ static void chatgpt_done(void *ud)
 	fyai_sub_complete(ud);
 }
 
+const char *fyai_sub_chatgpt_limits(struct fyai_ctx *ctx,
+				    const struct fyai_codex_query *query,
+				    struct fy_generic_builder *gb,
+				    const char **bodyp)
+{
+	const char *body, *theirs, *ours;
+
+	body = fyai_codex_query_limits(query);
+	theirs = fyai_codex_query_email(query);
+	if (!body || fy_str_empty(theirs))
+		return "the Codex CLI reported no limits";
+	ours = fy_get(fyai_auth_status_data(ctx, gb, true), "email", "");
+	if (strcasecmp(ours, theirs))
+		return "the Codex CLI is signed in to another account";
+	*bodyp = body;
+	return NULL;
+}
+
+/* The transport runs the program and checks the account: take its answer. */
+static size_t chatgpt_body(const void *data, size_t len, void *ud)
+{
+	return fyai_sub_body_add(ud, data, len) ? len : 0;
+}
+
+static void chatgpt_tp_end(struct fyai_tcall *call,
+			   const struct fyai_tcall_result *result, void *ud)
+{
+	struct fyai_usage_request *request = ud;
+	struct sub_chatgpt *gpt = request->state;
+
+	(void)call;
+	gpt->ok = result->end == FYAI_TC_OK;
+	snprintf(gpt->message, sizeof(gpt->message), "%s", result->message);
+	fyai_sub_complete(request);
+}
+
+static const char *chatgpt_start_isolated(struct fyai_usage_request *request,
+					  const struct fyai_cfg *cfg)
+{
+	struct fyai_ctx *ctx = fyai_usage_request_ctx(request);
+	struct sub_chatgpt *gpt = request->state;
+	struct fyai_transport_request rq = {
+		.method = "POST",
+		.body = (const uint8_t *)"{}",
+		.body_len = 2,
+	};
+	struct fyai_tcall_callbacks cb = {
+		.body = chatgpt_body,
+		.end = chatgpt_tp_end,
+		.userdata = request,
+	};
+	char name[FYAI_TPC_NAME_MAX];
+
+	if (fyai_transport_ensure_usage(ctx, cfg))
+		return "";
+	if (!fyai_transport_profile_name(cfg, FYAI_TPC_USAGE, name,
+					 sizeof(name)))
+		return "no usage profile for this login";
+	rq.profile = name;
+	gpt->call = fyai_tclient_submit(ctx->transport->client, &rq, &cb);
+	return gpt->call ? NULL :
+		"cannot submit the request to the credential transport";
+}
+
 static const char *chatgpt_start(struct fyai_usage_request *request,
 				 const struct fyai_cfg *cfg)
 {
 	struct fyai_ctx *ctx = fyai_usage_request_ctx(request);
 	struct sub_chatgpt *gpt = request->state;
 
-	(void)cfg;
-	/* An isolated session starts no program that holds a login. */
 	if (ctx->transport && ctx->transport->client)
-		return "no program with a login runs under credential isolation";
+		return chatgpt_start_isolated(request, cfg);
 	if (fy_str_empty(fy_get(fyai_auth_status_data(ctx,
 			fyai_ctx_transient_gb(ctx), true), "email", "")))
 		return "not signed in";
@@ -140,16 +208,21 @@ static const char *chatgpt_collect(struct fyai_usage_request *request,
 {
 	struct fyai_ctx *ctx = fyai_usage_request_ctx(request);
 	struct sub_chatgpt *gpt = request->state;
-	const char *body, *theirs, *ours;
+	const char *body, *why;
 
-	body = fyai_codex_query_limits(gpt->query);
-	theirs = fyai_codex_query_email(gpt->query);
-	if (!body || fy_str_empty(theirs))
-		return "the Codex CLI reported no limits";
-	ours = fy_get(fyai_auth_status_data(ctx, gb, true), "email", "");
-	if (strcasecmp(ours, theirs))
-		return "the Codex CLI is signed in to another account";
-	if (!fyai_usage_codex_parse(gb, body, strlen(body),
+	if (gpt->query) {
+		why = fyai_sub_chatgpt_limits(ctx, gpt->query, gb, &body);
+		if (why)
+			return why;
+	} else if (gpt->ok && request->body.data) {
+		body = request->body.data;
+	} else {
+		return fy_gb_intern_string(gb, fy_sprintfa("no limits from "
+			"the credential transport: %s", gpt->message));
+	}
+	if (!fyai_usage_codex_parse(gb, body,
+				    gpt->query ? strlen(body) :
+				    fyai_buf_pending(&request->body),
 				    (long long)time(NULL), rows))
 		return "cannot read the limits that the Codex CLI reported";
 	return NULL;
@@ -160,6 +233,10 @@ static void chatgpt_cancel(struct fyai_usage_request *request)
 {
 	struct sub_chatgpt *gpt = request->state;
 
+	if (gpt->call) {
+		fyai_tcall_cancel(gpt->call);
+		return;
+	}
 	fyai_codex_query_destroy(gpt->query);
 	gpt->query = NULL;
 	fyai_sub_complete(request);
@@ -169,6 +246,8 @@ static void chatgpt_release(struct fyai_usage_request *request)
 {
 	struct sub_chatgpt *gpt = request->state;
 
+	if (gpt->call)
+		fyai_tcall_destroy(gpt->call);
 	fyai_codex_query_destroy(gpt->query);
 }
 

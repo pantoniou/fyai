@@ -296,6 +296,12 @@ const char *fyai_codex_query_email(const struct fyai_codex_query *q)
 	return q ? q->email : NULL;
 }
 
+void fyai_codex_query_cancel(struct fyai_codex_query *q)
+{
+	if (q)
+		codex_end(q);
+}
+
 void fyai_codex_query_destroy(struct fyai_codex_query *q)
 {
 	struct fyai_event_loop *el;

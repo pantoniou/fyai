@@ -32,6 +32,11 @@ struct fyai_codex_query *fyai_codex_query_start(struct fyai_ctx *ctx,
 const char *fyai_codex_query_limits(const struct fyai_codex_query *q);
 const char *fyai_codex_query_email(const struct fyai_codex_query *q);
 /* Stop the program and free @q; an unfinished query ends without @done. */
+/*
+ * End a query early without blocking: the program stops on the loop, and the
+ * completion callback still runs, one time.
+ */
+void fyai_codex_query_cancel(struct fyai_codex_query *q);
 void fyai_codex_query_destroy(struct fyai_codex_query *q);
 
 #endif

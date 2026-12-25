@@ -30,6 +30,8 @@
 #include "fyai.h"
 #include "fyai_buf.h"
 #include "fyai_claude_cli.h"
+#include "fyai_codex_cli.h"
+#include "fyai_sub.h"
 #include "fyai_curl.h"
 #include "fyai_event.h"
 #include "fyai_log.h"
@@ -112,6 +114,7 @@ struct req {
 
 	/* A request of a program profile (fyai_claude_cli.h). */
 	struct fyai_claude_cli_call *program;
+	struct fyai_codex_query *codex;	/* a limits query */
 	struct fyai_buf program_out;	/* reply bytes not yet sent */
 	bool program_ended;
 	enum fyai_claude_cli_end program_end;
@@ -346,6 +349,7 @@ static int req_queue(struct req *rq, uint16_t kind, const char *json)
 static void req_free(struct req *rq)
 {
 	fyai_claude_cli_call_destroy(rq->program);
+	fyai_codex_query_destroy(rq->codex);
 	fyai_buf_free(&rq->program_out);
 	free(rq->program_error);
 	if (rq->xfer)
@@ -1025,6 +1029,36 @@ static void req_program_end(enum fyai_claude_cli_end end, long status,
 	req_program_pump(rq);
 }
 
+/* Answer with the limits only: the agent gets no channel to the program. */
+static void req_codex_done(void *ud)
+{
+	struct req *rq = ud;
+	struct fyai_ctx *ctx = fyai_transport_server_ctx(rq->chan->srv);
+	const char *body = NULL, *why;
+
+	if (rq->cancelled) {
+		req_program_end(FYAI_CLAUDE_CLI_CANCELLED, 0, "cancelled", rq);
+		return;
+	}
+	why = fyai_sub_chatgpt_limits(ctx, rq->codex,
+				      fyai_ctx_transient_gb(ctx), &body);
+	if (!why && fyai_buf_append_data(&rq->program_out, body, strlen(body)))
+		why = "out of memory";
+	req_program_end(why ? FYAI_CLAUDE_CLI_FAILED : FYAI_CLAUDE_CLI_OK, 0,
+			why, rq);
+}
+
+static void req_run_codex(struct req *rq)
+{
+	struct fyai_ctx *ctx = fyai_transport_server_ctx(rq->chan->srv);
+
+	rq->codex = fyai_codex_query_start(ctx, req_codex_done, rq);
+	if (rq->codex)
+		return;
+	fyai_diag_reset(fyai_ctx_diag(ctx));
+	req_fail(rq, -1, "cannot start the Codex CLI", false);
+}
+
 /*
  * Run a request of a program profile in the program session of the channel.
  * The program holds its own login: no credential is resolved here.
@@ -1146,7 +1180,10 @@ static void req_run(struct req *rq, const uint8_t *payload, size_t plen,
 		goto out;
 	}
 	if (rq->profile->program) {
-		req_run_program(rq, &r);
+		if (rq->profile->codex_limits)
+			req_run_codex(rq);
+		else
+			req_run_program(rq, &r);
 		goto out;
 	}
 
@@ -1239,6 +1276,8 @@ static void req_cancel(struct req *rq)
 	/* The program stops with its reply; the end callback fails @rq. */
 	if (rq->program)
 		fyai_claude_cli_cancel(rq->program);
+	else if (rq->codex)
+		fyai_codex_query_cancel(rq->codex);
 	else if (rq->xfer)
 		fyai_curl_cancel(rq->xfer);
 	else if (rq->park)
@@ -1247,7 +1286,7 @@ static void req_cancel(struct req *rq)
 
 static void req_resume(struct req *rq)
 {
-	if (rq->program) {
+	if (rq->program || rq->codex) {
 		req_program_pump(rq);
 		return;
 	}

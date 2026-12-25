@@ -251,6 +251,11 @@ static int profile_validate(fy_generic profiles, const char **why)
 			*why = "api_billing is not a boolean";
 			return -EINVAL;
 		}
+		field = fy_get(item, "codex_limits", fy_invalid);
+		if (!fy_is_invalid(field) && !fy_generic_is_bool(field)) {
+			*why = "codex_limits is not a boolean";
+			return -EINVAL;
+		}
 		hdrs = fy_get(item, "headers", fy_invalid);
 		if (!fy_is_invalid(hdrs) && !fy_is_null(hdrs) &&
 		    !fy_is_mapping(hdrs)) {
@@ -331,6 +336,8 @@ int fyai_ctl_profiles_parse(fy_generic profiles, struct fyai_transport_grant *ou
 			.credential = cred, .program = program,
 			.plain_http = fy_get(item, "plain_http", (_Bool)false),
 			.api_billing = fy_get(item, "api_billing", (_Bool)false),
+			.codex_limits = fy_get(item, "codex_limits",
+					       (_Bool)false),
 			.access_policy = policy,
 		};
 		rc = fyai_transport_grant_add_spec(out, &spec);
@@ -392,6 +399,8 @@ fy_generic fyai_ctl_profiles_encode(struct fy_generic_builder *gb,
 			"url", p->url ? fy_value(gb, p->url) : fy_null,
 			"program", p->program ? fy_value(gb, p->program) : fy_null,
 			"api_billing", p->api_billing ? fy_value(gb, true) : fy_null,
+			"codex_limits", p->codex_limits ? fy_value(gb, true) :
+				fy_null,
 			"access_policy", p->access_policy == FYAI_ACCESS_STANDARD ?
 				fy_null : fy_value(gb,
 					fyai_access_policy_name(p->access_policy)),

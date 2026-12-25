@@ -26,6 +26,7 @@
 #include "fyai.h"
 #include "fyai_buf.h"
 
+struct fyai_codex_query;
 struct fyai_sub;
 struct fyai_usage_request;
 typedef void (*fyai_usage_complete_fn)(struct fyai_usage_request *request,
@@ -148,6 +149,15 @@ bool fyai_usage_claude_parse(struct fy_generic_builder *gb, const char *body,
 bool fyai_usage_codex_parse(struct fy_generic_builder *gb, const char *body,
 			    size_t len, long long observed_at,
 			    fy_generic *out);
+
+/*
+ * The limits of an ended @query in @bodyp, valid as long as @query, when
+ * Codex is signed in to the account of @ctx. Return NULL or the reason.
+ */
+const char *fyai_sub_chatgpt_limits(struct fyai_ctx *ctx,
+				    const struct fyai_codex_query *query,
+				    struct fy_generic_builder *gb,
+				    const char **bodyp);
 
 /* The presentation of the rows. */
 

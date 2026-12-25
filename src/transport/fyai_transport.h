@@ -112,6 +112,11 @@ struct fyai_transport_profile {
 	 */
 	char *program;
 	bool api_billing;		/* the program may bill an API key */
+	/*
+	 * The program is the Codex CLI, asked only for the limits of its
+	 * login (fyai_codex_cli.c).
+	 */
+	bool codex_limits;
 	char *tag;			/* may be NULL */
 	char *model;			/* may be NULL */
 	enum fyai_transport_auth auth;
@@ -134,6 +139,7 @@ struct fyai_transport_profile_spec {
 	const char *url;		/* NULL with @program */
 	const char *program;		/* a program profile, with FYAI_TA_NONE */
 	bool api_billing;
+	bool codex_limits;		/* with @program only */
 	const char *tag;		/* may be NULL */
 	const char *model;		/* may be NULL */
 	enum fyai_transport_auth auth;

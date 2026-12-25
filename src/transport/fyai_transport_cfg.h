@@ -45,7 +45,8 @@ bool fyai_transport_credential_source(const struct fyai_cfg *cfg, char *out,
 /*
  * Write the name of the profile of @kind for @cfg. Return false if @cfg has no
  * such profile: the compact endpoint exists only for a Responses URL, and the
- * usage profile only for a provider with a usage endpoint.
+ * usage profile only for a provider with a usage endpoint or for a ChatGPT
+ * login, whose limits the Codex CLI reports.
  */
 bool fyai_transport_profile_name(const struct fyai_cfg *cfg, const char *kind,
 				 char *out, size_t size);
