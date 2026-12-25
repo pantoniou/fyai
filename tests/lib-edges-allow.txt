@@ -17,7 +17,6 @@ include src/sandbox/fyai_cover_none.c fyai_host_backend.h
 include src/sandbox/fyai_fsview.c fyai.h
 include src/sandbox/fyai_fsview_linux.c fyai.h
 include src/sandbox/fyai_fsview_linux.c fyai_filc_compat.h
-include src/sandbox/fyai_fsview_linux.c fyai_sandbox_profile.h
 include src/sandbox/fyai_fsview_macos.c fyai.h
 include src/sandbox/fyai_fsview_macos.c fyai_tools.h
 include src/sandbox/fyai_orphan_linux.c fyai.h
@@ -62,8 +61,6 @@ symbol src/sandbox/fyai_cover_linux.c fyai_fsview_outer
 symbol src/sandbox/fyai_cover_linux.c fyai_fsview_tmpfs_ready
 symbol src/sandbox/fyai_fsview.c fyai_path_beneath
 symbol src/sandbox/fyai_fsview_linux.c fyai_path_beneath
-symbol src/sandbox/fyai_fsview_linux.c fyai_sandbox_tmpfs_free
-symbol src/sandbox/fyai_fsview_linux.c fyai_sandbox_tmpfs_paths
 symbol src/sandbox/fyai_orphan_linux.c fyai_host_children_read
 symbol src/sandbox/fyai_sandbox_linux.c fyai_fsview_hide
 symbol src/sandbox/fyai_view_gc.c fyai_branch_decode
