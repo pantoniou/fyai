@@ -59,6 +59,8 @@ FYAI_TEST_ENTRY(jsonrpc, image_damaged, jsonrpc_image_damaged)
 FYAI_TEST_ENTRY(jsonrpc, tunnel_request, jsonrpc_tunnel_request)
 FYAI_TEST_ENTRY(jsonrpc, tunnel_notification, jsonrpc_tunnel_notification)
 FYAI_TEST_ENTRY(jsonrpc, tunnel_close_settles, jsonrpc_tunnel_close_settles)
+FYAI_TEST_ENTRY(jsonrpc, values_outlive_transient, jsonrpc_values_outlive_transient)
+FYAI_TEST_ENTRY(jsonrpc, completion_has_turn_builder, jsonrpc_completion_has_turn_builder)
 
 #define TEST_BOUND_MS 5000
 
@@ -124,19 +126,10 @@ static void peer_send(struct peer *p, const char *line)
 	FYAI_TCHECK(write(p->to_client, "\n", 1) == 1);
 }
 
-static void setup_builders(void)
+static void setup_transient(void)
 {
 	struct fy_auto_allocator_cfg acfg;
 	struct fy_generic_builder_cfg gbc;
-
-	memset(&acfg, 0, sizeof(acfg));
-	acfg.scenario = FYAST_PER_TAG_FREE_DEDUP;
-	fyai_test_arena_of(&test_ctx)->gb = fy_generic_builder_create(&(struct fy_generic_builder_cfg){
-		.flags = FYGBCF_SCOPE_LEADER | FYGBCF_DEDUP_ENABLED |
-			 FYGBCF_CREATE_TAG,
-		.allocator = fy_allocator_create("auto", &acfg),
-	});
-	FYAI_TCHECK(fyai_test_arena_of(&test_ctx)->gb);
 
 	memset(&acfg, 0, sizeof(acfg));
 	acfg.scenario = FYAST_PER_TAG_FREE_DEDUP;
@@ -147,6 +140,31 @@ static void setup_builders(void)
 	gbc.parent = fyai_test_arena_of(&test_ctx)->gb;
 	fyai_test_transient_of(&test_ctx)->gb = fy_generic_builder_create(&gbc);
 	FYAI_TCHECK(fyai_test_transient_of(&test_ctx)->gb);
+}
+
+static void setup_builders(void)
+{
+	struct fy_auto_allocator_cfg acfg;
+	memset(&acfg, 0, sizeof(acfg));
+	acfg.scenario = FYAST_PER_TAG_FREE_DEDUP;
+	fyai_test_arena_of(&test_ctx)->gb = fy_generic_builder_create(&(struct fy_generic_builder_cfg){
+		.flags = FYGBCF_SCOPE_LEADER | FYGBCF_DEDUP_ENABLED |
+			 FYGBCF_CREATE_TAG,
+		.allocator = fy_allocator_create("auto", &acfg),
+	});
+	FYAI_TCHECK(fyai_test_arena_of(&test_ctx)->gb);
+
+	setup_transient();
+}
+
+/* Release the builder of the turn, so that a value left in it is gone. */
+static void renew_transient(void)
+{
+	struct fyai_transient *t = fyai_test_transient_of(&test_ctx);
+
+	fy_generic_builder_destroy(t->gb);
+	fy_allocator_destroy(t->allocator);
+	setup_transient();
 }
 
 static struct fyai_event_loop *loop(void)
@@ -1043,6 +1061,71 @@ static void test_tunnel_request(void)
 	printf("ok - a tunnel completes a request with its response\n");
 }
 
+/* A result and error data last as long as their request. */
+static void test_values_outlive_transient(void)
+{
+	struct call_result ok = {}, failed = {};
+	struct jsonrpc_request *req_ok, *req_failed;
+	fy_generic data;
+	struct peer p;
+
+	peer_open(&p);
+	req_ok = jsonrpc_request_submit(p.conn, "ping", fy_map_empty, 1, false,
+					on_complete, &ok);
+	req_failed = jsonrpc_request_submit(p.conn, "ping", fy_map_empty, 2,
+					    false, on_complete, &failed);
+	FYAI_TCHECK(req_ok && req_failed);
+	jsonrpc_request_quiet(req_failed);
+	peer_send(&p, "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":"
+		  "{\"text\":\"a result that is not stored inline\"}}");
+	peer_send(&p, "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":"
+		  "{\"code\":-1,\"data\":"
+		  "{\"text\":\"error data that is not stored inline\"}}}");
+	FYAI_TCHECK(!fyai_event_loop_run_until(loop(), &ok.done,
+					       TEST_BOUND_MS));
+	FYAI_TCHECK(!fyai_event_loop_run_until(loop(), &failed.done,
+					       TEST_BOUND_MS));
+
+	renew_transient();
+
+	FYAI_TCHECK(!strcmp(fy_get(jsonrpc_request_result(req_ok), "text", ""),
+			    "a result that is not stored inline"));
+	data = jsonrpc_request_error_data(req_failed);
+	FYAI_TCHECK(!strcmp(fy_get(data, "text", ""),
+			    "error data that is not stored inline"));
+	jsonrpc_request_destroy(req_ok);
+	jsonrpc_request_destroy(req_failed);
+	peer_close(&p);
+	printf("ok - results and error data belong to their request\n");
+}
+
+static void on_complete_builder(struct jsonrpc_request *req, void *userdata)
+{
+	FYAI_TCHECK(fyai_test_transient_of(&test_ctx)->gb);
+	on_complete(req, userdata);
+}
+
+/* A completion that comes outside a turn finds the builder of a turn. */
+static void test_completion_has_turn_builder(void)
+{
+	struct call_result cr = {};
+	struct jsonrpc_request *req;
+	struct peer p;
+
+	peer_open(&p);
+	req = jsonrpc_request_submit(p.conn, "ping", fy_map_empty, 1, false,
+				     on_complete_builder, &cr);
+	FYAI_TCHECK(req);
+	/* The turn ends while the request waits. */
+	fyai_transient_cleanup(fyai_test_transient_of(&test_ctx));
+	peer_send(&p, "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}");
+	FYAI_TCHECK(!fyai_event_loop_run_until(loop(), &cr.done, TEST_BOUND_MS));
+	FYAI_TCHECK(cr.ok);
+	jsonrpc_request_destroy(req);
+	peer_close(&p);
+	printf("ok - a completion finds the builder of a turn\n");
+}
+
 static void test_tunnel_notification(void)
 {
 	struct tunnel_log log = {};
@@ -1219,6 +1302,16 @@ int jsonrpc_tunnel_notification(void)
 int jsonrpc_tunnel_close_settles(void)
 {
 	return jsonrpc_run(test_tunnel_close_settles);
+}
+
+int jsonrpc_values_outlive_transient(void)
+{
+	return jsonrpc_run(test_values_outlive_transient);
+}
+
+int jsonrpc_completion_has_turn_builder(void)
+{
+	return jsonrpc_run(test_completion_has_turn_builder);
 }
 
 int jsonrpc_socket_frames(void)
