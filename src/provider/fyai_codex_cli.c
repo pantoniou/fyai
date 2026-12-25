@@ -269,7 +269,7 @@ struct fyai_codex_query *fyai_codex_query_start(struct fyai_ctx *ctx,
 	q->in_fd = q->out_fd = -1;
 	if (codex_spawn(q))
 		goto err;
-	q->conn = jsonrpc_conn_stdio(ctx, q->in_fd, q->out_fd, 0, "codex", NULL);
+	q->conn = jsonrpc_conn_stdio(fyai_jsonrpc_cfg(ctx), q->in_fd, q->out_fd, 0, "codex", NULL);
 	if (!q->conn || jsonrpc_conn_frames(q->conn, codex_frame, q))
 		goto err;
 	jsonrpc_conn_on_close(q->conn, codex_closed, q);

@@ -1019,7 +1019,7 @@ static int remote_spawn_worker(struct fyai_remote_server *server,
 	session->peer = peer;
 	session->pid = pid;
 	session->fd = channel[0];
-	session->worker = jsonrpc_conn_socket(ctx, channel[0], 0,
+	session->worker = jsonrpc_conn_socket(fyai_jsonrpc_cfg(ctx), channel[0], 0,
 					      "remote worker", NULL);
 	fyai_error_check(ctx, session->worker, out,
 			 "cannot open the channel of a worker");
@@ -2185,7 +2185,7 @@ static int remote_run_start(struct fyai_remote_peer *peer, fy_generic words,
 				       remote_run_stderr, run, &run->err_src);
 	fyai_error_check(ctx, !rc, fail_run, "cannot read the standard error of a "
 			 "command");
-	run->out = jsonrpc_conn_socket(ctx, run->out_fd, 0, "remote command", NULL);
+	run->out = jsonrpc_conn_socket(fyai_jsonrpc_cfg(ctx), run->out_fd, 0, "remote command", NULL);
 	fyai_error_check(ctx, run->out, fail_run, "cannot open the output of a command");
 	jsonrpc_conn_expect_close(run->out);
 	rc = jsonrpc_conn_frames(run->out, remote_run_frame, run);
@@ -3221,10 +3221,10 @@ static void remote_hello_answer(struct fyai_remote_peer *peer, fy_generic id,
 						   fy_value(gb, remote_features[i]));
 	/* Images of the same byte order and word size are spoken by both. */
 	fy_foreach(feature, theirs)
-		if (feature && jsonrpc_image_feature() && !peer->lines_only &&
-		    !strcmp(feature, jsonrpc_image_feature()))
+		if (feature && fyai_jsonrpc_image_feature() && !peer->lines_only &&
+		    !strcmp(feature, fyai_jsonrpc_image_feature()))
 			common = fy_append(gb, common,
-					   fy_value(gb, jsonrpc_image_feature()));
+					   fy_value(gb, fyai_jsonrpc_image_feature()));
 	peer->native = true;
 	remote_log(server, "client %lu: fyai %s, protocol %lld", peer->id, version,
 		   protocol);
@@ -3233,8 +3233,8 @@ static void remote_hello_answer(struct fyai_remote_peer *peer, fy_generic id,
 						"features", common, "session", "fyai"));
 	/* The reply is the last line: the client sends images after it. */
 	fy_foreach(feature, common)
-		if (jsonrpc_image_feature() && !peer->lines_only &&
-		    !strcmp(feature, jsonrpc_image_feature()))
+		if (fyai_jsonrpc_image_feature() && !peer->lines_only &&
+		    !strcmp(feature, fyai_jsonrpc_image_feature()))
 			(void)jsonrpc_conn_set_image(peer->conn);
 }
 
@@ -3806,7 +3806,7 @@ static struct fyai_remote_peer *remote_peer_add(struct fyai_remote_server *serve
 	peer->fd = fd;
 	peer->next = server->peers;
 	server->peers = peer;
-	peer->conn = jsonrpc_conn_socket(ctx, fd, 0, "remote client", NULL);
+	peer->conn = jsonrpc_conn_socket(fyai_jsonrpc_cfg(ctx), fd, 0, "remote client", NULL);
 	if (!peer->conn) {
 		peer->failed = true;
 		return peer;

@@ -1085,7 +1085,7 @@ ccli_start(struct fyai_ctx *ctx, const struct fyai_claude_cli_opts *opts,
 	rc = ccli_spawn(cli, req);
 	if (rc)
 		goto err_free;
-	cli->conn = jsonrpc_conn_stdio(ctx, cli->in_fd, cli->out_fd, 0,
+	cli->conn = jsonrpc_conn_stdio(fyai_jsonrpc_cfg(ctx), cli->in_fd, cli->out_fd, 0,
 				       "claude-code", NULL);
 	fyai_error_check(ctx, cli->conn, err_free,
 			 "claude-code: cannot open the CLI channel");

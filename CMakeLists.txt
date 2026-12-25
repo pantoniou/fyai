@@ -70,6 +70,7 @@ set(FYAI_SRC_DIRS
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfydiag
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfyev
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfynet
+    ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfyrpc
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfyschema
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfyutil
     ${CMAKE_CURRENT_SOURCE_DIR}/src/auth
@@ -656,7 +657,7 @@ set(FYAI_SOURCES
     src/mcp/fyai_mcp_grant.c
     src/mcp/fyai_mcp_oauth_urls.c
     src/mcp/fyai_mcp_import.c
-    src/net/fyai_jsonrpc.c
+    lib/libfyrpc/fyai_jsonrpc.c
     src/tools/fyai_patch.c
     src/core/fyai_prof.c
     src/provider/fyai_grammar.c

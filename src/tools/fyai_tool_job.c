@@ -1565,7 +1565,7 @@ static int fyai_tool_job_attach(struct fyai_ctx *ctx,
 	fyai_error_check(ctx, gb, err,
 			 "tool job requires transient storage");
 
-	job->conn = jsonrpc_conn_stdio(ctx, job->pfd, job->rfd, 0,
+	job->conn = jsonrpc_conn_stdio(fyai_jsonrpc_cfg(ctx), job->pfd, job->rfd, 0,
 				       "tool", NULL);
 	fyai_error_check(ctx, job->conn, err,
 			 "could not open the tool control channel");

@@ -5432,7 +5432,7 @@ static struct jsonrpc_conn *sdk_server_conn(struct sdk_server *srv, int fd,
 	fyai_error_check(ctx, in >= 0 && out >= 0, err,
 			 "claude-sdk: cannot keep the channel to the server: %s",
 			 strerror(errno));
-	conn = jsonrpc_conn_stdio(ctx, out, in, 0, "claude-sdk", NULL);
+	conn = jsonrpc_conn_stdio(fyai_jsonrpc_cfg(ctx), out, in, 0, "claude-sdk", NULL);
 	fyai_error_check(ctx, conn, err,
 			 "claude-sdk: cannot open the channel to the server");
 	if (image)
@@ -5756,7 +5756,7 @@ static int sdk_cmd_channel(struct sdk_server *srv)
 		srv->chan_in = chan_in;
 		srv->chan_out = chan_out;
 	}
-	srv->conn = jsonrpc_conn_stdio(ctx, chan_out, chan_in, 0,
+	srv->conn = jsonrpc_conn_stdio(fyai_jsonrpc_cfg(ctx), chan_out, chan_in, 0,
 				      "claude-sdk", NULL);
 	fyai_error_check(ctx, srv->conn, out,
 			 "claude-sdk: cannot open standard input and output");

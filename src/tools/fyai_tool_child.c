@@ -651,7 +651,7 @@ void fyai_tool_child_serve_loop(struct fyai_ctx *ctx)
 	if (!el)
 		_exit(1);
 	/* Write responses to fd 4 and read requests from fd 3. */
-	conn = jsonrpc_conn_stdio(ctx, FYAI_TOOL_CHILD_RSP_FD,
+	conn = jsonrpc_conn_stdio(fyai_jsonrpc_cfg(ctx), FYAI_TOOL_CHILD_RSP_FD,
 				  FYAI_TOOL_CHILD_REQ_FD, 0, "tool", NULL);
 	if (!conn || jsonrpc_conn_serve(conn, fyai_tool_child_serve, &tc))
 		_exit(1);

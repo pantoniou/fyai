@@ -614,7 +614,7 @@ int fyai_fleet_watch_add(struct fyai_ctx *ctx, const char *name)
 	fyai_error_check(ctx, w->in >= 0 && w->out >= 0, out,
 			 "fleet: cannot keep the connection to '%s': %s", name,
 			 strerror(errno));
-	w->conn = jsonrpc_conn_stdio(ctx, w->out, w->in, 0, "fleet supervisor", NULL);
+	w->conn = jsonrpc_conn_stdio(fyai_jsonrpc_cfg(ctx), w->out, w->in, 0, "fleet supervisor", NULL);
 	fyai_error_check(ctx, w->conn, out, "fleet: cannot open the connection to '%s'",
 			 name);
 	if (image)

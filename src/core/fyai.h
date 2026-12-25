@@ -989,6 +989,11 @@ int fyai_setup_transient_builder(struct fyai_ctx *ctx);
  */
 struct fy_generic_builder *fyai_ctx_transient_gb(struct fyai_ctx *ctx);
 
+/* What a JSON-RPC connection of this run stands on. */
+struct jsonrpc_cfg fyai_jsonrpc_cfg(struct fyai_ctx *ctx);
+/* The image feature of this run, or NULL: $FYAI_REMOTE_NO_IMAGE turns it off. */
+const char *fyai_jsonrpc_image_feature(void);
+
 /*
  * Keep @s for the life of the process. The copy is interned in the builder
  * of the configuration, which no arena reopen touches and which deduplicates,

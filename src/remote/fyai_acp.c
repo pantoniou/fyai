@@ -442,7 +442,7 @@ static int acp_spawn_worker(struct acp_session *s, fy_generic content,
 	s->worker_in = input[1];
 	s->worker_out = output[0];
 	input[1] = output[0] = -1;
-	s->worker = jsonrpc_conn_stdio(ctx, s->worker_in, s->worker_out,
+	s->worker = jsonrpc_conn_stdio(fyai_jsonrpc_cfg(ctx), s->worker_in, s->worker_out,
 					0, "acp worker", NULL);
 	fyai_error_check(ctx, s->worker, out,
 			 "could not open ACP worker connection");
@@ -819,7 +819,7 @@ static int acp_server_run(struct fyai_ctx *ctx)
 
 	if (!el)
 		return -1;
-	server.client = jsonrpc_conn_stdio(ctx, STDOUT_FILENO, STDIN_FILENO,
+	server.client = jsonrpc_conn_stdio(fyai_jsonrpc_cfg(ctx), STDOUT_FILENO, STDIN_FILENO,
 					0, "acp", NULL);
 	if (!server.client ||
 	    jsonrpc_conn_serve(server.client, acp_serve, &server))
@@ -995,7 +995,7 @@ static int acp_worker_run(struct fyai_ctx *ctx)
 
 	if (!el)
 		return -1;
-	worker.conn = jsonrpc_conn_stdio(ctx, STDOUT_FILENO, STDIN_FILENO,
+	worker.conn = jsonrpc_conn_stdio(fyai_jsonrpc_cfg(ctx), STDOUT_FILENO, STDIN_FILENO,
 					0, "acp-worker", NULL);
 	if (!worker.conn ||
 	    jsonrpc_conn_serve(worker.conn, acp_worker_serve, &worker))

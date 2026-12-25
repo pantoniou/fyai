@@ -333,8 +333,8 @@ static void remote_output(struct jsonrpc_conn *conn, fy_generic frame,
 			 * bytes of it may be in the buffer already. */
 			features = fy_get(client->answer, "features", fy_seq_empty);
 			fy_foreach(feature, features)
-				if (jsonrpc_image_feature() &&
-				    fy_equal(feature, jsonrpc_image_feature()) &&
+				if (fyai_jsonrpc_image_feature() &&
+				    fy_equal(feature, fyai_jsonrpc_image_feature()) &&
 				    fy_equal(fy_get(response, "request_id", ""), "hello"))
 					(void)jsonrpc_conn_set_image(conn);
 			if (client->frames)
@@ -709,7 +709,7 @@ static int remote_client_open(struct remote_client *client, const char *path,
 				 "the endpoint '%s' does not run as the current user",
 				 path);
 	}
-	client->peer = jsonrpc_conn_socket(ctx, client->fd, 0, "remote", NULL);
+	client->peer = jsonrpc_conn_socket(fyai_jsonrpc_cfg(ctx), client->fd, 0, "remote", NULL);
 	fyai_error_check(ctx, client->peer, err,
 			 "cannot open the connection to '%s'", path);
 	jsonrpc_conn_expect_close(client->peer);
@@ -741,9 +741,9 @@ static int remote_hello(struct remote_client *client)
 	for (i = 0; i < ARRAY_SIZE(remote_features); i++)
 		features = fy_append(client->gb, features,
 				     fy_value(client->gb, remote_features[i]));
-	if (jsonrpc_image_feature())
+	if (fyai_jsonrpc_image_feature())
 		features = fy_append(client->gb, features,
-				     fy_value(client->gb, jsonrpc_image_feature()));
+				     fy_value(client->gb, fyai_jsonrpc_image_feature()));
 	return remote_request(client, "hello", fy_mapping(client->gb,
 		"subtype", "fyai_hello", "version", VERSION,
 		"protocol", FYAI_REMOTE_PROTOCOL, "features", features));
@@ -853,7 +853,7 @@ static int remote_split_open(struct remote_client *client)
 	client->worker_err = err;
 	sv[0] = -1;
 	err = -1;
-	client->peer = jsonrpc_conn_socket(ctx, client->fd, 0, "remote worker", NULL);
+	client->peer = jsonrpc_conn_socket(fyai_jsonrpc_cfg(ctx), client->fd, 0, "remote worker", NULL);
 	fyai_error_check(ctx, client->peer, out, "cannot open the channel of a worker");
 	jsonrpc_conn_expect_close(client->peer);
 	/* Both peers use this program and support images from startup. */
@@ -1104,7 +1104,7 @@ static int remote_sdk_run(struct remote_client *client, const char *path)
 	bool input_ended = false;
 	int rc;
 
-	client->stdio = jsonrpc_conn_stdio(ctx, STDOUT_FILENO, STDIN_FILENO, 0,
+	client->stdio = jsonrpc_conn_stdio(fyai_jsonrpc_cfg(ctx), STDOUT_FILENO, STDIN_FILENO, 0,
 					   "remote SDK", NULL);
 	fyai_error_check(ctx, client->stdio, err,
 			 "cannot open standard input and output");

@@ -303,7 +303,7 @@ static enum fyai_event_action source_accept(const struct fyai_event *ev)
 	}
 	peer->sl = sl;
 	peer->fd = fd;
-	peer->conn = jsonrpc_conn_socket(ctx, fd, 0, "event source", NULL);
+	peer->conn = jsonrpc_conn_socket(fyai_jsonrpc_cfg(ctx), fd, 0, "event source", NULL);
 	if (!peer->conn) {
 		close(fd);
 		free(peer);

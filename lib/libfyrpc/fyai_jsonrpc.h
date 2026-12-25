@@ -5,7 +5,7 @@
  *
  * SPDX-License-Identifier: MIT
  *
- * A transport-agnostic JSON-RPC client on the context event loop. A connection
+ * A transport-agnostic JSON-RPC client on an event loop. A connection
  * carries one transport - a child's stdin/stdout pipes (newline-framed JSON) or
  * an HTTP endpoint (POST, JSON or SSE response) - and issues requests that
  * complete through a callback with the parsed `result` generic.
@@ -21,20 +21,35 @@
 #define FYAI_JSONRPC_H
 
 #include <stdbool.h>
+#include <stddef.h>
 
 #include <curl/curl.h>
-
-#include "fyai.h"
+#include <libfyaml.h>
+#include <libfyaml/libfyaml-generic.h>
 
 struct jsonrpc_conn;
 struct jsonrpc_request;
+struct fyai_curl_pump;
+struct fyai_diag;
+struct fyai_loop;
+struct fyai_transient;
+
+/*
+ * What a connection stands on. Each outlives the connection. It reports into
+ * @diag, and hands it a record of each finished request of a connection with a
+ * log channel. What the peer sends, and a handler may keep, is built in
+ * @transient.
+ */
+struct jsonrpc_cfg {
+	struct fyai_diag *diag;
+	struct fyai_loop *loop;
+	struct fyai_transient *transient;
+	bool no_image;		/* refuse the image mode */
+};
 
 typedef void (*jsonrpc_complete_fn)(struct jsonrpc_request *req, void *userdata);
 
 /* HTTP transport policy owned by the caller. */
-struct fyai_curl_pump;
-struct fyai_diag;
-
 struct jsonrpc_http_hooks {
 	/* The User-Agent of a request, read as it is sent. NULL: none. */
 	const char *(*user_agent)(void *userdata);
@@ -44,7 +59,7 @@ struct jsonrpc_http_hooks {
 	 * those of the request; the listening GET has no method (NULL) and
 	 * invalid params. Returns 0 on success.
 	 */
-	int (*add_headers)(void *userdata, struct fyai_ctx *ctx,
+	int (*add_headers)(void *userdata,
 			   const char *method, fy_generic params,
 			   struct curl_slist **headers);
 	/* Observe one response header line (unterminated, @len bytes). */
@@ -74,14 +89,14 @@ void jsonrpc_conn_resume(struct jsonrpc_conn *conn, bool on);
 
 /* Create a connection. A nonpositive timeout disables request timeouts. */
 struct jsonrpc_conn *
-jsonrpc_conn_stdio(struct fyai_ctx *ctx, int stdin_fd, int stdout_fd,
+jsonrpc_conn_stdio(struct jsonrpc_cfg cfg, int stdin_fd, int stdout_fd,
 		   int timeout_s, const char *name, const char *log_channel);
 /* A full-duplex socket; the socket is borrowed. */
 struct jsonrpc_conn *
-jsonrpc_conn_socket(struct fyai_ctx *ctx, int fd, int timeout_s,
+jsonrpc_conn_socket(struct jsonrpc_cfg cfg, int fd, int timeout_s,
                     const char *name, const char *log_channel);
 struct jsonrpc_conn *
-jsonrpc_conn_http(struct fyai_ctx *ctx, struct fyai_curl_pump *pump,
+jsonrpc_conn_http(struct jsonrpc_cfg cfg, struct fyai_curl_pump *pump,
 		  const char *endpoint, int timeout_s,
 		  const char *name, const char *log_channel,
 		  const struct jsonrpc_http_hooks *hooks);
@@ -93,14 +108,8 @@ jsonrpc_conn_http(struct fyai_ctx *ctx, struct fyai_curl_pump *pump,
  */
 typedef int (*jsonrpc_tunnel_send_fn)(void *userdata, fy_generic frame);
 
-/*
- * A connection with a log channel hands a record of each finished request to
- * @diag (fyai_diag_record()). NULL @conn is permitted.
- */
-void jsonrpc_conn_set_diag(struct jsonrpc_conn *conn, struct fyai_diag *diag);
-
 struct jsonrpc_conn *
-jsonrpc_conn_tunnel(struct fyai_ctx *ctx, int timeout_s, const char *name,
+jsonrpc_conn_tunnel(struct jsonrpc_cfg cfg, int timeout_s, const char *name,
 		    const char *log_channel, jsonrpc_tunnel_send_fn send,
 		    void *userdata);
 void jsonrpc_conn_tunnel_receive(struct jsonrpc_conn *conn, fy_generic frame);
@@ -167,14 +176,13 @@ int jsonrpc_conn_send_encoded(struct jsonrpc_conn *conn, const char *line);
  * Image mode: both ends are fyai and send each frame as a length and the image
  * of its generic, in place of a line of JSON. Each side sets the mode after the
  * ends agree on it in JSON. Only a connection with a frame handler reads
- * images. False when FYAI_REMOTE_NO_IMAGE is set.
+ * images.
  */
-bool jsonrpc_image_available(void);
+
 /*
  * The hello feature of the image mode: "image-le64" or "image-be32" and so on,
- * the byte order and the word size of this process, which an image has. NULL
- * when this build or $FYAI_REMOTE_NO_IMAGE has no image mode. Two ends speak
- * images only when each offers the feature of the other.
+ * the byte order and the word size of this process, which an image has. Two
+ * ends speak images only when each offers the feature of the other.
  */
 const char *jsonrpc_image_feature(void);
 int jsonrpc_conn_set_image(struct jsonrpc_conn *conn);

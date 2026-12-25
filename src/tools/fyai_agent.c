@@ -1588,7 +1588,7 @@ static int fyai_agent_rpc_verb(struct fyai_ctx *ctx)
 	fyai_error_check(ctx, el, out,
 			 "agent: could not acquire the application event loop");
 
-	conn = jsonrpc_conn_stdio(ctx, STDOUT_FILENO, STDIN_FILENO,
+	conn = jsonrpc_conn_stdio(fyai_jsonrpc_cfg(ctx), STDOUT_FILENO, STDIN_FILENO,
 				  0, "agent", NULL);
 	fyai_error_check(ctx, conn, out,
 			 "agent: could not open the control channel");

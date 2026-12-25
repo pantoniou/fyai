@@ -662,7 +662,7 @@ static bool mcp_http_retry(void *userdata, long status, const char *challenge,
 	       !mcp_auth_headers(mcp, http_method, headers);
 }
 
-static int mcp_http_add_headers(void *userdata, struct fyai_ctx *ctx,
+static int mcp_http_add_headers(void *userdata,
 				const char *method, fy_generic params,
 				struct curl_slist **headers)
 {
@@ -673,7 +673,6 @@ static int mcp_http_add_headers(void *userdata, struct fyai_ctx *ctx,
 	int rc;
 	const char *target;
 
-	(void)ctx;
 	/* The version is agreed by the answer to initialize, not before. */
 	rc = 0;
 	if (!method || strcmp(method, "initialize")) {
@@ -6151,9 +6150,8 @@ static struct jsonrpc_conn *mcp_stdio_conn(struct fyai_mcp *mc,
 {
 	struct jsonrpc_conn *conn;
 
-	conn = jsonrpc_conn_stdio(fyai_mcp_state_ctx(mc), mcp->stdin_fd,
+	conn = jsonrpc_conn_stdio(fyai_jsonrpc_cfg(fyai_mcp_state_ctx(mc)), mcp->stdin_fd,
 				  mcp->stdout_fd, mcp->timeout, mcp->name, "mcp");
-	jsonrpc_conn_set_diag(conn, mc->diag);
 	if (!conn)
 		return NULL;
 	jsonrpc_conn_cancel_notify(conn, true);
@@ -6507,10 +6505,9 @@ static int mcp_create_server(struct fyai_mcp *mc, const char *server_name,
 			.response_header = mcp_http_response_header,
 			.retry = mcp_http_retry,
 		};
-		mcp->conn = jsonrpc_conn_http(fyai_mcp_state_ctx(mc), mc->link->pump,
+		mcp->conn = jsonrpc_conn_http(fyai_jsonrpc_cfg(fyai_mcp_state_ctx(mc)), mc->link->pump,
 				mcp->endpoint, mcp->timeout,
 				mcp->name, "mcp", &hooks);
-		jsonrpc_conn_set_diag(mcp->conn, mc->diag);
 		/* A server can send messages within its answers too. */
 		if (mcp->conn)
 			(void)jsonrpc_conn_serve(mcp->conn, mcp_serve, mcp);
@@ -7241,9 +7238,8 @@ int fyai_mcp_add_tunnel(struct fyai_mcp *mc, const char *name,
 	mcp->proto_mode = MCP_PROTO_LEGACY;
 	mcp->era = MCP_ERA_LEGACY;
 	mcp->timeout = mc->cfg->mcp_timeout;
-	mcp->conn = mcp->name ? jsonrpc_conn_tunnel(fyai_mcp_state_ctx(mc), mcp->timeout,
+	mcp->conn = mcp->name ? jsonrpc_conn_tunnel(fyai_jsonrpc_cfg(fyai_mcp_state_ctx(mc)), mcp->timeout,
 					mcp->name, "mcp", send, userdata) : NULL;
-	jsonrpc_conn_set_diag(mcp->conn, mc->diag);
 	if (!mcp->conn || !mcp->protocol_version) {
 		fyai_diag_type(mc->diag, FYAIET_ERROR, "MCP server '%s' could not create connection",
 			   name);
@@ -9133,9 +9129,8 @@ int fyai_mcp_attach(struct fyai_mcp *mc, const char *name,
 	mcp->lost_data = userdata;
 	if (mcp->name && mcp->protocol_version && !fyai_evcore_policy(&mcp->ev,
 								      config))
-		mcp->conn = jsonrpc_conn_tunnel(fyai_mcp_state_ctx(mc),
+		mcp->conn = jsonrpc_conn_tunnel(fyai_jsonrpc_cfg(fyai_mcp_state_ctx(mc)),
 				mcp->timeout, mcp->name, "mcp", send, userdata);
-	jsonrpc_conn_set_diag(mcp->conn, mc->diag);
 	if (!mcp->conn || jsonrpc_conn_serve(mcp->conn, mcp_serve, mcp)) {
 		*whyp = "the source cannot be set up (see the configuration of "
 			"its route)";
