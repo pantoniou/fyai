@@ -106,7 +106,7 @@ static void peer_open(struct peer *p)
 	/* client writes requests to reqpipe[1], reads responses from resppipe[0]. */
 	p->from_client = reqpipe[0];
 	p->to_client = resppipe[1];
-	p->conn = jsonrpc_conn_stdio(&test_ctx, reqpipe[1], resppipe[0], 1,
+	p->conn = jsonrpc_conn_stdio(fyai_jsonrpc_cfg(&test_ctx), reqpipe[1], resppipe[0], 1,
 				     "peer", NULL);
 	FYAI_TCHECK(p->conn);
 }
@@ -520,7 +520,7 @@ static void test_cancel_resume(void)
 	FYAI_TCHECK(!fyai_event_add_fd(loop(), cs.listener, FYAIEV_READ,
 				       cut_server_accept, &cs, &src));
 
-	conn = jsonrpc_conn_http(&test_ctx, test_ctx.link->pump, url, 0, "peer", NULL, NULL);
+	conn = jsonrpc_conn_http(fyai_jsonrpc_cfg(&test_ctx), test_ctx.link->pump, url, 0, "peer", NULL, NULL);
 	FYAI_TCHECK(conn);
 	jsonrpc_conn_resume(conn, true);
 	req = jsonrpc_request_submit(conn, "call", fy_map_empty, 1, false,
@@ -864,7 +864,7 @@ static void test_socket_frames(void)
 	FYAI_TCHECK(!socketpair(AF_UNIX, SOCK_STREAM, 0, fd));
 	rc = fyai_host_peer_uid(fd[0], &uid);
 	FYAI_TCHECK(rc == -ENOSYS || (!rc && uid == geteuid()));
-	conn = jsonrpc_conn_socket(&test_ctx, fd[0], 1, "socket", NULL);
+	conn = jsonrpc_conn_socket(fyai_jsonrpc_cfg(&test_ctx), fd[0], 1, "socket", NULL);
 	FYAI_TCHECK(conn);
 	FYAI_TCHECK(!jsonrpc_conn_frames(conn, on_frame, &log));
 	FYAI_TCHECK(write(fd[1], request, strlen(request)) == (ssize_t)strlen(request));
@@ -914,7 +914,7 @@ static void image_pair(struct jsonrpc_conn *conn[2], int fd[2],
 	memset(log, 0, 2 * sizeof(*log));
 	FYAI_TCHECK(!socketpair(AF_UNIX, SOCK_STREAM, 0, fd));
 	for (i = 0; i < 2; i++) {
-		conn[i] = jsonrpc_conn_socket(&test_ctx, fd[i], 1, "image", NULL);
+		conn[i] = jsonrpc_conn_socket(fyai_jsonrpc_cfg(&test_ctx), fd[i], 1, "image", NULL);
 		FYAI_TCHECK(conn[i]);
 		FYAI_TCHECK(!jsonrpc_conn_set_image(conn[i]));
 		FYAI_TCHECK(!jsonrpc_conn_frames(conn[i], on_image_frame, &log[i]));
@@ -930,7 +930,7 @@ static void test_image_frames(void)
 	char *text;
 	int fd[2], rc;
 
-	if (!jsonrpc_image_available()) {
+	if (getenv("FYAI_REMOTE_NO_IMAGE")) {
 		printf("ok - no image mode here\n");
 		return;
 	}
@@ -967,7 +967,7 @@ static void test_image_damaged(void)
 	uint64_t len;
 	int fd[2], rc;
 
-	if (!jsonrpc_image_available()) {
+	if (getenv("FYAI_REMOTE_NO_IMAGE")) {
 		printf("ok - no image mode here\n");
 		return;
 	}
@@ -1042,7 +1042,7 @@ static void test_tunnel_request(void)
 	struct jsonrpc_conn *conn;
 
 	/* The owner carries the request and hands back the response. */
-	conn = jsonrpc_conn_tunnel(&test_ctx, 1, "tunnel", NULL, tunnel_send,
+	conn = jsonrpc_conn_tunnel(fyai_jsonrpc_cfg(&test_ctx), 1, "tunnel", NULL, tunnel_send,
 				   &log);
 	FYAI_TCHECK(conn);
 	req = jsonrpc_request_submit(conn, "tools/list", fy_map_empty, 5, false,
@@ -1134,7 +1134,7 @@ static void test_tunnel_notification(void)
 	struct jsonrpc_conn *conn;
 
 	/* A notification completes after its submit returns. */
-	conn = jsonrpc_conn_tunnel(&test_ctx, 1, "tunnel", NULL, tunnel_send,
+	conn = jsonrpc_conn_tunnel(fyai_jsonrpc_cfg(&test_ctx), 1, "tunnel", NULL, tunnel_send,
 				   &log);
 	FYAI_TCHECK(conn);
 	req = jsonrpc_request_submit(conn, "notifications/initialized",
@@ -1157,7 +1157,7 @@ static void test_tunnel_close_settles(void)
 	struct jsonrpc_conn *conn;
 
 	/* A tunnel whose peer is gone fails what waits for it. */
-	conn = jsonrpc_conn_tunnel(&test_ctx, 0, "tunnel", NULL, tunnel_send,
+	conn = jsonrpc_conn_tunnel(fyai_jsonrpc_cfg(&test_ctx), 0, "tunnel", NULL, tunnel_send,
 				   &log);
 	FYAI_TCHECK(conn);
 	req = jsonrpc_request_submit(conn, "tools/call", fy_map_empty, 2, false,

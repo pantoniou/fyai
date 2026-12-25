@@ -59,9 +59,9 @@ int branch_ui_agent_message_receipt(void)
 
 	FYAI_TCHECK(gb != NULL);
 	FYAI_TCHECK(!pipe(forward) && !pipe(back));
-	to_child = jsonrpc_conn_stdio(&root, forward[1], back[0], 0,
+	to_child = jsonrpc_conn_stdio(fyai_jsonrpc_cfg(&root), forward[1], back[0], 0,
 		"child", NULL);
-	to_root = jsonrpc_conn_stdio(&child, back[1], forward[0], 0,
+	to_root = jsonrpc_conn_stdio(fyai_jsonrpc_cfg(&child), back[1], forward[0], 0,
 		"parent", NULL);
 	FYAI_TCHECK(to_child && to_root);
 	child.jobs->rpc = to_root;
@@ -159,8 +159,8 @@ int branch_ui_subscription_activity(void)
 	FYAI_TCHECK(!rc);
 	rc = pipe(inbound);
 	FYAI_TCHECK(!rc);
-	sender = jsonrpc_conn_stdio(&ctx, outbound[1], inbound[0], 0, "owner", NULL);
-	receiver = jsonrpc_conn_stdio(&ctx, inbound[1], outbound[0], 0, "observer", NULL);
+	sender = jsonrpc_conn_stdio(fyai_jsonrpc_cfg(&ctx), outbound[1], inbound[0], 0, "owner", NULL);
+	receiver = jsonrpc_conn_stdio(fyai_jsonrpc_cfg(&ctx), inbound[1], outbound[0], 0, "observer", NULL);
 	FYAI_TCHECK(sender && receiver);
 	rc = jsonrpc_conn_serve(receiver, capture_activity, &capture);
 	FYAI_TCHECK(!rc);
