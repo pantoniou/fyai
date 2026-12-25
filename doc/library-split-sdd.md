@@ -335,7 +335,9 @@ that defaults to the loop of the context. It becomes required.
   They must live in a builder of the request, until
   `jsonrpc_request_destroy()`. This changes a lifetime: 14 places read them
   (patch P0.8).
-- `fyai_log_generic()` becomes an optional frame tap.
+- `fyai_log_generic()` goes behind the sink: a connection hands a record of
+  each request to its diagnostics object, and the application installs the
+  writer there one time.
 - `fyai_wire.c` is not part of JSON-RPC. Only the Linux views use it, so it
   goes to `libfyview`.
 
@@ -764,9 +766,11 @@ fyai_curl_submit(struct fyai_curl_pump *pump, CURL *easy,
 
 The other fields of the link stay as they are. They are the model connection.
 
-**P0.7, JSON-RPC.** `jsonrpc_conn_http()` takes the pump and the user agent in a
-configuration struct. The calls of `fyai_log_generic()` become a tap that the
-owner sets: `void (*log)(void *user, const char *channel, fy_generic frame)`.
+**P0.7, JSON-RPC.** `jsonrpc_conn_http()` takes the pump, and the user agent
+is a hook of the owner. The calls of `fyai_log_generic()` become
+`fyai_diag_record()` on the sink that `jsonrpc_conn_set_diag()` gives the
+connection. The writer is on the sink (`fyai_diag_set_record_tap()`), so other
+components can use it with no tap of their own.
 
 **P0.8, the builders.** 12 places use the transient builder of the context.
 This is the patch with the most risk of phase 0.
@@ -1176,6 +1180,10 @@ and the rename come later.
 
 | `lib/libfyev` | `fyai_event*.[ch]`, `fyai_loop.h`, `fyai_loop_priv.h`, `fyai_proc.c` | L1; `fyai_ctx_loop()` and `fyai_ctx_loop_abandon()` of P0.5; the group kill of L5 | `struct fyai_loop` is opaque. The tests include `fyai_loop_priv.h`. It no longer includes `fyai.h`. |
 
+| `lib/libfynet` | `fyai_curl.c`, `fyai_curl.h` | P0.6 | `struct fyai_curl_pump` is opaque. The app owns it and the model connection borrows it. |
+
+P0.7 is done in place: JSON-RPC is still in `src/net`.
+
 `tests/sink-only.sh` and `tests/ctx-accessor.sh` also check `lib/`.
 
 Checked with the normal Linux build and the full suite: 1631 tests, no
@@ -1199,6 +1207,5 @@ not built.
 
 ### 12.3 Next
 
-The I/O stack (section 9.4) needs P0.6 to P0.8 first: the curl pump as an
-object, and builders that JSON-RPC owns. P0.1, the edge test, and track W are
+The I/O stack (section 9.4) needs P0.8 first: builders that JSON-RPC owns. P0.1, the edge test, and track W are
 not started.
