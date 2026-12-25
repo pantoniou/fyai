@@ -66,6 +66,8 @@ project(fyai
 # The sources live in one directory for each component. Every directory is
 # on the include path, so a header keeps the name that it always had.
 set(FYAI_SRC_DIRS
+    ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfydiag
+    ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfyutil
     ${CMAKE_CURRENT_SOURCE_DIR}/src/auth
     ${CMAKE_CURRENT_SOURCE_DIR}/src/cmd
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core
@@ -517,7 +519,7 @@ endif()
 # loop with no backend behind it.
 # The event layer reports through the diagnostic layer, so any target that
 # links it needs fyai_diag.c as well.
-set(FYAI_DIAG_SOURCES src/core/fyai_diag.c)
+set(FYAI_DIAG_SOURCES lib/libfydiag/fyai_diag.c lib/libfyutil/fyai_path.c)
 set(FYAI_EVENT_SOURCES src/loop/fyai_event.c src/loop/fyai_event_dump.c)
 if(APPLE)
     list(APPEND FYAI_EVENT_SOURCES src/loop/fyai_event_mac.c)
@@ -621,7 +623,8 @@ set(FYAI_SOURCES
     src/store/fyai_query.c
     src/store/fyai_merge.c
     src/core/fyai_diff.c
-    src/core/fyai_diag.c
+    lib/libfydiag/fyai_diag.c
+    lib/libfyutil/fyai_path.c
     src/core/fyai_log.c
     src/front/fyai_markdown.c
     src/front/fyai_chrome.c

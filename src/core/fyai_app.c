@@ -244,35 +244,33 @@ void fyai_screen_init(struct fyai_screen *screen, struct fyai_loop *loop,
 
 int fyai_app_init(struct fyai_app *app)
 {
-	int rc;
-
 	memset(app, 0, sizeof(*app));
-	rc = fyai_diag_setup(&app->diag);
-	if (rc)
+	app->diag = fyai_diag_create();
+	if (!app->diag)
 		return -1;
-	app->cfg.diag = &app->diag;
-	fyai_loop_init(&app->loop, &app->diag);
+	app->cfg.diag = app->diag;
+	fyai_loop_init(&app->loop, app->diag);
 	fyai_cred_init(&app->cred, &app->loop, &app->cfg, &app->transient,
-		       &app->link, &app->transport, &app->diag);
-	fyai_transport_state_init(&app->transport, &app->loop, &app->cred, &app->cfg, &app->diag);
+		       &app->link, &app->transport, app->diag);
+	fyai_transport_state_init(&app->transport, &app->loop, &app->cred, &app->cfg, app->diag);
 	fyai_mcp_state_init(&app->mcp, &app->loop, &app->cred, &app->transient,
-			    &app->cfg, &app->arena, &app->link, &app->diag);
-	fyai_waitq_init(&app->waitq, &app->loop, &app->diag);
-	fyai_askq_init(&app->askq, &app->diag, &app->waitq, &app->cfg);
+			    &app->cfg, &app->arena, &app->link, app->diag);
+	fyai_waitq_init(&app->waitq, &app->loop, app->diag);
+	fyai_askq_init(&app->askq, app->diag, &app->waitq, &app->cfg);
 	fyai_fleet_watch_init(&app->fleet, &app->loop, &app->waitq);
-	fyai_scope_state_init(&app->scope, &app->loop, &app->diag, &app->cfg);
-	fyai_tty_init(&app->tty, &app->loop, &app->diag);
+	fyai_scope_state_init(&app->scope, &app->loop, app->diag, &app->cfg);
+	fyai_tty_init(&app->tty, &app->loop, app->diag);
 	fyai_skills_init(&app->skills, &app->arena, &app->transient);
 	fyai_toolspec_init(&app->toolspec, &app->skills);
-	fyai_branch_state_init(&app->bstate, &app->arena, &app->diag);
-	fyai_usage_init(&app->usage, &app->diag);
-	fyai_turnstate_init(&app->turn, &app->diag);
-	fyai_jobs_init(&app->jobs, &app->loop, &app->diag);
-	fyai_agent_state_init(&app->astate, &app->bstate, &app->diag);
-	fyai_out_init(&app->out, &app->loop, &app->diag);
-	fyai_uistores_init(&app->uistores, &app->loop, &app->diag);
-	fyai_screen_init(&app->screen, &app->loop, &app->diag);
-	fyai_link_init(&app->link, &app->loop, &app->cred, &app->diag);
+	fyai_branch_state_init(&app->bstate, &app->arena, app->diag);
+	fyai_usage_init(&app->usage, app->diag);
+	fyai_turnstate_init(&app->turn, app->diag);
+	fyai_jobs_init(&app->jobs, &app->loop, app->diag);
+	fyai_agent_state_init(&app->astate, &app->bstate, app->diag);
+	fyai_out_init(&app->out, &app->loop, app->diag);
+	fyai_uistores_init(&app->uistores, &app->loop, app->diag);
+	fyai_screen_init(&app->screen, &app->loop, app->diag);
+	fyai_link_init(&app->link, &app->loop, &app->cred, app->diag);
 	fyai_arena_init(&app->arena);
 	fyai_transient_init(&app->transient);
 	app->transient.parent_gb = &app->arena.gb;
@@ -295,7 +293,8 @@ void fyai_app_cleanup(struct fyai_app *app)
 	app->cfg.diag = NULL;
 	fyai_resume_report_close(app->resume);
 	app->resume = NULL;
-	fyai_diag_cleanup(&app->diag);
+	fyai_diag_destroy(app->diag);
+	app->diag = NULL;
 }
 
 /*
@@ -437,4 +436,16 @@ void fyai_screen_abandon(struct fyai_screen *screen)
 	screen->complete = NULL;
 	screen->catalog_update = NULL;
 	screen->config_edit = NULL;
+}
+
+struct fyai_diag *fyai_cfg_diag(struct fyai_cfg *cfg)
+{
+	if (!cfg)
+		return NULL;
+	return cfg->diag ? cfg->diag : fyai_diag_muted();
+}
+
+struct fyai_diag *fyai_ctx_diag(struct fyai_ctx *ctx)
+{
+	return ctx ? fyai_cfg_diag(ctx->cfg) : NULL;
 }

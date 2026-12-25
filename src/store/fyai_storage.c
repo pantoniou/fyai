@@ -480,31 +480,6 @@ static void fyai_unreserve_arena_ranges(struct fy_durable_allocator_cfg *dur_cfg
 #endif
 }
 
-int fyai_mkdir_p(const char *path)
-{
-	char tmp[PATH_MAX];
-	char *p;
-	size_t len;
-
-	len = strlen(path);
-	if (!len || len >= sizeof(tmp))
-		return -1;
-	memcpy(tmp, path, len + 1);
-	if (tmp[len - 1] == '/')
-		tmp[len - 1] = '\0';
-	for (p = tmp + 1; *p; p++) {
-		if (*p != '/')
-			continue;
-		*p = '\0';
-		if (mkdir(tmp, 0700) && errno != EEXIST)
-			return -1;
-		*p = '/';
-	}
-	if (mkdir(tmp, 0700) && errno != EEXIST)
-		return -1;
-	return 0;
-}
-
 char *fyai_default_arena_dir(void)
 {
 	char cwd[PATH_MAX], root[PATH_MAX], probe[PATH_MAX];

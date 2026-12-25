@@ -44,7 +44,7 @@
 struct fyai_resume_report;
 
 struct fyai_app {
-	struct fyai_diag diag;		/* depends on nothing */
+	struct fyai_diag *diag;		/* depends on nothing */
 	struct fyai_loop loop;		/* depends on diag */
 	struct fyai_arena arena;	/* depends on nothing yet */
 	struct fyai_transient transient; /* depends on the arena builder */

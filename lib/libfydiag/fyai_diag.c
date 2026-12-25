@@ -19,9 +19,39 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <errno.h>
+#include <sys/stat.h>
 
-#include "fyai.h"
-#include "fyai_diag.h"
+#include <libfyaml.h>
+#include <libfyaml/libfyaml-allocator.h>
+
+#include "libfydiag.h"
+#include "fyai_path.h"
+
+/*
+ * A diagnostic sink. Owns its builder outright: nothing else builds into @gb,
+ * so a drain can reclaim every message at once with
+ * fy_generic_builder_reset().
+ *
+ * It deliberately does not reuse an existing builder. ctx->transient_gb is
+ * destroyed (not rewound) at the end of every turn and does not exist at all
+ * before fyai_run() declares the context - which is where a third of the
+ * diagnostics in the tree are raised. ctx->gb/durable_gb is the
+ * content-addressed arena and must never see a diagnostic.
+ *
+ * @list is the raw generic word rather than an fy_generic so it can be updated
+ * atomically: the builder is thread safe, but publishing an appended sequence
+ * is a read-modify-write that would drop diagnostics if two threads raced. See
+ * fyai_diagf() for the lock-free append and fyai_diag_drain() for the one
+ * ordering rule the CAS does not buy.
+ */
+struct fyai_diag {
+	struct fy_generic_builder *gb;
+	FY_ATOMIC(fy_generic_value) list; /* sequence of diagnostic mappings */
+	FILE *fp;			/* drain target, stderr by default */
+	unsigned int mask;		/* 1u << type, per enabled severity */
+	bool source;			/* drain the file/line/func origin */
+	bool collect;			/* false: drain each diagnostic at once */
+};
 
 /*
  * The severity label. An error carries none: it is the overwhelming default and
@@ -296,6 +326,18 @@ static void trace_diag(enum fyai_error_type type, enum fyai_error_module module,
  */
 static const struct fyai_diag diag_muted;
 
+struct fyai_diag *fyai_diag_muted(void)
+{
+	/* Never written: every mutation checks for the muted sink first. */
+	return (struct fyai_diag *)&diag_muted;
+}
+
+void fyai_diag_set_fp(struct fyai_diag *diag, FILE *fp)
+{
+	if (diag && diag != &diag_muted)
+		diag->fp = fp;
+}
+
 void fyai_diag_enable(struct fyai_diag *diag, enum fyai_error_type type,
 		      bool on)
 {
@@ -318,20 +360,22 @@ bool fyai_diag_source(const struct fyai_diag *diag)
 	return diag && diag->source;
 }
 
-int fyai_diag_setup(struct fyai_diag *diag)
+struct fyai_diag *fyai_diag_create(void)
 {
 	struct fy_generic_builder_cfg gb_cfg;
+	struct fyai_diag *diag;
 
+	diag = calloc(1, sizeof(*diag));
 	if (!diag)
-		return -1;
-
-	memset(diag, 0, sizeof(*diag));
+		return NULL;
 
 	memset(&gb_cfg, 0, sizeof(gb_cfg));
 	gb_cfg.flags = FYGBCF_SCOPE_LEADER | FYGBCF_DEDUP_ENABLED;
 	diag->gb = fy_generic_builder_create(&gb_cfg);
-	if (!diag->gb)
-		return -1;
+	if (!diag->gb) {
+		free(diag);
+		return NULL;
+	}
 
 	/* Not the all-zero word: an empty sequence is a tagged value. */
 	fy_atomic_store(&diag->list, fy_seq_empty_value);
@@ -344,22 +388,18 @@ int fyai_diag_setup(struct fyai_diag *diag)
 	/* Debug and info stay off until the configuration turns them on. */
 	diag->mask = (1u << FYAIET_NOTICE) | (1u << FYAIET_WARNING) |
 		     (1u << FYAIET_ERROR);
-	return 0;
+	return diag;
 }
 
-void fyai_diag_cleanup(struct fyai_diag *diag)
+void fyai_diag_destroy(struct fyai_diag *diag)
 {
-	if (!diag)
+	if (!diag || diag == &diag_muted)
 		return;
 
 	/* Nothing collected may be dropped silently. */
 	fyai_diag_drain(diag);
-
-	if (diag->gb) {
-		fy_generic_builder_destroy(diag->gb);
-		diag->gb = NULL;
-	}
-	fy_atomic_store(&diag->list, fy_seq_empty_value);
+	fy_generic_builder_destroy(diag->gb);
+	free(diag);
 }
 
 /* Format one diagnostic onto @fp, in the shape the subsystems used to print by
@@ -655,17 +695,4 @@ void fyai_diag_adopt_agent(struct fyai_diag *diag, fy_generic list,
 			   const char *origin)
 {
 	diag_adopt(diag, list, origin, true);
-}
-
-struct fyai_diag *fyai_cfg_diag(struct fyai_cfg *cfg)
-{
-	if (!cfg)
-		return NULL;
-	/* Never written: every mutation checks for the muted sink first. */
-	return cfg->diag ? cfg->diag : (struct fyai_diag *)&diag_muted;
-}
-
-struct fyai_diag *fyai_ctx_diag(struct fyai_ctx *ctx)
-{
-	return ctx ? fyai_cfg_diag(ctx->cfg) : NULL;
 }

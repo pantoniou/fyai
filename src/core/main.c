@@ -98,7 +98,7 @@ int main(int argc, char **argv)
 	 * failed setup released cfg itself; the diagnostics stay with the app.
 	 */
 	if (rc) {
-		fyai_diag_drain(&app.diag);
+		fyai_diag_drain(app.diag);
 		fyai_app_cleanup(&app);
 		free(sdk_argv);
 		return rc > 0 ? EXIT_SUCCESS : EXIT_FAILURE;
@@ -114,19 +114,19 @@ int main(int argc, char **argv)
 	 * or with the cause when the bootstrap stops.
 	 */
 	if (fyai_transport_bootstrap(cfg, argc, argv)) {
-		fyai_diag_drain(&app.diag);
+		fyai_diag_drain(app.diag);
 		fyai_app_cleanup(&app);
 		curl_global_cleanup();
 		free(sdk_argv);
 		return EXIT_FAILURE;
 	}
-	fyai_diag_drain(&app.diag);
+	fyai_diag_drain(app.diag);
 
 	rc = fyai_run(&app);
 	ret = rc ? EXIT_FAILURE : cfg->exit_status;
 	if (!rc && cfg->reload_branch) {
 		ret = fyai_config_reload_exec(cfg) ? EXIT_FAILURE : EXIT_SUCCESS;
-		fyai_diag_drain(&app.diag);
+		fyai_diag_drain(app.diag);
 	}
 
 	attach = cfg->attach_branch;

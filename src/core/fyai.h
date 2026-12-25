@@ -15,6 +15,7 @@
 #include <limits.h>
 
 #include <curl/curl.h>
+#include "fyai_path.h"
 #include "fyai_askq.h"
 #include "fyai_branch_state.h"
 #include "fyai_agent_state.h"
@@ -963,9 +964,6 @@ fyai_execute(struct fyai_ctx *ctx);
 
 void
 fyai_print_usage_stats(struct fyai_ctx *ctx);
-
-int
-fyai_mkdir_p(const char *path);
 
 int fyai_prompt(struct fyai_ctx *ctx);
 
