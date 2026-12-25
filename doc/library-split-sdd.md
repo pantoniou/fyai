@@ -1201,6 +1201,10 @@ changes (`doc/potential-bugs.md`, entries 7 and 8). ASAN ran on the tests that
 P0.8, the network layer and `libfyrpc` affect, with no failures. A full ASAN
 run is still to do before phase 1 ends.
 
+P0.9 is done: the caller of a view resolves the tmpfs list of the profile
+(`fyai_view_enter()` in `fyai_shell_sandbox.c`) and gives it to
+`fyai_fsview_enter()`.
+
 ### 12.2 Left in the moved components
 
 - **libfydiag:** D2 (process-wide drain settings), D3 (domain string), D4

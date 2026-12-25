@@ -173,6 +173,8 @@ This document gives the owner of each source file and of each shared component. 
   `src/sandbox/fyai_fsview_none.c` has no views. Put platform code in a backend.
   The view commands (`src/cmd/fyai_cmd_fsview.c`) use its pipe, socket, boot id,
   sync, prepare and confine members and test no platform.
+- `src/sandbox/fyai_ns.h`: the namespaces and mounts that the sandbox and the
+  views share (`fyai_ns_linux.c`, `fyai_ns_none.c`).
 - `src/store/fyai_project_capture.c`: the portable part of the project capture. Its
   file system primitives are in a backend
   (`src/store/fyai_project_capture_backend.h`): `src/store/fyai_project_capture_linux.c`,
