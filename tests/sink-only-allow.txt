@@ -15,11 +15,10 @@ src/front/fyai_sink.c
 # immediately, so it cannot depend on the sink existing.
 lib/libfydiag/fyai_diag.c
 
-# Configuration, argument parsing and schema validation all run inside
+# Configuration and argument parsing run inside
 # fyai_config_setup(), before the context and therefore before the sink.
 # --version answers and exits from the same place.
 src/core/fyai_config.c
-src/core/fyai_schema.c
 
 # The arena probe reads a root and a branch before a context exists, to decide
 # which configuration to load.
