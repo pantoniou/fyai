@@ -278,7 +278,8 @@ __attribute__((unused)) static void mock_start(struct mock *m,
 	memset(m, 0, sizeof(*m));
 	m->script = script;
 	m->n = n;
-	m->h = fyai_httpd_new(&mock_app.ctx, &opts, &ops);
+	opts.loop = fyai_ctx_loop(&mock_app.ctx);
+	m->h = fyai_httpd_new(fyai_ctx_diag(&mock_app.ctx), &opts, &ops);
 	FYAI_TCHECK(m->h);
 	rc = fyai_httpd_listen(m->h, "127.0.0.1:0", NULL, m->bound, sizeof(m->bound));
 	FYAI_TCHECK(!rc);

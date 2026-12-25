@@ -33,7 +33,7 @@
 #include "fyai_event.h"
 #include "fyai_httpd.h"
 #include "fyai_net.h"
-#include "fyai_remote_tls.h"
+#include "fyai_tls.h"
 #include "fyai_test.h"
 #include "fyai_ws_client.h"
 
@@ -97,29 +97,29 @@ static void test_url_parse(void)
 {
 	struct fyai_net_url u;
 
-	FYAI_TCHECK(!fyai_net_url_parse(&test_ctx, "http://example.org", &u));
+	FYAI_TCHECK(!fyai_net_url_parse(fyai_ctx_diag(&test_ctx), "http://example.org", &u));
 	FYAI_TCHECK(!u.tls && !strcmp(u.host, "example.org") && !strcmp(u.port, "80"));
 	FYAI_TCHECK(!strcmp(u.authority, "example.org"));
 
-	FYAI_TCHECK(!fyai_net_url_parse(&test_ctx, "https://example.org/a/b?c", &u));
+	FYAI_TCHECK(!fyai_net_url_parse(fyai_ctx_diag(&test_ctx), "https://example.org/a/b?c", &u));
 	FYAI_TCHECK(u.tls && !strcmp(u.port, "443") && !strcmp(u.authority, "example.org"));
 
-	FYAI_TCHECK(!fyai_net_url_parse(&test_ctx, "http://127.0.0.1:8080/x", &u));
+	FYAI_TCHECK(!fyai_net_url_parse(fyai_ctx_diag(&test_ctx), "http://127.0.0.1:8080/x", &u));
 	FYAI_TCHECK(!strcmp(u.host, "127.0.0.1") && !strcmp(u.port, "8080"));
 	FYAI_TCHECK(!strcmp(u.authority, "127.0.0.1:8080"));
 
 	/* The socket takes an address with no brackets; the Host header keeps them. */
-	FYAI_TCHECK(!fyai_net_url_parse(&test_ctx, "http://[::1]:9/", &u));
+	FYAI_TCHECK(!fyai_net_url_parse(fyai_ctx_diag(&test_ctx), "http://[::1]:9/", &u));
 	FYAI_TCHECK(!strcmp(u.host, "::1") && !strcmp(u.port, "9"));
 	FYAI_TCHECK(!strcmp(u.authority, "[::1]:9"));
-	FYAI_TCHECK(!fyai_net_url_parse(&test_ctx, "https://[::1]", &u));
+	FYAI_TCHECK(!fyai_net_url_parse(fyai_ctx_diag(&test_ctx), "https://[::1]", &u));
 	FYAI_TCHECK(!strcmp(u.host, "::1") && !strcmp(u.port, "443"));
 
-	FYAI_TCHECK(fyai_net_url_parse(&test_ctx, "ftp://example.org/", &u));
-	FYAI_TCHECK(fyai_net_url_parse(&test_ctx, "example.org", &u));
-	FYAI_TCHECK(fyai_net_url_parse(&test_ctx, "http://", &u));
-	FYAI_TCHECK(fyai_net_url_parse(&test_ctx, "http://example.org:port/", &u));
-	FYAI_TCHECK(fyai_net_url_parse(&test_ctx, "http://user:secret@example.org/", &u));
+	FYAI_TCHECK(fyai_net_url_parse(fyai_ctx_diag(&test_ctx), "ftp://example.org/", &u));
+	FYAI_TCHECK(fyai_net_url_parse(fyai_ctx_diag(&test_ctx), "example.org", &u));
+	FYAI_TCHECK(fyai_net_url_parse(fyai_ctx_diag(&test_ctx), "http://", &u));
+	FYAI_TCHECK(fyai_net_url_parse(fyai_ctx_diag(&test_ctx), "http://example.org:port/", &u));
+	FYAI_TCHECK(fyai_net_url_parse(fyai_ctx_diag(&test_ctx), "http://user:secret@example.org/", &u));
 	fyai_diag_reset(test_cfg.diag);
 }
 
@@ -273,7 +273,7 @@ static void srv_start_full(struct server *s, size_t max_body, bool keepalive,
 	s->el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
 	FYAI_TCHECK(s->el);
 	opts.loop = s->el;
-	s->h = fyai_httpd_new(&test_ctx, &opts, &ops);
+	s->h = fyai_httpd_new(fyai_ctx_diag(&test_ctx), &opts, &ops);
 	FYAI_TCHECK(s->h);
 	FYAI_TCHECK(!fyai_httpd_listen(s->h, "127.0.0.1:0", tls, s->bound, sizeof(s->bound)));
 }
@@ -661,7 +661,7 @@ static void wsc_go(struct server *s, struct wsc_run *run, const char *path,
 	snprintf(opts.ws.url.host, sizeof(opts.ws.url.host), "127.0.0.1");
 	snprintf(opts.ws.url.port, sizeof(opts.ws.url.port), "%s", port);
 	snprintf(opts.ws.url.authority, sizeof(opts.ws.url.authority), "127.0.0.1:%s", port);
-	c = fyai_wsc_open(&test_ctx, &opts, &ops);
+	c = fyai_wsc_open(fyai_ctx_diag(&test_ctx), &opts, &ops);
 	FYAI_TCHECK(c);
 	for (i = 0; i < TEST_STEPS && !run->closed; i++)
 		fyai_event_loop_step(s->el, 50);
@@ -724,8 +724,8 @@ static void test_wsc_tls(void)
 
 	FYAI_TCHECK(mkdtemp(dir));
 	fyai_test_path(path, sizeof(path), "%s/server.pem", dir);
-	FYAI_TCHECK(!fyai_tls_generate(&test_ctx, path, NULL));
-	tls = fyai_tls_server_ctx(&test_ctx, path, path, NULL, NULL, fp);
+	FYAI_TCHECK(!fyai_tls_generate(fyai_ctx_diag(&test_ctx), path, NULL));
+	tls = fyai_tls_server_ctx(fyai_ctx_diag(&test_ctx), path, path, NULL, NULL, fp);
 	FYAI_TCHECK(tls);
 	srv_start_full(&s, 0, false, false, tls);
 
@@ -775,7 +775,7 @@ static void *ws_thread(void *arg)
 	snprintf(opts.url.host, sizeof(opts.url.host), "127.0.0.1");
 	snprintf(opts.url.port, sizeof(opts.url.port), "%s", run->port);
 	snprintf(opts.url.authority, sizeof(opts.url.authority), "127.0.0.1:%s", run->port);
-	if (fyai_ws_client_open(&test_ctx, &opts, &c))
+	if (fyai_ws_client_open(fyai_ctx_diag(&test_ctx), &opts, &c))
 		goto out;
 	if (fyai_ws_client_send(&c, FYAI_WS_TEXT, "hello", 5))
 		goto close;
