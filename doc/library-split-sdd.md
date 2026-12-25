@@ -1182,7 +1182,15 @@ and the rename come later.
 
 | `lib/libfynet` | `fyai_curl.c`, `fyai_curl.h` | P0.6 | `struct fyai_curl_pump` is opaque. The app owns it and the model connection borrows it. |
 
-P0.7 is done in place: JSON-RPC is still in `src/net`.
+P0.7 and P0.8 are done in place: JSON-RPC is still in `src/net`.
+
+For P0.8, a request owns its result and error data, and a connection owns the
+builders that encode and parse. The callers that read a value after they
+destroy the request now copy it first: two in `fyai_mcp.c` and one in
+`fyai_tool_job.c`. One use of the transient builder stays. A request or a
+notification from the peer still goes there, because a handler may keep what
+it holds. Before the move, check what each handler keeps, or give the handler
+a builder.
 
 `tests/sink-only.sh` and `tests/ctx-accessor.sh` also check `lib/`.
 
@@ -1191,6 +1199,9 @@ failures, 4 skipped. The case `ui_completion_auto`
 failed once in a parallel run and then passed 8 times alone. The ASAN suite is
 deferred to a later point. Run it before phase 1 ends. The macOS backend was
 not built.
+
+For P0.8, ASAN ran on the tests of JSON-RPC, MCP, curl, the agents, tool jobs,
+sources, ACP, the Claude SDK and ask: 255 tests, no failures, 2 skipped.
 
 ### 12.2 Left in the moved components
 
@@ -1202,10 +1213,11 @@ not built.
 - **libfyev:** L2 (interrupt header), L3 (one owner of the signals) and L4
   (`FYAI_EVENT_NO_POOL`, which it still reads). `fyai_event.h` keeps the
   interrupt calls. The pidfd helpers of L5 were not looked at.
+- **JSON-RPC:** the transient builder for what the peer sends (section 12.1),
+  and `fyai_ctx_loop()`.
 - **All:** the project frame, tests of their own, references, examples
   and the rename.
 
 ### 12.3 Next
 
-The I/O stack (section 9.4) needs P0.8 first: builders that JSON-RPC owns. P0.1, the edge test, and track W are
-not started.
+P0.1, the edge test, and track W are not started.
