@@ -38,6 +38,9 @@ The sign-in of fyai cannot read the limits of the plan. When the Codex CLI is
 installed and signed in (`codex login`), fyai starts `codex app-server` and
 asks it for the limits. It sends no model request, and Codex keeps its login.
 The limits count only when Codex and fyai are signed in with the same email;
-an account with several workspaces can have other limits in each. Otherwise,
-and under credential isolation, the footer shows the plan and `/usage` shows
-the recorded token totals.
+an account with several workspaces can have other limits in each. Otherwise
+the footer shows the plan and `/usage` shows the recorded token totals.
+
+Under credential isolation the credential transport starts the Codex CLI and
+compares the two accounts. The agent asks with the usage profile of the login
+and receives only the limits: it has no channel to the program.

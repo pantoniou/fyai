@@ -651,6 +651,12 @@ ends; the program then stops unless it can serve the next exchange of the
 execution (`doc/claude-code-backend.md`). Retirement of the execution stops it. The program is a name
 or a path from trusted configuration, and a request cannot choose it.
 
+The `codex_limits` flag marks the other program: `codex app-server`, asked only
+for the limits of its login (`doc/subscription-backends.md`). It is the usage
+profile of a ChatGPT login. The transport speaks to the program, compares its
+account with the login that the transport holds, and answers with the limits.
+The request body is ignored.
+
 A request names a profile. It never names a URL, a header, or a credential.
 Model provider requests use this path. MCP HTTP and OAuth operations need
 separate integration before they can use it; they are not routed through the
@@ -1199,7 +1205,7 @@ The commands of the login:
 | `fyai auth login`, `logout`, `status`, `accounts` | A verb is its own process, with no transport. | It reads and writes the store itself. It is not an isolated run. |
 | `/auth status`, `info`, `accounts`, `logout` in an isolated session | The transport. The image forwards the command and presents the result. | The store is loaded in the transport only. The result holds no token. |
 | `/auth login` in an isolated session | A program of its own, `fyai auth openai login`, in a tile. | The program receives the tokens and writes the store. No agent image receives them. |
-| `/usage`, `fyai auth usage` | The agent image; a provider usage query uses the usage profile of the transport. | It shows recorded token totals and a settings link. For OpenCode Go, `/usage` and `/auth opencode-go usage` send a GET through the usage profile, so the transport holds the key. The CLI `fyai auth usage` verb runs as its own process. |
+| `/usage`, `fyai auth usage` | The agent image; a provider usage query uses the usage profile of the transport. | It shows recorded token totals and a settings link. For OpenCode Go, `/usage` and `/auth opencode-go usage` send a GET through the usage profile, so the transport holds the key. For a ChatGPT login, the usage profile makes the transport ask the Codex CLI for the limits. The CLI `fyai auth usage` verb runs as its own process. |
 
 The transport is a full image, so a command is forwarded as it is. The `cmd`
 control op carries the CLI words and the output format. The transport parses
@@ -1283,9 +1289,8 @@ The following parts of the complete protected-mode design remain open:
   that those operations already use this transport.
 - The login store is not denied to tools at level B (section 5.6).
 - The ChatGPT login runs isolated, but model discovery reads the login store
-  in the agent and is refused. It needs an egress profile. `/usage` shows
-  recorded token totals for ChatGPT and needs no credential; the OpenCode Go
-  usage query uses its own transport profile.
+  in the agent and is refused. It needs an egress profile. The ChatGPT limits
+  and the OpenCode Go usage query use their own transport profiles.
 - A secondary connection must preserve any optional model narrowing in its
   own grant when it admits or grants a descendant. Current control checks
   constrain profile names; they do not enforce that additional inheritance.
