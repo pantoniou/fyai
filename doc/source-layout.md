@@ -94,7 +94,7 @@ This document gives the owner of each source file and of each shared component. 
   bearer-token check, the route of the session, and the bridge of a WebSocket
   to a socket of lines, on `fyai_httpd`. `src/remote/fyai_remote_relay.c` is the
   client end of the relay, on `fyai_ws_client`.
-- `src/core/fyai_buf.c`: the growing byte buffer, `struct fyai_buf`. It holds text
+- `lib/libfybuf/fyai_buf.c`: the growing byte buffer, `struct fyai_buf`. It holds text
   or a queue that is read from the front with `fyai_buf_consume()`. Use it
   for every buffer of bytes and do not write another.
 - `src/net/fyai_net.c`: sockets for the network code: a connection that is TCP or
