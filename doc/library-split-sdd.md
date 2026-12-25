@@ -1174,11 +1174,15 @@ and the rename come later.
 | `lib/libfyschema` | `fyai_schema.c`, `fyai_schema.h` | move only; the `fyai_sink.h` include of P0.11 | It no longer includes `fyai.h`. It has no object to hide. |
 | `lib/libfyutil` | `fyai_path.c` (`fyai_mkdir_p()`), `fyai_utf8.c` | parts of P0.2 and P0.3 | `utils.h` includes `fyai_utf8.h`, so no caller changes. |
 
+| `lib/libfyev` | `fyai_event*.[ch]`, `fyai_loop.h`, `fyai_loop_priv.h`, `fyai_proc.c` | L1; `fyai_ctx_loop()` and `fyai_ctx_loop_abandon()` of P0.5; the group kill of L5 | `struct fyai_loop` is opaque. The tests include `fyai_loop_priv.h`. It no longer includes `fyai.h`. |
+
 `tests/sink-only.sh` and `tests/ctx-accessor.sh` also check `lib/`.
 
 Checked with the normal Linux build and the full suite: 1631 tests, no
-failures, 4 skipped. The ASAN suite is deferred to a later point. Run it before
-phase 1 ends.
+failures, 4 skipped. The case `ui_completion_auto`
+failed once in a parallel run and then passed 8 times alone. The ASAN suite is
+deferred to a later point. Run it before phase 1 ends. The macOS backend was
+not built.
 
 ### 12.2 Left in the moved components
 
@@ -1187,10 +1191,14 @@ phase 1 ends.
   `FYAI_TRACE_LEVEL` and `HOME`. It needs `fyai_mkdir_p()` of `libfyutil`
   until D4 gives that task to the caller.
 - **libfybuf:** B0 to B4.
-- **All four:** the project frame, tests of their own, references, examples
+- **libfyev:** L2 (interrupt header), L3 (one owner of the signals) and L4
+  (`FYAI_EVENT_NO_POOL`, which it still reads). `fyai_event.h` keeps the
+  interrupt calls. The pidfd helpers of L5 were not looked at.
+- **All:** the project frame, tests of their own, references, examples
   and the rename.
 
 ### 12.3 Next
 
-The event loop (section 9.4, L1): `struct fyai_loop` becomes opaque. P0.1, the
-edge test, and track W are not started.
+The I/O stack (section 9.4) needs P0.6 to P0.8 first: the curl pump as an
+object, and builders that JSON-RPC owns. P0.1, the edge test, and track W are
+not started.
