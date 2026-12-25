@@ -103,7 +103,7 @@ static void rig_close(struct rig *r)
 	test_cfg.api_url = NULL;
 	fyai_transport_server_destroy(r->srv);
 	fyai_transport_registry_destroy(r->reg);
-	fyai_curl_cleanup(test_ctx.link);
+	fyai_curl_pump_release(test_ctx.link->pump);
 	fyai_loop_release(fyai_test_loop_of(&test_ctx));
 	curl_global_cleanup();
 }
@@ -577,6 +577,6 @@ void transport_client_role_follows_attach(void)
 	unsetenv(FYAI_TRANSPORT_FD_ENV);
 	unsetenv(FYAI_TRANSPORT_EXEC_ENV);
 	unsetenv(FYAI_TRANSPORT_OWNER_ENV);
-	fyai_curl_cleanup(test_ctx.link);
+	fyai_curl_pump_release(test_ctx.link->pump);
 	fyai_loop_release(fyai_test_loop_of(&test_ctx));
 }

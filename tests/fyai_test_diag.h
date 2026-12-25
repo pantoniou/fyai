@@ -9,6 +9,7 @@
 #include "fyai_diag.h"
 #include "fyai_arena.h"
 #include "fyai_link.h"
+#include "fyai_curl.h"
 #include "fyai_loop_priv.h"
 #include "fyai_transient.h"
 #include "fyai_fleet_watch.h"
@@ -40,6 +41,9 @@ static inline struct fyai_link *fyai_test_link_of(struct fyai_ctx *ctx)
 		if (ctx->loop)
 			ctx->link->loop = ctx->loop;
 		ctx->link->diag = fyai_cfg_diag(ctx->cfg);
+		if (!ctx->link->pump && ctx->link->loop)
+			ctx->link->pump = fyai_curl_pump_create(ctx->link->loop,
+								ctx->link->diag);
 	}
 	return ctx->link;
 }
@@ -76,8 +80,7 @@ static inline struct fyai_loop *fyai_test_loop_of(struct fyai_ctx *ctx)
 		fyai_loop_init(ctx->loop, fyai_cfg_diag(ctx->cfg));
 	}
 	fyai_test_attach(ctx);
-	ctx->link->loop = ctx->loop;
-	ctx->link->diag = fyai_cfg_diag(ctx->cfg);
+	fyai_test_link_of(ctx);
 	/* A loop that a test declared itself starts with no sink. */
 	if (!ctx->loop->diag)
 		ctx->loop->diag = fyai_cfg_diag(ctx->cfg);

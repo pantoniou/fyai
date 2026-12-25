@@ -26,6 +26,7 @@
 
 #include "fyai_test.h"
 #include "fyai_test_registry.h"
+#include "fyai_curl.h"
 
 FYAI_TEST_ENTRY(app, wires_diag, app_wires_diag)
 FYAI_TEST_ENTRY(app, cleanup_twice, app_cleanup_twice)
@@ -538,7 +539,7 @@ int app_wires_link(void)
 
 	FYAI_TCHECK(!fyai_app_init(&app));
 	FYAI_TCHECK(app.link.loop == app.loop && app.link.cred == &app.cred);
-	FYAI_TCHECK(!app.link.curl && !app.link.headers && !app.link.curl_state);
+	FYAI_TCHECK(!app.link.curl && !app.link.headers && !fyai_curl_pump_started(app.link.pump));
 	FYAI_TCHECK(!app.link.status && !app.link.error[0]);
 	fyai_app_cleanup(&app);
 	printf("ok - the connection component stands on the loop and the login\n");

@@ -521,7 +521,7 @@ static void test_cancel_resume(void)
 	jsonrpc_conn_destroy(conn);
 	fyai_event_source_remove(src);
 	close(cs.listener);
-	fyai_curl_cleanup(test_ctx.link);
+	fyai_curl_pump_release(test_ctx.link->pump);
 	curl_global_cleanup();
 	printf("ok - a cancel ends the wait of a resume\n");
 }
