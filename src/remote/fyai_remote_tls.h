@@ -18,13 +18,6 @@ struct fyai_ctx;
 #define FYAI_TLS_FP_SIZE	72
 
 /*
- * The path of the generated key and certificate, ~/.fyai/tls/server.pem: one
- * PEM file, the private key and then the certificate, so one rename publishes
- * both. The caller frees it.
- */
-char *fyai_tls_default_path(struct fyai_ctx *ctx);
-
-/*
  * Write a new self-signed ECDSA P-256 key and certificate to @path, mode 0600,
  * by a rename. The certificate is valid for ten years for localhost, the
  * loopback addresses, the host name and each name of the NULL-terminated list
@@ -35,12 +28,13 @@ int fyai_tls_generate(struct fyai_ctx *ctx, const char *path,
 
 /*
  * The context of a TLS listener. With @cert and @key it takes those files.
- * Else it takes the generated file, which it makes when it is missing. The
+ * Else it takes @generated, which it makes when it is missing. The
  * file with the key must be readable by its owner alone. @fp gets the
  * fingerprint of the public key. Returns NULL with a diagnostic.
  */
 SSL_CTX *fyai_tls_server_ctx(struct fyai_ctx *ctx, const char *cert,
-			     const char *key, const char *const *names,
+			     const char *key, const char *generated,
+			     const char *const *names,
 			     char fp[FYAI_TLS_FP_SIZE]);
 
 /* The fingerprint of the public key of the first certificate in @path. */

@@ -604,6 +604,7 @@ set(FYAI_SOURCES
     src/net/fyai_net.c
     src/net/fyai_ws.c
     src/remote/fyai_remote_tls.c
+    src/remote/fyai_remote_key.c
     src/net/fyai_httpd.c
     src/net/fyai_ws_client.c
     src/remote/fyai_remote_http.c

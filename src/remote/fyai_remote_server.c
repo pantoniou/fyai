@@ -36,6 +36,7 @@
 #include "fyai_remote_int.h"
 #include "fyai_tools.h"
 #include "fyai_claude_sdk.h"
+#include "fyai_remote_key.h"
 #include "fyai_remote_tls.h"
 #include "fyai_sink.h"
 #include "fyai_storage.h"
@@ -3975,6 +3976,7 @@ static int remote_http_start(struct fyai_remote_server *server, fy_generic liste
 		.log = remote_http_log, .data = server };
 	char bound[96], fp[FYAI_TLS_FP_SIZE], *path = NULL;
 	const char **names = NULL, *spec, *address, *name;
+	char *key_path = NULL;
 	SSL_CTX *tls = NULL;
 	size_t n = 0;
 	bool secure;
@@ -3997,7 +3999,13 @@ static int remote_http_start(struct fyai_remote_server *server, fy_generic liste
 		secure = !strncmp(spec, "https://", 8);
 		address = secure ? spec + 8 : !strncmp(spec, "http://", 7) ? spec + 7 : spec;
 		if (secure && !tls) {
-			tls = fyai_tls_server_ctx(ctx, tls_cert, tls_key, names, fp);
+			if (!tls_cert && !tls_key) {
+				key_path = fyai_tls_default_path(ctx);
+				if (!key_path)
+					goto out;
+			}
+			tls = fyai_tls_server_ctx(ctx, tls_cert, tls_key,
+						  key_path, names, fp);
 			if (!tls)
 				goto out;
 			remote_log(server, "the key of the server is %s", fp);
@@ -4014,6 +4022,7 @@ static int remote_http_start(struct fyai_remote_server *server, fy_generic liste
 	rc = 0;
 out:
 	SSL_CTX_free(tls);
+	free(key_path);
 	free(names);
 	free(path);
 	return rc;
