@@ -62,6 +62,8 @@ assert_status 0
 assert_stdout_contains "chatgpt.com/settings/usage"
 
 codex_state user@example.com
+# Under credential isolation the transport asks Codex: the footer is the same.
+asked=$(grep -c rateLimits "$TEST_DIR/codex.log")
 pty_run "$TEST_DIR/pty.out" "$FYAI_BIN" --color off --set display/markdown=true \
 	--set auth=chatgpt -m openai/gpt-5.4-mini -i <<'PTY'
 rows: 30
@@ -71,4 +73,6 @@ steps:
     timeout: session
   - type: "/exit"
 PTY
+[ "$(grep -c rateLimits "$TEST_DIR/codex.log")" -gt "$asked" ] ||
+	fail "Codex was not asked for the footer"
 pass
