@@ -149,7 +149,9 @@ This document gives the owner of each source file and of each shared component. 
 - `src/loop/fyai_event*.c`: the portable event loop and signal handling.
 - `src/loop/fyai_event_dump.c`: SIGUSR2 event-loop diagnostics.
 - `src/core/fyai_render.c`: generic-to-Markdown table rendering.
-- `src/core/fyai_diag.c`: collected diagnostics.
+- `lib/libfydiag/fyai_diag.c`: collected diagnostics; `struct fyai_diag` is
+  opaque. `src/core/fyai_diag.h` holds the context and configuration macros.
+- `lib/libfyutil/fyai_path.c`: path helpers that more than one component needs.
 - `src/core/utils.c`: HTTP buffers, file helpers, and generic serialization.
 - `src/tools/fyai_shell_capture.c`: shell capture on the event loop, and the child
   start: its status channel, `fyai_child_exec_prepare()` and
