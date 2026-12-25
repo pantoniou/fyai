@@ -234,7 +234,7 @@ This document gives the owner of each source file and of each shared component. 
   an OAuth client, and DPoP proofs.
 - `src/mcp/fyai_mcp_grant.c`: the form bodies of the grants that use no browser.
 - `src/auth/fyai_mcp_oauth.c`: the refresh request of an MCP OAuth server.
-- `src/net/fyai_jsonrpc.c`: JSON-RPC over standard I/O and HTTP, and the image
+- `lib/libfyrpc/fyai_jsonrpc.c`: JSON-RPC over standard I/O and HTTP, and the image
   mode of two fyai ends (`doc/remote-sessions-sdd.md`, section 5.2.1).
 - `src/core/fyai_config.c`: layered configuration and config commands.
 - `src/store/fyai_branch.c`: branch storage, references, and root selection.

@@ -23,6 +23,7 @@ Line numbers are those of the revision that the entry names.
 | 4 | All 0.x versions of three siblings have one SONAME | siblings | Read | a program can load a version that does not match |
 | 5 | libfymd4c stops when its parent already has libfyts | libfymd4c | Seen | a build with a parent project fails |
 | 7 | The completion popup can accept the first entry after Down | front | Reproduced | a wrong command is completed; a test fails now and then |
+| 8 | A split session does not always exit | front | Reproduced | a program that does not end; a test fails now and then |
 | 6 | A static fyai defines `libfyaml::libfyaml` a second time | build | Seen | a static build with a parent project fails |
 
 ### 1. A byte queue that never becomes empty grows without limit
@@ -125,6 +126,14 @@ To see it: run the case many times, 48 at a time. It failed 5 times in 960
 runs. Sending both keys in one write does not make it fail, so the cause is not
 known. A completion that is computed again between the two keys, which resets
 the selection, is a guess that was not checked.
+
+### 8. A split session does not always exit
+
+`tests/cases/split_tile.sh`, `eae5f5f5`.
+
+After `/split` the case leaves the session, and now and then the driver reports
+"the program did not exit". To see it: run the case many times, 24 at a time.
+It failed 4 times in 600 runs. The cause was not looked at.
 
 ## Fixed
 

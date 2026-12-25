@@ -1176,33 +1176,26 @@ and the rename come later.
 | `lib/libfydiag` | `libfydiag.h`, `fyai_diag.c` | D1; `fyai_ctx_diag()` and `fyai_cfg_diag()` of P0.5 | `struct fyai_diag` is opaque. `src/core/fyai_diag.h` keeps the context and configuration macros. |
 | `lib/libfybuf` | `fyai_buf.c`, `fyai_buf.h` | move only | The fields stay public (section 3.3). |
 | `lib/libfyschema` | `fyai_schema.c`, `fyai_schema.h` | move only; the `fyai_sink.h` include of P0.11 | It no longer includes `fyai.h`. It has no object to hide. |
-| `lib/libfyutil` | `fyai_path.c` (`fyai_mkdir_p()`), `fyai_utf8.c`, `fyai_base64.c`, `fyai_random.c` | parts of P0.2 and P0.3 | `utils.h` includes `fyai_utf8.h`, so no caller changes. |
-
+| `lib/libfyutil` | `fyai_path.c` (`fyai_mkdir_p()`), `fyai_utf8.c`, `fyai_base64.c`, `fyai_random.c`, `fyai_json.c`, `fyai_transient.c` | parts of P0.2 and P0.3 | `utils.h` includes `fyai_utf8.h`, so no caller changes. |
 | `lib/libfyev` | `fyai_event*.[ch]`, `fyai_loop.h`, `fyai_loop_priv.h`, `fyai_proc.c` | L1; `fyai_ctx_loop()` and `fyai_ctx_loop_abandon()` of P0.5; the group kill of L5 | `struct fyai_loop` is opaque. The tests include `fyai_loop_priv.h`. It no longer includes `fyai.h`. |
-
 | `lib/libfynet` | `fyai_curl.c`, `fyai_curl.h` | P0.6 | `struct fyai_curl_pump` is opaque. The app owns it and the model connection borrows it. |
 | `lib/libfynet` | `fyai_net.c`, `fyai_tls.c`, `fyai_ws.c`, `fyai_ws_client.c`, `fyai_httpd.c` | P0.4, N1, N2 | They take a sink, and the loop is required. The HTTP server and both WebSocket clients are opaque. `struct fyai_netio` and `struct fyai_ws` stay public: they are values that a caller embeds. |
-
-P0.7 and P0.8 are done in place: JSON-RPC is still in `src/net`.
+| `lib/libfyrpc` | `fyai_jsonrpc.c`, `fyai_jsonrpc.h` | P0.7, P0.8, 2c | A constructor takes `struct jsonrpc_cfg`: the sink, the loop, the transient builder and the image mode. fyai makes it with `fyai_jsonrpc_cfg()`. |
 
 For P0.8, a request owns its result and error data, and a connection owns the
 builders that encode and parse. The callers that read a value after they
 destroy the request now copy it first: two in `fyai_mcp.c` and one in
-`fyai_tool_job.c`. One use of the transient builder stays. A request or a
-notification from the peer still goes there, because a handler may keep what
-it holds. Before the move, check what each handler keeps, or give the handler
-a builder.
+`fyai_tool_job.c`. A request or a notification from the peer still goes to the
+transient builder of `struct jsonrpc_cfg`, because a handler may keep what it
+holds.
 
 `tests/sink-only.sh` and `tests/ctx-accessor.sh` also check `lib/`.
 
-Checked with the normal Linux build and the full suite: 1631 tests, no
-failures, 4 skipped. The case `ui_completion_auto`
-failed once in a parallel run and then passed 8 times alone. The ASAN suite is
-deferred to a later point. Run it before phase 1 ends. The macOS backend was
-not built.
-
-For P0.8, ASAN ran on the tests of JSON-RPC, MCP, curl, the agents, tool jobs,
-sources, ACP, the Claude SDK and ask: 255 tests, no failures, 2 skipped.
+Checked with the normal Linux build and the full suite: 1633 tests, 4
+skipped. Two cases fail now and then under load, as they do without these
+changes (`doc/potential-bugs.md`, entries 7 and 8). ASAN ran on the tests that
+P0.8, the network layer and `libfyrpc` affect, with no failures. A full ASAN
+run is still to do before phase 1 ends.
 
 ### 12.2 Left in the moved components
 
@@ -1214,17 +1207,14 @@ sources, ACP, the Claude SDK and ask: 255 tests, no failures, 2 skipped.
 - **libfyev:** L2 (interrupt header), L3 (one owner of the signals) and L4
   (`FYAI_EVENT_NO_POOL`, which it still reads). `fyai_event.h` keeps the
   interrupt calls. The pidfd helpers of L5 were not looked at.
-- **JSON-RPC:** the transient builder for what the peer sends (section 12.1),
-  and `fyai_ctx_loop()`.
-- **libfynet:** N0 (write modes of the TLS client), and the move of
-  `fyai_httputil.c` of N3. `fyai_net.c` and the curl pump need libcurl with no
-  option to omit it.
+- **libfyrpc:** the example program of section 9.4.
+- **libfynet:** N0 (write modes of the TLS client). `fyai_net.c` and
+  the curl pump need libcurl with no option to omit it.
 - **All:** the project frame, tests of their own, references, examples
   and the rename.
 
 ### 12.3 Next
 
-Next is JSON-RPC (section 9.4, 2c): its constructors take the context for the
-sink, the loop and the builder of the turn. P0.1, the edge test, and track W
+Next are the parts of phase 3 (section 9.5). P0.1, the edge test, and track W
 are not started. The macOS backends, including the change of the random source,
 are not built.
