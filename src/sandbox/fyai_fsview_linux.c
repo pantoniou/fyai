@@ -31,7 +31,6 @@
 #include "fyai_scratch.h"
 #include "fyai_wire.h"
 #include "fyai_sandbox.h"
-#include "fyai_sandbox_profile.h"
 
 #ifdef FYAI_FSVIEW_BACKEND_LINUX
 
@@ -1215,7 +1214,8 @@ static bool view_grant_usable(const struct fyai_fsview *view, const char *path)
 }
 
 static int linux_enter(struct fyai_cfg *cfg, const struct fyai_fsview *view,
-		      int status_fd, int announce_fd)
+		      int status_fd, int announce_fd,
+		       const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n)
 {
 	const char *backing = fy_sprintfa("%s/" FYAI_FSVIEW_BACKING_NAME, view->scratch);
 	struct sigaction ignore = { .sa_handler = SIG_IGN }, previous;
@@ -1229,8 +1229,6 @@ static int linux_enter(struct fyai_cfg *cfg, const struct fyai_fsview *view,
 		.strict = true, .read_all = true, .allow = allowed, .allow_n = 1
 	};
 	const char *deny[4], *protected;
-	struct fyai_sandbox_path *tmpfs = NULL;
-	size_t tmpfs_n = 0;
 	struct stat project_stat;
 	bool scratch_covered;
 	struct timespec project_times[2];
@@ -1349,10 +1347,8 @@ static int linux_enter(struct fyai_cfg *cfg, const struct fyai_fsview *view,
 		allowed[2 + i].mode = view->grant[i].mode;
 	}
 	/* Cover host scratch before placing the view's backing and project mounts. */
-	if (view->profile_mounts) {
-		rc = fyai_sandbox_tmpfs_paths(cfg->sandbox, &tmpfs, &tmpfs_n);
-		if (!rc)
-			rc = view_mount_tmpfs(tmpfs, tmpfs_n, view->scratch);
+	if (tmpfs_n) {
+		rc = view_mount_tmpfs(tmpfs, tmpfs_n, view->scratch);
 		if (rc)
 			goto out;
 	}
@@ -1501,7 +1497,6 @@ static int linux_enter(struct fyai_cfg *cfg, const struct fyai_fsview *view,
 	}
 out:
 	saved = errno;
-	fyai_sandbox_tmpfs_free(tmpfs, tmpfs_n);
 	for (i = 0; i < FYAI_FSVIEW_GRANT_MAX; i++)
 		if (grant_tree[i] >= 0)
 			close(grant_tree[i]);

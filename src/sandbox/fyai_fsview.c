@@ -368,13 +368,15 @@ int fyai_fsview_recover(struct fy_generic_builder *gb, const struct fyai_fsview 
 }
 
 int fyai_fsview_enter(struct fyai_cfg *cfg, const struct fyai_fsview *view,
-		      int status_fd, int announce_fd)
+		      int status_fd, int announce_fd,
+		      const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n)
 {
 	if (!backend->enter) {
 		errno = ENOTSUP;
 		return -1;
 	}
-	return backend->enter(cfg, view, status_fd, announce_fd);
+	return backend->enter(cfg, view, status_fd, announce_fd, tmpfs,
+			      tmpfs_n);
 }
 
 int fyai_fsview_init_pidfd(int fd, int *pidfd)

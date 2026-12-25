@@ -112,6 +112,12 @@ struct fyai_ctx;
 /* fyai_env_sanitize(), which also keeps the variables that the sandbox of @ctx names. */
 int fyai_env_sanitize_policy(struct fyai_ctx *ctx, const char *const *keep);
 
+struct fyai_cfg;
+struct fyai_fsview;
+/* fyai_fsview_enter() with the tmpfs that the profile of @cfg asks for. */
+int fyai_view_enter(struct fyai_cfg *cfg, const struct fyai_fsview *view,
+		    int status_fd, int announce_fd);
+
 /* Longest environment variable name fyai_env_sanitize() can remove. */
 #define FYAI_ENV_NAME_MAX 256
 

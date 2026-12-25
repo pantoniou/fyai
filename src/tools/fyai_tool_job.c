@@ -493,7 +493,7 @@ static int fyai_tool_job_spawn(struct fyai_ctx *ctx,
 		 * entering closes none of them. The process that enters
 		 * waits for the namespace init and then ends with its status.
 		 */
-		if (view && fyai_fsview_enter(ctx->cfg, view, -1, vsync[1] >= 0 ?
+		if (view && fyai_view_enter(ctx->cfg, view, -1, vsync[1] >= 0 ?
 						       FYAI_TOOL_CHILD_VIEW_FD : -1))
 			_exit(FYAI_SHELL_EXIT_SANDBOX);
 		if (view && agent_runtime)

@@ -52,7 +52,8 @@ struct fyai_fsview_backend {
 	int (*recover)(struct fy_generic_builder *gb, const struct fyai_fsview *view,
 		       fy_generic expected, char *error, size_t error_size);
 	int (*enter)(struct fyai_cfg *cfg, const struct fyai_fsview *view,
-		     int status_fd, int announce_fd);
+		     int status_fd, int announce_fd,
+		     const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n);
 	int (*init_pidfd)(int fd, int *pidfd);
 	int (*init_release)(int fd, const char *name, const char *value);
 	fy_generic (*snapshot)(struct fy_generic_builder *gb, const struct fyai_fsview *view,

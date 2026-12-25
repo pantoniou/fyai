@@ -491,3 +491,21 @@ void fyai_shell_sandbox_end(struct fyai_shell_sandbox *sb)
 	free(sb->root);
 	memset(sb, 0, sizeof(*sb));
 }
+
+int fyai_view_enter(struct fyai_cfg *cfg, const struct fyai_fsview *view,
+		    int status_fd, int announce_fd)
+{
+	struct fyai_sandbox_path *tmpfs = NULL;
+	size_t tmpfs_n = 0;
+	int rc, saved;
+
+	if (view->profile_mounts &&
+	    fyai_sandbox_tmpfs_paths(cfg->sandbox, &tmpfs, &tmpfs_n))
+		return -1;
+	rc = fyai_fsview_enter(cfg, view, status_fd, announce_fd, tmpfs,
+			       tmpfs_n);
+	saved = errno;
+	fyai_sandbox_tmpfs_free(tmpfs, tmpfs_n);
+	errno = saved;
+	return rc;
+}

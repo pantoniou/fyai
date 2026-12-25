@@ -38,7 +38,7 @@ struct fyai_fsview {
 	bool terminal;
 	bool verify;
 	bool lazy;
-	/* Apply the sandbox profile's required tmpfs mounts at view entry. */
+	/* Ask the caller to give fyai_fsview_enter() the tmpfs of the profile. */
 	bool profile_mounts;
 	/*
 	 * An agent runtime keeps the arena as a detached mount behind a
@@ -207,12 +207,14 @@ int fyai_fsview_recover(struct fy_generic_builder *gb, const struct fyai_fsview 
  * namespace, so a supervisor in an ancestor namespace, and the credential
  * transport, take its PID there. The release can carry one environment variable.
  * Every process closes the descriptor.
+ * The @tmpfs_n directories of @tmpfs become private tmpfs mounts.
  * On macOS this prepares the native directory and environment, with no
  * announcement protocol. The standalone launcher must then call
  * fyai_tools_confine_native_view() before executing untrusted code.
  */
 int fyai_fsview_enter(struct fyai_cfg *cfg, const struct fyai_fsview *view,
-		      int status_fd, int announce_fd);
+		      int status_fd, int announce_fd,
+		      const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n);
 
 /*
  * Supervisor side of @announce_fd. Receive the announcement and return the pidfd

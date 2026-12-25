@@ -144,11 +144,14 @@ out:
 }
 
 static int mac_enter(struct fyai_cfg *cfg, const struct fyai_fsview *view,
-		      int status_fd, int announce_fd)
+		      int status_fd, int announce_fd,
+		     const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n)
 {
 	char *scratch, *slash;
 	int rc;
 
+	(void)tmpfs;
+	(void)tmpfs_n;
 	(void)cfg;
 	(void)status_fd;
 	if (view->agent || announce_fd >= 0 || !view->execution) {
