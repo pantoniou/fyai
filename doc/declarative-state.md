@@ -35,7 +35,7 @@ keep a second copy of the intent in a structure field (`cfg->config_doc` is
 the source; `apply_config` populates the fields in one pass).
 
 Each document has a schema. Each path that ingests a document validates it
-with `fyai_schema_validate()` (`src/core/fyai_schema.c`). The validator supports
+with `fyai_schema_validate()` (`lib/libfyschema/fyai_schema.c`). The validator supports
 a subset of JSON Schema draft 2020-12 (`doc/schema-validator-plan.md`). It
 accepts an unknown keyword as an annotation. Thus the `x-fyai-*` keywords
 need no support in the validator: the code that reads a document reads them.
