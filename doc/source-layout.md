@@ -35,7 +35,7 @@ This document gives the owner of each source file and of each shared component. 
 - `src/store/fyai_arena.c`: `struct fyai_arena`, the durable and working builders of
   the canonical state. `ctx->arena` points at the one in the app; read
   `ctx->arena->gb` where you need the working builder.
-- `src/store/fyai_transient.c`: `struct fyai_transient`, the builder for the values of
+- `lib/libfyutil/fyai_transient.c`: `struct fyai_transient`, the builder for the values of
   one operation. `ctx->transient` points at the one in the app.
 - `src/provider/fyai_link.h`: `struct fyai_link`, the model connection: the curl handle,
   its headers, the outcome of the last transfer, the curl multi state and the
@@ -154,6 +154,7 @@ This document gives the owner of each source file and of each shared component. 
 - `lib/libfydiag/fyai_diag.c`: collected diagnostics; `struct fyai_diag` is
   opaque. `src/core/fyai_diag.h` holds the context and configuration macros.
 - `lib/libfyutil/fyai_utf8.c`: UTF-8 scan and length.
+- `lib/libfyutil/fyai_json.c`: parse and emit of JSON text.
 - `lib/libfyutil/fyai_base64.c`, `fyai_random.c`: codecs and random bytes.
 - `lib/libfyutil/fyai_path.c`: path helpers that more than one component needs.
 - `src/core/utils.c`: HTTP buffers, file helpers, and generic serialization.
