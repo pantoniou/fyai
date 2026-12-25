@@ -68,6 +68,7 @@ project(fyai
 set(FYAI_SRC_DIRS
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfybuf
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfydiag
+    ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfyev
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfyschema
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfyutil
     ${CMAKE_CURRENT_SOURCE_DIR}/src/auth
@@ -522,11 +523,12 @@ endif()
 # The event layer reports through the diagnostic layer, so any target that
 # links it needs fyai_diag.c as well.
 set(FYAI_DIAG_SOURCES lib/libfydiag/fyai_diag.c lib/libfyutil/fyai_path.c)
-set(FYAI_EVENT_SOURCES src/loop/fyai_event.c src/loop/fyai_event_dump.c)
+set(FYAI_EVENT_SOURCES lib/libfyev/fyai_event.c lib/libfyev/fyai_event_dump.c
+    lib/libfyev/fyai_proc.c)
 if(APPLE)
-    list(APPEND FYAI_EVENT_SOURCES src/loop/fyai_event_mac.c)
+    list(APPEND FYAI_EVENT_SOURCES lib/libfyev/fyai_event_mac.c)
 else()
-    list(APPEND FYAI_EVENT_SOURCES src/loop/fyai_event_linux.c)
+    list(APPEND FYAI_EVENT_SOURCES lib/libfyev/fyai_event_linux.c)
 endif()
 
 # List the production sources except src/core/main.c.

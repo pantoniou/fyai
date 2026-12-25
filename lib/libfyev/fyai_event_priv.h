@@ -20,8 +20,7 @@
 
 #include <signal.h>
 
-#include "fyai.h"
-#include "fyai_diag.h"
+#include "libfydiag.h"
 #include "fyai_event.h"
 #include "fyai_loop_priv.h"
 

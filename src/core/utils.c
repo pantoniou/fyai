@@ -1293,20 +1293,6 @@ bool fyai_path_beneath(const char *path, const char *root)
 	       (path[length] == '/' || path[length] == '\0');
 }
 
-int fyai_kill_group(pid_t pid, int sig)
-{
-	static const char msg[] = "fyai: refused to signal the process group of pid <= 1\n";
-	ssize_t n;
-
-	if (pid <= 1) {
-		n = write(STDERR_FILENO, msg, sizeof(msg) - 1);
-		(void)n;
-		errno = EINVAL;
-		return -1;
-	}
-	return kill(-pid, sig);
-}
-
 /* ---- text of a terminal ---- */
 
 /* Return the columns of the longest row of @text. A tab counts as eight. */

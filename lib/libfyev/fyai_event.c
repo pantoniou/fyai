@@ -24,8 +24,7 @@
 #include <libfyaml/libfyaml-util.h>
 
 #include "fyai_event_priv.h"
-#include "fyai_loop.h"
-#include "fyai.h"
+#include "fyai_proc.h"
 #include "fyai_loop_priv.h"
 
 /* Events dispatched per wait; a full batch simply means another pass. */

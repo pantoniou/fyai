@@ -72,6 +72,7 @@ bool generic_ptr_in_dead_stack(fy_generic v, const void *live_floor);
 	(((void)(_v)), false)
 #endif
 
+#include "fyai_proc.h"
 #include "fyai_utf8.h"
 
 struct fyai_ctx;
@@ -243,14 +244,6 @@ int fyai_parse_byte_size(const char *s, unsigned long long max, unsigned long lo
 
 /* True when @path is @root or a path under it. A '/' at the end of @root is ignored. */
 bool fyai_path_beneath(const char *path, const char *root);
-
-/*
- * Send @sig to the process group of @pid, as kill(-@pid, @sig) does. Refuse a
- * @pid of 1 or less with EINVAL and a line on standard error: kill(-1)
- * signals every process of the user, and a pid of 1 is what a process in a PID
- * namespace of its own may name itself. Safe after fork().
- */
-int fyai_kill_group(pid_t pid, int sig);
 
 /* Return the columns of the longest row of @text. A tab counts as eight. */
 size_t fyai_text_width(const char *text);
