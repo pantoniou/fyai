@@ -725,7 +725,7 @@ static void test_wsc_tls(void)
 	FYAI_TCHECK(mkdtemp(dir));
 	fyai_test_path(path, sizeof(path), "%s/server.pem", dir);
 	FYAI_TCHECK(!fyai_tls_generate(&test_ctx, path, NULL));
-	tls = fyai_tls_server_ctx(&test_ctx, path, path, NULL, fp);
+	tls = fyai_tls_server_ctx(&test_ctx, path, path, NULL, NULL, fp);
 	FYAI_TCHECK(tls);
 	srv_start_full(&s, 0, false, false, tls);
 
