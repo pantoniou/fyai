@@ -16,7 +16,7 @@
 
 #include "fyai_buf.h"
 
-struct fyai_ctx;
+struct fyai_diag;
 
 /* ---- a connection --------------------------------------------------------- */
 
@@ -99,11 +99,11 @@ void fyai_net_peer_text(int fd, char *out, size_t size);
  * [HOST]:PORT with a numeric host. Port 0 takes one, and @bound receives the
  * address that listens. Returns the descriptor, or -1 with a diagnostic.
  */
-int fyai_net_listen(struct fyai_ctx *ctx, const char *address, char *bound,
+int fyai_net_listen(struct fyai_diag *diag, const char *address, char *bound,
 		    size_t bound_size);
 
 /* A connected blocking socket to @host and @port, or -1 with a diagnostic. */
-int fyai_net_connect(struct fyai_ctx *ctx, const char *host, const char *port);
+int fyai_net_connect(struct fyai_diag *diag, const char *host, const char *port);
 
 /*
  * Start a connection without blocking: a non-blocking, close-on-exec socket
@@ -111,10 +111,10 @@ int fyai_net_connect(struct fyai_ctx *ctx, const char *host, const char *port);
  * The caller waits until the descriptor is writable, and then calls
  * fyai_net_connect_finish(). Returns the descriptor, or -1 with a diagnostic.
  */
-int fyai_net_connect_start(struct fyai_ctx *ctx, const char *host, const char *port);
+int fyai_net_connect_start(struct fyai_diag *diag, const char *host, const char *port);
 
 /* The result of the connect of @fd: 0, or -1 with a diagnostic. */
-int fyai_net_connect_finish(struct fyai_ctx *ctx, int fd, const char *host,
+int fyai_net_connect_finish(struct fyai_diag *diag, int fd, const char *host,
 			    const char *port);
 
 /* The parts of an http:// or https:// URL that a client needs. */
@@ -126,7 +126,7 @@ struct fyai_net_url {
 };
 
 /* Split @url; the path and what follows it are not kept. Returns 0, or -1. */
-int fyai_net_url_parse(struct fyai_ctx *ctx, const char *url,
+int fyai_net_url_parse(struct fyai_diag *diag, const char *url,
 		       struct fyai_net_url *u);
 
 #endif

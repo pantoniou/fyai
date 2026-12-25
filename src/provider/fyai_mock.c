@@ -1136,7 +1136,7 @@ int fyai_mock_serve(struct fyai_ctx *ctx, struct fy_generic_builder *gb,
 	m.el = fyai_ctx_loop(ctx);
 	fyai_error_check(ctx, m.el, err, "mock: no event loop");
 	opts.loop = m.el;
-	m.httpd = fyai_httpd_new(ctx, &opts, &ops);
+	m.httpd = fyai_httpd_new(fyai_ctx_diag(ctx), &opts, &ops);
 	if (!m.httpd)
 		goto err;
 	rc = fyai_httpd_listen(m.httpd, "127.0.0.1:0", NULL, bound, sizeof(bound));

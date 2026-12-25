@@ -6,7 +6,7 @@
 #include <strings.h>
 #include <openssl/sha.h>
 
-#include "fyai_auth_util.h"
+#include "fyai_base64.h"
 #include "fyai_ws.h"
 
 #define WS_GUID "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"

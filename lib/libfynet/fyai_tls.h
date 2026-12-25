@@ -12,7 +12,7 @@
 
 #include <openssl/ssl.h>
 
-struct fyai_ctx;
+struct fyai_diag;
 
 /* "sha256:" and 64 hexadecimal digits of a public key, and the end. */
 #define FYAI_TLS_FP_SIZE	72
@@ -23,7 +23,7 @@ struct fyai_ctx;
  * loopback addresses, the host name and each name of the NULL-terminated list
  * @names, a DNS name or an IP address. Returns 0 or -1 with a diagnostic.
  */
-int fyai_tls_generate(struct fyai_ctx *ctx, const char *path,
+int fyai_tls_generate(struct fyai_diag *diag, const char *path,
 		      const char *const *names);
 
 /*
@@ -32,13 +32,13 @@ int fyai_tls_generate(struct fyai_ctx *ctx, const char *path,
  * file with the key must be readable by its owner alone. @fp gets the
  * fingerprint of the public key. Returns NULL with a diagnostic.
  */
-SSL_CTX *fyai_tls_server_ctx(struct fyai_ctx *ctx, const char *cert,
+SSL_CTX *fyai_tls_server_ctx(struct fyai_diag *diag, const char *cert,
 			     const char *key, const char *generated,
 			     const char *const *names,
 			     char fp[FYAI_TLS_FP_SIZE]);
 
 /* The fingerprint of the public key of the first certificate in @path. */
-int fyai_tls_file_fingerprint(struct fyai_ctx *ctx, const char *path,
+int fyai_tls_file_fingerprint(struct fyai_diag *diag, const char *path,
 			      char fp[FYAI_TLS_FP_SIZE]);
 
 /*
@@ -50,11 +50,11 @@ int fyai_tls_file_fingerprint(struct fyai_ctx *ctx, const char *path,
  * sends anything: a client with no @pin has checked the chain in the
  * handshake. @pin and @ca_file are as for fyai_tls_connect().
  */
-SSL *fyai_tls_client_new(struct fyai_ctx *ctx, const char *host, const char *pin,
+SSL *fyai_tls_client_new(struct fyai_diag *diag, const char *host, const char *pin,
 			 const char *ca_file);
-void fyai_tls_client_error(struct fyai_ctx *ctx, SSL *ssl, const char *host,
+void fyai_tls_client_error(struct fyai_diag *diag, SSL *ssl, const char *host,
 			   const char *pin);
-int fyai_tls_client_verify(struct fyai_ctx *ctx, SSL *ssl, const char *host,
+int fyai_tls_client_verify(struct fyai_diag *diag, SSL *ssl, const char *host,
 			   const char *pin);
 
 /*
@@ -64,7 +64,7 @@ int fyai_tls_client_verify(struct fyai_ctx *ctx, SSL *ssl, const char *host,
  * the system roots, or to @ca_file, and name @host. On a failure the
  * diagnostic says why, and with the fingerprint that the server showed.
  */
-int fyai_tls_connect(struct fyai_ctx *ctx, int fd, const char *host,
+int fyai_tls_connect(struct fyai_diag *diag, int fd, const char *host,
 		     const char *pin, const char *ca_file, SSL **sslp);
 
 #endif

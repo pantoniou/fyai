@@ -37,7 +37,7 @@
 #include "fyai_tools.h"
 #include "fyai_claude_sdk.h"
 #include "fyai_remote_key.h"
-#include "fyai_remote_tls.h"
+#include "fyai_tls.h"
 #include "fyai_sink.h"
 #include "fyai_storage.h"
 #include "fyai_terminal.h"
@@ -4004,7 +4004,7 @@ static int remote_http_start(struct fyai_remote_server *server, fy_generic liste
 				if (!key_path)
 					goto out;
 			}
-			tls = fyai_tls_server_ctx(ctx, tls_cert, tls_key,
+			tls = fyai_tls_server_ctx(fyai_ctx_diag(ctx), tls_cert, tls_key,
 						  key_path, names, fp);
 			if (!tls)
 				goto out;

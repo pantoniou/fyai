@@ -331,7 +331,8 @@ fyai_remote_http_new(struct fyai_ctx *ctx, const struct fyai_remote_auth *auth,
 	http->auth = *auth;
 	http->ops = *ops;
 	hops.data = http;
-	http->httpd = fyai_httpd_new(ctx, &opts, &hops);
+	opts.loop = fyai_ctx_loop(ctx);
+	http->httpd = fyai_httpd_new(fyai_ctx_diag(ctx), &opts, &hops);
 	if (!http->httpd) {
 		free(http);
 		return NULL;

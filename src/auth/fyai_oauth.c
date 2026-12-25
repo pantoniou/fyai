@@ -381,7 +381,8 @@ int fyai_oauth_flow_start(struct fyai_ctx *ctx, struct fyai_event_loop *el,
 	f->done_cb = cb;
 	f->done_user = user;
 	ops.data = f;
-	f->httpd = fyai_httpd_new(ctx, &opts, &ops);
+	opts.loop = el;
+	f->httpd = fyai_httpd_new(fyai_ctx_diag(ctx), &opts, &ops);
 	if (!f->httpd)
 		goto err_out;
 

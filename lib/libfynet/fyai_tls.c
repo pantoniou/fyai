@@ -18,9 +18,9 @@
 #include <openssl/rand.h>
 #include <openssl/x509v3.h>
 
-#include "fyai.h"
+#include "libfydiag.h"
 #include "fyai_host.h"
-#include "fyai_remote_tls.h"
+#include "fyai_tls.h"
 
 #define FYAI_MODULE FYAIEM_REMOTE
 
@@ -84,7 +84,7 @@ static int tls_pin_normal(const char *pin, char out[FYAI_TLS_FP_SIZE])
 	return 0;
 }
 
-int fyai_tls_file_fingerprint(struct fyai_ctx *ctx, const char *path,
+int fyai_tls_file_fingerprint(struct fyai_diag *diag, const char *path,
 			      char fp[FYAI_TLS_FP_SIZE])
 {
 	char text[256];
@@ -93,13 +93,13 @@ int fyai_tls_file_fingerprint(struct fyai_ctx *ctx, const char *path,
 	int rc = -1, fp_rc;
 
 	file = fopen(path, "re");
-	fyai_error_check(ctx, file, out, "cannot open '%s': %s", path, strerror(errno));
+	fyai_diag_check(diag, file, out, "cannot open '%s': %s", path, strerror(errno));
 	cert = PEM_read_X509(file, NULL, NULL, NULL);
 	fclose(file);
-	fyai_error_check(ctx, cert, out, "no certificate in '%s': %s", path,
+	fyai_diag_check(diag, cert, out, "no certificate in '%s': %s", path,
 			 tls_error(text, sizeof(text)));
 	fp_rc = tls_spki_fingerprint(cert, fp);
-	fyai_error_check(ctx, !fp_rc, out,
+	fyai_diag_check(diag, !fp_rc, out,
 			 "cannot take the fingerprint of '%s'", path);
 	rc = 0;
 out:
@@ -110,7 +110,7 @@ out:
 /* ---- the key and the certificate of the server --------------------------- */
 
 /* The subjectAltName value for @names and the names every server has. */
-static char *tls_alt_names(struct fyai_ctx *ctx, const char *const *names)
+static char *tls_alt_names(struct fyai_diag *diag, const char *const *names)
 {
 	char host[256] = "", *text = NULL, *grown;
 	const char *const base[] = { "localhost", "127.0.0.1", "::1", host, NULL };
@@ -128,19 +128,19 @@ static char *tls_alt_names(struct fyai_ctx *ctx, const char *const *names)
 			if (!*name)
 				continue;
 			for (k = 0; name[k]; k++)
-				fyai_error_check(ctx, isalnum((unsigned char)name[k]) ||
+				fyai_diag_check(diag, isalnum((unsigned char)name[k]) ||
 						 strchr(".-:*_", name[k]), err,
 						 "'%s' is not a name or an address", name);
 			kind = inet_pton(AF_INET, name, addr) == 1 ||
 			       inet_pton(AF_INET6, name, addr) == 1 ? "IP" : "DNS";
 			n = (size_t)snprintf(piece, sizeof(piece), "%s%s:%s",
 					     len ? "," : "", kind, name);
-			fyai_error_check(ctx, n < sizeof(piece), err,
+			fyai_diag_check(diag, n < sizeof(piece), err,
 					 "the name '%s' is too long", name);
 			if (len + n + 1 > cap) {
 				cap = cap ? cap * 2 : 512;
 				grown = realloc(text, cap);
-				fyai_error_check(ctx, grown, err, "cannot keep the names");
+				fyai_diag_check(diag, grown, err, "cannot keep the names");
 				text = grown;
 			}
 			memcpy(text + len, piece, n + 1);
@@ -170,7 +170,7 @@ static int tls_add_ext(X509 *cert, int nid, const char *value)
 	return 0;
 }
 
-int fyai_tls_generate(struct fyai_ctx *ctx, const char *path,
+int fyai_tls_generate(struct fyai_diag *diag, const char *path,
 		      const char *const *names)
 {
 	EVP_PKEY *key = NULL;
@@ -184,17 +184,17 @@ int fyai_tls_generate(struct fyai_ctx *ctx, const char *path,
 	FILE *file = NULL;
 	int fd = -1, rc = -1, ok, i;
 
-	alt = tls_alt_names(ctx, names);
+	alt = tls_alt_names(diag, names);
 	if (!alt)
 		goto out;
 	kctx = EVP_PKEY_CTX_new_id(EVP_PKEY_EC, NULL);
 	ok = kctx && EVP_PKEY_keygen_init(kctx) > 0 &&
 	     EVP_PKEY_CTX_set_ec_paramgen_curve_nid(kctx, NID_X9_62_prime256v1) > 0 &&
 	     EVP_PKEY_keygen(kctx, &key) > 0;
-	fyai_error_check(ctx, ok, out, "cannot make the key of the server: %s",
+	fyai_diag_check(diag, ok, out, "cannot make the key of the server: %s",
 			 tls_error(text, sizeof(text)));
 	cert = X509_new();
-	fyai_error_check(ctx, cert, out, "cannot make the certificate");
+	fyai_diag_check(diag, cert, out, "cannot make the certificate");
 	RAND_bytes(serial, sizeof(serial));
 	serial[0] &= 0x7f;
 	for (value = 0, i = 0; i < 8; i++)
@@ -217,25 +217,25 @@ int fyai_tls_generate(struct fyai_ctx *ctx, const char *path,
 	     !tls_add_ext(cert, NID_ext_key_usage, "serverAuth") &&
 	     !tls_add_ext(cert, NID_subject_alt_name, alt) &&
 	     X509_sign(cert, key, EVP_sha256());
-	fyai_error_check(ctx, ok, out, "cannot make the certificate: %s",
+	fyai_diag_check(diag, ok, out, "cannot make the certificate: %s",
 			 tls_error(text, sizeof(text)));
 	/* A file that nobody reads half written: write aside, then rename. */
 	i = asprintf(&tmp, "%s.XXXXXX", path);
-	fyai_error_check(ctx, i >= 0, out, "cannot make the temporary path");
+	fyai_diag_check(diag, i >= 0, out, "cannot make the temporary path");
 	fd = mkstemp(tmp);
-	fyai_error_check(ctx, fd >= 0, out, "cannot make '%s': %s", tmp, strerror(errno));
+	fyai_diag_check(diag, fd >= 0, out, "cannot make '%s': %s", tmp, strerror(errno));
 	file = fdopen(fd, "w");
-	fyai_error_check(ctx, file, out, "cannot write '%s'", tmp);
+	fyai_diag_check(diag, file, out, "cannot write '%s'", tmp);
 	fd = -1;
 	ok = PEM_write_PrivateKey(file, key, NULL, NULL, 0, NULL, NULL) &&
 	     PEM_write_X509(file, cert) && !fflush(file) && !fsync(fileno(file));
-	fyai_error_check(ctx, ok, out, "cannot write '%s': %s", tmp,
+	fyai_diag_check(diag, ok, out, "cannot write '%s': %s", tmp,
 			 tls_error(text, sizeof(text)));
 	ok = !fclose(file);
 	file = NULL;
-	fyai_error_check(ctx, ok, out, "cannot write '%s': %s", tmp, strerror(errno));
+	fyai_diag_check(diag, ok, out, "cannot write '%s': %s", tmp, strerror(errno));
 	ok = !rename(tmp, path);
-	fyai_error_check(ctx, ok, out, "cannot replace '%s': %s", path, strerror(errno));
+	fyai_diag_check(diag, ok, out, "cannot replace '%s': %s", path, strerror(errno));
 	free(tmp);
 	tmp = NULL;
 	rc = 0;
@@ -279,7 +279,7 @@ static bool tls_private_file(const char *path)
 	return !stat(path, &st) && S_ISREG(st.st_mode) && !(st.st_mode & 077);
 }
 
-SSL_CTX *fyai_tls_server_ctx(struct fyai_ctx *ctx, const char *cert,
+SSL_CTX *fyai_tls_server_ctx(struct fyai_diag *diag, const char *cert,
 			     const char *key, const char *generated,
 			     const char *const *names,
 			     char fp[FYAI_TLS_FP_SIZE])
@@ -290,20 +290,20 @@ SSL_CTX *fyai_tls_server_ctx(struct fyai_ctx *ctx, const char *cert,
 	struct stat st;
 	int ok;
 
-	fyai_error_check(ctx, !!cert == !!key, err, "--tls-cert and --tls-key "
+	fyai_diag_check(diag, !!cert == !!key, err, "--tls-cert and --tls-key "
 			 "come together");
 	if (!cert) {
-		fyai_error_check(ctx, generated, err, "no path for the key of "
+		fyai_diag_check(diag, generated, err, "no path for the key of "
 				 "the server");
 		if (stat(generated, &st) && errno == ENOENT &&
-		    fyai_tls_generate(ctx, generated, names))
+		    fyai_tls_generate(diag, generated, names))
 			goto err;
 		cert_file = key_file = generated;
 	}
-	fyai_error_check(ctx, tls_private_file(key_file), err, "the key file '%s' "
+	fyai_diag_check(diag, tls_private_file(key_file), err, "the key file '%s' "
 			 "must be a file that only you can read", key_file);
 	tls = SSL_CTX_new(TLS_server_method());
-	fyai_error_check(ctx, tls, err, "cannot make the TLS context: %s",
+	fyai_diag_check(diag, tls, err, "cannot make the TLS context: %s",
 			 tls_error(text, sizeof(text)));
 	SSL_CTX_set_min_proto_version(tls, TLS1_2_VERSION);
 	SSL_CTX_set_options(tls, SSL_OP_NO_COMPRESSION | SSL_OP_NO_RENEGOTIATION |
@@ -314,10 +314,10 @@ SSL_CTX *fyai_tls_server_ctx(struct fyai_ctx *ctx, const char *cert,
 	ok = SSL_CTX_use_certificate_chain_file(tls, cert_file) == 1 &&
 	     SSL_CTX_use_PrivateKey_file(tls, key_file, SSL_FILETYPE_PEM) == 1 &&
 	     SSL_CTX_check_private_key(tls) == 1;
-	fyai_error_check(ctx, ok, err, "cannot use the certificate '%s' and the "
+	fyai_diag_check(diag, ok, err, "cannot use the certificate '%s' and the "
 			 "key '%s': %s", cert_file, key_file,
 			 tls_error(text, sizeof(text)));
-	if (fyai_tls_file_fingerprint(ctx, cert_file, fp))
+	if (fyai_tls_file_fingerprint(diag, cert_file, fp))
 		goto err;
 	return tls;
 err:
@@ -342,7 +342,7 @@ static int tls_verify_cb(int ok, X509_STORE_CTX *store)
 	return ok;
 }
 
-SSL *fyai_tls_client_new(struct fyai_ctx *ctx, const char *host, const char *pin,
+SSL *fyai_tls_client_new(struct fyai_diag *diag, const char *host, const char *pin,
 			 const char *ca_file)
 {
 	static const unsigned char alpn[] = "\x08http/1.1";
@@ -356,10 +356,10 @@ SSL *fyai_tls_client_new(struct fyai_ctx *ctx, const char *host, const char *pin
 	tls_seen[0] = '\0';
 	if (pin)
 		pin_rc = tls_pin_normal(pin, want);
-	fyai_error_check(ctx, !pin_rc, out,
+	fyai_diag_check(diag, !pin_rc, out,
 			 "the pin must be sha256: and 64 hexadecimal digits");
 	tls = SSL_CTX_new(TLS_client_method());
-	fyai_error_check(ctx, tls, out, "cannot make the TLS context: %s",
+	fyai_diag_check(diag, tls, out, "cannot make the TLS context: %s",
 			 tls_error(text, sizeof(text)));
 	SSL_CTX_set_min_proto_version(tls, TLS1_2_VERSION);
 	SSL_CTX_set_options(tls, SSL_OP_NO_COMPRESSION);
@@ -371,18 +371,18 @@ SSL *fyai_tls_client_new(struct fyai_ctx *ctx, const char *host, const char *pin
 		ok = ca_file && *ca_file ?
 			SSL_CTX_load_verify_locations(tls, ca_file, NULL) :
 			SSL_CTX_set_default_verify_paths(tls);
-		fyai_error_check(ctx, ok == 1, out, "cannot load the trusted "
+		fyai_diag_check(diag, ok == 1, out, "cannot load the trusted "
 				 "certificates%s%s: %s", ca_file ? " of " : "",
 				 ca_file ? ca_file : "", tls_error(text, sizeof(text)));
 	}
 	ssl = SSL_new(tls);
-	fyai_error_check(ctx, ssl, out, "cannot make the TLS connection");
+	fyai_diag_check(diag, ssl, out, "cannot make the TLS connection");
 	is_ip = inet_pton(AF_INET, host, addr) == 1 ||
 		inet_pton(AF_INET6, host, addr) == 1;
 	if (!pin) {
 		ok = is_ip ? X509_VERIFY_PARAM_set1_ip_asc(SSL_get0_param(ssl), host) :
 			     X509_VERIFY_PARAM_set1_host(SSL_get0_param(ssl), host, 0);
-		fyai_error_check(ctx, ok == 1, out, "cannot set the host to check");
+		fyai_diag_check(diag, ok == 1, out, "cannot set the host to check");
 	}
 	if (!is_ip)
 		SSL_set_tlsext_host_name(ssl, host);
@@ -395,25 +395,25 @@ out:
 	return made;
 }
 
-void fyai_tls_client_error(struct fyai_ctx *ctx, SSL *ssl, const char *host,
+void fyai_tls_client_error(struct fyai_diag *diag, SSL *ssl, const char *host,
 			   const char *pin)
 {
 	char text[256];
 	long verify = SSL_get_verify_result(ssl);
 
 	if (verify != X509_V_OK && !pin) {
-		fyai_error(ctx, "the certificate of '%s' is not trusted: %s%s%s%s",
+		fyai_diag_type(diag, FYAIET_ERROR, "the certificate of '%s' is not trusted: %s%s%s%s",
 			   host, X509_verify_cert_error_string(verify),
 			   tls_seen[0] ? "; its key is " : "", tls_seen,
 			   tls_seen[0] ? ": to trust it, set FYAI_REMOTE_PIN to that, "
 			   "or FYAI_REMOTE_CA to the file of its CA" : "");
 	} else {
-		fyai_error(ctx, "the TLS handshake with '%s' failed: %s", host,
+		fyai_diag_type(diag, FYAIET_ERROR, "the TLS handshake with '%s' failed: %s", host,
 			   tls_error(text, sizeof(text)));
 	}
 }
 
-int fyai_tls_client_verify(struct fyai_ctx *ctx, SSL *ssl, const char *host,
+int fyai_tls_client_verify(struct fyai_diag *diag, SSL *ssl, const char *host,
 			   const char *pin)
 {
 	char want[FYAI_TLS_FP_SIZE], got[FYAI_TLS_FP_SIZE];
@@ -423,15 +423,15 @@ int fyai_tls_client_verify(struct fyai_ctx *ctx, SSL *ssl, const char *host,
 	if (!pin)
 		return 0;
 	rc = tls_pin_normal(pin, want);
-	fyai_error_check(ctx, !rc, err, "the pin must be sha256: and 64 "
+	fyai_diag_check(diag, !rc, err, "the pin must be sha256: and 64 "
 			 "hexadecimal digits");
 	peer = SSL_get1_peer_certificate(ssl);
-	fyai_error_check(ctx, peer, err, "the server showed no certificate");
+	fyai_diag_check(diag, peer, err, "the server showed no certificate");
 	rc = tls_spki_fingerprint(peer, got);
 	X509_free(peer);
-	fyai_error_check(ctx, !rc, err, "the server showed no certificate");
+	fyai_diag_check(diag, !rc, err, "the server showed no certificate");
 	if (CRYPTO_memcmp(got, want, FYAI_TLS_FP_SIZE - 1)) {
-		fyai_error(ctx, "the key of '%s' is %s, not the pinned %s", host,
+		fyai_diag_type(diag, FYAIET_ERROR, "the key of '%s' is %s, not the pinned %s", host,
 			   got, want);
 		goto err;
 	}
@@ -440,22 +440,22 @@ err:
 	return -1;
 }
 
-int fyai_tls_connect(struct fyai_ctx *ctx, int fd, const char *host,
+int fyai_tls_connect(struct fyai_diag *diag, int fd, const char *host,
 		     const char *pin, const char *ca_file, SSL **sslp)
 {
 	SSL *ssl;
 	int ok;
 
-	ssl = fyai_tls_client_new(ctx, host, pin, ca_file);
+	ssl = fyai_tls_client_new(diag, host, pin, ca_file);
 	if (!ssl)
 		goto err;
 	SSL_set_fd(ssl, fd);
 	ok = SSL_connect(ssl);
 	if (ok != 1) {
-		fyai_tls_client_error(ctx, ssl, host, pin);
+		fyai_tls_client_error(diag, ssl, host, pin);
 		goto err_free;
 	}
-	if (fyai_tls_client_verify(ctx, ssl, host, pin))
+	if (fyai_tls_client_verify(diag, ssl, host, pin))
 		goto err_free;
 	*sslp = ssl;
 	return 0;

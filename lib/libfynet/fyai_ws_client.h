@@ -21,7 +21,7 @@
 #include "fyai_net.h"
 #include "fyai_ws.h"
 
-struct fyai_ctx;
+struct fyai_diag;
 struct fyai_event_loop;
 
 #define FYAI_WS_CLIENT_CHUNK	65536u
@@ -48,7 +48,7 @@ struct fyai_ws_client_opts {
  * Returns 0, or -1 with a diagnostic that says why the server did not accept
  * the connection. @c is then not valid and needs no close.
  */
-int fyai_ws_client_open(struct fyai_ctx *ctx, const struct fyai_ws_client_opts *opts,
+int fyai_ws_client_open(struct fyai_diag *diag, const struct fyai_ws_client_opts *opts,
 			struct fyai_ws_client *c);
 void fyai_ws_client_close(struct fyai_ws_client *c);
 
@@ -94,7 +94,7 @@ struct fyai_wsc_ops {
 
 struct fyai_wsc_opts {
 	struct fyai_ws_client_opts ws;
-	struct fyai_event_loop *loop;	/* NULL for the loop of the invocation */
+	struct fyai_event_loop *loop;	/* required */
 	size_t max_output;	/* a send that would queue more fails */
 	unsigned int open_ms;	/* the time to open; 0 sets no limit */
 };
@@ -105,7 +105,7 @@ struct fyai_wsc_opts {
  * then. The options are copied, the token among them, and the copy of the
  * token is wiped when the client ends.
  */
-struct fyai_wsc *fyai_wsc_open(struct fyai_ctx *ctx, const struct fyai_wsc_opts *opts,
+struct fyai_wsc *fyai_wsc_open(struct fyai_diag *diag, const struct fyai_wsc_opts *opts,
 			       const struct fyai_wsc_ops *ops);
 
 /*

@@ -19,7 +19,7 @@
 #include "fyai_cmd_int.h"
 #include "fyai_remote_int.h"
 #include "fyai_remote_key.h"
-#include "fyai_remote_tls.h"
+#include "fyai_tls.h"
 
 #define FYAI_MODULE FYAIEM_REMOTE
 
@@ -62,7 +62,7 @@ int fyai_cmd_remote_fingerprint(struct fyai_cmd_call *call, fy_generic *result)
 				 "start `fyai serve --listen https://ADDRESS`, or `fyai "
 				 "remote rekey`", file);
 	}
-	if (fyai_tls_file_fingerprint(ctx, file, fp))
+	if (fyai_tls_file_fingerprint(fyai_ctx_diag(ctx), file, fp))
 		goto out;
 	*result = fy_mapping(call->gb, "fingerprint", fp, "file", file);
 	rc = 0;
@@ -88,8 +88,8 @@ int fyai_cmd_remote_rekey(struct fyai_cmd_call *call, fy_generic *result)
 	if (fy_is_valid(list))
 		fy_foreach(name, list)
 			names[n++] = name;
-	if (fyai_tls_generate(ctx, path, names) ||
-	    fyai_tls_file_fingerprint(ctx, path, fp))
+	if (fyai_tls_generate(fyai_ctx_diag(ctx), path, names) ||
+	    fyai_tls_file_fingerprint(fyai_ctx_diag(ctx), path, fp))
 		goto out;
 	*result = fy_mapping(call->gb, "fingerprint", fp, "file", path);
 	rc = 0;

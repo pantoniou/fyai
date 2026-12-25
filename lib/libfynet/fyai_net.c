@@ -15,7 +15,7 @@
 #include <openssl/err.h>
 #include <openssl/ssl.h>
 
-#include "fyai.h"
+#include "libfydiag.h"
 #include "fyai_net.h"
 
 #define FYAI_MODULE FYAIEM_REMOTE
@@ -254,7 +254,7 @@ void fyai_net_peer_text(int fd, char *out, size_t size)
 	snprintf(out, size, strchr(host, ':') ? "[%s]:%s" : "%s:%s", host, port);
 }
 
-int fyai_net_listen(struct fyai_ctx *ctx, const char *address, char *bound,
+int fyai_net_listen(struct fyai_diag *diag, const char *address, char *bound,
 		    size_t bound_size)
 {
 	struct addrinfo hints = { .ai_socktype = SOCK_STREAM,
@@ -267,10 +267,10 @@ int fyai_net_listen(struct fyai_ctx *ctx, const char *address, char *bound,
 	int fd = -1, rc, one = 1;
 
 	host = strdup(address);
-	fyai_error_check(ctx, host, err, "cannot keep the address of the listener");
+	fyai_diag_check(diag, host, err, "cannot keep the address of the listener");
 	if (host[0] == '[') {
 		close_br = strchr(host, ']');
-		fyai_error_check(ctx, close_br && close_br[1] == ':', err,
+		fyai_diag_check(diag, close_br && close_br[1] == ':', err,
 				 "'%s' is not [HOST]:PORT", address);
 		*close_br = '\0';
 		port = close_br + 2;
@@ -278,14 +278,14 @@ int fyai_net_listen(struct fyai_ctx *ctx, const char *address, char *bound,
 		port--;
 	} else {
 		port = strrchr(host, ':');
-		fyai_error_check(ctx, port, err, "'%s' is not HOST:PORT", address);
+		fyai_diag_check(diag, port, err, "'%s' is not HOST:PORT", address);
 		*port++ = '\0';
 	}
 	rc = getaddrinfo(host, port, &hints, &res);
-	fyai_error_check(ctx, !rc && res, err, "'%s' is not a numeric address and "
+	fyai_diag_check(diag, !rc && res, err, "'%s' is not a numeric address and "
 			 "port: %s", address, gai_strerror(rc));
 	fd = socket(res->ai_family, res->ai_socktype, 0);
-	fyai_error_check(ctx, fd >= 0, err, "socket: %s", strerror(errno));
+	fyai_diag_check(diag, fd >= 0, err, "socket: %s", strerror(errno));
 	rc = fyai_net_cloexec(fd);
 	if (!rc)
 		rc = fyai_net_nonblock(fd);
@@ -293,18 +293,18 @@ int fyai_net_listen(struct fyai_ctx *ctx, const char *address, char *bound,
 		rc = setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
 	if (!rc && res->ai_family == AF_INET6)
 		rc = setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &one, sizeof(one));
-	fyai_error_check(ctx, !rc, err, "cannot set up the listener: %s",
+	fyai_diag_check(diag, !rc, err, "cannot set up the listener: %s",
 			 strerror(errno));
 	rc = bind(fd, res->ai_addr, res->ai_addrlen);
-	fyai_error_check(ctx, !rc, err, "bind '%s': %s", address, strerror(errno));
+	fyai_diag_check(diag, !rc, err, "bind '%s': %s", address, strerror(errno));
 	rc = listen(fd, 64);
-	fyai_error_check(ctx, !rc, err, "listen '%s': %s", address, strerror(errno));
+	fyai_diag_check(diag, !rc, err, "listen '%s': %s", address, strerror(errno));
 	rc = getsockname(fd, (struct sockaddr *)&ss, &len);
 	if (!rc)
 		rc = getnameinfo((struct sockaddr *)&ss, len, name, sizeof(name),
 				 service, sizeof(service),
 				 NI_NUMERICHOST | NI_NUMERICSERV);
-	fyai_error_check(ctx, !rc, err, "cannot read the address of the listener");
+	fyai_diag_check(diag, !rc, err, "cannot read the address of the listener");
 	snprintf(bound, bound_size, ss.ss_family == AF_INET6 ? "[%s]:%s" : "%s:%s",
 		 name, service);
 	freeaddrinfo(res);
@@ -319,13 +319,13 @@ err:
 	return -1;
 }
 
-int fyai_net_connect(struct fyai_ctx *ctx, const char *host, const char *port)
+int fyai_net_connect(struct fyai_diag *diag, const char *host, const char *port)
 {
 	struct addrinfo hints = { .ai_socktype = SOCK_STREAM }, *res, *ai;
 	int fd = -1, rc;
 
 	rc = getaddrinfo(host, port, &hints, &res);
-	fyai_error_check(ctx, !rc, err, "cannot resolve '%s': %s", host,
+	fyai_diag_check(diag, !rc, err, "cannot resolve '%s': %s", host,
 			 gai_strerror(rc));
 	for (ai = res; ai; ai = ai->ai_next) {
 		fd = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
@@ -337,7 +337,7 @@ int fyai_net_connect(struct fyai_ctx *ctx, const char *host, const char *port)
 		fd = -1;
 	}
 	freeaddrinfo(res);
-	fyai_error_check(ctx, fd >= 0, err, "cannot connect to %s:%s: %s", host,
+	fyai_diag_check(diag, fd >= 0, err, "cannot connect to %s:%s: %s", host,
 			 port, strerror(errno));
 	fyai_net_nosigpipe(fd);
 	return fd;
@@ -345,13 +345,13 @@ err:
 	return -1;
 }
 
-int fyai_net_connect_start(struct fyai_ctx *ctx, const char *host, const char *port)
+int fyai_net_connect_start(struct fyai_diag *diag, const char *host, const char *port)
 {
 	struct addrinfo hints = { .ai_socktype = SOCK_STREAM }, *res = NULL, *ai;
 	int fd = -1, rc;
 
 	rc = getaddrinfo(host, port, &hints, &res);
-	fyai_error_check(ctx, !rc, err, "cannot resolve '%s': %s", host,
+	fyai_diag_check(diag, !rc, err, "cannot resolve '%s': %s", host,
 			 gai_strerror(rc));
 	for (ai = res; ai; ai = ai->ai_next) {
 		fd = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
@@ -363,7 +363,7 @@ int fyai_net_connect_start(struct fyai_ctx *ctx, const char *host, const char *p
 		close(fd);
 		fd = -1;
 	}
-	fyai_error_check(ctx, fd >= 0, err, "cannot connect to %s:%s: %s", host,
+	fyai_diag_check(diag, fd >= 0, err, "cannot connect to %s:%s: %s", host,
 			 port, strerror(errno));
 	fyai_net_nosigpipe(fd);
 	freeaddrinfo(res);
@@ -374,21 +374,21 @@ err:
 	return -1;
 }
 
-int fyai_net_connect_finish(struct fyai_ctx *ctx, int fd, const char *host,
+int fyai_net_connect_finish(struct fyai_diag *diag, int fd, const char *host,
 			    const char *port)
 {
 	socklen_t len = sizeof(int);
 	int failure = 0, rc;
 
 	rc = getsockopt(fd, SOL_SOCKET, SO_ERROR, &failure, &len);
-	fyai_error_check(ctx, !rc && !failure, err, "cannot connect to %s:%s: %s",
+	fyai_diag_check(diag, !rc && !failure, err, "cannot connect to %s:%s: %s",
 			 host, port, strerror(rc ? errno : failure));
 	return 0;
 err:
 	return -1;
 }
 
-int fyai_net_url_parse(struct fyai_ctx *ctx, const char *url,
+int fyai_net_url_parse(struct fyai_diag *diag, const char *url,
 		       struct fyai_net_url *u)
 {
 	CURLU *cu = curl_url();
@@ -397,19 +397,19 @@ int fyai_net_url_parse(struct fyai_ctx *ctx, const char *url,
 	size_t n;
 	int rc;
 
-	fyai_error_check(ctx, cu, err, "cannot parse '%s'", url);
+	fyai_diag_check(diag, cu, err, "cannot parse '%s'", url);
 	rc = curl_url_set(cu, CURLUPART_URL, url, 0);
-	fyai_error_check(ctx, !rc, err, "'%s' is not a valid URL: %s", url,
+	fyai_diag_check(diag, !rc, err, "'%s' is not a valid URL: %s", url,
 			 curl_url_strerror(rc));
 	rc = curl_url_get(cu, CURLUPART_SCHEME, &scheme, 0);
-	fyai_error_check(ctx, !rc && (!strcmp(scheme, "http") || !strcmp(scheme, "https")),
+	fyai_diag_check(diag, !rc && (!strcmp(scheme, "http") || !strcmp(scheme, "https")),
 			 err, "'%s' is not an http:// or https:// URL", url);
 	u->tls = !strcmp(scheme, "https");
 	rc = curl_url_get(cu, CURLUPART_USER, &user, 0);
-	fyai_error_check(ctx, rc == CURLUE_NO_USER, err,
+	fyai_diag_check(diag, rc == CURLUE_NO_USER, err,
 			 "'%s' holds a user name; pass the token another way", url);
 	rc = curl_url_get(cu, CURLUPART_HOST, &host, 0);
-	fyai_error_check(ctx, !rc && *host, err, "'%s' has no host", url);
+	fyai_diag_check(diag, !rc && *host, err, "'%s' has no host", url);
 	/* An IPv6 address comes in brackets; the socket wants it without. */
 	bare = host;
 	n = strlen(host);
@@ -417,24 +417,24 @@ int fyai_net_url_parse(struct fyai_ctx *ctx, const char *url,
 		bare = host + 1;
 		n -= 2;
 	}
-	fyai_error_check(ctx, n < sizeof(u->host), err, "'%s' has a host that is too long",
+	fyai_diag_check(diag, n < sizeof(u->host), err, "'%s' has a host that is too long",
 			 url);
 	snprintf(u->host, sizeof(u->host), "%.*s", (int)n, bare);
 	/* The port as written goes into the Host header; the default is for the socket. */
 	rc = curl_url_get(cu, CURLUPART_PORT, &port, 0);
 	if (rc) {
-		fyai_error_check(ctx, rc == CURLUE_NO_PORT, err,
+		fyai_diag_check(diag, rc == CURLUE_NO_PORT, err,
 				 "'%s' has no valid port", url);
 		snprintf(u->port, sizeof(u->port), u->tls ? "443" : "80");
 		n = (size_t)snprintf(u->authority, sizeof(u->authority), "%s", host);
 	} else {
-		fyai_error_check(ctx, strlen(port) < sizeof(u->port), err,
+		fyai_diag_check(diag, strlen(port) < sizeof(u->port), err,
 				 "'%s' has no valid port", url);
 		snprintf(u->port, sizeof(u->port), "%s", port);
 		n = (size_t)snprintf(u->authority, sizeof(u->authority), "%s:%s", host,
 				     port);
 	}
-	fyai_error_check(ctx, n < sizeof(u->authority), err, "'%s' has a host that is "
+	fyai_diag_check(diag, n < sizeof(u->authority), err, "'%s' has a host that is "
 			 "too long", url);
 	curl_free(scheme);
 	curl_free(host);

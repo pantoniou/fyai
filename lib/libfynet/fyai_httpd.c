@@ -12,7 +12,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-#include "fyai.h"
+#include "libfydiag.h"
 #include "fyai_event.h"
 #include "fyai_httpd.h"
 #include "fyai_buf.h"
@@ -256,7 +256,7 @@ struct httpd_listener {
 };
 
 struct fyai_httpd {
-	struct fyai_ctx *ctx;
+	struct fyai_diag *diag;
 	struct fyai_event_loop *loop;
 	struct httpd_listener *listeners;
 	struct fyai_httpd_conn *conns;
@@ -266,10 +266,10 @@ struct fyai_httpd {
 	bool reap_queued;	/* a reap is deferred: a fact about the server */
 };
 
-/* The context that this object stands on. */
-static inline struct fyai_ctx *fyai_httpd_ctx(const struct fyai_httpd *o)
+/* The sink that this object reports into. */
+static inline struct fyai_diag *fyai_httpd_diag(const struct fyai_httpd *o)
 {
-	return o->ctx;
+	return o->diag;
 }
 
 static void httpd_log(struct fyai_httpd *h, const char *fmt, ...)
@@ -399,7 +399,7 @@ static int httpd_arm(struct fyai_httpd_conn *c)
 
 int fyai_httpd_conn_write(struct fyai_httpd_conn *c, const void *data, size_t n)
 {
-	struct fyai_ctx *ctx = fyai_httpd_ctx(c->h);
+	struct fyai_diag *diag = fyai_httpd_diag(c->h);
 	int rc;
 
 	if (c->state >= HTTPD_CONN_CLOSING)
@@ -411,7 +411,7 @@ int fyai_httpd_conn_write(struct fyai_httpd_conn *c, const void *data, size_t n)
 		goto err_kill;
 	}
 	rc = fyai_buf_append_data(&c->out, data, n);
-	fyai_error_check(ctx, !rc, err_kill, "cannot queue %zu bytes for a client", n);
+	fyai_diag_check(diag, !rc, err_kill, "cannot queue %zu bytes for a client", n);
 	rc = fyai_netio_flush(&c->io, &c->out);
 	if (rc)
 		goto err_kill;
@@ -424,7 +424,7 @@ err_kill:
 
 void fyai_httpd_conn_done(struct fyai_httpd_conn *c, bool close)
 {
-	struct fyai_ctx *ctx = fyai_httpd_ctx(c->h);
+	struct fyai_diag *diag = fyai_httpd_diag(c->h);
 	int rc;
 
 	if (c->state >= HTTPD_CONN_UPGRADED)
@@ -440,7 +440,7 @@ void fyai_httpd_conn_done(struct fyai_httpd_conn *c, bool close)
 	c->keep = false;
 	c->continue_sent = false;
 	rc = httpd_arm(c);
-	fyai_error_check(ctx, !rc, err_kill, "cannot start the request timer");
+	fyai_diag_check(diag, !rc, err_kill, "cannot start the request timer");
 	httpd_interest(c);
 	/* The next request can have come with the last one. */
 	if (fyai_buf_pending(&c->in))
@@ -673,7 +673,7 @@ static bool http_wants_close(const struct fyai_http_request *req)
 static void httpd_request(struct fyai_httpd_conn *c)
 {
 	struct fyai_httpd *h = c->h;
-	struct fyai_ctx *ctx = fyai_httpd_ctx(h);
+	struct fyai_diag *diag = fyai_httpd_diag(h);
 	struct fyai_http_request req;
 	struct fyai_buf body = { 0 };
 	const char *base, *mark, *te, *cl, *expect, *why;
@@ -714,7 +714,7 @@ static void httpd_request(struct fyai_httpd_conn *c)
 			rc = strcasestr(te, "chunked") ?
 			     http_chunked(base + end, pending - end, h->opts.max_body,
 					  &body, &used) : -1;
-			fyai_error_check(ctx, rc != -3, err_kill,
+			fyai_diag_check(diag, rc != -3, err_kill,
 					 "cannot hold a chunked body");
 		} else if (cl) {
 			need = strtoul(cl, &stop, 10);
@@ -726,7 +726,7 @@ static void httpd_request(struct fyai_httpd_conn *c)
 				rc = 0;
 			} else {
 				rc = fyai_buf_append_data(&body, base + end, need);
-				fyai_error_check(ctx, !rc, err_kill,
+				fyai_diag_check(diag, !rc, err_kill,
 						 "cannot hold a body of %zu bytes", need);
 				rc = 1;
 				used = need;
@@ -748,7 +748,7 @@ static void httpd_request(struct fyai_httpd_conn *c)
 			goto out;
 		}
 		rc = fyai_buf_append_data(&body, "", 0);
-		fyai_error_check(ctx, !rc, err_kill, "cannot hold a body");
+		fyai_diag_check(diag, !rc, err_kill, "cannot hold a body");
 		req.body = body.data;
 		req.body_len = body.len;
 	}
@@ -775,7 +775,7 @@ err_kill:
 static void httpd_read(struct fyai_httpd_conn *c)
 {
 	unsigned char chunk[16384];
-	struct fyai_ctx *ctx = fyai_httpd_ctx(c->h);
+	struct fyai_diag *diag = fyai_httpd_diag(c->h);
 	struct fyai_ws_message msg;
 	size_t used, got, off;
 	ssize_t n;
@@ -793,7 +793,7 @@ static void httpd_read(struct fyai_httpd_conn *c)
 		got = (size_t)n;
 		if (c->state != HTTPD_CONN_UPGRADED) {
 			rc = fyai_buf_append_data(&c->in, chunk, got);
-			fyai_error_check(ctx, !rc, err_kill,
+			fyai_diag_check(diag, !rc, err_kill,
 					 "cannot hold %zu bytes of a request", got);
 			if (c->state == HTTPD_CONN_DISPATCHED) {
 				/* A client may send its next request before the answer. */
@@ -908,41 +908,44 @@ static enum fyai_event_action httpd_accept_cb(const struct fyai_event *ev)
 	return FYAIEA_CONTINUE;
 }
 
-struct fyai_httpd *fyai_httpd_new(struct fyai_ctx *ctx,
+struct fyai_httpd *fyai_httpd_new(struct fyai_diag *diag,
 				  const struct fyai_httpd_opts *opts,
 				  const struct fyai_httpd_ops *ops)
 {
 	struct fyai_httpd *h = calloc(1, sizeof(*h));
 
-	fyai_error_check(ctx, h, err, "cannot allocate the HTTP server");
-	h->ctx = ctx;
+	fyai_diag_check(diag, h, err, "cannot allocate the HTTP server");
+	fyai_diag_check(diag, opts->loop, err_free, "no event loop");
+	h->diag = diag;
 	h->opts = *opts;
-	h->loop = opts->loop ? opts->loop : fyai_ctx_loop(ctx);
+	h->loop = opts->loop;
 	h->ops = *ops;
 	return h;
+err_free:
+	free(h);
 err:
 	return NULL;
 }
 
 int fyai_httpd_adopt(struct fyai_httpd *h, int fd, SSL_CTX *tls)
 {
-	struct fyai_ctx *ctx = fyai_httpd_ctx(h);
+	struct fyai_diag *diag = fyai_httpd_diag(h);
 	struct httpd_listener *listener;
 	int rc, ref;
 
 	listener = calloc(1, sizeof(*listener));
-	fyai_error_check(ctx, listener, err, "cannot allocate the HTTP listener");
+	fyai_diag_check(diag, listener, err, "cannot allocate the HTTP listener");
 	listener->h = h;
 	listener->fd = fd;
 	if (tls) {
 		ref = SSL_CTX_up_ref(tls);
-		fyai_error_check(ctx, ref == 1, err,
+		fyai_diag_check(diag, ref == 1, err,
 				 "cannot keep the TLS context");
 		listener->tls = tls;
 	}
 	rc = fyai_event_add_fd(h->loop, fd, FYAIEV_READ, httpd_accept_cb,
 			       listener, &listener->source);
-	fyai_error_check(ctx, !rc, err, "cannot watch the listener");
+	fyai_diag_check(diag, !rc, err, "cannot watch the listener");
 	listener->next = h->listeners;
 	h->listeners = listener;
 	return 0;
@@ -957,7 +960,7 @@ err:
 int fyai_httpd_listen(struct fyai_httpd *h, const char *address, SSL_CTX *tls,
 		      char *bound, size_t bound_size)
 {
-	int fd = fyai_net_listen(fyai_httpd_ctx(h), address, bound, bound_size);
+	int fd = fyai_net_listen(fyai_httpd_diag(h), address, bound, bound_size);
 
 	if (fd < 0)
 		return -1;

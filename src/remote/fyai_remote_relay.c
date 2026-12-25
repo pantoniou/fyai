@@ -203,13 +203,13 @@ int fyai_cmd_remote_relay(struct fyai_cmd_call *call, fy_generic *result)
 
 	(void)result;
 	signal(SIGPIPE, SIG_IGN);
-	if (fyai_net_url_parse(ctx, url, &opts.url))
+	if (fyai_net_url_parse(fyai_ctx_diag(ctx), url, &opts.url))
 		return -1;
 	token = relay_token(ctx);
 	if (!token)
 		return -1;
 	opts.bearer = token;
-	if (!fyai_ws_client_open(ctx, &opts, &ws)) {
+	if (!fyai_ws_client_open(fyai_ctx_diag(ctx), &opts, &ws)) {
 		rc = relay_pump(ctx, &ws);
 		fyai_ws_client_close(&ws);
 	}

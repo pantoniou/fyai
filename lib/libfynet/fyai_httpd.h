@@ -17,7 +17,7 @@
 
 #include "fyai_ws.h"
 
-struct fyai_ctx;
+struct fyai_diag;
 struct fyai_event_loop;
 
 /* The head of a request may be this long, with its blank line. */
@@ -95,7 +95,7 @@ struct fyai_httpd_ops {
 };
 
 struct fyai_httpd_opts {
-	struct fyai_event_loop *loop;	/* NULL for the loop of the invocation */
+	struct fyai_event_loop *loop;	/* required */
 	size_t max_conns;	/* more are refused */
 	size_t max_message;	/* the longest message of a WebSocket */
 	size_t max_output;	/* a client that holds more is dropped */
@@ -119,7 +119,7 @@ struct fyai_httpd_opts {
 	bool http10;		/* take HTTP/1.0 requests */
 };
 
-struct fyai_httpd *fyai_httpd_new(struct fyai_ctx *ctx,
+struct fyai_httpd *fyai_httpd_new(struct fyai_diag *diag,
 				  const struct fyai_httpd_opts *opts,
 				  const struct fyai_httpd_ops *ops);
 

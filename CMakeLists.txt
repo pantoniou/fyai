@@ -601,12 +601,12 @@ set(FYAI_SOURCES
     src/remote/fyai_source_listen.c
     src/remote/fyai_remote_server.c
     src/remote/fyai_remote_ui.c
-    src/net/fyai_net.c
-    src/net/fyai_ws.c
-    src/remote/fyai_remote_tls.c
+    lib/libfynet/fyai_net.c
+    lib/libfynet/fyai_ws.c
+    lib/libfynet/fyai_tls.c
     src/remote/fyai_remote_key.c
-    src/net/fyai_httpd.c
-    src/net/fyai_ws_client.c
+    lib/libfynet/fyai_httpd.c
+    lib/libfynet/fyai_ws_client.c
     src/remote/fyai_remote_http.c
     src/remote/fyai_remote_relay.c
     src/remote/fyai_claude_sdk.c
