@@ -767,7 +767,7 @@ static void *ws_thread(void *arg)
 	struct client_run *run = arg;
 	struct fyai_ws_client_opts opts = { .path = run->path, .max_message = 1u << 16,
 		.bearer = "tok" };
-	struct fyai_ws_client c;
+	struct fyai_ws_client *c;
 	struct fyai_ws_message msg;
 	int r;
 
@@ -775,32 +775,33 @@ static void *ws_thread(void *arg)
 	snprintf(opts.url.host, sizeof(opts.url.host), "127.0.0.1");
 	snprintf(opts.url.port, sizeof(opts.url.port), "%s", run->port);
 	snprintf(opts.url.authority, sizeof(opts.url.authority), "127.0.0.1:%s", run->port);
-	if (fyai_ws_client_open(fyai_ctx_diag(&test_ctx), &opts, &c))
+	c = fyai_ws_client_open(fyai_ctx_diag(&test_ctx), &opts);
+	if (!c)
 		goto out;
-	if (fyai_ws_client_send(&c, FYAI_WS_TEXT, "hello", 5))
+	if (fyai_ws_client_send(c, FYAI_WS_TEXT, "hello", 5))
 		goto close;
 	/* The same bytes may hold more than one message; ask until one is whole. */
-	for (r = 0; !(r = fyai_ws_client_recv(&c, &msg, true));)
+	for (r = 0; !(r = fyai_ws_client_recv(c, &msg, true));)
 		;
 	if (r != 1 || msg.opcode != FYAI_WS_TEXT || msg.size >= sizeof(run->reply))
 		goto close;
 	memcpy(run->reply, msg.data, msg.size);
 	run->reply[msg.size] = '\0';
 	/* A ping is answered with its payload. */
-	if (fyai_ws_client_send(&c, FYAI_WS_PING, "p", 1))
+	if (fyai_ws_client_send(c, FYAI_WS_PING, "p", 1))
 		goto close;
-	for (r = 0; !(r = fyai_ws_client_recv(&c, &msg, true));)
+	for (r = 0; !(r = fyai_ws_client_recv(c, &msg, true));)
 		;
 	if (r != 1 || msg.opcode != FYAI_WS_PONG || msg.size != 1 || msg.data[0] != 'p')
 		goto close;
 	/* The server echoes the close, and then it ends the connection. */
-	if (fyai_ws_client_send(&c, FYAI_WS_CLOSE, "\x03\xe8", 2))
+	if (fyai_ws_client_send(c, FYAI_WS_CLOSE, "\x03\xe8", 2))
 		goto close;
-	for (r = 0; !(r = fyai_ws_client_recv(&c, &msg, true));)
+	for (r = 0; !(r = fyai_ws_client_recv(c, &msg, true));)
 		;
 	run->rc = r == 1 && msg.opcode == FYAI_WS_CLOSE ? 0 : -1;
 close:
-	fyai_ws_client_close(&c);
+	fyai_ws_client_close(c);
 out:
 	atomic_store(&run->done, 1);
 	return NULL;
