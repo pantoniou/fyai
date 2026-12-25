@@ -16,7 +16,6 @@ include src/sandbox/fyai_cover_none.c fyai_fsview.h
 include src/sandbox/fyai_cover_none.c fyai_host_backend.h
 include src/sandbox/fyai_fsview.c fyai.h
 include src/sandbox/fyai_fsview_linux.c fyai.h
-include src/sandbox/fyai_fsview_linux.c fyai_filc_compat.h
 include src/sandbox/fyai_fsview_macos.c fyai.h
 include src/sandbox/fyai_fsview_macos.c fyai_tools.h
 include src/sandbox/fyai_orphan_linux.c fyai.h
@@ -34,7 +33,6 @@ include src/store/fyai_cas.c fyai_host.h
 include src/store/fyai_cas.c utils.h
 include src/store/fyai_manifest.c utils.h
 include src/store/fyai_project_capture.c fyai_stat.h
-include src/store/fyai_project_capture_linux.c fyai_filc_compat.h
 include src/transport/fyai_transport.c fyai_host_backend.h
 include src/transport/fyai_transport.h fyai_access.h
 include src/transport/fyai_transport_client.c fyai.h
