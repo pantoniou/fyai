@@ -1191,6 +1191,10 @@ holds.
 
 `tests/sink-only.sh` and `tests/ctx-accessor.sh` also check `lib/`.
 
+P0.1 is done: `tests/lib-edges.py` runs as `fyai/lib_edges` in a Linux build
+that is not static or Fil-C, with the groups of `tests/lib-groups.txt` and the
+known edges of `tests/lib-edges-allow.txt`. It has no list for macOS.
+
 Checked with the normal Linux build and the full suite: 1633 tests, 4
 skipped. Two cases fail now and then under load, as they do without these
 changes (`doc/potential-bugs.md`, entries 7 and 8). ASAN ran on the tests that
@@ -1215,6 +1219,5 @@ run is still to do before phase 1 ends.
 
 ### 12.3 Next
 
-Next are the parts of phase 3 (section 9.5). P0.1, the edge test, and track W
-are not started. The macOS backends, including the change of the random source,
+Next are the parts of phase 3 (section 9.5). Track W is not started. The macOS backends, including the change of the random source,
 are not built.
