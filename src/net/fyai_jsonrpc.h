@@ -32,7 +32,12 @@ struct jsonrpc_request;
 typedef void (*jsonrpc_complete_fn)(struct jsonrpc_request *req, void *userdata);
 
 /* HTTP transport policy owned by the caller. */
+struct fyai_curl_pump;
+struct fyai_diag;
+
 struct jsonrpc_http_hooks {
+	/* The User-Agent of a request, read as it is sent. NULL: none. */
+	const char *(*user_agent)(void *userdata);
 	void *userdata;
 	/*
 	 * Append per-request headers before the POST. @method and @params are
@@ -76,7 +81,8 @@ struct jsonrpc_conn *
 jsonrpc_conn_socket(struct fyai_ctx *ctx, int fd, int timeout_s,
                     const char *name, const char *log_channel);
 struct jsonrpc_conn *
-jsonrpc_conn_http(struct fyai_ctx *ctx, const char *endpoint, int timeout_s,
+jsonrpc_conn_http(struct fyai_ctx *ctx, struct fyai_curl_pump *pump,
+		  const char *endpoint, int timeout_s,
 		  const char *name, const char *log_channel,
 		  const struct jsonrpc_http_hooks *hooks);
 /*
@@ -86,6 +92,12 @@ jsonrpc_conn_http(struct fyai_ctx *ctx, const char *endpoint, int timeout_s,
  * to jsonrpc_conn_tunnel_receive().
  */
 typedef int (*jsonrpc_tunnel_send_fn)(void *userdata, fy_generic frame);
+
+/*
+ * A connection with a log channel hands a record of each finished request to
+ * @diag (fyai_diag_record()). NULL @conn is permitted.
+ */
+void jsonrpc_conn_set_diag(struct jsonrpc_conn *conn, struct fyai_diag *diag);
 
 struct jsonrpc_conn *
 jsonrpc_conn_tunnel(struct fyai_ctx *ctx, int timeout_s, const char *name,

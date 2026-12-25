@@ -138,6 +138,12 @@ void fyai_waitq_bind(struct fyai_ctx *ctx)
 	ctx->waitq->owner_live = fyai_waitq_owner_live_hook;
 }
 
+/* The logs that the components write through the sink. */
+static void fyai_log_tap(void *user, const char *channel, fy_generic record)
+{
+	(void)fyai_log_generic(user, channel, record);
+}
+
 static void fyai_loop_interrupt_hook(void *data)
 {
 	fyai_waiters_kick(data);
@@ -3112,6 +3118,7 @@ int fyai_setup(struct fyai_ctx *ctx, struct fyai_app *app)
 	ctx->transient->on_release_data = ctx;
 	/* A wait that stands on the loop looks at an interrupt when it comes. */
 	fyai_loop_set_interrupt_hook(ctx->loop, fyai_loop_interrupt_hook, ctx);
+	fyai_diag_set_record_tap(app->diag, fyai_log_tap, ctx);
 	/* A holder that an ancestor started is in the environment, which a tool clears. */
 	fyai_cover_init(&ctx->scope->cover);
 

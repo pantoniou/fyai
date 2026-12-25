@@ -353,6 +353,11 @@ static inline struct fyai_mcp *mcp_owner(const struct fyai_mcp_ctx *mcp)
 	return mcp->owner;
 }
 
+static const char *mcp_http_user_agent(void *userdata)
+{
+	return mcp_owner(userdata)->link->user_agent;
+}
+
 static void mcp_oauth_secret_free(char **secretp)
 {
 	size_t len;
@@ -6143,6 +6148,7 @@ static struct jsonrpc_conn *mcp_stdio_conn(struct fyai_mcp *mc,
 
 	conn = jsonrpc_conn_stdio(fyai_mcp_state_ctx(mc), mcp->stdin_fd,
 				  mcp->stdout_fd, mcp->timeout, mcp->name, "mcp");
+	jsonrpc_conn_set_diag(conn, mc->diag);
 	if (!conn)
 		return NULL;
 	jsonrpc_conn_cancel_notify(conn, true);
@@ -6491,12 +6497,15 @@ static int mcp_create_server(struct fyai_mcp *mc, const char *server_name,
 	} else {
 		struct jsonrpc_http_hooks hooks = {
 			.userdata = mcp,
+			.user_agent = mcp_http_user_agent,
 			.add_headers = mcp_http_add_headers,
 			.response_header = mcp_http_response_header,
 			.retry = mcp_http_retry,
 		};
-		mcp->conn = jsonrpc_conn_http(fyai_mcp_state_ctx(mc), mcp->endpoint, mcp->timeout,
+		mcp->conn = jsonrpc_conn_http(fyai_mcp_state_ctx(mc), mc->link->pump,
+				mcp->endpoint, mcp->timeout,
 				mcp->name, "mcp", &hooks);
+		jsonrpc_conn_set_diag(mcp->conn, mc->diag);
 		/* A server can send messages within its answers too. */
 		if (mcp->conn)
 			(void)jsonrpc_conn_serve(mcp->conn, mcp_serve, mcp);
@@ -7229,6 +7238,7 @@ int fyai_mcp_add_tunnel(struct fyai_mcp *mc, const char *name,
 	mcp->timeout = mc->cfg->mcp_timeout;
 	mcp->conn = mcp->name ? jsonrpc_conn_tunnel(fyai_mcp_state_ctx(mc), mcp->timeout,
 					mcp->name, "mcp", send, userdata) : NULL;
+	jsonrpc_conn_set_diag(mcp->conn, mc->diag);
 	if (!mcp->conn || !mcp->protocol_version) {
 		fyai_diag_type(mc->diag, FYAIET_ERROR, "MCP server '%s' could not create connection",
 			   name);
@@ -9118,6 +9128,7 @@ int fyai_mcp_attach(struct fyai_mcp *mc, const char *name,
 								      config))
 		mcp->conn = jsonrpc_conn_tunnel(fyai_mcp_state_ctx(mc),
 				mcp->timeout, mcp->name, "mcp", send, userdata);
+	jsonrpc_conn_set_diag(mcp->conn, mc->diag);
 	if (!mcp->conn || jsonrpc_conn_serve(mcp->conn, mcp_serve, mcp)) {
 		*whyp = "the source cannot be set up (see the configuration of "
 			"its route)";

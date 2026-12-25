@@ -25,7 +25,6 @@
 #include "fyai_event.h"
 #include "fyai_jsonrpc.h"
 #include "fyai_scratch.h"
-#include "fyai_log.h"
 #include "utils.h"
 
 enum jsonrpc_transport {
@@ -72,6 +71,7 @@ struct jsonrpc_conn {
 	enum jsonrpc_transport transport;
 	const char *name;
 	const char *log_channel;
+	struct fyai_diag *diag;		/* takes the records; may be NULL */
 	int timeout_s;
 	long long next_id;
 
@@ -127,6 +127,7 @@ struct jsonrpc_conn {
 	fy_generic batch_responses;
 
 	/* http */
+	struct fyai_curl_pump *pump;
 	const char *endpoint;
 	struct jsonrpc_http_hooks hooks;
 	bool has_hooks;
@@ -356,18 +357,27 @@ static void jsonrpc_req_to(struct jsonrpc_request *req,
 	req->state = next;
 }
 
+static void jsonrpc_user_agent(struct jsonrpc_request *req)
+{
+	struct jsonrpc_conn *conn = req->conn;
+
+	if (conn->has_hooks && conn->hooks.user_agent)
+		curl_easy_setopt(req->curl, CURLOPT_USERAGENT,
+				 conn->hooks.user_agent(conn->hooks.userdata));
+}
+
 static void jsonrpc_log(struct jsonrpc_request *req, bool success)
 {
 	struct jsonrpc_conn *conn = req->conn;
 	struct timespec end;
 	double elapsed_ms;
 
-	if (!conn->log_channel || !jsonrpc_conn_ctx(conn)->cfg->mcp_logging)
+	if (!conn->log_channel || !conn->diag)
 		return;
 	clock_gettime(CLOCK_MONOTONIC, &end);
 	elapsed_ms = (double)(end.tv_sec - req->started.tv_sec) * 1000.0 +
 		(double)(end.tv_nsec - req->started.tv_nsec) / 1000000.0;
-	(void)fyai_log_generic(jsonrpc_conn_ctx(conn), conn->log_channel,
+	fyai_diag_record(conn->diag, conn->log_channel,
 		fy_null_filtered_mapping(
 			"event", "request", "server", conn->name,
 			"transport", conn->transport == JSONRPC_STDIO ?
@@ -1628,7 +1638,7 @@ static int jsonrpc_http_resume(struct jsonrpc_request *req)
 		curl_easy_setopt(req->curl, CURLOPT_TIMEOUT_MS,
 				 left > 0 ? left : 1L);
 	}
-	req->transfer = fyai_curl_submit(ctx->link->pump, req->curl,
+	req->transfer = fyai_curl_submit(req->conn->pump, req->curl,
 					 jsonrpc_http_complete, req);
 	fyai_error_check(ctx, req->transfer, err, "%s %s could not resume",
 			 conn->name, req->method);
@@ -1738,7 +1748,7 @@ static bool jsonrpc_http_retry(struct jsonrpc_request *req)
 	fyai_buf_free(&req->response);
 	curl_easy_setopt(req->curl, CURLOPT_HTTPHEADER, req->headers);
 	req->retried = true;
-	req->transfer = fyai_curl_submit(jsonrpc_conn_ctx(conn)->link->pump,
+	req->transfer = fyai_curl_submit(conn->pump,
 					 req->curl, jsonrpc_http_complete, req);
 	if (!req->transfer)
 		fyai_error(jsonrpc_conn_ctx(conn),
@@ -1980,8 +1990,8 @@ static int jsonrpc_http_send(struct jsonrpc_request *req, fy_generic rpc)
 	curl_easy_setopt(req->curl, CURLOPT_HEADERDATA, req);
 	curl_easy_setopt(req->curl, CURLOPT_TIMEOUT,
 			 req->on_message ? 0L : (long)conn->timeout_s);
-	curl_easy_setopt(req->curl, CURLOPT_USERAGENT, ctx->link->user_agent);
-	req->transfer = fyai_curl_submit(ctx->link->pump, req->curl, jsonrpc_http_complete,
+	jsonrpc_user_agent(req);
+	req->transfer = fyai_curl_submit(req->conn->pump, req->curl, jsonrpc_http_complete,
 					 req);
 	fyai_error_check(ctx, req->transfer, err_out,
 			 "%s %s could not submit request", conn->name,
@@ -2263,8 +2273,8 @@ static int jsonrpc_stream_open(struct jsonrpc_conn *conn)
 		curl_easy_setopt(req->curl, CURLOPT_CONNECTTIMEOUT,
 				 (long)conn->timeout_s);
 	curl_easy_setopt(req->curl, CURLOPT_TCP_KEEPALIVE, 1L);
-	curl_easy_setopt(req->curl, CURLOPT_USERAGENT, ctx->link->user_agent);
-	req->transfer = fyai_curl_submit(ctx->link->pump, req->curl,
+	jsonrpc_user_agent(req);
+	req->transfer = fyai_curl_submit(req->conn->pump, req->curl,
 					 jsonrpc_stream_complete, req);
 	fyai_error_check(ctx, req->transfer, err_free,
 			 "%s could not open its stream", conn->name);
@@ -2364,8 +2374,15 @@ jsonrpc_conn_socket(struct fyai_ctx *ctx, int fd, int timeout_s,
 	return conn;
 }
 
+void jsonrpc_conn_set_diag(struct jsonrpc_conn *conn, struct fyai_diag *diag)
+{
+	if (conn)
+		conn->diag = diag;
+}
+
 struct jsonrpc_conn *
-jsonrpc_conn_http(struct fyai_ctx *ctx, const char *endpoint, int timeout_s,
+jsonrpc_conn_http(struct fyai_ctx *ctx, struct fyai_curl_pump *pump,
+		  const char *endpoint, int timeout_s,
 		  const char *name, const char *log_channel,
 		  const struct jsonrpc_http_hooks *hooks)
 {
@@ -2378,6 +2395,7 @@ jsonrpc_conn_http(struct fyai_ctx *ctx, const char *endpoint, int timeout_s,
 	conn->name = name;
 	conn->log_channel = log_channel;
 	conn->timeout_s = timeout_s;
+	conn->pump = pump;
 	conn->endpoint = endpoint;
 	conn->inbox_tail = &conn->inbox;
 	if (hooks) {

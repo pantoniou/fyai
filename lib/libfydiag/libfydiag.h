@@ -169,6 +169,19 @@ void fyai_diagf(struct fyai_diag *diag, enum fyai_error_type type,
 		const char *func, const char *fmt, ...)
 	FY_FORMAT(printf, 7, 8);
 
+/*
+ * A record is structured data for a named log, such as one finished request.
+ * A component hands it to its sink, and the application that owns the sink
+ * installs the writer. @record is borrowed for the call. A sink with no
+ * writer, a muted sink and NULL drop it.
+ */
+typedef void (*fyai_diag_record_fn)(void *user, const char *channel,
+				    fy_generic record);
+void fyai_diag_set_record_tap(struct fyai_diag *diag, fyai_diag_record_fn fn,
+			      void *user);
+void fyai_diag_record(struct fyai_diag *diag, const char *channel,
+		      fy_generic record);
+
 /* Set the process label used in later trace records. */
 void fyai_diag_trace_tag(const char *tag);
 

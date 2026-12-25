@@ -50,6 +50,8 @@ struct fyai_diag {
 	FILE *fp;			/* drain target, stderr by default */
 	unsigned int mask;		/* 1u << type, per enabled severity */
 	bool source;			/* drain the file/line/func origin */
+	fyai_diag_record_fn record;	/* the writer of the logs */
+	void *record_user;
 	bool collect;			/* false: drain each diagnostic at once */
 };
 
@@ -358,6 +360,22 @@ void fyai_diag_set_source(struct fyai_diag *diag, bool on)
 bool fyai_diag_source(const struct fyai_diag *diag)
 {
 	return diag && diag->source;
+}
+
+void fyai_diag_set_record_tap(struct fyai_diag *diag, fyai_diag_record_fn fn,
+			      void *user)
+{
+	if (!diag || diag == &diag_muted)
+		return;
+	diag->record = fn;
+	diag->record_user = user;
+}
+
+void fyai_diag_record(struct fyai_diag *diag, const char *channel,
+		      fy_generic record)
+{
+	if (diag && diag->record && channel)
+		diag->record(diag->record_user, channel, record);
 }
 
 struct fyai_diag *fyai_diag_create(void)
