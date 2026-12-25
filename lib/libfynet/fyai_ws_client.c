@@ -19,6 +19,16 @@
 
 #define FYAI_MODULE FYAIEM_REMOTE
 
+#define FYAI_WS_CLIENT_CHUNK	65536u
+
+struct fyai_ws_client {
+	struct fyai_netio io;
+	struct fyai_ws ws;
+	/* Bytes of the server that are read and not parsed yet. */
+	unsigned char in[FYAI_WS_CLIENT_CHUNK];
+	size_t in_pos, in_len;
+};
+
 /* Say why the answer @head to an upgrade, with @status from the check, is not one. */
 static void ws_client_refusal(struct fyai_diag *diag, int status, char *head)
 {
@@ -82,17 +92,19 @@ err:
 	return -1;
 }
 
-int fyai_ws_client_open(struct fyai_diag *diag, const struct fyai_ws_client_opts *o,
-			struct fyai_ws_client *c)
+struct fyai_ws_client *
+fyai_ws_client_open(struct fyai_diag *diag, const struct fyai_ws_client_opts *o)
 {
+	struct fyai_ws_client *c;
 	SSL *ssl = NULL;
 	int fd;
 
-	memset(c, 0, sizeof(*c));
+	c = calloc(1, sizeof(*c));
+	fyai_diag_check(diag, c, err_out, "cannot allocate the WebSocket client");
 	fyai_netio_init(&c->io, -1);
 	fd = fyai_net_connect(diag, o->url.host, o->url.port);
 	if (fd < 0)
-		return -1;
+		goto err;
 	c->io.fd = fd;
 	if (o->url.tls) {
 		if (fyai_tls_connect(diag, fd, o->url.host, o->pin, o->ca_file, &ssl))
@@ -102,16 +114,21 @@ int fyai_ws_client_open(struct fyai_diag *diag, const struct fyai_ws_client_opts
 	if (ws_client_handshake(diag, c, o))
 		goto err;
 	fyai_ws_init(&c->ws, false, o->max_message);
-	return 0;
+	return c;
 err:
 	fyai_netio_close(&c->io);
-	return -1;
+	free(c);
+err_out:
+	return NULL;
 }
 
 void fyai_ws_client_close(struct fyai_ws_client *c)
 {
+	if (!c)
+		return;
 	fyai_netio_close(&c->io);
 	fyai_ws_release(&c->ws);
+	free(c);
 }
 
 int fyai_ws_client_fd(const struct fyai_ws_client *c)

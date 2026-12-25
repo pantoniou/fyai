@@ -24,15 +24,8 @@
 struct fyai_diag;
 struct fyai_event_loop;
 
-#define FYAI_WS_CLIENT_CHUNK	65536u
-
-struct fyai_ws_client {
-	struct fyai_netio io;
-	struct fyai_ws ws;
-	/* Bytes of the server that are read and not parsed yet. */
-	unsigned char in[FYAI_WS_CLIENT_CHUNK];
-	size_t in_pos, in_len;
-};
+/* The blocking connection. It is opaque. */
+struct fyai_ws_client;
 
 struct fyai_ws_client_opts {
 	struct fyai_net_url url;
@@ -45,11 +38,13 @@ struct fyai_ws_client_opts {
 
 /*
  * Connect, make the TLS handshake of an https URL, and upgrade to a WebSocket.
- * Returns 0, or -1 with a diagnostic that says why the server did not accept
- * the connection. @c is then not valid and needs no close.
+ * Returns the client, or NULL with a diagnostic that says why the server did
+ * not accept the connection.
  */
-int fyai_ws_client_open(struct fyai_diag *diag, const struct fyai_ws_client_opts *opts,
-			struct fyai_ws_client *c);
+struct fyai_ws_client *
+fyai_ws_client_open(struct fyai_diag *diag,
+		    const struct fyai_ws_client_opts *opts);
+/* Close the connection and free @c. NULL is permitted. */
 void fyai_ws_client_close(struct fyai_ws_client *c);
 
 /* The descriptor to poll. */

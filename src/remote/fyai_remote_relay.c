@@ -196,7 +196,7 @@ int fyai_cmd_remote_relay(struct fyai_cmd_call *call, fy_generic *result)
 		.pin = getenv("FYAI_REMOTE_PIN"),
 		.ca_file = getenv("FYAI_REMOTE_CA"),
 	};
-	struct fyai_ws_client ws;
+	struct fyai_ws_client *ws;
 	char *token = NULL;
 	const char *url = fyai_cmd_arg_str(call, "url");
 	int rc = -1;
@@ -209,9 +209,10 @@ int fyai_cmd_remote_relay(struct fyai_cmd_call *call, fy_generic *result)
 	if (!token)
 		return -1;
 	opts.bearer = token;
-	if (!fyai_ws_client_open(fyai_ctx_diag(ctx), &opts, &ws)) {
-		rc = relay_pump(ctx, &ws);
-		fyai_ws_client_close(&ws);
+	ws = fyai_ws_client_open(fyai_ctx_diag(ctx), &opts);
+	if (ws) {
+		rc = relay_pump(ctx, ws);
+		fyai_ws_client_close(ws);
 	}
 	memset(token, 0, strlen(token));
 	free(token);
