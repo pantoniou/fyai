@@ -9,7 +9,7 @@
 #include "fyai_diag.h"
 #include "fyai_arena.h"
 #include "fyai_link.h"
-#include "fyai_loop.h"
+#include "fyai_loop_priv.h"
 #include "fyai_transient.h"
 #include "fyai_fleet_watch.h"
 

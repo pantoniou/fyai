@@ -21,7 +21,7 @@
 #include "fyai_event_priv.h"
 #include "fyai_asks.h"
 #include "fyai_arena.h"
-#include "fyai_loop.h"
+#include "fyai_loop_priv.h"
 #include "fyai_transient.h"
 
 #include "fyai_test.h"
@@ -145,7 +145,7 @@ int app_wires_transport(void)
 	struct fyai_app app;
 
 	FYAI_TCHECK(!fyai_app_init(&app));
-	FYAI_TCHECK(app.transport.loop == &app.loop && app.transport.cred == &app.cred);
+	FYAI_TCHECK(app.transport.loop == app.loop && app.transport.cred == &app.cred);
 	FYAI_TCHECK(app.transport.role == FYAI_TRANSPORT_NONE && !app.transport.client);
 	FYAI_TCHECK(app.transport.ctl == -1 && app.transport.envfd == -1);
 	fyai_app_cleanup(&app);
@@ -158,7 +158,7 @@ int app_wires_mcp(void)
 	struct fyai_app app;
 
 	FYAI_TCHECK(!fyai_app_init(&app));
-	FYAI_TCHECK(app.mcp.loop == &app.loop && app.mcp.cred == &app.cred);
+	FYAI_TCHECK(app.mcp.loop == app.loop && app.mcp.cred == &app.cred);
 	FYAI_TCHECK(app.mcp.transient == &app.transient);
 	FYAI_TCHECK(!app.mcp.conns && !app.mcp.stopping && !app.mcp.invocation);
 	FYAI_TCHECK(fy_is_invalid(app.mcp.tools) && fy_is_invalid(app.mcp.active_tools));
@@ -172,7 +172,7 @@ int app_wires_waitq(void)
 	struct fyai_app app;
 
 	FYAI_TCHECK(!fyai_app_init(&app));
-	FYAI_TCHECK(app.waitq.loop == &app.loop && app.waitq.diag == app.diag);
+	FYAI_TCHECK(app.waitq.loop == app.loop && app.waitq.diag == app.diag);
 	FYAI_TCHECK(!app.waitq.waits && !app.waitq.waiters && !app.waitq.events);
 	FYAI_TCHECK(app.waitq.events_tail == &app.waitq.events);
 	fyai_app_cleanup(&app);
@@ -198,7 +198,7 @@ int app_wires_scope(void)
 	struct fyai_app app;
 
 	FYAI_TCHECK(!fyai_app_init(&app));
-	FYAI_TCHECK(app.scope.loop == &app.loop && app.scope.diag == app.diag);
+	FYAI_TCHECK(app.scope.loop == app.loop && app.scope.diag == app.diag);
 	FYAI_TCHECK(!app.scope.pins && !app.scope.open && !app.scope.orphans);
 	FYAI_TCHECK(!app.scope.home && !app.scope.sandbox_applied);
 	fyai_app_cleanup(&app);
@@ -211,7 +211,7 @@ int app_wires_tty(void)
 	struct fyai_app app;
 
 	FYAI_TCHECK(!fyai_app_init(&app));
-	FYAI_TCHECK(app.tty.loop == &app.loop && app.tty.diag == app.diag);
+	FYAI_TCHECK(app.tty.loop == app.loop && app.tty.diag == app.diag);
 	FYAI_TCHECK(!app.tty.stdout_tty && !app.tty.rows && !app.tty.cols);
 	FYAI_TCHECK(!app.tty.session && !app.tty.winch_src);
 	fyai_app_cleanup(&app);
@@ -292,7 +292,7 @@ int app_wires_jobs(void)
 	struct fyai_app app;
 
 	FYAI_TCHECK(!fyai_app_init(&app));
-	FYAI_TCHECK(app.jobs.loop == &app.loop && app.jobs.diag == app.diag);
+	FYAI_TCHECK(app.jobs.loop == app.loop && app.jobs.diag == app.diag);
 	FYAI_TCHECK(!app.jobs.tools && !app.jobs.btw && !app.jobs.agent_bg);
 	FYAI_TCHECK(!app.jobs.monitors && !app.jobs.sessions && !app.jobs.rpc);
 	FYAI_TCHECK(!app.jobs.submit_error && !app.jobs.output_displayed);
@@ -324,15 +324,15 @@ int app_signal_owner_follows_handlers(void)
 	FYAI_TCHECK(!fyai_event_signal_owner());
 	fd = dup(STDERR_FILENO);
 	FYAI_TCHECK(fd >= 0);
-	FYAI_TCHECK(fyai_loop_get(&app.loop));
-	FYAI_TCHECK(!fyai_event_interrupt_open(&app.loop, 5000));
-	FYAI_TCHECK(!fyai_event_dump_open(&app.loop, SIGUSR2, fd));
-	FYAI_TCHECK(fyai_event_signal_owner() == &app.loop);
+	FYAI_TCHECK(fyai_loop_get(app.loop));
+	FYAI_TCHECK(!fyai_event_interrupt_open(app.loop, 5000));
+	FYAI_TCHECK(!fyai_event_dump_open(app.loop, SIGUSR2, fd));
+	FYAI_TCHECK(fyai_event_signal_owner() == app.loop);
 
 	/* The dump still needs the owner. */
-	fyai_event_interrupt_close(&app.loop);
-	FYAI_TCHECK(fyai_event_signal_owner() == &app.loop);
-	fyai_event_dump_close(&app.loop);
+	fyai_event_interrupt_close(app.loop);
+	FYAI_TCHECK(fyai_event_signal_owner() == app.loop);
+	fyai_event_dump_close(app.loop);
 	FYAI_TCHECK(!fyai_event_signal_owner());
 
 	signal(SIGUSR2, SIG_DFL);
@@ -521,9 +521,9 @@ int app_wires_display(void)
 	struct fyai_app app;
 
 	FYAI_TCHECK(!fyai_app_init(&app));
-	FYAI_TCHECK(app.out.loop == &app.loop && app.out.diag == app.diag);
-	FYAI_TCHECK(app.uistores.loop == &app.loop && app.uistores.diag == app.diag);
-	FYAI_TCHECK(app.screen.loop == &app.loop && app.screen.diag == app.diag);
+	FYAI_TCHECK(app.out.loop == app.loop && app.out.diag == app.diag);
+	FYAI_TCHECK(app.uistores.loop == app.loop && app.uistores.diag == app.diag);
+	FYAI_TCHECK(app.screen.loop == app.loop && app.screen.diag == app.diag);
 	FYAI_TCHECK(!app.out.sink && !app.screen.ui && !app.uistores.uimodel);
 	FYAI_TCHECK(!app.screen.workpane && !app.screen.browser && !app.screen.cmd_call);
 	FYAI_TCHECK(!app.out.display_output && !app.uistores.uimodel_detached);
@@ -537,7 +537,7 @@ int app_wires_link(void)
 	struct fyai_app app;
 
 	FYAI_TCHECK(!fyai_app_init(&app));
-	FYAI_TCHECK(app.link.loop == &app.loop && app.link.cred == &app.cred);
+	FYAI_TCHECK(app.link.loop == app.loop && app.link.cred == &app.cred);
 	FYAI_TCHECK(!app.link.curl && !app.link.headers && !app.link.curl_state);
 	FYAI_TCHECK(!app.link.status && !app.link.error[0]);
 	fyai_app_cleanup(&app);
@@ -550,7 +550,7 @@ int app_wires_cred(void)
 	struct fyai_app app;
 
 	FYAI_TCHECK(!fyai_app_init(&app));
-	FYAI_TCHECK(app.cred.loop == &app.loop);
+	FYAI_TCHECK(app.cred.loop == app.loop);
 	FYAI_TCHECK(!app.cred.refresh && !app.cred.timer);
 	FYAI_TCHECK(fyai_cred_ctx(&app.cred) == &app.ctx);
 	fyai_app_cleanup(&app);
@@ -601,10 +601,10 @@ int app_wires_loop(void)
 	volatile bool fired = false;
 
 	FYAI_TCHECK(!fyai_app_init(&app));
-	FYAI_TCHECK(app.loop.diag == app.diag);
-	el = fyai_loop_get(&app.loop);
+	FYAI_TCHECK(app.loop->diag == app.diag);
+	el = fyai_loop_get(app.loop);
 	FYAI_TCHECK(el);
-	FYAI_TCHECK(fyai_loop_get(&app.loop) == el);
+	FYAI_TCHECK(fyai_loop_get(app.loop) == el);
 	FYAI_TCHECK(!fyai_event_add_timer(el, 1, 0, timer_cb, (void *)&fired,
 					  &src));
 	FYAI_TCHECK(fyai_event_loop_run_until(el, &fired, 5000) >= 0);
@@ -628,18 +628,18 @@ int app_loop_tells_an_interrupt(void)
 	struct fyai_event_loop *el;
 
 	FYAI_TCHECK(!fyai_app_init(&app));
-	app.loop.on_interrupt = interrupt_hook;
-	app.loop.on_interrupt_data = &interrupt_told;
-	el = fyai_loop_get(&app.loop);
+	app.loop->on_interrupt = interrupt_hook;
+	app.loop->on_interrupt_data = &interrupt_told;
+	el = fyai_loop_get(app.loop);
 	FYAI_TCHECK(el);
-	FYAI_TCHECK(!fyai_event_interrupt_open(&app.loop, 5000));
+	FYAI_TCHECK(!fyai_event_interrupt_open(app.loop, 5000));
 
 	kill(getpid(), SIGINT);
-	FYAI_TCHECK(app.loop.interrupt_pending);
+	FYAI_TCHECK(app.loop->interrupt_pending);
 	FYAI_TCHECK(fyai_event_loop_step(el, 2000) >= 0);
 	FYAI_TCHECK(interrupt_told == 1);
 
-	fyai_event_interrupt_ack(&app.loop);
+	fyai_event_interrupt_ack(app.loop);
 	fyai_app_cleanup(&app);
 	printf("ok - the loop tells its owner about an interrupt\n");
 	return 0;
@@ -651,11 +651,14 @@ int app_cleanup_releases_loop(void)
 	struct fyai_app app;
 
 	FYAI_TCHECK(!fyai_app_init(&app));
-	FYAI_TCHECK(fyai_loop_get(&app.loop));
+	FYAI_TCHECK(fyai_loop_get(app.loop));
+	/* The app frees the component, so look at it after its own cleanup. */
+	fyai_loop_cleanup(app.loop);
+	FYAI_TCHECK(!app.loop->el);
+	FYAI_TCHECK(!app.loop->event_loop_pool);
+	FYAI_TCHECK(!app.loop->event_source_pool);
 	fyai_app_cleanup(&app);
-	FYAI_TCHECK(!app.loop.el);
-	FYAI_TCHECK(!app.loop.event_loop_pool);
-	FYAI_TCHECK(!app.loop.event_source_pool);
+	FYAI_TCHECK(!app.loop);
 	printf("ok - the release of the app destroys the loop\n");
 	return 0;
 }
@@ -672,19 +675,18 @@ int app_release_keeps_dump(void)
 	FYAI_TCHECK(!fyai_app_init(&app));
 	fd = dup(STDERR_FILENO);
 	FYAI_TCHECK(fd >= 0);
-	app.loop.dump_fd = fd;
-	app.loop.on_interrupt = interrupt_hook;
-	app.loop.on_interrupt_data = &interrupt_told;
-	FYAI_TCHECK(fyai_loop_get(&app.loop));
+	app.loop->dump_fd = fd;
+	app.loop->on_interrupt = interrupt_hook;
+	app.loop->on_interrupt_data = &interrupt_told;
+	FYAI_TCHECK(fyai_loop_get(app.loop));
 
-	fyai_loop_release(&app.loop);
-	FYAI_TCHECK(!app.loop.el);
-	FYAI_TCHECK(!app.loop.on_interrupt && !app.loop.on_interrupt_data);
-	FYAI_TCHECK(app.loop.dump_fd == fd);
+	fyai_loop_release(app.loop);
+	FYAI_TCHECK(!app.loop->el);
+	FYAI_TCHECK(!app.loop->on_interrupt && !app.loop->on_interrupt_data);
+	FYAI_TCHECK(app.loop->dump_fd == fd);
 	FYAI_TCHECK(fcntl(fd, F_GETFD) >= 0);
 
 	fyai_app_cleanup(&app);
-	FYAI_TCHECK(app.loop.dump_fd == -1);
 	FYAI_TCHECK(fcntl(fd, F_GETFD) < 0 && errno == EBADF);
 	printf("ok - the release keeps the dump output until the app ends\n");
 	return 0;
@@ -698,16 +700,16 @@ int app_other_loop_keeps_handlers(void)
 
 	FYAI_TCHECK(!fyai_app_init(&app));
 	fyai_loop_init(&other, app.diag);
-	FYAI_TCHECK(fyai_loop_get(&app.loop));
-	FYAI_TCHECK(!fyai_event_interrupt_open(&app.loop, 5000));
+	FYAI_TCHECK(fyai_loop_get(app.loop));
+	FYAI_TCHECK(!fyai_event_interrupt_open(app.loop, 5000));
 
 	/* Another loop closes its handlers: the ones of the app stay. */
 	fyai_event_interrupt_close(&other);
 	kill(getpid(), SIGINT);
-	FYAI_TCHECK(app.loop.interrupt_pending);
+	FYAI_TCHECK(app.loop->interrupt_pending);
 	FYAI_TCHECK(!other.interrupt_pending);
 
-	fyai_event_interrupt_ack(&app.loop);
+	fyai_event_interrupt_ack(app.loop);
 	fyai_app_cleanup(&app);
 	printf("ok - a loop does not remove the handlers of another\n");
 	return 0;

@@ -17,6 +17,7 @@
 #include "fyai_test.h"
 
 #include "fyai_test_registry.h"
+#include "fyai_loop_priv.h"
 
 FYAI_TEST_ENTRY(cmdjob, stdin_to_stdout, cmdjob_stdin_to_stdout)
 FYAI_TEST_ENTRY(cmdjob, large_stdin_is_fed_in_chunks, cmdjob_large_stdin)
