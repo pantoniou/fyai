@@ -19,7 +19,6 @@
 #include <openssl/x509v3.h>
 
 #include "libfydiag.h"
-#include "fyai_host.h"
 #include "fyai_tls.h"
 
 #define FYAI_MODULE FYAIEM_REMOTE

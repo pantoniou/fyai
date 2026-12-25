@@ -1206,6 +1206,24 @@ int main(void) { return 0; }
         COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/sink-only.sh
                 ${CMAKE_CURRENT_SOURCE_DIR})
 
+    # A component uses only the groups that tests/lib-groups.txt gives it. The
+    # list of known edges is that of a Linux build; Fil-C renames symbols.
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT FYAI_STATIC_DEPS AND
+       NOT FYAI_FILC)
+        string(REPLACE ";" "\n" _fyai_source_list "${FYAI_SOURCES};src/core/main.c")
+        file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/fyai_sources.txt"
+            "${_fyai_source_list}\n")
+        add_test(NAME fyai/lib_edges
+            COMMAND ${Python3_EXECUTABLE} -I
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/lib-edges.py
+                --source ${CMAKE_CURRENT_SOURCE_DIR}
+                --objects ${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/fyai.dir
+                --sources ${CMAKE_CURRENT_BINARY_DIR}/fyai_sources.txt
+                --nm ${CMAKE_NM})
+        set_tests_properties(fyai/lib_edges PROPERTIES
+            FIXTURES_REQUIRED fyai_binary)
+    endif()
+
     # An object reads the context that it stands on through its accessor.
     add_test(NAME fyai/ctx_accessor
         COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/ctx-accessor.sh

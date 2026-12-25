@@ -1,0 +1,44 @@
+# The groups of components and what each may use, for tests/lib-edges.py
+# (doc/library-split-sdd.md, sections 3 and 9.2).
+#
+#   group NAME [USED...]	NAME may use itself and each USED group
+#   files NAME PATTERN...	the sources of NAME, as globs from the top
+#
+# The first pattern that matches names the group. A file under src/ that no
+# pattern matches is of the application, which may use every group.
+
+group util
+group buf
+group diag	util
+group ev	diag util
+group schema	util buf
+group net	ev diag util buf
+group rpc	net ev diag util buf
+# Components that are still under src/.
+group sandbox	ev diag util buf
+group auth	net ev diag util buf
+group mcpserver	rpc net ev diag util buf
+group view	sandbox ev diag util buf
+group broker	net ev diag util buf
+group app	util buf diag ev schema net rpc sandbox auth mcpserver view broker
+
+files util	lib/libfyutil/*
+files buf	lib/libfybuf/*
+files diag	lib/libfydiag/*
+files ev	lib/libfyev/*
+files schema	lib/libfyschema/*
+files net	lib/libfynet/*
+files rpc	lib/libfyrpc/*
+
+files sandbox	src/sandbox/fyai_sandbox.[ch] src/sandbox/fyai_sandbox_[lmnb]*
+files sandbox	src/sandbox/fyai_cover* src/sandbox/fyai_orphan*
+files auth	src/auth/fyai_jose.* src/auth/fyai_dpop.* src/auth/fyai_oauth.*
+files auth	src/auth/fyai_secret* src/mcp/fyai_mcp_oauth_urls.*
+files mcpserver	src/mcp/fyai_mcp_server.* src/mcp/fyai_mcp_channel.*
+files view	src/sandbox/fyai_fsview* src/sandbox/fyai_view*
+files view	src/store/fyai_cas* src/store/fyai_manifest.*
+files view	src/store/fyai_project* src/store/fyai_ignore.*
+files view	src/store/fyai_scratch.* src/net/fyai_wire.*
+files broker	src/transport/fyai_transport.[ch] src/transport/fyai_transport_msg.*
+files broker	src/transport/fyai_transport_ctl.* src/transport/fyai_transport_client.*
+files broker	src/transport/fyai_transport_server.* src/transport/fyai_transport_sock.h

@@ -10,7 +10,7 @@
 #include "libfydiag.h"
 #include "fyai_buf.h"
 #include "fyai_event.h"
-#include "fyai_host.h"
+#include "fyai_random.h"
 #include "fyai_httpd.h"
 #include "fyai_net.h"
 #include "fyai_tls.h"
