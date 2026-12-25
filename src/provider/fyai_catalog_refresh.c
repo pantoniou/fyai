@@ -1359,7 +1359,7 @@ fyai_catalog_refresh_submit(struct fyai_ctx *ctx, const char *provider,
 	curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
 	request->headers = headers;
 	request->curl = curl;
-	request->xfer = fyai_curl_submit(ctx->link, curl,
+	request->xfer = fyai_curl_submit(ctx->link->pump, curl,
 					 refresh_curl_complete, request);
 	if (!request->xfer) {
 		fyai_error(ctx, "refresh: could not submit the request");

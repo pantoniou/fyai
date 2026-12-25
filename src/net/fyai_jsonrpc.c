@@ -1628,7 +1628,7 @@ static int jsonrpc_http_resume(struct jsonrpc_request *req)
 		curl_easy_setopt(req->curl, CURLOPT_TIMEOUT_MS,
 				 left > 0 ? left : 1L);
 	}
-	req->transfer = fyai_curl_submit(ctx->link, req->curl,
+	req->transfer = fyai_curl_submit(ctx->link->pump, req->curl,
 					 jsonrpc_http_complete, req);
 	fyai_error_check(ctx, req->transfer, err, "%s %s could not resume",
 			 conn->name, req->method);
@@ -1738,7 +1738,7 @@ static bool jsonrpc_http_retry(struct jsonrpc_request *req)
 	fyai_buf_free(&req->response);
 	curl_easy_setopt(req->curl, CURLOPT_HTTPHEADER, req->headers);
 	req->retried = true;
-	req->transfer = fyai_curl_submit(jsonrpc_conn_ctx(conn)->link,
+	req->transfer = fyai_curl_submit(jsonrpc_conn_ctx(conn)->link->pump,
 					 req->curl, jsonrpc_http_complete, req);
 	if (!req->transfer)
 		fyai_error(jsonrpc_conn_ctx(conn),
@@ -1981,7 +1981,7 @@ static int jsonrpc_http_send(struct jsonrpc_request *req, fy_generic rpc)
 	curl_easy_setopt(req->curl, CURLOPT_TIMEOUT,
 			 req->on_message ? 0L : (long)conn->timeout_s);
 	curl_easy_setopt(req->curl, CURLOPT_USERAGENT, ctx->link->user_agent);
-	req->transfer = fyai_curl_submit(ctx->link, req->curl, jsonrpc_http_complete,
+	req->transfer = fyai_curl_submit(ctx->link->pump, req->curl, jsonrpc_http_complete,
 					 req);
 	fyai_error_check(ctx, req->transfer, err_out,
 			 "%s %s could not submit request", conn->name,
@@ -2264,7 +2264,7 @@ static int jsonrpc_stream_open(struct jsonrpc_conn *conn)
 				 (long)conn->timeout_s);
 	curl_easy_setopt(req->curl, CURLOPT_TCP_KEEPALIVE, 1L);
 	curl_easy_setopt(req->curl, CURLOPT_USERAGENT, ctx->link->user_agent);
-	req->transfer = fyai_curl_submit(ctx->link, req->curl,
+	req->transfer = fyai_curl_submit(ctx->link->pump, req->curl,
 					 jsonrpc_stream_complete, req);
 	fyai_error_check(ctx, req->transfer, err_free,
 			 "%s could not open its stream", conn->name);

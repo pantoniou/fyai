@@ -13,14 +13,13 @@
 struct fyai_claude_cli;
 struct fyai_cred;
 struct fyai_diag;
-struct fyai_curl_state;
+struct fyai_curl_pump;
 struct fyai_loop;
 struct fyai_request_cache;
 
 /*
  * What a model request needs on the wire: the curl handle and its headers,
- * the transfer in progress and the outcome of the last one, the curl multi
- * state, and the body of the last request kept for the next. The component
+ * the transfer in progress and the outcome of the last one, the curl pump, and the body of the last request kept for the next. The component
  * stands on the loop for its transfers and on the credential component for
  * the login. The owner is struct fyai_app.
  */
@@ -36,8 +35,8 @@ struct fyai_link {
 	bool transport_credential;	/* selected source when request state was applied */
 	const char *conversation_id;	/* for the active access policy, or NULL */
 	char *user_agent;
-	/* The curl multi state of this run; it stands on the loop. */
-	struct fyai_curl_state *curl_state;
+	/* The transfers of this run; borrowed from the app. */
+	struct fyai_curl_pump *pump;
 	/* The Claude Code CLI of this exchange (fyai_claude_cli.c), or NULL. */
 	struct fyai_claude_cli *cli;
 	/* The body of the last request, kept for the next (fyai_reqcache.c). */

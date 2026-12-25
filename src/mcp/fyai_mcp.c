@@ -5326,7 +5326,7 @@ static int mcp_oauth_discovery_submit(struct mcp_oauth_discovery *od)
 	curl_easy_setopt(od->curl, CURLOPT_HEADERFUNCTION,
 			 mcp_oauth_as_header);
 	curl_easy_setopt(od->curl, CURLOPT_HEADERDATA, od->mcp);
-	od->transfer = fyai_curl_submit(mc->link, od->curl,
+	od->transfer = fyai_curl_submit(mc->link->pump, od->curl,
 					mcp_oauth_discovery_complete, od);
 	fyai_diag_check(mc->diag, od->transfer, err_out,
 			 "could not submit OAuth discovery transfer");
@@ -8633,7 +8633,7 @@ static bool mcp_delete_session_begin(struct fyai_mcp *mc,
 	curl_easy_setopt(mcp->curl, CURLOPT_HEADERDATA, NULL);
 	curl_easy_setopt(mcp->curl, CURLOPT_TIMEOUT,
 			 (long)(mcp->timeout < 5 ? mcp->timeout : 5));
-	mcp->del_xfer = fyai_curl_submit(mc->link, mcp->curl, mcp_delete_complete,
+	mcp->del_xfer = fyai_curl_submit(mc->link->pump, mcp->curl, mcp_delete_complete,
 					 mcp);
 	return mcp->del_xfer != NULL;
 }

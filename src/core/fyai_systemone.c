@@ -259,7 +259,7 @@ static int systemone_attempt(struct fyai_ctx *ctx, struct systemone_xfer *x,
 	curl_easy_setopt(x->easy, CURLOPT_WRITEDATA, &x->response);
 	curl_easy_setopt(x->easy, CURLOPT_TIMEOUT, (long)SYSTEMONE_TIMEOUT_S);
 	curl_easy_setopt(x->easy, CURLOPT_USERAGENT, ctx->link->user_agent);
-	x->transfer = fyai_curl_submit(ctx->link, x->easy, systemone_complete,
+	x->transfer = fyai_curl_submit(ctx->link->pump, x->easy, systemone_complete,
 				       x);
 	if (!x->transfer || !el)
 		return -1;

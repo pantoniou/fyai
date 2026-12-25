@@ -9,6 +9,7 @@
 #define FYAI_MODULE FYAIEM_INIT
 
 #ifdef HAVE_CONFIG_H
+#include "fyai_curl.h"
 #include "config.h"
 #endif
 
@@ -255,6 +256,14 @@ int fyai_app_init(struct fyai_app *app)
 		app->diag = NULL;
 		return -1;
 	}
+	app->pump = fyai_curl_pump_create(app->loop, app->diag);
+	if (!app->pump) {
+		fyai_loop_destroy(app->loop);
+		app->loop = NULL;
+		fyai_diag_destroy(app->diag);
+		app->diag = NULL;
+		return -1;
+	}
 	fyai_cred_init(&app->cred, app->loop, &app->cfg, &app->transient,
 		       &app->link, &app->transport, app->diag);
 	fyai_transport_state_init(&app->transport, app->loop, &app->cred, &app->cfg, app->diag);
@@ -276,6 +285,7 @@ int fyai_app_init(struct fyai_app *app)
 	fyai_uistores_init(&app->uistores, app->loop, app->diag);
 	fyai_screen_init(&app->screen, app->loop, app->diag);
 	fyai_link_init(&app->link, app->loop, &app->cred, app->diag);
+	app->link.pump = app->pump;
 	fyai_arena_init(&app->arena);
 	fyai_transient_init(&app->transient);
 	app->transient.parent_gb = &app->arena.gb;
@@ -293,6 +303,10 @@ void fyai_app_cleanup(struct fyai_app *app)
 	fyai_project_stat_cache_free(app->bstate.stat_cache);
 	app->bstate.stat_cache = NULL;
 	fyai_arena_release(&app->arena);
+	/* The pump has sources on the loop, so it goes first. */
+	fyai_curl_pump_destroy(app->pump);
+	app->pump = NULL;
+	app->link.pump = NULL;
 	fyai_loop_destroy(app->loop);
 	app->loop = NULL;
 	fyai_config_cleanup(&app->cfg);
@@ -467,6 +481,15 @@ void fyai_ctx_loop_abandon(struct fyai_ctx *ctx)
 		return;
 	/* Do not close the parent curl sockets from the child. */
 	if (ctx->link)
-		ctx->link->curl_state = NULL;
+		fyai_curl_pump_abandon(ctx->link->pump);
 	fyai_loop_abandon(ctx->loop);
+}
+
+void fyai_link_init(struct fyai_link *link, struct fyai_loop *loop,
+		    struct fyai_cred *cred, struct fyai_diag *diag)
+{
+	memset(link, 0, sizeof(*link));
+	link->loop = loop;
+	link->cred = cred;
+	link->diag = diag;
 }

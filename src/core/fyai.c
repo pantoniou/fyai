@@ -2835,7 +2835,7 @@ void fyai_cleanup(struct fyai_ctx *ctx)
 	/* Before the easy handle: the multi still references it. */
 	fyai_transport_detach(ctx->transport);
 	fyai_claude_cli_cleanup(&ctx->link->cli);
-	fyai_curl_cleanup(ctx->link);
+	fyai_curl_pump_release(ctx->link->pump);
 	if (ctx->link->curl) {
 		curl_easy_cleanup(ctx->link->curl);
 		ctx->link->curl = NULL;

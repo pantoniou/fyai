@@ -69,6 +69,7 @@ set(FYAI_SRC_DIRS
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfybuf
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfydiag
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfyev
+    ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfynet
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfyschema
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfyutil
     ${CMAKE_CURRENT_SOURCE_DIR}/src/auth
@@ -734,7 +735,7 @@ set(FYAI_SOURCES
     src/provider/fyai_provider_error.c
     src/core/fyai_cost.c
     src/core/fyai_config.c
-    src/provider/fyai_curl.c
+    lib/libfynet/fyai_curl.c
     src/provider/fyai_xfer.c
     src/transport/fyai_transport.c
     src/transport/fyai_transport_msg.c

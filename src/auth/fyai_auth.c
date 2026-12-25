@@ -617,7 +617,7 @@ static int auth_fetch_start(struct auth_fetch *f, const char *url, char *body,
 		curl_easy_setopt(f->curl, CURLOPT_POSTFIELDS, body);
 	if (headers)
 		curl_easy_setopt(f->curl, CURLOPT_HTTPHEADER, headers);
-	f->transfer = fyai_curl_submit(cred->link, f->curl, auth_fetch_complete, f);
+	f->transfer = fyai_curl_submit(cred->link->pump, f->curl, auth_fetch_complete, f);
 	fyai_diag_check(cred->diag, f->transfer, err_out,
 			 "auth: could not submit the request");
 	return 0;
@@ -745,7 +745,7 @@ static int fyai_auth_login_http_submit(struct fyai_auth_login_request *request,
 		curl_easy_setopt(request->curl, CURLOPT_POSTFIELDS, request->body);
 		curl_easy_setopt(request->curl, CURLOPT_HTTPHEADER, request->headers);
 	}
-	request->transfer = fyai_curl_submit((request->cred)->link, request->curl,
+	request->transfer = fyai_curl_submit((request->cred)->link->pump, request->curl,
 					    fyai_auth_login_http_complete, request);
 	return request->transfer ? 0 : -1;
 }
@@ -1323,7 +1323,7 @@ static void fyai_auth_refresh_complete(
 		curl_easy_setopt(request->curl, CURLOPT_POSTFIELDS, request->body);
 		curl_easy_setopt(request->curl, CURLOPT_HTTPHEADER, request->headers);
 		request->refreshing = true;
-		request->transfer = fyai_curl_submit(cred->link, request->curl,
+		request->transfer = fyai_curl_submit(cred->link->pump, request->curl,
 			fyai_auth_refresh_complete, request);
 		fyai_diag_check(cred->diag, request->transfer, done, "could not refresh subscription tokens");
 		return;
@@ -1425,7 +1425,7 @@ fyai_auth_refresh_start_locked(struct fyai_auth_refresh_request *request)
 	curl_easy_setopt(request->curl, CURLOPT_HTTPGET, 1L);
 
 	fyai_auth_refresh_transition(request, FYAIARS_REQUEST_PENDING);
-	request->transfer = fyai_curl_submit(cred->link, request->curl,
+	request->transfer = fyai_curl_submit(cred->link->pump, request->curl,
 					     fyai_auth_refresh_complete,
 					     request);
 	fyai_diag_check(cred->diag, request->transfer, err_out,

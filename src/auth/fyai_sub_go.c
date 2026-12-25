@@ -270,7 +270,7 @@ static const char *go_start_direct(struct fyai_usage_request *request,
 								     "https");
 	curl_easy_setopt(curl, CURLOPT_NOPROXY, "*");
 	go->curl = curl;
-	go->xfer = fyai_curl_submit(ctx->link, curl,
+	go->xfer = fyai_curl_submit(ctx->link->pump, curl,
 					 go_curl_complete, request);
 	if (!go->xfer) {
 		go->curl = NULL;
