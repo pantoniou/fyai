@@ -46,7 +46,7 @@ static int ws_client_handshake(struct fyai_ctx *ctx, struct fyai_ws_client *c,
 	ssize_t got;
 	int n, status;
 
-	fyai_host_random(nonce, sizeof(nonce));
+	fyai_random(nonce, sizeof(nonce));
 	n = fyai_ws_client_request(o->path, o->url.authority, o->bearer, nonce, key,
 				   request, sizeof(request));
 	fyai_error_check(ctx, n > 0, err, "cannot make the upgrade request");
@@ -130,7 +130,7 @@ int fyai_ws_client_send(struct fyai_ws_client *c, int opcode, const void *data, 
 		errno = ENOMEM;
 		return -1;
 	}
-	fyai_host_random(key, sizeof(key));
+	fyai_random(key, sizeof(key));
 	len = fyai_ws_encode(frame, opcode, data, n, key);
 	rc = fyai_netio_send_all(&c->io, frame, len);
 	free(frame);
@@ -270,7 +270,7 @@ static int wsc_queue(struct fyai_wsc *c, int opcode, const void *data, size_t n)
 
 	if (fyai_buf_pending(&c->out) + n > c->o.max_output)
 		return -1;
-	fyai_host_random(key, sizeof(key));
+	fyai_random(key, sizeof(key));
 	h = fyai_ws_header(hdr, opcode, true, n, key);
 	at = fyai_buf_extend(&c->out, h + n);
 	if (!at)
@@ -455,7 +455,7 @@ static int wsc_request(struct fyai_wsc *c)
 	char request[2048];
 	int n, rc;
 
-	fyai_host_random(nonce, sizeof(nonce));
+	fyai_random(nonce, sizeof(nonce));
 	n = fyai_ws_client_request(c->path, c->o.ws.url.authority, c->bearer, nonce,
 				   c->key, request, sizeof(request));
 	fyai_error_check(fyai_wsc_ctx(c), n > 0, err, "cannot make the upgrade request");

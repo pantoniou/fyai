@@ -17,7 +17,7 @@
  * the backend that this build selects.
  *
  *   Linux   fyai_host_linux.c   /proc, pidfd, memfd, prctl
- *   macOS   fyai_host_macos.c   dyld, sysctl, arc4random
+ *   macOS   fyai_host_macos.c   dyld, sysctl
  *   other   fyai_host_none.c    the portable defaults only
  *
  * A member that is NULL is not supported. The core then fails with ENOTSUP, or
@@ -62,7 +62,6 @@ struct fyai_host_backend {
 	int (*harden)(const char **step);
 	int (*memfd)(const char *name, bool cloexec);
 	bool (*mount_root)(const char *path);
-	void (*random)(void *buf, size_t size);
 	void (*sort)(void *base, size_t count, size_t size,
 		     int (*compare)(const void *a, const void *b, void *arg), void *arg);
 	int (*openpty)(int *master, int *slave);

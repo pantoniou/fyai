@@ -2796,7 +2796,7 @@ static void sdk_respond_init(struct sdk_server *srv, fy_generic id)
 		"models", fy_seq_empty);
 	if (srv->model_wanted) {
 		if (!srv->epoch)
-			fyai_host_random(&srv->epoch, sizeof(srv->epoch));
+			fyai_random(&srv->epoch, sizeof(srv->epoch));
 		response = fy_assoc(gb, response, "fyai", fy_mapping(gb,
 			"model", 1LL, "epoch", fy_stringf(gb, "%llx",
 				(unsigned long long)srv->epoch),

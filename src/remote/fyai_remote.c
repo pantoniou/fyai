@@ -652,7 +652,7 @@ static int remote_ssh_open(struct remote_client *client, const char *target)
 	args[n++] = "bridge";
 	/* The bridge says this word first, and the client skips what ssh and the
 	 * shell of the host wrote before it. */
-	fyai_host_random(raw, sizeof(raw));
+	fyai_random(raw, sizeof(raw));
 	for (n2 = 0; n2 < (int)sizeof(raw); n2++)
 		snprintf(nonce + 2 * n2, 3, "%02x", raw[n2]);
 	args[n++] = "--nonce";

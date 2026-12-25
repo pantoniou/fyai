@@ -2,6 +2,7 @@
 #ifndef FYAI_HOST_H
 #define FYAI_HOST_H
 
+#include "fyai_random.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -116,9 +117,6 @@ int fyai_host_memfd(const char *name, bool cloexec);
 
 /* True when @path is a mount root, or when the system cannot say; false on a system with no such mounts. */
 bool fyai_host_mount_root(const char *path);
-
-/* Fill @buf with @size bytes from the entropy source of the system. */
-void fyai_host_random(void *buf, size_t size);
 
 /* Sort @count items of @size bytes. The comparator takes @arg last, as GNU qsort_r does. */
 void fyai_host_sort(void *base, size_t count, size_t size,

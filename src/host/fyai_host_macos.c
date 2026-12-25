@@ -76,11 +76,6 @@ static int mac_openpty(int *master, int *slave)
 	return openpty(master, slave, NULL, NULL, NULL);
 }
 
-static void mac_random(void *buf, size_t size)
-{
-	arc4random_buf(buf, size);
-}
-
 /* macOS takes the argument first, in the call and in the comparator. */
 struct mac_sort {
 	int (*compare)(const void *a, const void *b, void *arg);
@@ -156,7 +151,6 @@ const struct fyai_host_backend fyai_host_backend_macos = {
 	.exec_self = mac_exec_self,
 	.executable = mac_executable,
 	.boot_id = mac_boot_id,
-	.random = mac_random,
 	.openpty = mac_openpty,
 	.sort = mac_sort,
 	.peer_uid = mac_peer_uid,

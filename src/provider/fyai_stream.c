@@ -808,7 +808,7 @@ static uint64_t stream_jitter_next(void)
 {
 	uint64_t value;
 
-	fyai_host_random(&value, sizeof(value));
+	fyai_random(&value, sizeof(value));
 	return value;
 }
 

@@ -16,7 +16,6 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
-#include <sys/random.h>
 
 #include "fyai_host_backend.h"
 
@@ -257,28 +256,6 @@ void fyai_host_dir_watch_drain(int fd)
 bool fyai_host_mount_root(const char *path)
 {
 	return backend->mount_root && backend->mount_root(path);
-}
-
-void fyai_host_random(void *buf, size_t size)
-{
-	struct timespec ts;
-	uint64_t mix;
-	unsigned char *p = buf;
-	size_t i;
-
-	if (backend->random) {
-		backend->random(buf, size);
-		return;
-	}
-	if (size <= 256 && !getentropy(buf, size))
-		return;
-	/* No entropy source: mix the clock and the process, enough for jitter. */
-	clock_gettime(CLOCK_MONOTONIC, &ts);
-	mix = (uint64_t)ts.tv_sec << 32 ^ (uint64_t)ts.tv_nsec ^ ((uint64_t)getpid() << 16);
-	for (i = 0; i < size; i++) {
-		mix = mix * 6364136223846793005ULL + 1442695040888963407ULL;
-		p[i] = (unsigned char)(mix >> 56);
-	}
 }
 
 /* The portable sort: qsort() with the comparator and argument in a static; one thread. */

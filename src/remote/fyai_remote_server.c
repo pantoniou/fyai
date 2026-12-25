@@ -3933,7 +3933,7 @@ static int remote_http_token(struct fyai_remote_server *server, const char *file
 		fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
 		fyai_error_check(ctx, fd >= 0, out, "cannot make the token file "
 				 "'%s': %s", path, strerror(errno));
-		fyai_host_random(random, sizeof(random));
+		fyai_random(random, sizeof(random));
 		for (i = 0; i < 32; i++)
 			snprintf(server->http_token + i * 2, 3, "%02x", random[i]);
 		memset(random, 0, sizeof(random));
@@ -4264,7 +4264,7 @@ static int remote_token(struct fyai_remote_server *server, int token_fd)
 	int i;
 
 	server->require_token = true;
-	fyai_host_random(random, sizeof(random));
+	fyai_random(random, sizeof(random));
 	for (i = 0; i < 32; i++)
 		snprintf(server->token + i * 2, 3, "%02x", random[i]);
 	memset(random, 0, sizeof(random));
