@@ -1198,8 +1198,12 @@ known edges of `tests/lib-edges-allow.txt`. It has no list for macOS.
 Checked with the normal Linux build and the full suite: 1633 tests, 4
 skipped. Two cases fail now and then under load, as they do without these
 changes (`doc/potential-bugs.md`, entries 7 and 8). ASAN ran on the tests that
-P0.8, the network layer and `libfyrpc` affect, with no failures. A full ASAN
-run is still to do before phase 1 ends.
+P0.8, the network layer and `libfyrpc` affect, with no failures. A full Linux
+ASAN run at `01364b5d` reported no sanitizer error; its 13 failures came from
+a checkout under `/tmp`, and those cases pass from the source tree. A full
+macOS ASAN run passed at the same commit. On macOS without ASAN,
+`mcp_http_cancel`, `mcp_http_progress` and `nightly_mcp_sse_flood` fail with
+and without these changes.
 
 P0.9 is done: the caller of a view resolves the tmpfs list of the profile
 (`fyai_view_enter()` in `fyai_shell_sandbox.c`) and gives it to
