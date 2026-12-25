@@ -1176,11 +1176,12 @@ and the rename come later.
 | `lib/libfydiag` | `libfydiag.h`, `fyai_diag.c` | D1; `fyai_ctx_diag()` and `fyai_cfg_diag()` of P0.5 | `struct fyai_diag` is opaque. `src/core/fyai_diag.h` keeps the context and configuration macros. |
 | `lib/libfybuf` | `fyai_buf.c`, `fyai_buf.h` | move only | The fields stay public (section 3.3). |
 | `lib/libfyschema` | `fyai_schema.c`, `fyai_schema.h` | move only; the `fyai_sink.h` include of P0.11 | It no longer includes `fyai.h`. It has no object to hide. |
-| `lib/libfyutil` | `fyai_path.c` (`fyai_mkdir_p()`), `fyai_utf8.c` | parts of P0.2 and P0.3 | `utils.h` includes `fyai_utf8.h`, so no caller changes. |
+| `lib/libfyutil` | `fyai_path.c` (`fyai_mkdir_p()`), `fyai_utf8.c`, `fyai_base64.c`, `fyai_random.c` | parts of P0.2 and P0.3 | `utils.h` includes `fyai_utf8.h`, so no caller changes. |
 
 | `lib/libfyev` | `fyai_event*.[ch]`, `fyai_loop.h`, `fyai_loop_priv.h`, `fyai_proc.c` | L1; `fyai_ctx_loop()` and `fyai_ctx_loop_abandon()` of P0.5; the group kill of L5 | `struct fyai_loop` is opaque. The tests include `fyai_loop_priv.h`. It no longer includes `fyai.h`. |
 
 | `lib/libfynet` | `fyai_curl.c`, `fyai_curl.h` | P0.6 | `struct fyai_curl_pump` is opaque. The app owns it and the model connection borrows it. |
+| `lib/libfynet` | `fyai_net.c`, `fyai_tls.c`, `fyai_ws.c`, `fyai_ws_client.c`, `fyai_httpd.c` | P0.4, N1, N2 | They take a sink, and the loop is required. The HTTP server and both WebSocket clients are opaque. `struct fyai_netio` and `struct fyai_ws` stay public: they are values that a caller embeds. |
 
 P0.7 and P0.8 are done in place: JSON-RPC is still in `src/net`.
 
@@ -1215,9 +1216,15 @@ sources, ACP, the Claude SDK and ask: 255 tests, no failures, 2 skipped.
   interrupt calls. The pidfd helpers of L5 were not looked at.
 - **JSON-RPC:** the transient builder for what the peer sends (section 12.1),
   and `fyai_ctx_loop()`.
+- **libfynet:** N0 (write modes of the TLS client), and the move of
+  `fyai_httputil.c` of N3. `fyai_net.c` and the curl pump need libcurl with no
+  option to omit it.
 - **All:** the project frame, tests of their own, references, examples
   and the rename.
 
 ### 12.3 Next
 
-P0.1, the edge test, and track W are not started.
+Next is JSON-RPC (section 9.4, 2c): its constructors take the context for the
+sink, the loop and the builder of the turn. P0.1, the edge test, and track W
+are not started. The macOS backends, including the change of the random source,
+are not built.
