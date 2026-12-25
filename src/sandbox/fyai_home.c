@@ -27,7 +27,7 @@
 #include "fyai_config.h"
 #include "fyai_cover.h"
 #include "fyai_diag.h"
-#include "fyai_fsview.h"
+#include "fyai_ns.h"
 #include "fyai_home.h"
 #include "fyai_sandbox_profile.h"
 #include "fyai_tools.h"
@@ -630,7 +630,7 @@ int fyai_home_ensure(struct fyai_ctx *ctx)
 	ctx->scope->home = h;
 	/* The tool verb runs in the namespace, so the process that waits for it removes the tree. */
 	if (h->owned && ctx->cfg->cmd.reg.path && !strncmp(ctx->cfg->cmd.reg.path, "tool", 4))
-		fyai_fsview_on_parent_exit(home_exit_remove, h->dir);
+		fyai_ns_on_parent_exit(home_exit_remove, h->dir);
 
 	/* A copy of a denied file would give the tool what the deny keeps from it. */
 	if (home_deny_load(&e, root))

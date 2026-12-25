@@ -31,7 +31,7 @@
 
 #include "fyai_host_backend.h"
 #include "fyai_cover.h"
-#include "fyai_fsview.h"
+#include "fyai_ns.h"
 #include "fyai_sandbox.h"
 #include "fyai_sandbox_backend.h"
 
@@ -340,7 +340,7 @@ int fyai_cover_join(pid_t holder, const struct fyai_sandbox_mount *mount,
 
 	for (i = 0; i < 3; i++)
 		fd[i] = -1;
-	if (fyai_fsview_outer())
+	if (fyai_ns_outer())
 		return -1;
 	if (!getcwd(cwd, sizeof(cwd))) {
 		if (tmpfs_n)
@@ -372,13 +372,13 @@ int fyai_cover_join(pid_t holder, const struct fyai_sandbox_mount *mount,
 		_exit(cover_wait_status(waited, status));
 	}
 	/* The joined namespaces may hold these already: a mounted one is kept. */
-	if (fyai_fsview_mounts(mount, mount_n, false) || fyai_fsview_mounts(mount, mount_n, true))
+	if (fyai_ns_mounts(mount, mount_n, false) || fyai_ns_mounts(mount, mount_n, true))
 		return -1;
-	if (!fyai_fsview_tmpfs_ready(tmpfs, tmpfs_n, false)) {
+	if (!fyai_ns_tmpfs_ready(tmpfs, tmpfs_n, false)) {
 		errno = EPERM;
 		return -1;
 	}
-	return fyai_fsview_drop_capabilities();
+	return fyai_ns_drop_capabilities();
 err:
 	saved = errno;
 	for (i = 0; i < 3; i++)
@@ -636,7 +636,7 @@ static bool holder_joinable(pid_t holder, const struct fyai_sandbox_path *tmpfs,
 static bool userns_ok(struct fyai_cover *cover)
 {
 	if (cover->userns < 0)
-		cover->userns = fyai_fsview_hide_usable();
+		cover->userns = fyai_ns_hide_usable();
 	return cover->userns;
 }
 
@@ -653,7 +653,7 @@ static int userns_holder_start(struct fyai_cover *cover, const char *const *path
 
 	if (cover_pipe(hold))
 		return -1;
-	if (fyai_fsview_holder(paths, n, hold[0], hold[1], &waiter, &init, tmpfs, tmpfs_n)) {
+	if (fyai_ns_holder(paths, n, hold[0], hold[1], &waiter, &init, tmpfs, tmpfs_n)) {
 		close(hold[0]);
 		close(hold[1]);
 		return -1;

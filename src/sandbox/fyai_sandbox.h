@@ -189,7 +189,7 @@ struct fyai_sandbox_spec {
 	 * Existing paths to hide: each is covered by an empty read-only mount in a
 	 * private mount namespace before confinement. A hidden path needs no entry
 	 * in @deny, and the directories above it keep their write rights, which a
-	 * denied path takes away. The caller checks fyai_fsview_hide_usable().
+	 * denied path takes away. The caller checks fyai_ns_hide_usable().
 	 */
 	const char *const *hide;
 	size_t hide_n;

@@ -34,17 +34,6 @@ struct fyai_fsview_backend {
 	int (*arena_pass)(const struct fyai_cfg *cfg);
 	int (*metacopy_check)(const char *runtime);
 	bool (*namespace_usable)(void);
-	bool (*hide_usable)(void);
-	int (*hide)(const char *const *paths, size_t n,
-		    const struct fyai_sandbox_mount *mount, size_t mount_n, const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n);
-	bool (*tmpfs_ready)(const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n, bool view);
-	int (*mounts)(const struct fyai_sandbox_mount *mount, size_t n, bool late);
-	int (*holder)(const char *const *paths, size_t n, int hold, int owner,
-		      pid_t *waiter, pid_t *init, const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n);
-	void (*on_parent_exit)(void (*fn)(void *arg), void *arg);
-	int (*outer)(void);
-	void (*set_grace)(long ms);
-	int (*drop_capabilities)(void);
 	int (*mount)(const struct fyai_fsview *view, const char *target,
 		     struct fyai_fsview_mount *identity);
 	int (*unmount)(const struct fyai_fsview *view, const char *target,

@@ -40,7 +40,7 @@
 
 #include "fyai_filc_compat.h"
 
-#include "fyai_ns_linux.h"
+#include "fyai_ns.h"
 #include "fyai_path.h"
 
 static int view_write_file(const char *path, const char *value)
@@ -64,7 +64,7 @@ static int view_write_file(const char *path, const char *value)
 	return rc;
 }
 
-int view_namespace(bool pid_namespace)
+int fyai_ns_unshare(bool pid_namespace)
 {
 	/* The identity must be read before unshare() maps it to the overflow ID. */
 	uid_t uid = getuid();
@@ -74,7 +74,7 @@ int view_namespace(bool pid_namespace)
 	int flags = CLONE_NEWUSER | CLONE_NEWNS;
 
 #ifndef __FILC__
-	/* Fil-C creates the PID namespace in view_clone_init(). */
+	/* Fil-C creates the PID namespace in fyai_ns_clone_init(). */
 	if (pid_namespace)
 		flags |= CLONE_NEWPID;
 #else
@@ -102,7 +102,7 @@ int view_namespace(bool pid_namespace)
  * refuses thread creation in the caller, which the Fil-C collector needs.
  * Under Fil-C, a fork-style clone() puts only the child in the new namespace.
  */
-pid_t view_clone_init(void)
+pid_t fyai_ns_clone_init(void)
 {
 #ifdef __FILC__
 	return (pid_t)syscall(SYS_clone, SIGCHLD | CLONE_NEWPID, 0, 0, 0, 0);
@@ -111,7 +111,7 @@ pid_t view_clone_init(void)
 #endif
 }
 
-bool linux_namespace_usable(void)
+bool fyai_ns_usable(void)
 {
 	pid_t child, waited;
 	int status;
@@ -120,7 +120,7 @@ bool linux_namespace_usable(void)
 	if (child < 0)
 		return false;
 	if (!child)
-		_exit(view_namespace(true) ? 1 : 0);
+		_exit(fyai_ns_unshare(true) ? 1 : 0);
 	do {
 		waited = waitpid(child, &status, 0);
 	} while (waited < 0 && errno == EINTR);
@@ -128,10 +128,10 @@ bool linux_namespace_usable(void)
 }
 
 /*
- * Probe the namespaces of linux_hide() in a child, which owns the
+ * Probe the namespaces of fyai_ns_hide() in a child, which owns the
  * namespaces it makes.
  */
-bool linux_hide_usable(void)
+bool fyai_ns_hide_usable(void)
 {
 	pid_t child, waited;
 	int status;
@@ -140,7 +140,7 @@ bool linux_hide_usable(void)
 	if (child < 0)
 		return false;
 	if (!child)
-		_exit(view_namespace(true) ? 1 : 0);
+		_exit(fyai_ns_unshare(true) ? 1 : 0);
 	do {
 		waited = waitpid(child, &status, 0);
 	} while (waited < 0 && errno == EINTR);
@@ -201,7 +201,7 @@ static int view_reveal_one(int fd, const char *path, bool readonly)
 	return syscall(SYS_mount_setattr, AT_FDCWD, path, AT_RECURSIVE, &attr, sizeof(attr));
 }
 
-int view_mount_tmpfs(const struct fyai_sandbox_path *paths, size_t n, const char *scratch)
+int fyai_ns_mount_tmpfs(const struct fyai_sandbox_path *paths, size_t n, const char *scratch)
 {
 	int fd[n ? n : 1];
 	int rc = 0;
@@ -269,7 +269,7 @@ static bool view_private_tmpfs(uint64_t mount_id)
 	return found;
 }
 
-bool linux_tmpfs_ready(const struct fyai_sandbox_path *paths, size_t n, bool view)
+bool fyai_ns_tmpfs_ready(const struct fyai_sandbox_path *paths, size_t n, bool view)
 {
 	struct statx sx;
 	struct statfs fs;
@@ -382,7 +382,7 @@ static int view_mount_one(const struct fyai_sandbox_mount *m)
 	return mount(NULL, m->target, NULL, flags, NULL);
 }
 
-int linux_mounts(const struct fyai_sandbox_mount *mounts, size_t n, bool late)
+int fyai_ns_mounts(const struct fyai_sandbox_mount *mounts, size_t n, bool late)
 {
 	size_t i;
 
@@ -396,14 +396,14 @@ static void (*view_parent_exit)(void *arg);
 static void *view_parent_exit_arg;
 static pid_t view_parent_exit_pid;
 
-void linux_on_parent_exit(void (*fn)(void *arg), void *arg)
+void fyai_ns_on_parent_exit(void (*fn)(void *arg), void *arg)
 {
 	view_parent_exit = fn;
 	view_parent_exit_arg = arg;
 	view_parent_exit_pid = getpid();
 }
 
-int linux_outer(void)
+int fyai_ns_outer(void)
 {
 	pid_t child, waited;
 	int status;
@@ -425,7 +425,7 @@ int linux_outer(void)
 	_exit(view_wait_status(waited, status));
 }
 
-int linux_hide(const char *const *paths, size_t n,
+int fyai_ns_hide(const char *const *paths, size_t n,
 		     const struct fyai_sandbox_mount *mounts, size_t mounts_n, const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n)
 {
 	pid_t child, program, waited;
@@ -433,15 +433,15 @@ int linux_hide(const char *const *paths, size_t n,
 	size_t i;
 	int rc;
 
-	if (linux_outer())
+	if (fyai_ns_outer())
 		return -1;
-	rc = view_namespace(true);
+	rc = fyai_ns_unshare(true);
 	if (rc)
 		return -1;
 	for (i = 0; i < n; i++)
 		if (view_hide_one(paths[i]))
 			return -1;
-	if (linux_mounts(mounts, mounts_n, false))
+	if (fyai_ns_mounts(mounts, mounts_n, false))
 		return -1;
 	/*
 	 * The processes of the tool are the children of this one, in a PID
@@ -449,7 +449,7 @@ int linux_hide(const char *const *paths, size_t n,
 	 * waits for the init of the namespace and ends with its status, so the
 	 * caller sees one child, as it did.
 	 */
-	child = view_clone_init();
+	child = fyai_ns_clone_init();
 	if (child < 0)
 		return -1;
 	if (child) {
@@ -469,22 +469,22 @@ int linux_hide(const char *const *paths, size_t n,
 	rc = mount("proc", "/proc", "proc", MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL);
 	if (rc && tmpfs_n)
 		return -1;
-	if (linux_mounts(mounts, mounts_n, true))
+	if (fyai_ns_mounts(mounts, mounts_n, true))
 		_exit(127);
-	if (view_mount_tmpfs(tmpfs, tmpfs_n, NULL))
+	if (fyai_ns_mount_tmpfs(tmpfs, tmpfs_n, NULL))
 		return -1;
 	program = fork();
 	if (program < 0)
 		_exit(127);
 	if (program)
 		view_pid_init(program);
-	return view_drop_capabilities();
+	return fyai_ns_drop_capabilities();
 }
 
 /* Time that the init of a scope gives its processes to end after SIGTERM. */
 static long view_holder_grace_ms = 2000;
 
-void linux_set_grace(long ms)
+void fyai_ns_set_grace(long ms)
 {
 	view_holder_grace_ms = ms;
 }
@@ -576,7 +576,7 @@ static void view_holder_init(int hold)
 	_exit(0);
 }
 
-int linux_holder(const char *const *paths, size_t n, int hold,
+int fyai_ns_holder(const char *const *paths, size_t n, int hold,
 		       int owner, pid_t *waiter, pid_t *init, const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n)
 {
 	pid_t first, second, waited;
@@ -600,14 +600,14 @@ int linux_holder(const char *const *paths, size_t n, int hold,
 		(void)setpgid(0, 0);
 		if (prctl(PR_SET_PDEATHSIG, SIGKILL))
 			_exit(127);
-		if (view_namespace(true))
+		if (fyai_ns_unshare(true))
 			_exit(127);
 		for (i = 0; i < n; i++)
 			if (view_hide_one(paths[i]))
 				_exit(127);
 		if (pipe2(ready, O_CLOEXEC))
 			_exit(127);
-		second = view_clone_init();
+		second = fyai_ns_clone_init();
 		if (second < 0)
 			_exit(127);
 		if (!second) {
@@ -616,7 +616,7 @@ int linux_holder(const char *const *paths, size_t n, int hold,
 			if (prctl(PR_SET_PDEATHSIG, SIGKILL))
 				_exit(127);
 			rc = mount("proc", "/proc", "proc", MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL);
-			if (tmpfs_n && (rc || chdir("/") || view_mount_tmpfs(tmpfs, tmpfs_n, NULL)))
+			if (tmpfs_n && (rc || chdir("/") || fyai_ns_mount_tmpfs(tmpfs, tmpfs_n, NULL)))
 				_exit(127);
 			if (write(ready[1], &byte, 1) != 1)
 				_exit(127);
@@ -655,12 +655,7 @@ int linux_holder(const char *const *paths, size_t n, int hold,
 	return 0;
 }
 
-int linux_drop_capabilities(void)
-{
-	return view_drop_capabilities();
-}
-
-int view_drop_capabilities(void)
+int fyai_ns_drop_capabilities(void)
 {
 	struct __user_cap_header_struct header = { .version = _LINUX_CAPABILITY_VERSION_3 };
 	struct __user_cap_data_struct data[2] = { 0 };

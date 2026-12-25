@@ -34,7 +34,7 @@
 
 #include "fyai_cover.h"
 #include "fyai_orphan.h"
-#include "fyai_fsview.h"
+#include "fyai_ns.h"
 #include "fyai_sandbox_backend.h"
 
 #ifdef FYAI_SANDBOX_BACKEND_LINUX
@@ -423,7 +423,7 @@ static int linux_apply(const struct fyai_sandbox_spec *spec)
 				    spec->tmpfs, spec->tmpfs_n))
 			return -1;
 	} else if ((spec->hide_n || spec->mount_n || (spec->tmpfs_n && !spec->tmpfs_ready)) &&
-		   fyai_fsview_hide(spec->hide, spec->hide_n, spec->mount, spec->mount_n,
+		   fyai_ns_hide(spec->hide, spec->hide_n, spec->mount, spec->mount_n,
 				    spec->tmpfs, spec->tmpfs_n)) {
 		return -1;
 	}

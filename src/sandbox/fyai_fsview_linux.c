@@ -27,7 +27,7 @@
 
 #include "fyai.h"
 #include "fyai_fsview_backend.h"
-#include "fyai_ns_linux.h"
+#include "fyai_ns.h"
 #include "fyai_project_capture.h"
 #include "fyai_scratch.h"
 #include "fyai_wire.h"
@@ -344,7 +344,7 @@ static int linux_metacopy_check(const char *runtime)
 	if (child < 0)
 		return -1;
 	if (!child) {
-		if (view_namespace(false) || chdir(runtime))
+		if (fyai_ns_unshare(false) || chdir(runtime))
 			_exit(1);
 		_exit(view_metacopy_probe() ? 1 : 0);
 	}
@@ -612,7 +612,7 @@ static int linux_enter(struct fyai_cfg *cfg, const struct fyai_fsview *view,
 	runtime = open(view->runtime, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
 	if (runtime < 0)
 		return -1;
-	rc = view_namespace(true);
+	rc = fyai_ns_unshare(true);
 	if (rc)
 		goto out;
 	rc = prctl(PR_SET_PDEATHSIG, SIGKILL);
@@ -623,7 +623,7 @@ static int linux_enter(struct fyai_cfg *cfg, const struct fyai_fsview *view,
 		rc = -1;
 		goto out;
 	}
-	child = view_clone_init();
+	child = fyai_ns_clone_init();
 	if (child < 0) {
 		rc = -1;
 		goto out;
@@ -713,7 +713,7 @@ static int linux_enter(struct fyai_cfg *cfg, const struct fyai_fsview *view,
 	}
 	/* Cover host scratch before placing the view's backing and project mounts. */
 	if (tmpfs_n) {
-		rc = view_mount_tmpfs(tmpfs, tmpfs_n, view->scratch);
+		rc = fyai_ns_mount_tmpfs(tmpfs, tmpfs_n, view->scratch);
 		if (rc)
 			goto out;
 	}
@@ -824,7 +824,7 @@ static int linux_enter(struct fyai_cfg *cfg, const struct fyai_fsview *view,
 	tree = -1;
 	rc = fyai_sandbox_apply(&sandbox);
 	if (!rc)
-		rc = view_drop_capabilities();
+		rc = fyai_ns_drop_capabilities();
 	if (!rc) {
 		close(tree);
 		tree = -1;
@@ -1202,7 +1202,7 @@ static fy_generic linux_snapshot(struct fy_generic_builder *gb, const struct fya
 	}
 	if (!child) {
 		close(pipefd[0]);
-		rc = view_namespace(false);
+		rc = fyai_ns_unshare(false);
 		if (rc)
 			goto child_error;
 		rc = chdir(view->runtime);
@@ -1292,16 +1292,7 @@ const struct fyai_fsview_backend fyai_fsview_backend_linux = {
 	.arena_drop = linux_arena_drop,
 	.arena_pass = linux_arena_pass,
 	.metacopy_check = linux_metacopy_check,
-	.namespace_usable = linux_namespace_usable,
-	.hide_usable = linux_hide_usable,
-	.hide = linux_hide,
-	.tmpfs_ready = linux_tmpfs_ready,
-	.mounts = linux_mounts,
-	.holder = linux_holder,
-	.on_parent_exit = linux_on_parent_exit,
-	.outer = linux_outer,
-	.set_grace = linux_set_grace,
-	.drop_capabilities = linux_drop_capabilities,
+	.namespace_usable = fyai_ns_usable,
 	.mount = linux_mount,
 	.unmount = linux_unmount,
 	.recover = linux_recover,

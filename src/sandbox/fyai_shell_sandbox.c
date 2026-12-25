@@ -62,6 +62,7 @@
 #include "fyai_view.h"
 #include "fyai_cover.h"
 #include "fyai_fsview.h"
+#include "fyai_ns.h"
 #include "fyai_asks.h"
 #include "fyai_wait.h"
 #include "fyai_prof.h"
@@ -205,7 +206,7 @@ int fyai_shell_sandbox_build(struct fyai_ctx *ctx,
 		fyai_error_check(ctx, !rc, err_out,
 				 "sandbox: could not resolve required tmpfs targets: %s", strerror(errno));
 		if (ctx->cfg->view_project) {
-			fyai_error_check(ctx, fyai_fsview_tmpfs_ready(sb->tmpfs, sb->tmpfs_n, true), err_out,
+			fyai_error_check(ctx, fyai_ns_tmpfs_ready(sb->tmpfs, sb->tmpfs_n, true), err_out,
 					 "sandbox: the view lacks required tmpfs mounts; restart it with this profile");
 			sp->tmpfs_ready = true;
 		}
@@ -260,7 +261,7 @@ int fyai_shell_sandbox_build(struct fyai_ctx *ctx,
 	else
 		start = ctx->cfg->tool_child ? FYAI_COVER_JOIN_ONLY :
 					       FYAI_COVER_START_SCOPE;
-	fyai_fsview_set_grace((long)ctx->cfg->sandbox_grace_ms);
+	fyai_ns_set_grace((long)ctx->cfg->sandbox_grace_ms);
 	method = ctx->cfg->view_project ? FYAI_COVER_NONE :
 		 fyai_cover_select(&ctx->scope->cover, ctx->cfg->sandbox_cover,
 				   (const char *const *)cand, cn, &holder, start, sp->tmpfs, sp->tmpfs_n);

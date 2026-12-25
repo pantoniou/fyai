@@ -572,6 +572,7 @@ set(FYAI_SOURCES
     src/sandbox/fyai_fsview.c
     src/sandbox/fyai_fsview_linux.c
     src/sandbox/fyai_ns_linux.c
+    src/sandbox/fyai_ns_none.c
     src/sandbox/fyai_fsview_macos.c
     src/sandbox/fyai_fsview_none.c
     src/sandbox/fyai_view_apply.c
