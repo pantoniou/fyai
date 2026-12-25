@@ -54,9 +54,9 @@ static char *drain_to_string(struct fyai_diag *diag)
 		fprintf(stderr, "tmpfile() failed\n");
 		exit(1);
 	}
-	diag->fp = fp;
+	fyai_diag_set_fp(diag, fp);
 	fyai_diag_drain(diag);
-	diag->fp = stderr;
+	fyai_diag_set_fp(diag, stderr);
 
 	size = ftell(fp);
 	rewind(fp);
@@ -165,7 +165,7 @@ static void test_demote(struct fyai_diag *diag)
 	free(out);
 
 	/* Unmasked, the unwind chain is there for whoever is debugging. */
-	diag->mask |= 1u << FYAIET_DEBUG;
+	fyai_diag_enable(diag, FYAIET_DEBUG, true);
 	fyai_error(&test_ctx, "the real reason");
 	fyai_error(&test_ctx, "status failed");
 	out = drain_to_string(diag);
@@ -174,7 +174,7 @@ static void test_demote(struct fyai_diag *diag)
 		   "config: the real reason\n"
 		   "config: debug: status failed\n");
 	free(out);
-	diag->mask &= ~(1u << FYAIET_DEBUG);
+	fyai_diag_enable(diag, FYAIET_DEBUG, false);
 }
 
 /* A recovered caller drops its complaints, so a later failure reports as the
@@ -206,12 +206,12 @@ static void test_mask(struct fyai_diag *diag)
 	expect_str("debug masked off by default", out, "");
 	free(out);
 
-	diag->mask |= 1u << FYAIET_DEBUG;
+	fyai_diag_enable(diag, FYAIET_DEBUG, true);
 	fyai_debug(&test_ctx, "visible");
 	out = drain_to_string(diag);
 	expect_str("debug once unmasked", out, "config: debug: visible\n");
 	free(out);
-	diag->mask &= ~(1u << FYAIET_DEBUG);
+	fyai_diag_enable(diag, FYAIET_DEBUG, false);
 }
 
 /* The origin rides along on every diagnostic but only surfaces on request. */
@@ -219,10 +219,10 @@ static void test_source(struct fyai_diag *diag)
 {
 	char *out;
 
-	diag->source = true;
+	fyai_diag_set_source(diag, true);
 	fyai_error(&test_ctx, "with origin");
 	out = drain_to_string(diag);
-	diag->source = false;
+	fyai_diag_set_source(diag, false);
 
 	if (!strstr(out, "config: with origin\n") ||
 	    !strstr(out, "fyai_diag_test.c:") ||
@@ -470,7 +470,7 @@ static int diag_run(void (*testfn)(struct fyai_diag *diag))
 	test_ctx.cfg = &test_cfg;
 
 	if (fyai_test_diag_setup(&test_cfg)) {
-		fprintf(stderr, "fyai_diag_setup() failed\n");
+		fprintf(stderr, "fyai_diag_create() failed\n");
 		return 1;
 	}
 	diag = fyai_ctx_diag(&test_ctx);

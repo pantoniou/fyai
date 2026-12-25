@@ -13,25 +13,18 @@
 #include "fyai_transient.h"
 #include "fyai_fleet_watch.h"
 
-/*
- * A configuration that stands alone owns its diagnostics in a test: the sink
- * is allocated for it and stays allocated, so a loop that kept the pointer
- * never holds freed memory. The configuration keeps it reachable.
- */
+/* A configuration that stands alone owns its diagnostics in a test. */
 static inline int fyai_test_diag_setup(struct fyai_cfg *cfg)
 {
 	if (!cfg->diag)
-		cfg->diag = calloc(1, sizeof(*cfg->diag));
-	if (!cfg->diag)
-		return -1;
-	return fyai_diag_setup(cfg->diag);
+		cfg->diag = fyai_diag_create();
+	return cfg->diag ? 0 : -1;
 }
 
 static inline void fyai_test_diag_cleanup(struct fyai_cfg *cfg)
 {
-	if (!cfg->diag)
-		return;
-	fyai_diag_cleanup(cfg->diag);
+	fyai_diag_destroy(cfg->diag);
+	cfg->diag = NULL;
 }
 
 /*

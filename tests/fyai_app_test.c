@@ -70,18 +70,18 @@ int app_wires_diag(void)
 
 	FYAI_TCHECK(!fyai_app_init(&app));
 	ctx.cfg = &app.cfg;
-	FYAI_TCHECK(app.cfg.diag == &app.diag);
-	FYAI_TCHECK(fyai_cfg_diag(&app.cfg) == &app.diag);
-	FYAI_TCHECK(fyai_ctx_diag(&ctx) == &app.diag);
+	FYAI_TCHECK(app.cfg.diag == app.diag);
+	FYAI_TCHECK(fyai_cfg_diag(&app.cfg) == app.diag);
+	FYAI_TCHECK(fyai_ctx_diag(&ctx) == app.diag);
 
 	fyai_cfg_error(&app.cfg, "raised by the configuration");
-	FYAI_TCHECK(fyai_diag_got_error(&app.diag));
-	fyai_diag_reset(&app.diag);
-	FYAI_TCHECK(!fyai_diag_got_error(&app.diag));
+	FYAI_TCHECK(fyai_diag_got_error(app.diag));
+	fyai_diag_reset(app.diag);
+	FYAI_TCHECK(!fyai_diag_got_error(app.diag));
 	/* An error after the first is demoted, so a warning shows the sink. */
 	fyai_warning(&ctx, "raised by the context");
-	FYAI_TCHECK(fyai_diag_pending(&app.diag));
-	fyai_diag_reset(&app.diag);
+	FYAI_TCHECK(fyai_diag_pending(app.diag));
+	fyai_diag_reset(app.diag);
 
 	fyai_app_cleanup(&app);
 	FYAI_TCHECK(!app.cfg.diag);
@@ -172,7 +172,7 @@ int app_wires_waitq(void)
 	struct fyai_app app;
 
 	FYAI_TCHECK(!fyai_app_init(&app));
-	FYAI_TCHECK(app.waitq.loop == &app.loop && app.waitq.diag == &app.diag);
+	FYAI_TCHECK(app.waitq.loop == &app.loop && app.waitq.diag == app.diag);
 	FYAI_TCHECK(!app.waitq.waits && !app.waitq.waiters && !app.waitq.events);
 	FYAI_TCHECK(app.waitq.events_tail == &app.waitq.events);
 	fyai_app_cleanup(&app);
@@ -185,7 +185,7 @@ int app_wires_askq(void)
 	struct fyai_app app;
 
 	FYAI_TCHECK(!fyai_app_init(&app));
-	FYAI_TCHECK(app.askq.diag == &app.diag);
+	FYAI_TCHECK(app.askq.diag == app.diag);
 	FYAI_TCHECK(!app.askq.asks && !app.askq.entries);
 	FYAI_TCHECK(!app.askq.serial && !app.askq.seq);
 	fyai_app_cleanup(&app);
@@ -198,7 +198,7 @@ int app_wires_scope(void)
 	struct fyai_app app;
 
 	FYAI_TCHECK(!fyai_app_init(&app));
-	FYAI_TCHECK(app.scope.loop == &app.loop && app.scope.diag == &app.diag);
+	FYAI_TCHECK(app.scope.loop == &app.loop && app.scope.diag == app.diag);
 	FYAI_TCHECK(!app.scope.pins && !app.scope.open && !app.scope.orphans);
 	FYAI_TCHECK(!app.scope.home && !app.scope.sandbox_applied);
 	fyai_app_cleanup(&app);
@@ -211,7 +211,7 @@ int app_wires_tty(void)
 	struct fyai_app app;
 
 	FYAI_TCHECK(!fyai_app_init(&app));
-	FYAI_TCHECK(app.tty.loop == &app.loop && app.tty.diag == &app.diag);
+	FYAI_TCHECK(app.tty.loop == &app.loop && app.tty.diag == app.diag);
 	FYAI_TCHECK(!app.tty.stdout_tty && !app.tty.rows && !app.tty.cols);
 	FYAI_TCHECK(!app.tty.session && !app.tty.winch_src);
 	fyai_app_cleanup(&app);
@@ -250,7 +250,7 @@ int app_wires_bstate(void)
 	struct fyai_app app;
 
 	FYAI_TCHECK(!fyai_app_init(&app));
-	FYAI_TCHECK(app.bstate.arena == &app.arena && app.bstate.diag == &app.diag);
+	FYAI_TCHECK(app.bstate.arena == &app.arena && app.bstate.diag == app.diag);
 	FYAI_TCHECK(!app.bstate.name && !app.bstate.head_branch && !app.bstate.reopened);
 	FYAI_TCHECK(fy_is_invalid(app.bstate.config) && fy_is_invalid(app.bstate.branches));
 	FYAI_TCHECK(fy_is_invalid(app.bstate.prev) && fy_is_invalid(app.bstate.store));
@@ -264,7 +264,7 @@ int app_wires_usage(void)
 	struct fyai_app app;
 
 	FYAI_TCHECK(!fyai_app_init(&app));
-	FYAI_TCHECK(app.usage.diag == &app.diag);
+	FYAI_TCHECK(app.usage.diag == app.diag);
 	FYAI_TCHECK(!app.usage.input && !app.usage.calls && !app.usage.switch_pending);
 	FYAI_TCHECK(fy_is_invalid(app.usage.head) && fy_is_invalid(app.usage.agents_root));
 	fyai_app_cleanup(&app);
@@ -277,7 +277,7 @@ int app_wires_turn(void)
 	struct fyai_app app;
 
 	FYAI_TCHECK(!fyai_app_init(&app));
-	FYAI_TCHECK(app.turn.diag == &app.diag);
+	FYAI_TCHECK(app.turn.diag == app.diag);
 	FYAI_TCHECK(app.turn.stop == FYAI_TURN_STOP_NONE && !app.turn.gate);
 	FYAI_TCHECK(app.turn.response_chain == FYAI_CHAIN_UNLINKED);
 	FYAI_TCHECK(fy_is_invalid(app.turn.last_message) && fy_is_invalid(app.turn.output_schema));
@@ -292,7 +292,7 @@ int app_wires_jobs(void)
 	struct fyai_app app;
 
 	FYAI_TCHECK(!fyai_app_init(&app));
-	FYAI_TCHECK(app.jobs.loop == &app.loop && app.jobs.diag == &app.diag);
+	FYAI_TCHECK(app.jobs.loop == &app.loop && app.jobs.diag == app.diag);
 	FYAI_TCHECK(!app.jobs.tools && !app.jobs.btw && !app.jobs.agent_bg);
 	FYAI_TCHECK(!app.jobs.monitors && !app.jobs.sessions && !app.jobs.rpc);
 	FYAI_TCHECK(!app.jobs.submit_error && !app.jobs.output_displayed);
@@ -306,7 +306,7 @@ int app_wires_astate(void)
 	struct fyai_app app;
 
 	FYAI_TCHECK(!fyai_app_init(&app));
-	FYAI_TCHECK(app.astate.bstate == &app.bstate && app.astate.diag == &app.diag);
+	FYAI_TCHECK(app.astate.bstate == &app.bstate && app.astate.diag == app.diag);
 	FYAI_TCHECK(!app.astate.registry && !app.astate.execution && !app.astate.parent);
 	FYAI_TCHECK(fy_is_invalid(app.astate.spawn));
 	fyai_app_cleanup(&app);
@@ -521,9 +521,9 @@ int app_wires_display(void)
 	struct fyai_app app;
 
 	FYAI_TCHECK(!fyai_app_init(&app));
-	FYAI_TCHECK(app.out.loop == &app.loop && app.out.diag == &app.diag);
-	FYAI_TCHECK(app.uistores.loop == &app.loop && app.uistores.diag == &app.diag);
-	FYAI_TCHECK(app.screen.loop == &app.loop && app.screen.diag == &app.diag);
+	FYAI_TCHECK(app.out.loop == &app.loop && app.out.diag == app.diag);
+	FYAI_TCHECK(app.uistores.loop == &app.loop && app.uistores.diag == app.diag);
+	FYAI_TCHECK(app.screen.loop == &app.loop && app.screen.diag == app.diag);
 	FYAI_TCHECK(!app.out.sink && !app.screen.ui && !app.uistores.uimodel);
 	FYAI_TCHECK(!app.screen.workpane && !app.screen.browser && !app.screen.cmd_call);
 	FYAI_TCHECK(!app.out.display_output && !app.uistores.uimodel_detached);
@@ -601,7 +601,7 @@ int app_wires_loop(void)
 	volatile bool fired = false;
 
 	FYAI_TCHECK(!fyai_app_init(&app));
-	FYAI_TCHECK(app.loop.diag == &app.diag);
+	FYAI_TCHECK(app.loop.diag == app.diag);
 	el = fyai_loop_get(&app.loop);
 	FYAI_TCHECK(el);
 	FYAI_TCHECK(fyai_loop_get(&app.loop) == el);
@@ -697,7 +697,7 @@ int app_other_loop_keeps_handlers(void)
 	struct fyai_loop other;
 
 	FYAI_TCHECK(!fyai_app_init(&app));
-	fyai_loop_init(&other, &app.diag);
+	fyai_loop_init(&other, app.diag);
 	FYAI_TCHECK(fyai_loop_get(&app.loop));
 	FYAI_TCHECK(!fyai_event_interrupt_open(&app.loop, 5000));
 
