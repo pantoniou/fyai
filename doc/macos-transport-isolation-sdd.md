@@ -177,7 +177,7 @@ with the audit token of that process, and the transport rejects it.
 
 ### 6.4 Event loop
 
-`src/loop/fyai_event_mac.c` adds a Mach port source with `EVFILT_MACHPORT`.
+`lib/libfyev/fyai_event_mac.c` adds a Mach port source with `EVFILT_MACHPORT`.
 Each borrower removes its sources, as for every other source. A forked child
 that does not execute drops the port sources in `fyai_ctx_loop_abandon()`.
 

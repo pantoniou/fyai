@@ -76,9 +76,11 @@ This document gives the owner of each source file and of each shared component. 
 - `src/auth/fyai_cred.c`: `struct fyai_cred`, the shared refresh of the login and
   the secrets in memory. `ctx->cred` points at the one in the app; it stands
   on the loop of the app for its timer.
-- `src/loop/fyai_loop.h`: `struct fyai_loop`, the event loop component: the loop,
+- `lib/libfyev/fyai_loop.h`: `struct fyai_loop`, the event loop component: the loop,
   its timers and sources and their pools, the signals, and the interrupt state.
-  `ctx->loop` points at the one in the app. `src/loop/fyai_event*.c` implement it.
+  `ctx->loop` points at the one in the app. `lib/libfyev/fyai_event*.c`
+  implement it, and its layout is private to
+  `lib/libfyev/fyai_loop_priv.h`.
 - `src/core/fyai.c`: engine orchestration.
 - `src/front/fyai_sink.c`: the one rendering component and its backends.
 - `src/front/fyai_sink_frames.c`: the sink of a command that a client runs with
@@ -146,8 +148,8 @@ This document gives the owner of each source file and of each shared component. 
   the btw panels.
 - `src/remote/fyai_claude_sdk.c`: the Claude Agent SDK protocol
   (`doc/claude-sdk-compat.md`).
-- `src/loop/fyai_event*.c`: the portable event loop and signal handling.
-- `src/loop/fyai_event_dump.c`: SIGUSR2 event-loop diagnostics.
+- `lib/libfyev/fyai_event*.c`: the portable event loop and signal handling.
+- `lib/libfyev/fyai_event_dump.c`: SIGUSR2 event-loop diagnostics.
 - `src/core/fyai_render.c`: generic-to-Markdown table rendering.
 - `lib/libfydiag/fyai_diag.c`: collected diagnostics; `struct fyai_diag` is
   opaque. `src/core/fyai_diag.h` holds the context and configuration macros.
