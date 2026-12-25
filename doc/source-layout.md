@@ -99,24 +99,24 @@ This document gives the owner of each source file and of each shared component. 
 - `lib/libfybuf/fyai_buf.c`: the growing byte buffer, `struct fyai_buf`. It holds text
   or a queue that is read from the front with `fyai_buf_consume()`. Use it
   for every buffer of bytes and do not write another.
-- `src/net/fyai_net.c`: sockets for the network code: a connection that is TCP or
+- `lib/libfynet/fyai_net.c`: sockets for the network code: a connection that is TCP or
   TLS over TCP, and the listen, connect (blocking, or started without
   blocking) and URL helpers. The URL parse uses the URL API of libcurl. It
   owns no event source.
-- `src/net/fyai_httpd.c`: the HTTP/1.1 server on the event loop: listeners with
+- `lib/libfynet/fyai_httpd.c`: the HTTP/1.1 server on the event loop: listeners with
   optional TLS, the request parser, request bodies, kept connections,
   answers (its own, or bytes that the handler writes), and the server end of a
   WebSocket. It knows no route, no credential and no protocol over the
   WebSocket; a handler gets each request and message
-  (`src/net/fyai_httpd.h`). Use it for every listener of HTTP in this program,
+  (`lib/libfynet/fyai_httpd.h`). Use it for every listener of HTTP in this program,
   the mock provider included, and do not write a second one.
-- `src/net/fyai_ws.c`: RFC 6455 as pure functions: the codec, the frame encoder and
-  the text of the handshake. `src/net/fyai_ws_client.c` is the client end, in two
+- `lib/libfynet/fyai_ws.c`: RFC 6455 as pure functions: the codec, the frame encoder and
+  the text of the handshake. `lib/libfynet/fyai_ws_client.c` is the client end, in two
   forms: a blocking connection (`fyai_ws_client`) for a standalone command, and
   a connection on the event loop (`fyai_wsc`) that never blocks. Each connects,
   makes the TLS handshake, checks the pin, upgrades, sends masked frames and
   gets whole messages. Use `fyai_wsc` in code that runs on the loop.
-- `src/remote/fyai_remote_tls.c`: the self-signed key of a server, the context of a
+- `lib/libfynet/fyai_tls.c`: the self-signed key of a server, the context of a
   TLS listener, and the pin and chain checks of a client of one.
 - `src/front/fyai_uidraw.c`: the renderer of the UI model. It draws the live
   document, the log and the bands from the stores with the sink
