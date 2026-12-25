@@ -66,6 +66,7 @@ project(fyai
 # The sources live in one directory for each component. Every directory is
 # on the include path, so a header keeps the name that it always had.
 set(FYAI_SRC_DIRS
+    ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfybuf
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfydiag
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfyutil
     ${CMAKE_CURRENT_SOURCE_DIR}/src/auth
@@ -710,7 +711,7 @@ set(FYAI_SOURCES
     src/tools/fyai_tool_template.c
     src/core/fyai_turn.c
     src/provider/fyai_reqcache.c
-    src/core/fyai_buf.c
+    lib/libfybuf/fyai_buf.c
     src/core/utils.c
     src/core/fyai_app.c
     src/store/fyai_arena.c
