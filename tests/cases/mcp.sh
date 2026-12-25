@@ -35,6 +35,7 @@ mock_stop 7
 test -s .fyai/logs/mcp.yaml || fail "missing MCP log"
 grep -q 'event: discovery' .fyai/logs/mcp.yaml || fail "MCP log missing discovery"
 grep -q 'event: tool_call' .fyai/logs/mcp.yaml || fail "MCP log missing tool call"
+grep -q 'event: request' .fyai/logs/mcp.yaml || fail "MCP log missing request records"
 grep -q 'elapsed_ms:' .fyai/logs/mcp.yaml || fail "MCP log missing timing"
 ! grep -q 'mcp-secret-for-test' .fyai/logs/mcp.yaml || fail "MCP log leaked auth token"
 pass

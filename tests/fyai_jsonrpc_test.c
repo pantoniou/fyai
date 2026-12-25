@@ -502,7 +502,7 @@ static void test_cancel_resume(void)
 	FYAI_TCHECK(!fyai_event_add_fd(loop(), cs.listener, FYAIEV_READ,
 				       cut_server_accept, &cs, &src));
 
-	conn = jsonrpc_conn_http(&test_ctx, url, 0, "peer", NULL, NULL);
+	conn = jsonrpc_conn_http(&test_ctx, test_ctx.link->pump, url, 0, "peer", NULL, NULL);
 	FYAI_TCHECK(conn);
 	jsonrpc_conn_resume(conn, true);
 	req = jsonrpc_request_submit(conn, "call", fy_map_empty, 1, false,

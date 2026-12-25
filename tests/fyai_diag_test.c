@@ -18,6 +18,7 @@
 
 #include "fyai_test_registry.h"
 #include "fyai_test_scratch.h"
+#include "fyai_test.h"
 #include "fyai_test_diag.h"
 
 FYAI_TEST_ENTRY(diag, format, diag_format)
@@ -34,6 +35,7 @@ FYAI_TEST_ENTRY(diag, string, diag_string)
 FYAI_TEST_ENTRY(diag, take_generic, diag_take_generic)
 FYAI_TEST_ENTRY(diag, no_sink, diag_no_sink)
 FYAI_TEST_ENTRY(diag, trace, diag_trace)
+FYAI_TEST_ENTRY(diag, record, diag_record)
 
 #define DIAG_THREADS	8
 #define DIAG_PER_THREAD	250
@@ -579,4 +581,28 @@ int diag_no_sink(void)
 int diag_trace(void)
 {
 	return diag_run(test_trace);
+}
+
+static void record_tap(void *user, const char *channel, fy_generic record)
+{
+	if (!strcmp(channel, "mcp") && fy_get(record, "id", 0LL) == 7)
+		(*(int *)user)++;
+}
+
+/* A record reaches the writer of its sink, and no other sink has one. */
+int diag_record(void)
+{
+	struct fyai_diag *diag = fyai_diag_create();
+	int seen = 0;
+
+	FYAI_TCHECK(diag);
+	fyai_diag_record(diag, "mcp", fy_mapping("id", 7));
+	fyai_diag_set_record_tap(diag, record_tap, &seen);
+	fyai_diag_set_record_tap(fyai_diag_muted(), record_tap, &seen);
+	fyai_diag_record(diag, "mcp", fy_mapping("id", 7));
+	fyai_diag_record(fyai_diag_muted(), "mcp", fy_mapping("id", 7));
+	fyai_diag_record(NULL, "mcp", fy_mapping("id", 7));
+	FYAI_TCHECK(seen == 1);
+	fyai_diag_destroy(diag);
+	return 0;
 }
