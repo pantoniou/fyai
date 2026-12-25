@@ -2,7 +2,10 @@
 #ifndef FYAI_SCHEMA_H
 #define FYAI_SCHEMA_H
 
-#include "fyai.h"
+#include <stdbool.h>
+
+#include <libfyaml.h>
+#include <libfyaml/libfyaml-generic.h>
 
 /*
  * Validate @instance against @schema (a JSON Schema draft 2020-12 subset),

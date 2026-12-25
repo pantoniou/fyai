@@ -13,6 +13,7 @@
 #include "config.h"
 #endif
 
+#include <stdarg.h>
 #include <math.h>
 #include <float.h>
 #include <stdbool.h>
@@ -21,9 +22,8 @@
 #include <string.h>
 #include <regex.h>
 
-#include "fyai_sink.h"
 #include "fyai_schema.h"
-#include "utils.h"
+#include "fyai_utf8.h"
 
 /*
  * Append a problem string to @problems. @fmt is a printf-style format that

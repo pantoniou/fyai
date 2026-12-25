@@ -68,6 +68,7 @@ project(fyai
 set(FYAI_SRC_DIRS
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfybuf
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfydiag
+    ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfyschema
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfyutil
     ${CMAKE_CURRENT_SOURCE_DIR}/src/auth
     ${CMAKE_CURRENT_SOURCE_DIR}/src/cmd
@@ -689,7 +690,7 @@ set(FYAI_SOURCES
     src/front/fyai_pstatus.c
     src/front/fyai_terminal_session.c
     src/front/fyai_terminal_view.c
-    src/core/fyai_schema.c
+    lib/libfyschema/fyai_schema.c
     src/tools/fyai_tools.c
     src/sandbox/fyai_shell_sandbox.c
     src/tools/fyai_tool_child.c
