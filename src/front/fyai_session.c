@@ -351,7 +351,7 @@ static int session_compact_responses(struct fyai_ctx *ctx, const char *hint)
 	el = fyai_ctx_loop(ctx);
 	assert(el);
 	while (!fyai_buffered_request_done(req)) {
-		if (ctx->loop->interrupt_pending) {
+		if (fyai_loop_interrupted(ctx->loop)) {
 			fyai_event_interrupt_ack(ctx->loop);
 			fyai_buffered_request_cancel(req);
 		}

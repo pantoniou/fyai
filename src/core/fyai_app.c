@@ -249,28 +249,33 @@ int fyai_app_init(struct fyai_app *app)
 	if (!app->diag)
 		return -1;
 	app->cfg.diag = app->diag;
-	fyai_loop_init(&app->loop, app->diag);
-	fyai_cred_init(&app->cred, &app->loop, &app->cfg, &app->transient,
+	app->loop = fyai_loop_create(app->diag);
+	if (!app->loop) {
+		fyai_diag_destroy(app->diag);
+		app->diag = NULL;
+		return -1;
+	}
+	fyai_cred_init(&app->cred, app->loop, &app->cfg, &app->transient,
 		       &app->link, &app->transport, app->diag);
-	fyai_transport_state_init(&app->transport, &app->loop, &app->cred, &app->cfg, app->diag);
-	fyai_mcp_state_init(&app->mcp, &app->loop, &app->cred, &app->transient,
+	fyai_transport_state_init(&app->transport, app->loop, &app->cred, &app->cfg, app->diag);
+	fyai_mcp_state_init(&app->mcp, app->loop, &app->cred, &app->transient,
 			    &app->cfg, &app->arena, &app->link, app->diag);
-	fyai_waitq_init(&app->waitq, &app->loop, app->diag);
+	fyai_waitq_init(&app->waitq, app->loop, app->diag);
 	fyai_askq_init(&app->askq, app->diag, &app->waitq, &app->cfg);
-	fyai_fleet_watch_init(&app->fleet, &app->loop, &app->waitq);
-	fyai_scope_state_init(&app->scope, &app->loop, app->diag, &app->cfg);
-	fyai_tty_init(&app->tty, &app->loop, app->diag);
+	fyai_fleet_watch_init(&app->fleet, app->loop, &app->waitq);
+	fyai_scope_state_init(&app->scope, app->loop, app->diag, &app->cfg);
+	fyai_tty_init(&app->tty, app->loop, app->diag);
 	fyai_skills_init(&app->skills, &app->arena, &app->transient);
 	fyai_toolspec_init(&app->toolspec, &app->skills);
 	fyai_branch_state_init(&app->bstate, &app->arena, app->diag);
 	fyai_usage_init(&app->usage, app->diag);
 	fyai_turnstate_init(&app->turn, app->diag);
-	fyai_jobs_init(&app->jobs, &app->loop, app->diag);
+	fyai_jobs_init(&app->jobs, app->loop, app->diag);
 	fyai_agent_state_init(&app->astate, &app->bstate, app->diag);
-	fyai_out_init(&app->out, &app->loop, app->diag);
-	fyai_uistores_init(&app->uistores, &app->loop, app->diag);
-	fyai_screen_init(&app->screen, &app->loop, app->diag);
-	fyai_link_init(&app->link, &app->loop, &app->cred, app->diag);
+	fyai_out_init(&app->out, app->loop, app->diag);
+	fyai_uistores_init(&app->uistores, app->loop, app->diag);
+	fyai_screen_init(&app->screen, app->loop, app->diag);
+	fyai_link_init(&app->link, app->loop, &app->cred, app->diag);
 	fyai_arena_init(&app->arena);
 	fyai_transient_init(&app->transient);
 	app->transient.parent_gb = &app->arena.gb;
@@ -288,7 +293,8 @@ void fyai_app_cleanup(struct fyai_app *app)
 	fyai_project_stat_cache_free(app->bstate.stat_cache);
 	app->bstate.stat_cache = NULL;
 	fyai_arena_release(&app->arena);
-	fyai_loop_cleanup(&app->loop);
+	fyai_loop_destroy(app->loop);
+	app->loop = NULL;
 	fyai_config_cleanup(&app->cfg);
 	app->cfg.diag = NULL;
 	fyai_resume_report_close(app->resume);
@@ -448,4 +454,19 @@ struct fyai_diag *fyai_cfg_diag(struct fyai_cfg *cfg)
 struct fyai_diag *fyai_ctx_diag(struct fyai_ctx *ctx)
 {
 	return ctx ? fyai_cfg_diag(ctx->cfg) : NULL;
+}
+
+struct fyai_event_loop *fyai_ctx_loop(struct fyai_ctx *ctx)
+{
+	return ctx ? fyai_loop_get(ctx->loop) : NULL;
+}
+
+void fyai_ctx_loop_abandon(struct fyai_ctx *ctx)
+{
+	if (!ctx)
+		return;
+	/* Do not close the parent curl sockets from the child. */
+	if (ctx->link)
+		ctx->link->curl_state = NULL;
+	fyai_loop_abandon(ctx->loop);
 }

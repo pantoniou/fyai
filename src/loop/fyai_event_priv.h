@@ -23,6 +23,7 @@
 #include "fyai.h"
 #include "fyai_diag.h"
 #include "fyai_event.h"
+#include "fyai_loop_priv.h"
 
 /* One queued deferred callback. Shared with the dump, which reports the queue
  * depth from a signal handler. */

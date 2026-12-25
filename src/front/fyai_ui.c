@@ -4461,7 +4461,7 @@ static void ui_event(struct fyai_ui *ui, struct fytim_event *ev)
 	case FYTIM_EVENT_QUIT:
 		ui->quit = true;
 		ui->ready = true;
-		fyai_ui_ctx(ui)->loop->interrupt_pending = true;
+		fyai_loop_set_interrupted(fyai_ui_ctx(ui)->loop, true);
 		break;
 	case FYTIM_EVENT_EDIT:
 		if (!ui->editor_request)
@@ -6354,7 +6354,7 @@ static bool ui_interrupt(struct fyai_ctx *ctx, bool quit)
 		} else
 			return false;
 	}
-	ctx->loop->interrupt_pending = true;
+	fyai_loop_set_interrupted(ctx->loop, true);
 	fyai_waiters_kick(ctx);
 	if (ui->busy)
 		ui_recall_pending(ui);

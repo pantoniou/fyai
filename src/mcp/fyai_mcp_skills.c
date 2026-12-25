@@ -1371,7 +1371,7 @@ static int skill_op_wait(struct fyai_mcp_skill_op *op)
 	struct fyai_event_loop *el = fyai_loop_get(skill_op_ctx(op)->loop);
 
 	while (el && !fyai_mcp_skill_op_done(op))
-		if (skill_op_ctx(op)->loop->interrupt_pending ||
+		if (fyai_loop_interrupted(skill_op_ctx(op)->loop) ||
 		    fyai_event_loop_step(el, -1) < 0)
 			return -1;
 	return el ? 0 : -1;

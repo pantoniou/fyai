@@ -89,9 +89,7 @@ static enum fyai_event_action fyai_signal_cb(const struct fyai_event *ev)
 
 	if (ev->signo == SIGPIPE)
 		return FYAIEA_CONTINUE;
-	ctx->loop->interrupt_pending = true;
-	ctx->loop->terminate_pending = true;
-	ctx->loop->terminate_signo = ev->signo;
+	fyai_loop_terminate(ctx->loop, ev->signo);
 	fyai_ui_signal(ctx, ev->signo);
 	return FYAIEA_CONTINUE;
 }
@@ -156,21 +154,25 @@ static void fyai_loop_interrupt_hook(void *data)
 static void fyai_dump_setup(struct fyai_loop *loop)
 {
 	const char *home = getenv("HOME");
+	char *dir = NULL, *file = NULL;
 	int rc;
 
 	if (home && *home) {
-		rc = asprintf(&loop->dump_dir, "%s/.fyai", home);
-		if (rc < 0) {
-			loop->dump_dir = NULL;
-		} else {
-			rc = asprintf(&loop->dump_file, "%s/dump.log",
-				      loop->dump_dir);
+		rc = asprintf(&dir, "%s/.fyai", home);
+		if (rc < 0)
+			dir = NULL;
+		if (dir) {
+			rc = asprintf(&file, "%s/dump.log", dir);
 			if (rc < 0)
-				loop->dump_file = NULL;
+				file = NULL;
 		}
+		fyai_loop_set_dump_path(loop, dir, file);
+		free(file);
+		free(dir);
 	}
-	if (loop->dump_fd >= 0)
-		(void)fyai_event_dump_open(loop, SIGUSR2, loop->dump_fd);
+	if (fyai_loop_dump_fd(loop) >= 0)
+		(void)fyai_event_dump_open(loop, SIGUSR2,
+					   fyai_loop_dump_fd(loop));
 }
 
 static int fyai_signals_open(struct fyai_ctx *ctx)
@@ -180,33 +182,25 @@ static int fyai_signals_open(struct fyai_ctx *ctx)
 		SIGTERM, SIGHUP, SIGQUIT, SIGPIPE,
 	};
 	struct fyai_loop *loop = ctx->loop;
-	struct fyai_event_loop *el = fyai_loop_get(loop);
-	size_t i;
+	int fd;
 	int rc;
 
-	if (!el)
-		return -1;
-	rc = sigprocmask(SIG_SETMASK, NULL, &loop->signal_mask);
+	rc = fyai_loop_open_signals(loop, signals, ARRAY_SIZE(signals),
+				    fyai_signal_cb, ctx);
 	if (rc)
 		return -1;
-	loop->signal_mask_valid = true;
-	for (i = 0; i < ARRAY_SIZE(signals); i++) {
-		rc = fyai_event_add_signal(el, signals[i], fyai_signal_cb, ctx,
-					   &loop->signal_src[i]);
-		if (rc)
-			return -1;
-	}
 
 	rc = fyai_event_interrupt_open(loop, FYAI_INTERRUPT_WATCHDOG_MS);
 	if (rc)
 		return -1;
 
 	/* Keep a direct diagnostic output when the UI event loop stops. */
-	loop->dump_fd = dup(STDERR_FILENO);
-	if (loop->dump_fd >= 0) {
-		(void)fcntl(loop->dump_fd, F_SETFD, FD_CLOEXEC);
+	fd = dup(STDERR_FILENO);
+	fyai_loop_set_dump_fd(loop, fd);
+	if (fd >= 0) {
+		(void)fcntl(fd, F_SETFD, FD_CLOEXEC);
 		/* Past the UI stdio spool, so a crash still reaches it. */
-		fyai_crash_set_fd(loop->dump_fd);
+		fyai_crash_set_fd(fd);
 	}
 	fyai_dump_setup(loop);
 	return 0;
@@ -2684,7 +2678,7 @@ static fy_generic run_turn(struct fyai_ctx *ctx, fy_generic turn,
 	el = fyai_ctx_loop(ctx);
 	assert(el);
 	while (!fyai_turn_run_done(run)) {
-		if (ctx->loop->interrupt_pending) {
+		if (fyai_loop_interrupted(ctx->loop)) {
 			fyai_event_interrupt_ack(ctx->loop);
 			fyai_turn_run_cancel(run);
 		}
@@ -3090,7 +3084,7 @@ int fyai_setup(struct fyai_ctx *ctx, struct fyai_app *app)
 
 	memset(ctx, 0, sizeof(*ctx));
 	ctx->cfg = cfg;
-	ctx->loop = &app->loop;
+	ctx->loop = app->loop;
 	ctx->arena = &app->arena;
 	ctx->transient = &app->transient;
 	ctx->cred = &app->cred;
@@ -3117,8 +3111,7 @@ int fyai_setup(struct fyai_ctx *ctx, struct fyai_app *app)
 	ctx->transient->on_release = fyai_transient_released;
 	ctx->transient->on_release_data = ctx;
 	/* A wait that stands on the loop looks at an interrupt when it comes. */
-	ctx->loop->on_interrupt = fyai_loop_interrupt_hook;
-	ctx->loop->on_interrupt_data = ctx;
+	fyai_loop_set_interrupt_hook(ctx->loop, fyai_loop_interrupt_hook, ctx);
 	/* A holder that an ancestor started is in the environment, which a tool clears. */
 	fyai_cover_init(&ctx->scope->cover);
 
@@ -3724,7 +3717,7 @@ static int interactive_wait_command(struct fyai_ctx *ctx)
 
 	el = fyai_ctx_loop(ctx);
 	while ((call = ctx->screen->cmd_call) && !call->input) {
-		if (ctx->loop->interrupt_pending) {
+		if (fyai_loop_interrupted(ctx->loop)) {
 			fyai_event_interrupt_ack(ctx->loop);
 			fyai_cmd_session_interrupt(ctx);
 		}
@@ -3818,7 +3811,7 @@ int fyai_prompt_interactive(struct fyai_ctx *ctx)
 				   &follow, &follow.timer);
 
 	for (;;) {
-		if (ctx->loop->terminate_pending)
+		if (fyai_loop_terminating(ctx->loop))
 			break;
 		errno = 0;
 		follow.at_prompt = true;

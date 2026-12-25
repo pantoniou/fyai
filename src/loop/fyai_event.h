@@ -13,7 +13,6 @@
 #include <stdint.h>
 #include <sys/types.h>
 
-struct fyai_ctx;
 struct fyai_loop;
 struct fyai_event_loop;
 struct fyai_event_source;
@@ -69,15 +68,6 @@ void fyai_event_elapsed_format(char *buf, size_t size, fyai_event_ms_t since_ms)
 /* @loop, the component that owns the loops, must outlive the loop. */
 struct fyai_event_loop *fyai_event_loop_create(struct fyai_loop *loop);
 
-/*
- * The one application loop of the context, made on first use. The context
- * reaches its loop component through @ctx->loop; a function that is given
- * the component calls fyai_loop_get().
- */
-struct fyai_event_loop *fyai_ctx_loop(struct fyai_ctx *ctx);
-
-/* Drop the inherited loop in a freshly forked child, so it builds its own. */
-void fyai_ctx_loop_abandon(struct fyai_ctx *ctx);
 void fyai_event_loop_destroy(struct fyai_event_loop *el);
 
 void fyai_event_pool_drain(struct fyai_loop *loop);

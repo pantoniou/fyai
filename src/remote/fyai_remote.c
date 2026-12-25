@@ -413,7 +413,7 @@ static int remote_wait(struct remote_client *client)
 	while (client->phase == REMOTE_WAITING && !client->failed &&
 	       !jsonrpc_conn_closed(client->peer) &&
 	       (client->unbounded || fyai_event_now_ms() < deadline) &&
-	       !ctx->loop->terminate_pending &&
+	       !fyai_loop_terminating(ctx->loop) &&
 	       !fyai_interrupt_check(ctx)) {
 		fyai_event_interrupt_ack(ctx->loop);
 		rc = fyai_event_loop_step(fyai_ctx_loop(ctx), 100);
@@ -1057,7 +1057,7 @@ static int remote_view_run(struct remote_client *client, bool watch)
 	if (client->picker)
 		fyai_remote_ui_resume(client->view, client->picker_all);
 	while (!client->failed && !jsonrpc_conn_closed(client->peer) &&
-	       !ctx->loop->terminate_pending) {
+	       !fyai_loop_terminating(ctx->loop)) {
 		rc = fyai_remote_ui_step(client->view);
 		if (rc)
 			break;
@@ -1072,7 +1072,7 @@ static int remote_view_run(struct remote_client *client, bool watch)
 	 * lets the worker hand off to a server.
 	 */
 	if (client->split && !client->released &&
-	    (rc == 1 || ctx->loop->terminate_signo == SIGTERM))
+	    (rc == 1 || fyai_loop_terminate_signo(ctx->loop) == SIGTERM))
 		remote_quit_send(client);
 	left = fyai_remote_ui_take_left(client->view, &parked);
 	fyai_remote_ui_close(client->view);
@@ -1087,9 +1087,9 @@ static int remote_view_run(struct remote_client *client, bool watch)
 	 * Reap the split worker first so its exit status/stderr is recorded as
 	 * the primary diagnostic before the generic disconnect error.
 	 */
-	if (rc != 1 && !ctx->loop->terminate_pending && client->split)
+	if (rc != 1 && !fyai_loop_terminating(ctx->loop) && client->split)
 		remote_split_reap(client);
-	fyai_error_check(ctx, rc == 1 || ctx->loop->terminate_pending, err,
+	fyai_error_check(ctx, rc == 1 || fyai_loop_terminating(ctx->loop), err,
 			 "the endpoint closed the connection");
 	return 0;
 err:
@@ -1117,7 +1117,7 @@ static int remote_sdk_run(struct remote_client *client, const char *path)
 	 * each message has its result, and the server then closes.
 	 */
 	while (!client->failed && !jsonrpc_conn_closed(client->peer) &&
-	       !ctx->loop->terminate_pending && !fyai_interrupt_check(ctx)) {
+	       !fyai_loop_terminating(ctx->loop) && !fyai_interrupt_check(ctx)) {
 		fyai_event_interrupt_ack(ctx->loop);
 		if (!input_ended && jsonrpc_conn_closed(client->stdio) &&
 		    !jsonrpc_conn_has_output(client->peer) &&
@@ -1355,7 +1355,7 @@ static int remote_command_run(struct remote_client *client)
 		fyai_error_check(ctx, !rc, err, "cannot send standard input");
 	}
 	while (client->phase != REMOTE_ENDED && !client->failed &&
-	       !jsonrpc_conn_closed(client->peer) && !ctx->loop->terminate_pending) {
+	       !jsonrpc_conn_closed(client->peer) && !fyai_loop_terminating(ctx->loop)) {
 		if (fyai_interrupt_check(ctx)) {
 			fyai_event_interrupt_ack(ctx->loop);
 			if (fyai_remote_send(client->peer, fy_mapping(client->gb,

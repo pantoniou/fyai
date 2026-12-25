@@ -483,7 +483,7 @@ static void fyai_tool_child_session(struct fyai_ctx *ctx,
 	el = fyai_ctx_loop(ctx);
 	assert(el);
 	while (!fyai_terminal_relay_done(tc->relay)) {
-		stop = ctx->loop->terminate_pending || jsonrpc_conn_closed(conn);
+		stop = fyai_loop_terminating(ctx->loop) || jsonrpc_conn_closed(conn);
 		if (stop)
 			fyai_terminal_relay_close(tc->relay, true);
 		if (fyai_event_loop_step(el, stop ? 200 : -1) < 0)
@@ -631,8 +631,8 @@ static void fyai_tool_child_channel_closed(void *data)
 {
 	struct fyai_ctx *ctx = data;
 
-	ctx->loop->interrupt_pending = true;
-	ctx->loop->terminate_pending = true;
+	fyai_loop_set_interrupted(ctx->loop, true);
+	fyai_loop_set_terminating(ctx->loop, true);
 }
 
 void fyai_tool_child_serve_loop(struct fyai_ctx *ctx)
@@ -701,8 +701,8 @@ static enum fyai_event_action fyai_tool_child_signal(const struct fyai_event *ev
 
 	if (ev->signo == SIGPIPE)
 		return FYAIEA_CONTINUE;
-	ctx->loop->interrupt_pending = true;
-	ctx->loop->terminate_pending = true;
+	fyai_loop_set_interrupted(ctx->loop, true);
+	fyai_loop_set_terminating(ctx->loop, true);
 	return FYAIEA_CONTINUE;
 }
 

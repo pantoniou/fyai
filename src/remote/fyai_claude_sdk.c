@@ -4073,7 +4073,7 @@ static void sdk_control(struct sdk_server *srv, fy_generic frame)
 		if (!strcmp(subtype, "interrupt")) {
 		if (srv->busy) {
 			sdk_queued_drop(srv);
-			sdk_server_ctx(srv)->loop->interrupt_pending = true;
+			fyai_loop_set_interrupted(sdk_server_ctx(srv)->loop, true);
 			/* A wait on the loop looks at it now. */
 			fyai_waiters_kick(sdk_server_ctx(srv));
 		}
@@ -5301,8 +5301,8 @@ static void sdk_channel_closed(void *data)
 		}
 	}
 	srv->channel_lost = true;
-	ctx->loop->interrupt_pending = true;
-	ctx->loop->terminate_pending = true;
+	fyai_loop_set_interrupted(ctx->loop, true);
+	fyai_loop_set_terminating(ctx->loop, true);
 	fyai_ask_settle_all(ctx);
 	/* A wait of the model sees the interrupt when it is asked to look. */
 	fyai_waiters_kick(ctx);
@@ -5914,7 +5914,7 @@ static int sdk_cmd_serve(struct sdk_server *srv)
 		fyai_warning(ctx, "durable: the pending work was not restored");
 	/* SIGTERM ends client-driven sessions (used by `session kill`). */
 	while (!srv->failed && !srv->session_failed && !srv->channel_lost &&
-	       !ctx->screen->quit && !ctx->loop->terminate_pending &&
+	       !ctx->screen->quit && !fyai_loop_terminating(ctx->loop) &&
 	       !ctx->cfg->reload_branch) {
 		/* An edit that the user finished in a tile applies between
 		 * turns, as it does in a local session. */
@@ -6025,7 +6025,7 @@ static int sdk_cmd_serve(struct sdk_server *srv)
 		srv->failed = true;
 	}
 	ctx->cfg->exit_status = srv->session_failed ? FYAI_WORKER_EXIT_SESSION :
-				ctx->loop->terminate_pending && !srv->channel_lost ?
+				fyai_loop_terminating(ctx->loop) && !srv->channel_lost ?
 				FYAI_WORKER_EXIT_ENDED :
 				srv->last_error || srv->failed ? 1 : 0;
 	rc = 0;

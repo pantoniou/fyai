@@ -4569,7 +4569,7 @@ int fyai_cmd_remote_serve(struct fyai_cmd_call *call, fy_generic *result)
 		remote_root_check(&server);
 	}
 	rc = 0;
-	while (!ctx->loop->terminate_pending && !fyai_interrupt_check(ctx) &&
+	while (!fyai_loop_terminating(ctx->loop) && !fyai_interrupt_check(ctx) &&
 	       !server.stop) {
 		fyai_event_interrupt_ack(ctx->loop);
 		/* A server that serves once wakes at its deadline. */

@@ -285,10 +285,10 @@ err:
  */
 static bool term_take_hangup(struct fyai_ctx *ctx)
 {
-	bool hangup = ctx->loop->terminate_pending;
+	bool hangup = fyai_loop_terminating(ctx->loop);
 
-	ctx->loop->terminate_pending = false;
-	ctx->loop->interrupt_pending = false;
+	fyai_loop_set_terminating(ctx->loop, false);
+	fyai_loop_set_interrupted(ctx->loop, false);
 	return hangup;
 }
 
@@ -390,7 +390,7 @@ int fyai_cmd_session_terminal(struct fyai_cmd_call *call, fy_generic *result)
 		 * closes with it, as it closes with its tile. When one comes
 		 * before the attach finds the terminal, wait for it, then
 		 * close it. */
-		if (ctx->loop->terminate_pending || hangup) {
+		if (fyai_loop_terminating(ctx->loop) || hangup) {
 			if (a.found || fyai_event_now_ms() >= connect_until) {
 				closing = true;
 				break;

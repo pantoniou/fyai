@@ -7268,7 +7268,7 @@ int fyai_mcp_refresh(struct fyai_mcp *mc)
 		return -1;
 	el = fyai_loop_get(mc->loop);
 	while (el && !fyai_mcp_settled(mc)) {
-		if ((mc->loop && mc->loop->interrupt_pending) ||
+		if ((mc->loop && fyai_loop_interrupted(mc->loop)) ||
 		    fyai_event_loop_step(el, -1) < 0)
 			break;
 	}

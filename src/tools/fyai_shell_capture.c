@@ -221,7 +221,7 @@ static enum fyai_event_action shell_capture_signal(const struct fyai_event *ev)
 	/* Treat SIGINT and SIGTERM as shell-capture interrupts. */
 	if (job && shell_capture_job_ctx(job) &&
 	    (ev->signo == SIGINT || ev->signo == SIGTERM))
-		shell_capture_job_ctx(job)->loop->interrupt_pending = true;
+		fyai_loop_set_interrupted(shell_capture_job_ctx(job)->loop, true);
 	return FYAIEA_CONTINUE;
 }
 

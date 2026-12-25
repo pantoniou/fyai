@@ -2223,14 +2223,13 @@ int fyai_remote_ui_step(struct fyai_remote_ui *view)
 		free(view->error);
 		view->error = NULL;
 	}
-	if (ctx->loop->interrupt_pending) {
+	if (fyai_loop_interrupted(ctx->loop)) {
 		fyai_event_interrupt_ack(ctx->loop);
 		/* Each signal is handled once. A key that asks for an
 		 * interrupt sets the flag with no signal: it ends no idle
 		 * session. */
 		delivered = false;
-		if (ctx->loop->interrupt_seq != ctx->loop->interrupt_seen) {
-			ctx->loop->interrupt_seen = ctx->loop->interrupt_seq;
+		if (fyai_loop_take_interrupt_edge(ctx->loop)) {
 			delivered = fyai_ui_interrupt(ctx);
 		}
 		/* A command of the view that waits ends as cancelled. */
@@ -2238,8 +2237,8 @@ int fyai_remote_ui_step(struct fyai_remote_ui *view)
 			fyai_cmd_session_interrupt(ctx);
 			delivered = true;
 		}
-		ctx->loop->interrupt_pending =
-			ctx->loop->interrupt_seq != ctx->loop->interrupt_seen;
+		fyai_loop_set_interrupted(ctx->loop,
+				fyai_loop_interrupt_edge_waiting(ctx->loop));
 		/* A watcher has no turn to cancel: ^C leaves, as it says. */
 		if (view->watch && !delivered)
 			fyai_ui_quit_request(ctx);

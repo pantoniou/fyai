@@ -2314,12 +2314,12 @@ int fyai_auth_login(struct fyai_ctx *ctx, bool device_code, bool no_browser,
 		}
 	}
 	rc = 0;
-	while (!sync.done && !ctx->loop->interrupt_pending) {
+	while (!sync.done && !fyai_loop_interrupted(ctx->loop)) {
 		rc = fyai_event_loop_step(el, -1);
 		if (rc < 0)
 			break;
 	}
-	if (ctx->loop->interrupt_pending) {
+	if (fyai_loop_interrupted(ctx->loop)) {
 		fyai_event_interrupt_ack(ctx->loop);
 		fyai_auth_login_cancel(request);
 	}
@@ -2346,11 +2346,11 @@ void fyai_auth_drain(struct fyai_cred *cred)
 {
 	struct timespec t0, t;
 
-	if (!cred->auth_detached || !cred->loop || !cred->loop->el)
+	if (!cred->auth_detached || !fyai_loop_peek(cred->loop))
 		return;
 	clock_gettime(CLOCK_MONOTONIC, &t0);
 	while (cred->auth_detached) {
-		if (fyai_event_loop_step(cred->loop->el, 100) < 0)
+		if (fyai_event_loop_step(fyai_loop_peek(cred->loop), 100) < 0)
 			break;
 		clock_gettime(CLOCK_MONOTONIC, &t);
 		if (t.tv_sec - t0.tv_sec >= AUTH_DRAIN_S)

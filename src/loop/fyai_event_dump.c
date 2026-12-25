@@ -19,7 +19,7 @@
 #include <unistd.h>
 
 #include "fyai_event_priv.h"
-#include "fyai_loop.h"
+#include "fyai_loop_priv.h"
 
 struct dump_buf {
 	char b[512];

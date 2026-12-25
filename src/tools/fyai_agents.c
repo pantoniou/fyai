@@ -662,10 +662,11 @@ static enum fyai_event_action agents_tick(const struct fyai_event *event)
 	struct fyai_ctx *ctx = event->userdata;
 
 	if (jsonrpc_conn_closed(ctx->jobs->rpc)) {
-		ctx->loop->interrupt_pending = ctx->loop->terminate_pending = true;
+		fyai_loop_set_interrupted(ctx->loop, true);
+		fyai_loop_set_terminating(ctx->loop, true);
 		return FYAIEA_CONTINUE;
 	}
-	(void)agents_publish(ctx, ctx->loop->terminate_pending ? "cancelled" :
+	(void)agents_publish(ctx, fyai_loop_terminating(ctx->loop) ? "cancelled" :
 			     ctx->astate->registry->activity);
 	fyai_agents_present(ctx);
 	return FYAIEA_CONTINUE;
@@ -865,7 +866,8 @@ static enum agents_served agents_serve_own_control(struct fyai_ctx *ctx,
 		if (rc)
 			return AGENTS_SERVED_FAIL;
 	} else if (!strcmp(action, "cancel")) {
-		ctx->loop->interrupt_pending = ctx->loop->terminate_pending = true;
+		fyai_loop_set_interrupted(ctx->loop, true);
+		fyai_loop_set_terminating(ctx->loop, true);
 	} else if (!strcmp(action, "input")) {
 		input = fy_get(params, "text", fy_invalid);
 		text = fy_castp(&input, (const char *)NULL);
@@ -1100,7 +1102,7 @@ int fyai_agents_enter(struct fyai_ctx *ctx)
 			"parent", ctx->astate->parent, "model", ctx->cfg->model),
 		jsonrpc_conn_next_id(ctx->jobs->rpc), false, NULL, NULL);
 	fyai_error_check(ctx, request, err_out, "cannot ask the parent for admission");
-	while (!jsonrpc_request_done(request) && !ctx->loop->terminate_pending) {
+	while (!jsonrpc_request_done(request) && !fyai_loop_terminating(ctx->loop)) {
 		rc = fyai_event_loop_step(fyai_ctx_loop(ctx), -1);
 		if (rc < 0) {
 			fyai_error(ctx, "the event loop stopped while waiting for admission");
@@ -1126,7 +1128,7 @@ void fyai_agents_leave(struct fyai_ctx *ctx, bool ok)
 {
 	if (!ctx->astate->registry)
 		return;
-	(void)agents_publish(ctx, ctx->loop->terminate_pending ? "cancelled" :
+	(void)agents_publish(ctx, fyai_loop_terminating(ctx->loop) ? "cancelled" :
 			     ok ? "completed" : "failed");
 	fyai_event_source_remove(ctx->astate->registry->timer);
 	ctx->astate->registry->timer = NULL;

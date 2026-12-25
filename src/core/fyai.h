@@ -15,6 +15,7 @@
 #include <limits.h>
 
 #include <curl/curl.h>
+#include "fyai_loop.h"
 #include "fyai_path.h"
 #include "fyai_askq.h"
 #include "fyai_branch_state.h"
@@ -922,9 +923,18 @@ static inline void fyai_text_observe(struct fyai_ctx *ctx, const char *text,
 		ctx->turn->text_observe(ctx, text, len, ctx->turn->text_observe_data);
 }
 
+/*
+ * The one application loop of the context, made on first use. The context
+ * reaches its loop component through @ctx->loop; a function that is given
+ * the component calls fyai_loop_get().
+ */
+struct fyai_event_loop *fyai_ctx_loop(struct fyai_ctx *ctx);
+
+/* Drop the inherited loop in a freshly forked child, so it builds its own. */
+void fyai_ctx_loop_abandon(struct fyai_ctx *ctx);
 static inline bool fyai_interrupt_pending(const struct fyai_ctx *ctx)
 {
-	return ctx && ctx->loop && ctx->loop->interrupt_pending;
+	return ctx && fyai_loop_interrupted(ctx->loop);
 }
 
 
@@ -934,8 +944,8 @@ static inline bool fyai_interrupt_check(struct fyai_ctx *ctx)
 
 	if (!ctx || !ctx->loop)
 		return false;
-	pending = ctx->loop->interrupt_pending;
-	ctx->loop->interrupt_pending = false;
+	pending = fyai_loop_interrupted(ctx->loop);
+	fyai_loop_set_interrupted(ctx->loop, false);
 	return pending;
 }
 

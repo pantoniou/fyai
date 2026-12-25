@@ -26,6 +26,7 @@
 #include "fyai_event_priv.h"
 #include "fyai_loop.h"
 #include "fyai.h"
+#include "fyai_loop_priv.h"
 
 /* Events dispatched per wait; a full batch simply means another pass. */
 #define FYAI_EVENT_BATCH 32
@@ -449,11 +450,6 @@ struct fyai_event_loop *fyai_loop_get(struct fyai_loop *loop)
 	return loop->el;
 }
 
-struct fyai_event_loop *fyai_ctx_loop(struct fyai_ctx *ctx)
-{
-	return ctx ? fyai_loop_get(ctx->loop) : NULL;
-}
-
 /* Abandon the inherited loop in a freshly forked child. */
 void fyai_loop_abandon(struct fyai_loop *loop)
 {
@@ -494,16 +490,6 @@ void fyai_loop_abandon(struct fyai_loop *loop)
 	fyai_event_signal_forget(loop);
 	fyai_event_backend_abandon(el);
 	free(el);
-}
-
-void fyai_ctx_loop_abandon(struct fyai_ctx *ctx)
-{
-	if (!ctx)
-		return;
-	/* Do not close the parent curl sockets from the child. */
-	if (ctx->link)
-		ctx->link->curl_state = NULL;
-	fyai_loop_abandon(ctx->loop);
 }
 
 /*
@@ -1541,4 +1527,121 @@ int fyai_event_loop_run_until(struct fyai_event_loop *el,
 
 err_out:
 	return -1;
+}
+
+struct fyai_loop *fyai_loop_create(struct fyai_diag *diag)
+{
+	struct fyai_loop *loop;
+
+	loop = malloc(sizeof(*loop));
+	if (!loop)
+		return NULL;
+	fyai_loop_init(loop, diag);
+	return loop;
+}
+
+void fyai_loop_destroy(struct fyai_loop *loop)
+{
+	if (!loop)
+		return;
+	fyai_loop_cleanup(loop);
+	free(loop);
+}
+
+struct fyai_event_loop *fyai_loop_peek(const struct fyai_loop *loop)
+{
+	return loop ? loop->el : NULL;
+}
+
+void fyai_loop_set_interrupt_hook(struct fyai_loop *loop,
+				  void (*fn)(void *data), void *data)
+{
+	loop->on_interrupt = fn;
+	loop->on_interrupt_data = data;
+}
+
+bool fyai_loop_interrupted(const struct fyai_loop *loop)
+{
+	return loop && loop->interrupt_pending;
+}
+
+void fyai_loop_set_interrupted(struct fyai_loop *loop, bool on)
+{
+	loop->interrupt_pending = on;
+}
+
+bool fyai_loop_take_interrupt_edge(struct fyai_loop *loop)
+{
+	if (loop->interrupt_seq == loop->interrupt_seen)
+		return false;
+	loop->interrupt_seen = loop->interrupt_seq;
+	return true;
+}
+
+bool fyai_loop_interrupt_edge_waiting(const struct fyai_loop *loop)
+{
+	return loop->interrupt_seq != loop->interrupt_seen;
+}
+
+bool fyai_loop_terminating(const struct fyai_loop *loop)
+{
+	return loop && loop->terminate_pending;
+}
+
+void fyai_loop_set_terminating(struct fyai_loop *loop, bool on)
+{
+	loop->terminate_pending = on;
+}
+
+void fyai_loop_terminate(struct fyai_loop *loop, int signo)
+{
+	loop->interrupt_pending = true;
+	loop->terminate_pending = true;
+	loop->terminate_signo = signo;
+}
+
+int fyai_loop_terminate_signo(const struct fyai_loop *loop)
+{
+	return loop->terminate_signo;
+}
+
+int fyai_loop_open_signals(struct fyai_loop *loop, const int *signals,
+			   size_t count, fyai_event_cb cb, void *userdata)
+{
+	struct fyai_event_loop *el = fyai_loop_get(loop);
+	size_t i;
+	int rc;
+
+	if (!el || count > ARRAY_SIZE(loop->signal_src))
+		return -1;
+	rc = sigprocmask(SIG_SETMASK, NULL, &loop->signal_mask);
+	if (rc)
+		return -1;
+	loop->signal_mask_valid = true;
+	for (i = 0; i < count; i++) {
+		rc = fyai_event_add_signal(el, signals[i], cb, userdata,
+					   &loop->signal_src[i]);
+		if (rc)
+			return -1;
+	}
+	return 0;
+}
+
+void fyai_loop_set_dump_path(struct fyai_loop *loop, const char *dir,
+			     const char *file)
+{
+	free(loop->dump_dir);
+	free(loop->dump_file);
+	loop->dump_dir = dir ? strdup(dir) : NULL;
+	loop->dump_file = file ? strdup(file) : NULL;
+}
+
+void fyai_loop_set_dump_fd(struct fyai_loop *loop, int fd)
+{
+	loop->dump_fd = fd;
+}
+
+int fyai_loop_dump_fd(const struct fyai_loop *loop)
+{
+	return loop->dump_fd;
 }

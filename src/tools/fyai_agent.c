@@ -954,7 +954,7 @@ static int agent_run_turn(struct fyai_ctx *ctx, struct agent_run *r)
 		fyai_warning(ctx, "durable: the pending work was not restored");
 
 	r->turn = fyai_run_turn(ctx, ctx->turn->last_message);
-	while (fy_is_valid(r->turn) && !ctx->loop->terminate_pending &&
+	while (fy_is_valid(r->turn) && !fyai_loop_terminating(ctx->loop) &&
 	       fyai_event_queued(ctx->waitq)) {
 		/*
 		 * A wait whose owner settled since the poll is dropped.
@@ -983,7 +983,7 @@ static int agent_run_turn(struct fyai_ctx *ctx, struct agent_run *r)
 	while (fy_is_mapping(ctx->turn->output_schema) &&
 	       !fy_is_valid(ctx->turn->structured_output) &&
 	       nudges++ < AGENT_RESULT_NUDGES &&
-	       !ctx->loop->terminate_pending) {
+	       !fyai_loop_terminating(ctx->loop)) {
 		ctx->turn->last_message = fyai_turn_append(ctx, r->turn,
 			fy_sequence(fyai_make_instruction_message(ctx,
 				"Give the result now: call structured_output "
