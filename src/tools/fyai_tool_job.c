@@ -1798,6 +1798,13 @@ static fy_generic fyai_shell_result_retime(struct fyai_ctx *ctx,
 	return fy_gb_internalize(ctx->transient->gb, outputs);
 }
 
+/* The notices of a sub-agent belong to its own session; its failures do not. */
+static bool tool_job_agent_diag(void *user, fy_generic item)
+{
+	(void)user;
+	return fy_get(item, "type", 0LL) != (long long)FYAIET_NOTICE;
+}
+
 fy_generic fyai_tool_job_collect(struct fyai_ctx *ctx,
 				 struct fyai_tool_job *job, bool *okp)
 {
@@ -1826,7 +1833,7 @@ fy_generic fyai_tool_job_collect(struct fyai_ctx *ctx,
 		job->group = NULL;
 		if (fy_is_valid(job->diag))
 			fyai_diag_adopt(fyai_ctx_diag(ctx), job->diag,
-					job->origin);
+					job->origin, NULL, NULL);
 		*okp = job->verdict == FYAI_JOB_OK;
 		if (!*okp) {
 			/* Quote the cause without consuming the diagnostic. */
@@ -1878,12 +1885,8 @@ fy_generic fyai_tool_job_collect(struct fyai_ctx *ctx,
 			 job->timed_out ? ", timed out" :
 			 (job->have_result ? "" : ", no result"));
 	if (fy_is_valid(job->diag)) {
-		if (job->agent)
-			fyai_diag_adopt_agent(fyai_ctx_diag(ctx), job->diag,
-					      job->origin);
-		else
-			fyai_diag_adopt(fyai_ctx_diag(ctx), job->diag,
-					    job->origin);
+		fyai_diag_adopt(fyai_ctx_diag(ctx), job->diag, job->origin,
+				job->agent ? tool_job_agent_diag : NULL, NULL);
 	}
 	/* Supply a cause when a failed child returned no diagnostic. */
 	if (!job->timed_out && job->term_signal) {

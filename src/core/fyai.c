@@ -3566,7 +3566,7 @@ void fyai_scratch_leave(struct fyai_ctx *ctx,
 	st->entered = false;
 	/* Raise the held diagnostics again before the scratch builder goes. */
 	if (fy_is_sequence(st->held))
-		fyai_diag_adopt(fyai_ctx_diag(ctx), st->held, NULL);
+		fyai_diag_adopt(fyai_ctx_diag(ctx), st->held, NULL, NULL, NULL);
 	st->held = fy_invalid;
 	fyai_cleanup_transient_builder(ctx);
 	*ctx->transient = st->saved;

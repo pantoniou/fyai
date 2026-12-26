@@ -123,12 +123,15 @@ fy_generic fyai_diag_take_generic(struct fyai_diag *diag,
 /* This prefix identifies a diagnostic from another process. */
 #define FYAI_DIAG_MARK_OPEN '['
 
-/* Adopt transferred diagnostics. Add @origin if they have no marker. */
+/*
+ * Adopt transferred diagnostics. Add @origin if they have no marker. Keep a
+ * record only when @filter returns true for it; a NULL filter keeps all. The
+ * record is borrowed for the call.
+ */
+typedef bool (*fyai_diag_filter_fn)(void *user, fy_generic item);
 void fyai_diag_adopt(struct fyai_diag *diag, fy_generic list,
-		     const char *origin);
-/* Preserve child failures while omitting notices owned by the user session. */
-void fyai_diag_adopt_agent(struct fyai_diag *diag, fy_generic list,
-			   const char *origin);
+		     const char *origin, fyai_diag_filter_fn filter,
+		     void *user);
 
 /* True once an error has been raised and not yet drained or reset. */
 bool fyai_diag_got_error(struct fyai_diag *diag);
