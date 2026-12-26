@@ -1356,6 +1356,15 @@ section 9.3 and `fyai_buf_queue_extend()`, which the writers of WebSocket
 frames need. `pullup` puts a NUL after the content only when it gives all that
 waits.
 
+B3 is done. The queues of the table in section 9.3 were as it says, except for
+the following. `fyai_netio_flush()` sends the first part with `peek`, because
+TLS has no form of `writev()`, so no caller uses `iovec` yet. `err` of
+`fyai_claude_cli.c` stays a buffer, with `fyai_buf_drop_front()`.
+
+B4 is done: `struct fyai_buf` has no `off` and no `consume`. The move to the
+front of B0 is now in `fyai_buf_queue_extend()`. `fyai_buf_pending()` stays,
+because callers of plain buffers use it.
+
 Each library now has its own test program in `lib/libfyX/test`
 (`cmake/unit-tests.cmake`); what is left in `tests/` is in
 `library-split-tests.md`, section 3. `libfybuf`, `libfyutil` and the other
@@ -1390,7 +1399,7 @@ leaves it in fyai.
   (trace options) and D5 (filter for `adopt`). It still reads `FYAI_TRACE`,
   `FYAI_TRACE_LEVEL` and `HOME`. It needs `fyai_mkdir_p()` of `libfyutil`
   until D4 gives that task to the caller.
-- **libfybuf:** B3 and B4.
+- **libfybuf:** the common steps (B5) only.
 - **libfyev:** L2 (interrupt header), L3 (one owner of the signals) and L4
   (`FYAI_EVENT_NO_POOL`, which it still reads). `fyai_event.h` keeps the
   interrupt calls. Of L5, the pidfd helpers are in; the group kill was not

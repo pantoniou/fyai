@@ -145,6 +145,8 @@ Fixed by "libfybuf: give the consumed front back before the buffer grows".
 `fyai_buf_reserve()` now moves the content of a queue to the front when the
 consumed part is not smaller than the content. The test
 `libfybuf/buf/a_queue_that_is_never_empty_stays_small` fails without this.
+The move is now in `fyai_buf_queue_extend()`, and the test is
+`libfybuf/queue/that_is_never_empty_stays_small`.
 
 ### 2. A TLS client on the loop can fail with "bad write retry"
 
