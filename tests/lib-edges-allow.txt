@@ -1,9 +1,5 @@
 # The edges that break tests/lib-groups.txt today. This list only
 # gets shorter (tests/lib-edges.py).
-include src/sandbox/fyai_fsview.c fyai.h
-include src/sandbox/fyai_fsview_linux.c fyai.h
-include src/sandbox/fyai_fsview_macos.c fyai.h
-include src/sandbox/fyai_fsview_macos.c fyai_tools.h
 include src/transport/fyai_transport.c fyai_host_backend.h
 include src/transport/fyai_transport.h fyai_access.h
 include src/transport/fyai_transport_client.c fyai.h
@@ -54,6 +50,8 @@ symbol src/transport/fyai_transport_server.c fyai_sub_chatgpt_limits
 text lib/libfydiag/fyai_diag.c getenv
 text lib/libfyev/fyai_event.c getenv
 text lib/libfyview/fyai_cas.c getenv
+text lib/libfyview/fyai_fsview.c getenv
+text lib/libfyview/fyai_fsview_macos.c getenv
 text lib/libfysandbox/fyai_sandbox.c getenv
 text lib/libfysandbox/fyai_sandbox_linux.c getenv
 text lib/libfysandbox/fyai_sandbox_macos.c getenv
