@@ -20,6 +20,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <pthread.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -67,6 +68,9 @@ FYAI_TEST_ENTRY(event, child_terminate_concurrent, event_child_terminate_concurr
 FYAI_TEST_ENTRY(event, child_terminate_remove_early, event_child_terminate_remove_early)
 FYAI_TEST_ENTRY(event, signal, event_signal)
 FYAI_TEST_ENTRY(event, signal_nested_teardown, event_signal_nested_teardown)
+FYAI_TEST_ENTRY(event, signals_need_claim, event_signals_need_claim)
+FYAI_TEST_ENTRY(event, signals_two_threads, event_signals_two_threads)
+FYAI_TEST_ENTRY(event, signals_claim_after_abandon, event_signals_claim_after_abandon)
 FYAI_TEST_ENTRY(event, interrupt_watchdog_acked, event_interrupt_watchdog_acked)
 FYAI_TEST_ENTRY(event, interrupt_watchdog_escalates, event_interrupt_watchdog_escalates)
 FYAI_TEST_ENTRY(event, state_dump, event_state_dump)
@@ -106,6 +110,7 @@ static void event_test_setup(struct event_test *t)
 	FYAI_TCHECK(t->diag);
 	t->loop = fyai_loop_create(t->diag);
 	FYAI_TCHECK(t->loop);
+	FYAI_TCHECK(!fyai_loop_claim_signals(t->loop));
 }
 
 static void event_test_cleanup(struct event_test *t)
@@ -1263,6 +1268,159 @@ static void test_abort(struct event_test *t)
 }
 
 
+/* A second loop component runs, but has no signals until it claims them. */
+static void test_signals_need_claim(struct event_test *t)
+{
+	struct fyai_event_loop *el;
+	struct fyai_loop *other;
+	struct counter c;
+	int rc;
+
+	memset(&c, 0, sizeof(c));
+	other = fyai_loop_create(t->diag);
+	FYAI_TCHECK(other);
+	el = fyai_loop_get(other);
+	FYAI_TCHECK(el);
+
+	FYAI_TCHECK(fyai_loop_claim_signals(other) < 0);
+	FYAI_TCHECK(fyai_event_add_signal(el, SIGUSR1, cb_count, &c, NULL) < 0);
+	FYAI_TCHECK(fyai_event_interrupt_open(other, 1000) < 0);
+	FYAI_TCHECK(fyai_event_dump_open(other, SIGUSR2, STDERR_FILENO) < 0);
+	FYAI_TCHECK(fyai_event_loop_source_count(el) == 0);
+
+	rc = fyai_event_add_timer(el, 1, 0, cb_stop, &c, NULL);
+	FYAI_TCHECK(!rc);
+	rc = fyai_event_loop_run_until(el, NULL, TEST_BOUND_MS);
+	FYAI_TCHECK(!rc);
+	FYAI_TCHECK(c.fired == 1);
+
+	/* The owner claims again freely, and gives the claim up on release. */
+	FYAI_TCHECK(!fyai_loop_claim_signals(t->loop));
+	fyai_loop_release(t->loop);
+	FYAI_TCHECK(!fyai_loop_claim_signals(other));
+	FYAI_TCHECK(fyai_loop_claim_signals(t->loop) < 0);
+
+	fyai_loop_destroy(other);
+	FYAI_TCHECK(!fyai_loop_claim_signals(t->loop));
+	printf("ok - signals need the claim of the loop\n");
+}
+
+/* The second thread of the two-loop case and what it saw. */
+struct signal_thread {
+	int claim_rc, add_rc, run_rc;
+	int fired;
+};
+
+static void *signal_thread_main(void *arg)
+{
+	struct signal_thread *st = arg;
+	struct event_test t;
+	struct fyai_event_loop *el;
+	struct counter c;
+
+	memset(&c, 0, sizeof(c));
+	t.diag = fyai_diag_create();
+	FYAI_TCHECK(t.diag);
+	t.loop = fyai_loop_create(t.diag);
+	FYAI_TCHECK(t.loop);
+	el = fyai_loop_get(t.loop);
+	FYAI_TCHECK(el);
+
+	st->claim_rc = fyai_loop_claim_signals(t.loop);
+	st->add_rc = fyai_event_add_signal(el, SIGUSR1, cb_count, &c, NULL);
+	FYAI_TCHECK(!fyai_event_add_timer(el, 1, 0, cb_stop, &c, NULL));
+	st->run_rc = fyai_event_loop_run_until(el, NULL, TEST_BOUND_MS);
+	st->fired = c.fired;
+
+	/* The signal of the process goes to the loop that claimed it. */
+	kill(getpid(), SIGUSR1);
+	event_test_cleanup(&t);
+	return NULL;
+}
+
+static void test_signals_two_threads(struct event_test *t)
+{
+	struct fyai_event_loop *el;
+	struct signal_thread st;
+	struct counter c;
+	pthread_t thread;
+	int rc;
+
+	memset(&c, 0, sizeof(c));
+	memset(&st, 0, sizeof(st));
+	el = fyai_loop_get(t->loop);
+	FYAI_TCHECK(el);
+	/* The thread inherits the mask that the source blocks. */
+	rc = fyai_event_add_signal(el, SIGUSR1, cb_stop, &c, NULL);
+	FYAI_TCHECK(!rc);
+	rc = pthread_create(&thread, NULL, signal_thread_main, &st);
+	FYAI_TCHECK(!rc);
+
+	rc = fyai_event_loop_run_until(el, NULL, TEST_BOUND_MS);
+	FYAI_TCHECK(!rc);
+	rc = pthread_join(thread, NULL);
+	FYAI_TCHECK(!rc);
+
+	FYAI_TCHECK(c.fired == 1);
+	FYAI_TCHECK(st.claim_rc < 0);
+	FYAI_TCHECK(st.add_rc < 0);
+	FYAI_TCHECK(!st.run_rc);
+	FYAI_TCHECK(st.fired == 1);
+	printf("ok - two loops in two threads, one with the signals\n");
+}
+
+/* A forked child abandons the loop and claims; the parent goes on. */
+static void test_signals_claim_after_abandon(struct event_test *t)
+{
+	struct fyai_event_loop *el;
+	struct fyai_loop *own;
+	struct counter c;
+	int status;
+	pid_t pid, w;
+	int rc;
+
+	memset(&c, 0, sizeof(c));
+	el = fyai_loop_get(t->loop);
+	FYAI_TCHECK(el);
+	rc = fyai_event_add_signal(el, SIGUSR1, cb_stop, &c, NULL);
+	FYAI_TCHECK(!rc);
+
+	pid = fork();
+	FYAI_TCHECK(pid >= 0);
+	if (!pid) {
+		fyai_loop_abandon(t->loop);
+		/* A new component of the child can take the signals. */
+		own = fyai_loop_create(t->diag);
+		if (!own || fyai_loop_claim_signals(own))
+			_exit(70);
+		el = fyai_loop_get(own);
+		if (!el ||
+		    fyai_event_add_signal(el, SIGUSR1, cb_stop, &c, NULL))
+			_exit(71);
+		kill(getpid(), SIGUSR1);
+		if (fyai_event_loop_run_until(el, NULL, TEST_BOUND_MS) ||
+		    c.fired != 1)
+			_exit(72);
+		/* And so can the abandoned one, after the new one is gone. */
+		fyai_loop_destroy(own);
+		if (fyai_loop_claim_signals(t->loop))
+			_exit(73);
+		_exit(0);
+	}
+
+	do {
+		w = waitpid(pid, &status, 0);
+	} while (w < 0 && errno == EINTR);
+	FYAI_TCHECK(w == pid);
+	FYAI_TCHECK(WIFEXITED(status) && !WEXITSTATUS(status));
+
+	kill(getpid(), SIGUSR1);
+	rc = fyai_event_loop_run_until(el, NULL, TEST_BOUND_MS);
+	FYAI_TCHECK(!rc);
+	FYAI_TCHECK(c.fired == 1);
+	printf("ok - a child claims the signals after it abandons the loop\n");
+}
+
 /* Test the acknowledged and expired states of the Ctrl-C watchdog. */
 #define TEST_WATCHDOG_MS 200
 
@@ -2285,6 +2443,36 @@ int event_interrupt_watchdog_acked(void)
 
 	event_test_setup(&t);
 	test_interrupt_watchdog_acked(&t);
+	event_test_cleanup(&t);
+	return 0;
+}
+
+int event_signals_need_claim(void)
+{
+	struct event_test t;
+
+	event_test_setup(&t);
+	test_signals_need_claim(&t);
+	event_test_cleanup(&t);
+	return 0;
+}
+
+int event_signals_two_threads(void)
+{
+	struct event_test t;
+
+	event_test_setup(&t);
+	test_signals_two_threads(&t);
+	event_test_cleanup(&t);
+	return 0;
+}
+
+int event_signals_claim_after_abandon(void)
+{
+	struct event_test t;
+
+	event_test_setup(&t);
+	test_signals_claim_after_abandon(&t);
 	event_test_cleanup(&t);
 	return 0;
 }

@@ -53,6 +53,9 @@ static int shell_run(const char *command,
 		     const struct shell_command_opts *opts,
 		     struct shell_command_result *result)
 {
+	/* The capture watches SIGTERM, so this loop takes the signals. */
+	fyai_test_loop_of(&test_ctx);
+	FYAI_TCHECK(!fyai_loop_claim_signals(test_ctx.loop));
 	return run_shell_command_capture_cb(&test_ctx, command, result,
 					    NULL, NULL, NULL, opts);
 }
@@ -257,6 +260,8 @@ static struct fy_generic_builder *native_setup(long long action_timeout_ms,
 	test_ctx.cfg = &test_cfg;
 	test_ctx.loop = &test_loop;
 	fyai_test_loop_of(&test_ctx);
+	/* The capture watches SIGTERM, so this loop takes the signals. */
+	FYAI_TCHECK(!fyai_loop_claim_signals(test_ctx.loop));
 	test_cfg.shell_timeout_ms = default_timeout_ms;
 	test_cfg.shell_max_timeout_ms = max_timeout_ms;
 

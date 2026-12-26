@@ -52,7 +52,7 @@ FYAI_TEST_ENTRY(app, wires_usage, app_wires_usage)
 FYAI_TEST_ENTRY(app, wires_turn, app_wires_turn)
 FYAI_TEST_ENTRY(app, wires_jobs, app_wires_jobs)
 FYAI_TEST_ENTRY(app, wires_astate, app_wires_astate)
-FYAI_TEST_ENTRY(app, signal_owner_follows_handlers, app_signal_owner_follows_handlers)
+FYAI_TEST_ENTRY(app, signal_owner_is_the_claimant, app_signal_owner_is_the_claimant)
 FYAI_TEST_ENTRY(app, abandon_forgets_parent_state, app_abandon_forgets_parent_state)
 FYAI_TEST_ENTRY(app, waitq_stands_alone, app_waitq_stands_alone)
 FYAI_TEST_ENTRY(app, askq_stands_alone, app_askq_stands_alone)
@@ -315,31 +315,30 @@ int app_wires_astate(void)
 	return 0;
 }
 
-/* The one pointer that the handlers read stays while a handler is installed. */
-int app_signal_owner_follows_handlers(void)
+/* The claim of the app stays until the release of its loop. */
+int app_signal_owner_is_the_claimant(void)
 {
 	struct fyai_app app;
 	int fd;
 
 	FYAI_TCHECK(!fyai_app_init(&app));
-	FYAI_TCHECK(!fyai_event_signal_owner());
+	FYAI_TCHECK(fyai_event_signal_owner() == app.loop);
 	fd = dup(STDERR_FILENO);
 	FYAI_TCHECK(fd >= 0);
 	FYAI_TCHECK(fyai_loop_get(app.loop));
 	FYAI_TCHECK(!fyai_event_interrupt_open(app.loop, 5000));
 	FYAI_TCHECK(!fyai_event_dump_open(app.loop, SIGUSR2, fd));
-	FYAI_TCHECK(fyai_event_signal_owner() == app.loop);
 
-	/* The dump still needs the owner. */
 	fyai_event_interrupt_close(app.loop);
-	FYAI_TCHECK(fyai_event_signal_owner() == app.loop);
 	fyai_event_dump_close(app.loop);
+	FYAI_TCHECK(fyai_event_signal_owner() == app.loop);
+	fyai_loop_release(app.loop);
 	FYAI_TCHECK(!fyai_event_signal_owner());
 
 	signal(SIGUSR2, SIG_DFL);
 	close(fd);
 	fyai_app_cleanup(&app);
-	printf("ok - the owner of the handlers goes with the last handler\n");
+	printf("ok - the claim goes with the release of the loop\n");
 	return 0;
 }
 
