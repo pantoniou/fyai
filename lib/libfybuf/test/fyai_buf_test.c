@@ -18,6 +18,7 @@ FYAI_TEST_ENTRY(buf, a_queue_is_consumed_from_the_front, buf_queue)
 FYAI_TEST_ENTRY(buf, a_queue_that_is_never_empty_stays_small, buf_queue_bounded)
 FYAI_TEST_ENTRY(buf, trim_stops_at_the_front, buf_trim)
 FYAI_TEST_ENTRY(buf, clear_keeps_the_memory, buf_clear)
+FYAI_TEST_ENTRY(buf, drop_front_keeps_the_tail, buf_drop_front)
 FYAI_TEST_ENTRY(queue, is_read_in_the_order_of_its_appends, queue_order)
 FYAI_TEST_ENTRY(queue, finds_and_pulls_up, queue_find)
 FYAI_TEST_ENTRY(queue, that_is_never_empty_stays_small, queue_bounded)
@@ -124,6 +125,21 @@ int buf_clear(void)
 	fyai_buf_clear(&b);
 	FYAI_TCHECK(!fyai_buf_pending(&b) && !*b.data);
 	FYAI_TCHECK(b.data == data && b.cap == cap);
+	fyai_buf_free(&b);
+	return 0;
+}
+
+int buf_drop_front(void)
+{
+	struct fyai_buf b = { 0 };
+
+	fyai_buf_drop_front(&b, 1);
+	FYAI_TCHECK(!b.data);
+	FYAI_TCHECK(!fyai_buf_append(&b, "abcde"));
+	fyai_buf_drop_front(&b, 2);
+	FYAI_TCHECK(b.len == 3 && !strcmp(b.data, "cde"));
+	fyai_buf_drop_front(&b, 10);
+	FYAI_TCHECK(!b.len && !*b.data);
 	fyai_buf_free(&b);
 	return 0;
 }
