@@ -93,7 +93,8 @@ static int cmd_test_parse(struct cmd_test *t, enum fyai_cmd_surface surface,
 
 	n = fyai_cmd_split(line, false, &words, &offs);
 	FYAI_TCHECK(n > 0);
-	rc = fyai_cmd_parse(&t->cfg, t->gb, surface, (size_t)n,
+	rc = fyai_cmd_parse(fyai_cmd_registry(), fyai_cfg_diag(&t->cfg),
+			    t->gb, surface, (size_t)n,
 			    (const char *const *)words, line,
 			    surface == FYAI_CMD_SESSION ? offs : NULL, out);
 	fyai_cmd_split_free(words, n, offs);
@@ -333,7 +334,7 @@ int cmd_usage(void)
 	char *u;
 	int rc;
 
-	rc = fyai_cmd_walk(FYAI_CMD_CLI, 1, words, 1, &w);
+	rc = fyai_cmd_walk(fyai_cmd_registry(), FYAI_CMD_CLI, 1, words, 1, &w);
 	FYAI_TCHECK(!rc);
 	u = fyai_cmd_usage(w.def, w.path, FYAI_CMD_CLI);
 	FYAI_TCHECK(u && !strcmp(u, "fyai checkout [-b] BRANCH [START]"));
