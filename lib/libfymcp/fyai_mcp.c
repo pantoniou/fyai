@@ -8,6 +8,7 @@
 #define FYAI_MODULE FYAIEM_TOOLS
 
 #include "fyai_mcp_priv.h"
+#include "fyai_interrupt.h"
 #include "fyai_utf8.h"
 
 static void mcp_stdio_stop(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp);

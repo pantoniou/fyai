@@ -19,8 +19,9 @@ struct fyai_event_loop;
 
 /*
  * The event loop and everything that stands on it: its timers and sources,
- * the signals of the invocation and the interrupt state. It is opaque: make
- * it with fyai_loop_create() and release it with fyai_loop_destroy().
+ * the signals of the invocation and the interrupt state (fyai_interrupt.h).
+ * It is opaque: make it with fyai_loop_create() and release it with
+ * fyai_loop_destroy().
  */
 struct fyai_loop;
 
@@ -63,36 +64,11 @@ struct fyai_event_loop *fyai_loop_get(struct fyai_loop *loop);
  */
 void fyai_loop_abandon(struct fyai_loop *loop);
 
-/* Clear the interrupt state and the terminate request, as a new turn starts. */
-void fyai_loop_reset_interrupt(struct fyai_loop *loop);
-
 /* Put back the signal mask that the invocation started with, if it was kept. */
 void fyai_loop_restore_signal_mask(const struct fyai_loop *loop);
 
 /* The application loop when one was made, else NULL. */
 struct fyai_event_loop *fyai_loop_peek(const struct fyai_loop *loop);
-
-/*
- * Call @fn on the loop when an interrupt is pending, so that a wait that
- * stands on the loop looks at it. NULL: nothing to tell.
- */
-void fyai_loop_set_interrupt_hook(struct fyai_loop *loop,
-				  void (*fn)(void *data), void *data);
-
-/* The pending interrupt, which a signal or the application sets. */
-bool fyai_loop_interrupted(const struct fyai_loop *loop);
-void fyai_loop_set_interrupted(struct fyai_loop *loop, bool on);
-/* Take one SIGINT that was not handled yet. False: there is none. */
-bool fyai_loop_take_interrupt_edge(struct fyai_loop *loop);
-/* Whether a SIGINT waits for fyai_loop_take_interrupt_edge(). */
-bool fyai_loop_interrupt_edge_waiting(const struct fyai_loop *loop);
-
-/* A request that ends the invocation. */
-bool fyai_loop_terminating(const struct fyai_loop *loop);
-void fyai_loop_set_terminating(struct fyai_loop *loop, bool on);
-/* Interrupt and terminate for the signal @signo, or zero for none. */
-void fyai_loop_terminate(struct fyai_loop *loop, int signo);
-int fyai_loop_terminate_signo(const struct fyai_loop *loop);
 
 /*
  * Keep the signal mask of the invocation and deliver each of the @count

@@ -170,9 +170,4 @@ void fyai_event_dump_close(struct fyai_loop *loop);
 void fyai_event_dump_to_fd(struct fyai_event_loop *el, struct fyai_loop *loop,
 			   int fd);
 
-int fyai_event_interrupt_open(struct fyai_loop *loop, unsigned int watchdog_ms);
-void fyai_event_interrupt_ack(struct fyai_loop *loop);
-void fyai_event_interrupt_close(struct fyai_loop *loop);
-bool fyai_event_interrupt_escalated(void);
-
 #endif

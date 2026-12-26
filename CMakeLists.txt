@@ -534,6 +534,7 @@ endif()
 set(FYAI_DIAG_SOURCES lib/libfydiag/fyai_diag.c lib/libfyutil/fyai_path.c)
 set(FYAI_EVENT_SOURCES lib/libfyev/fyai_event.c lib/libfyev/fyai_event_dump.c
     lib/libfyev/fyai_proc.c
+    lib/libfyev/fyai_interrupt.c
     lib/libfyev/fyai_pidfd_linux.c lib/libfyev/fyai_pidfd_none.c)
 if(APPLE)
     list(APPEND FYAI_EVENT_SOURCES lib/libfyev/fyai_event_mac.c)

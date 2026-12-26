@@ -67,6 +67,7 @@ typedef int (*fyai_mcp_conv_sink_fn)(void *data, const char *source,
 #include "fyai_auth.h"
 #include "fyai_diag.h"
 #include "fyai_loop.h"
+#include "fyai_interrupt.h"
 #include "fyai_transient.h"
 #include "fyai_arena.h"
 #include "fyai_media.h"

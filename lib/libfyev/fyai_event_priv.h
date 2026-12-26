@@ -22,6 +22,7 @@
 
 #include "libfydiag.h"
 #include "fyai_event.h"
+#include "fyai_interrupt.h"
 #include "fyai_loop_priv.h"
 
 /* One queued deferred callback. Shared with the dump, which reports the queue
@@ -170,6 +171,11 @@ int fyai_event_backend_wait(struct fyai_event_loop *el,
 
 /* Reap @src's child without blocking. */
 int fyai_event_child_try_reap(struct fyai_event_source *src);
+
+/* Make the wake source of @el, which the SIGINT handler writes. */
+int fyai_event_wake_open(struct fyai_event_loop *el);
+/* Write one byte to a wake pipe. Safe in a signal handler. */
+void fyai_event_wakepipe_poke(int fd);
 
 /* Track process signal state across multiple event sources. */
 bool fyai_event_signal_first_ref(struct fyai_loop *loop, int signo);
