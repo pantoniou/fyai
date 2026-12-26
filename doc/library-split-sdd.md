@@ -1320,6 +1320,12 @@ and the conversations. fyai implements it on its event core in
 `struct fyai_mcp`. The name check and the JSON Pointer of the event core are
 now in `libfyutil`.
 
+The client no longer takes the context of fyai. Its tools for the model are
+in `fyai_mcp_tools.c`, which stays in fyai. Logging, the publishing of tools,
+the settings of a connection, images, skills, the removal of a record, the
+live view and the hold of a source are host operations. What is left is
+`struct fyai_cfg`, the arena, the link and the conversation sink.
+
 **Deferred: a library for the Markdown UI** (`libfymdui`). It is wanted, and
 it is set aside until the other libraries are done. It is not in section 3.
 

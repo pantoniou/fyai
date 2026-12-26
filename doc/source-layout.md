@@ -300,6 +300,8 @@ This document gives the owner of each source file and of each shared component. 
   `fyai_mcp_host_fyai.c` is what fyai gives it. `fyai_mcp_feed.h` has what it
   asks for events, and `fyai_mcp_feed_fyai.c` gives that on the event core,
   with the decisions of the routes.
+- `src/mcp/fyai_mcp_tools.c`: the tools of fyai for its MCP servers and
+  sources: `tool_search`, `mcp_resource` and `source_start`.
 - `src/mcp/fyai_mcp_elicit.c`: elicitation forms as questions, and the answers
   as their content.
 - `lib/libfyauth/fyai_mcp_oauth_urls.c`: the well-known URLs of OAuth discovery.
