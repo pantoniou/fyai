@@ -27,7 +27,7 @@ fy_generic fyai_mcp_tools(struct fyai_mcp *mc)
 
 bool fyai_mcp_enabled(const struct fyai_mcp *mc)
 {
-	return mc->cfg->mcp_enabled || mc->invocation;
+	return mcp_options(mc).enabled || mc->invocation;
 }
 
 bool fyai_mcp_deferred(struct fyai_mcp *mc)
@@ -93,7 +93,7 @@ static void mcp_tools_relist_done(struct jsonrpc_request *req, void *userdata)
 		mcp->tools_raw = mcp->tools_raw_new;
 		if (mcp->events_supported)
 			mcp_actions_apply(mcp);
-		if (mc->cfg->mcp_logging)
+		if (mcp_options(mc).logging)
 			mc->host->log(mc->host_data,
 				fy_mapping("event", "tools_changed", "server",
 					   mcp->name, "tools",
@@ -157,7 +157,7 @@ bool fyai_mcp_has_resources(struct fyai_mcp *mc)
 
 void fyai_mcp_tool_activate(struct fyai_mcp *mc, const char *name)
 {
-	struct fy_generic_builder *gb = mc->arena->gb;
+	struct fy_generic_builder *gb = mcp_arena_gb(mc);
 
 	if (fyai_mcp_tool_active(mc, name))
 		return;

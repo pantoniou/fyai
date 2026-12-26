@@ -26,7 +26,7 @@ static enum fyai_event_action mcp_source_restart(const struct fyai_event *ev);
 
 const char *mcp_http_user_agent(void *userdata)
 {
-	return mcp_owner(userdata)->link->user_agent;
+	return mcp_options(mcp_owner(userdata)).user_agent;
 }
 
 /* True when @s is an HTTP token: the name of an x-mcp-header. */
@@ -288,7 +288,7 @@ void mcp_http_response_header(void *userdata, const char *line,
 		p++;
 	while (end > p && isspace((unsigned char)end[-1]))
 		end--;
-	mcp->session_id = fy_gb_intern_string(mcp_owner(mcp)->cfg->gb,
+	mcp->session_id = fy_gb_intern_string(mcp_gb(mcp_owner(mcp)),
 			fy_sprintfa("%.*s", (int)(end - p), p));
 }
 
@@ -354,7 +354,7 @@ void mcp_startup_settle(struct mcp_startup *su,
 	mcp->startup = NULL;
 	free(su->cursor);
 	free(su);
-	if (mc->cfg->mcp_logging)
+	if (mcp_options(mc).logging)
 		mc->host->log(mc->host_data, fy_mapping(
 			"event", state == MCP_SRV_READY ? "discovery" : "failed",
 			"server", mcp->name, "tools",
@@ -483,14 +483,14 @@ void mcp_startup_collect(struct fyai_mcp_ctx *mcp, fy_generic result)
 		if (mcp->instructions && !fy_len(mcp->tools)) {
 			desc = fy_sprintfa("%s\n\n%s", desc, mcp->instructions);
 		}
-		fn = fy_mapping(mc->arena->gb,
+		fn = fy_mapping(mcp_arena_gb(mc),
 			"name", fy_sprintfa(MCP_PREFIX "%s__%s", mcp->name,
 					    tool_name),
 			"description", desc,
 			"parameters", fy_get(tool, "inputSchema", dflt));
-		entry = fy_mapping(mc->arena->gb, "type", "function", "function", fn);
-		mcp->tools = fy_append(mc->arena->gb, mcp->tools, entry);
-		mcp->tools_raw = fy_append(mc->arena->gb,
+		entry = fy_mapping(mcp_arena_gb(mc), "type", "function", "function", fn);
+		mcp->tools = fy_append(mcp_arena_gb(mc), mcp->tools, entry);
+		mcp->tools_raw = fy_append(mcp_arena_gb(mc),
 			fy_is_sequence(mcp->tools_raw) ? mcp->tools_raw :
 			fy_seq_empty, tool);
 	}
@@ -540,7 +540,7 @@ static const char *mcp_pick_modern(struct fyai_mcp *mc, fy_generic versions)
 	fy_foreach(item, versions) {
 		v = fy_castp(&item, "");
 		if (mcp_modern_version_supported(v))
-			return fy_gb_intern_string(mc->cfg->gb, v);
+			return fy_gb_intern_string(mcp_gb(mc), v);
 	}
 	return NULL;
 }
@@ -599,7 +599,7 @@ static void mcp_keep_instructions(struct fyai_mcp_ctx *mcp, fy_generic result)
 keep:
 	if (!b.len)
 		goto out;
-	mcp->instructions = fy_gb_intern_string(mcp_owner(mcp)->cfg->gb, b.data);
+	mcp->instructions = fy_gb_intern_string(mcp_gb(mcp_owner(mcp)), b.data);
 out:
 	free(b.data);
 }
@@ -854,7 +854,7 @@ static void mcp_startup_req_done(struct jsonrpc_request *req, void *userdata)
 		mcp->tools_list_changed = fy_get(tools, "listChanged", false);
 		if (!fy_str_empty(protocol))
 			mcp->protocol_version =
-				fy_gb_intern_string(mc->cfg->gb, protocol);
+				fy_gb_intern_string(mcp_gb(mc), protocol);
 		mcp_startup_enter(su, MCP_SU_NOTIFY);
 		break;
 	case MCP_SU_NOTIFY:
@@ -886,9 +886,9 @@ static void mcp_startup_req_done(struct jsonrpc_request *req, void *userdata)
 		mcp_startup_after(su, true);
 		break;
 	case MCP_SU_SKILLS:
-		mcp->skills = fy_gb_internalize(mc->cfg->gb,
+		mcp->skills = fy_gb_internalize(mcp_gb(mc),
 			mc->host->skills_collect(mc->host_data,
-				mc->cfg->gb, mcp->name, mcp->skills,
+				mcp_gb(mc), mcp->name, mcp->skills,
 				fy_get(result, "skills", fy_invalid)));
 		cursor = fy_get(result, "nextCursor", "");
 		free(su->cursor);
@@ -1023,7 +1023,7 @@ static void mcp_startup_step(struct mcp_startup *su)
 		su->probe_timed_out = false;
 		el = fyai_loop_get(mc->loop);
 		if (el)
-			if (fyai_event_add_timer(el, mc->cfg->mcp_probe_timeout * 1000, 0, mcp_probe_timeout, su, &su->timer))
+			if (fyai_event_add_timer(el, mcp_options(mc).probe_timeout * 1000, 0, mcp_probe_timeout, su, &su->timer))
 				fyai_diag_type(mc->diag, FYAIET_WARNING,
 					       "MCP: could not limit the protocol probe");
 	}
@@ -1071,8 +1071,8 @@ int mcp_stdio_spawn(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp,
 	args = fy_get(config, "args", fy_seq_empty);
 	env = fy_get(config, "env", fy_invalid);
 	/* Copies: a short string does not outlive the generic it lives in. */
-	command = fy_gb_intern_string(mc->cfg->gb, fy_get(config, "command", ""));
-	cwd = fy_gb_intern_string(mc->cfg->gb, fy_get(config, "cwd", ""));
+	command = fy_gb_intern_string(mcp_gb(mc), fy_get(config, "command", ""));
+	cwd = fy_gb_intern_string(mcp_gb(mc), fy_get(config, "cwd", ""));
 	fyai_diag_check(mc->diag, command && cwd, err_out,
 			 "MCP stdio server '%s' could not keep its command",
 			 mcp->name);
@@ -1095,7 +1095,7 @@ int mcp_stdio_spawn(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp,
 	 * the loop overwrites: keep a copy of each argument.
 	 */
 	fy_foreach(item, args)
-		argv[i++] = (char *)fy_gb_intern_string(mc->cfg->gb,
+		argv[i++] = (char *)fy_gb_intern_string(mcp_gb(mc),
 							fy_castp(&item, ""));
 	argv[i] = NULL;
 

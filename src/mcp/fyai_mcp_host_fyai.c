@@ -264,6 +264,33 @@ out:
 	return parts;
 }
 
+static void host_options(void *data, struct fyai_mcp_options *o)
+{
+	struct fyai_ctx *ctx = data;
+	struct fyai_cfg *cfg = ctx->cfg;
+
+	*o = (struct fyai_mcp_options) {
+		.gb = cfg->gb,
+		.arena = ctx->arena ? ctx->arena->gb : NULL,
+		.pump = ctx->link ? ctx->link->pump : NULL,
+		.user_agent = ctx->link ? ctx->link->user_agent : NULL,
+		.servers = cfg->mcp_servers,
+		.controller = cfg->mcp_controller,
+		.auth_token = cfg->mcp_auth_token,
+		.endpoint = cfg->mcp_endpoint,
+		.protocol = cfg->mcp_protocol,
+		.protocol_version = cfg->mcp_protocol_version,
+		.sources = fy_get(cfg->config_doc, "sources", fy_invalid),
+		.sources_attach = fy_get(cfg->config_doc, "sources_attach",
+					 fy_invalid),
+		.timeout = cfg->mcp_timeout,
+		.probe_timeout = cfg->mcp_probe_timeout,
+		.mrtr_rounds = cfg->mcp_mrtr_rounds,
+		.enabled = cfg->mcp_enabled,
+		.logging = cfg->mcp_logging,
+	};
+}
+
 static struct jsonrpc_cfg host_rpc_cfg(void *data)
 {
 	return fyai_jsonrpc_cfg(data);
@@ -330,6 +357,7 @@ static fy_generic host_skills_collect(void *data, struct fy_generic_builder *gb,
 }
 
 const struct fyai_mcp_host fyai_mcp_host_fyai = {
+	.options = host_options,
 	.rpc_cfg = host_rpc_cfg,
 	.log = host_log,
 	.tools_published = host_tools_published,

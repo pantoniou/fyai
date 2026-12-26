@@ -400,7 +400,7 @@ static void mcp_progress(struct fyai_mcp_ctx *mcp, fy_generic params)
 {
 	struct fyai_mcp *mc = mcp_owner(mcp);
 
-	if (mc->cfg->mcp_logging)
+	if (mcp_options(mc).logging)
 		mc->host->log(mc->host_data,
 			fy_null_filtered_mapping("event", "progress",
 				"server", mcp->name,

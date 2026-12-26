@@ -19,7 +19,33 @@
 #include "fyai_mcp_feed.h"
 #include "fyai_mcp_oauth.h"
 
+struct fyai_curl_pump;
 struct fyai_mcp;
+
+/*
+ * The settings of the client, as they are now. The client asks each time, so
+ * a change of the configuration takes effect. The strings and the generics
+ * stay valid while the builder @gb does.
+ */
+struct fyai_mcp_options {
+	struct fy_generic_builder *gb;	/* holds what stays for the session */
+	struct fy_generic_builder *arena; /* holds the tools and kinds */
+	struct fyai_curl_pump *pump;	/* of the HTTP transfers */
+	const char *user_agent;
+	fy_generic servers;		/* name -> server entry */
+	fy_generic controller;		/* names that a controller gave */
+	const char *auth_token;
+	const char *endpoint;		/* without @servers: the one server */
+	const char *protocol;		/* auto, modern or legacy */
+	const char *protocol_version;
+	fy_generic sources;		/* policy of the attached sources */
+	fy_generic sources_attach;	/* "listed" or "any" */
+	int timeout;
+	int probe_timeout;
+	int mrtr_rounds;
+	bool enabled;
+	bool logging;
+};
 
 /*
  * The operations of section 5.6 of doc/library-split-sdd.md, for
@@ -83,6 +109,7 @@ struct fyai_mcp_host {
 	int (*child_prepare)(void *data, int in_fd, int out_fd, const char *cwd,
 			     bool confine);
 
+	void (*options)(void *data, struct fyai_mcp_options *options);
 	/* The settings of a connection: the diagnostics, loop and builders. */
 	struct jsonrpc_cfg (*rpc_cfg)(void *data);
 	/* Keep @record in the log of the session. */

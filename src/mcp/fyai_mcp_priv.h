@@ -27,7 +27,6 @@
 
 #include "fyai_host.h"
 #include "fyai_sink.h"
-#include "fyai_config.h"
 #include "fyai_curl.h"
 #include "fyai_auth_util.h"
 #include "fyai_media.h"
@@ -35,7 +34,6 @@
 #include "fyai_event.h"
 #include "fyai_jsonrpc.h"
 #include "fyai_log.h"
-#include "fyai_app.h"
 #include "fyai_mcp_oauth.h"
 #include "fyai_mcp_host_ops.h"
 #include "fyai_mcp_state.h"
@@ -626,6 +624,26 @@ void mcp_task_notified(struct fyai_mcp_ctx *mcp, const char *task_id);
 static inline struct fyai_mcp *mcp_owner(const struct fyai_mcp_ctx *mcp)
 {
 	return mcp->owner;
+}
+
+static inline struct fyai_mcp_options mcp_options(const struct fyai_mcp *mc)
+{
+	struct fyai_mcp_options options;
+
+	mc->host->options(mc->host_data, &options);
+	return options;
+}
+
+/* The builder of what stays for the session. */
+static inline struct fy_generic_builder *mcp_gb(const struct fyai_mcp *mc)
+{
+	return mcp_options(mc).gb;
+}
+
+/* The builder of the tools and kinds. */
+static inline struct fy_generic_builder *mcp_arena_gb(const struct fyai_mcp *mc)
+{
+	return mcp_options(mc).arena;
 }
 
 /* The feed of a server is of the host of its component. */

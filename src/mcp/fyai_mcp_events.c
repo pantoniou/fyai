@@ -629,7 +629,7 @@ void mcp_channel_configure(struct fyai_mcp_ctx *mcp, fy_generic config)
 			       "protocol, without the Events extension",
 			       mcp->name);
 	if (fy_is_mapping(v))
-		mcp->channel_config = fy_gb_internalize(mc->cfg->gb, v);
+		mcp->channel_config = fy_gb_internalize(mcp_gb(mc), v);
 	if (!mcp->channel)
 		mcp->channel = mcp_channel_create();
 	if (!mcp->channel) {
@@ -670,11 +670,11 @@ void mcp_channel_negotiated(struct fyai_mcp_ctx *mcp, fy_generic result)
 			       mcp->name);
 		return;
 	}
-	kind = mcp_channel_kind(mc->arena->gb, mcp->channel_config,
+	kind = mcp_channel_kind(mcp_arena_gb(mc), mcp->channel_config,
 			fy_get(mcp->event_policy, MCP_CHANNEL_KIND,
 			       fy_invalid));
 	mcp_feed(mcp)->set_kinds(mcp->feed,
-			fy_mapping(mc->arena->gb, MCP_CHANNEL_KIND, kind), true);
+			fy_mapping(mcp_arena_gb(mc), MCP_CHANNEL_KIND, kind), true);
 	mcp_feed(mcp)->refill(mcp->feed);
 	mcp->events_supported = true;
 	mcp_channel_set_epoch(mcp->channel,
@@ -798,22 +798,22 @@ static fy_generic mcp_event_type_kind(struct fyai_mcp *mc, fy_generic type,
 	fy_generic gname = fy_get(type, "name", fy_invalid);
 	fy_generic schema = fy_get(type, "payloadSchema", fy_invalid);
 
-	kind = fy_mapping(mc->arena->gb, "name", fy_get(type, "name", ""),
-			  "schema", fy_is_valid(schema) ? schema : fy_value(mc->arena->gb, true),
+	kind = fy_mapping(mcp_arena_gb(mc), "name", fy_get(type, "name", ""),
+			  "schema", fy_is_valid(schema) ? schema : fy_value(mcp_arena_gb(mc), true),
 			  "delivery", fy_get(type, "delivery", fy_seq_empty),
 			  "inputSchema", fy_get(type, "inputSchema",
-					    fy_value(mc->arena->gb, true)));
+					    fy_value(mcp_arena_gb(mc), true)));
 	extra = fy_get(fy_get(type, "_meta", fy_map_empty),
 		       MCP_META_KIND, fy_invalid);
 	if (fy_is_mapping(extra))
 		fy_foreach_key_value(key, value, extra)
-			kind = fy_assoc(mc->arena->gb, kind, key, value);
+			kind = fy_assoc(mcp_arena_gb(mc), kind, key, value);
 	/* What the user set for the kind wins over what the server hints. */
 	mine = fy_is_string(gname) ? fy_get(policy, fy_castp(&gname, ""),
 					    fy_invalid) : fy_invalid;
 	if (fy_is_mapping(mine))
 		fy_foreach_key_value(key, value, mine)
-			kind = fy_assoc(mc->arena->gb, kind, key, value);
+			kind = fy_assoc(mcp_arena_gb(mc), kind, key, value);
 	return kind;
 }
 
@@ -840,7 +840,7 @@ fy_generic mcp_events_collect(struct fyai_mcp_ctx *mcp,
 				       "it is ignored", mcp->name, name);
 			continue;
 		}
-		kinds = fy_assoc(mc->arena->gb, kinds, name, kind);
+		kinds = fy_assoc(mcp_arena_gb(mc), kinds, name, kind);
 	}
 	return kinds;
 }
@@ -1001,7 +1001,7 @@ bool mcp_action_bound(struct fyai_mcp_ctx *mcp, const char *tool)
 void mcp_actions_apply(struct fyai_mcp_ctx *mcp)
 {
 	struct fyai_mcp *mc = mcp_owner(mcp);
-	struct fy_generic_builder *gb = mc->arena->gb;
+	struct fy_generic_builder *gb = mcp_arena_gb(mc);
 	fy_generic tool, schema, props, required, kname, kind, bind, arg, ptr;
 	fy_generic out = fy_seq_empty, kept, item, dflt, fn, entry, actions;
 	fy_generic gname, gdesc, full, all = mcp_kinds(mcp);

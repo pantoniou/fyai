@@ -15,6 +15,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "fyai.h"
 #include "fyai_app.h"
 #include "fyai_config.h"
 #include "fyai_decider.h"
@@ -38,11 +39,17 @@
 
 struct fyai_mcp_feed {
 	struct fyai_evcore core;
+	struct fyai_ctx *ctx;
 	struct fyai_mcp *mc;
 	struct fyai_mcp_ctx *server;
 	/* The events that wait for a decision of their route, or its time. */
 	struct mcp_decision *decisions;
 };
+
+static struct fyai_ctx *feed_ctx(const struct fyai_mcp_feed *feed)
+{
+	return feed->ctx;
+}
 
 /*
  * An event that waits for the decision of its route: a `fyai decide` child
@@ -265,7 +272,7 @@ static void mcp_decision_start(struct fyai_mcp_feed *feed,
 {
 	struct fyai_mcp *mc = feed->mc;
 	const char *name = fyai_mcp_server_name(feed->server);
-	struct fyai_ctx *ctx = fyai_mcp_state_ctx(mc);
+	struct fyai_ctx *ctx = feed_ctx(feed);
 	fy_generic decider = fy_get(rule, "decide", fy_invalid);
 	long long timeout = fy_get(rule, "timeout", (long long)MCP_DECIDE_TIMEOUT);
 	const char *json, *spec, *why = NULL;
@@ -276,7 +283,7 @@ static void mcp_decision_start(struct fyai_mcp_feed *feed,
 	 * The child is given what this session resolved, the decider and where
 	 * its requests go: the settings of this invocation are not stored.
 	 */
-	resolved = fyai_decider_get(mc->cfg, gb, fy_castp(&decider, ""), &why);
+	resolved = fyai_decider_get(feed_ctx(feed)->cfg, gb, fy_castp(&decider, ""), &why);
 	spec = fy_is_mapping(resolved) ? emit_json_string(gb, resolved) : NULL;
 	d = calloc(1, sizeof(*d));
 	json = emit_json_string(gb, record);
@@ -328,7 +335,7 @@ static const char *feed_ev_name(const struct fyai_evcore *core)
 
 static struct fyai_ctx *feed_ev_ctx(struct fyai_evcore *core)
 {
-	return fyai_mcp_state_ctx(feed_of_core(core)->mc);
+	return feed_ctx(feed_of_core(core));
 }
 
 static struct fy_generic_builder *feed_ev_transient(struct fyai_evcore *core)
@@ -338,7 +345,7 @@ static struct fy_generic_builder *feed_ev_transient(struct fyai_evcore *core)
 
 static struct fy_generic_builder *feed_ev_arena(struct fyai_evcore *core)
 {
-	return feed_of_core(core)->mc->arena->gb;
+	return feed_ctx(feed_of_core(core))->arena->gb;
 }
 
 static struct fyai_diag *feed_ev_diag(struct fyai_evcore *core)
@@ -348,7 +355,7 @@ static struct fyai_diag *feed_ev_diag(struct fyai_evcore *core)
 
 static struct fyai_cfg *feed_ev_cfg(struct fyai_evcore *core)
 {
-	return feed_of_core(core)->mc->cfg;
+	return feed_ctx(feed_of_core(core))->cfg;
 }
 
 /* Find the event core for @name (active or in detached grace period). */
@@ -417,7 +424,7 @@ static void feed_ev_publish(struct fyai_evcore *core)
 
 static bool feed_ev_has_conv(struct fyai_evcore *core)
 {
-	return feed_of_core(core)->mc->conv_sink != NULL;
+	return feed_ctx(feed_of_core(core))->mcp_conv_sink != NULL;
 }
 
 static int feed_ev_conv_sink(struct fyai_evcore *core, const char *id,
@@ -425,10 +432,10 @@ static int feed_ev_conv_sink(struct fyai_evcore *core, const char *id,
 			     void (*ack)(void *, bool), void *ackdata,
 			     const struct fyai_event_age *age)
 {
-	struct fyai_mcp *mc = feed_of_core(core)->mc;
+	struct fyai_ctx *ctx = feed_ctx(feed_of_core(core));
 
-	return mc->conv_sink(mc->conv_sink_data, feed_ev_name(core), id,
-			     branch, from, text, ack, ackdata, age);
+	return ctx->mcp_conv_sink(ctx->mcp_conv_sink_data, feed_ev_name(core),
+				  id, branch, from, text, ack, ackdata, age);
 }
 
 static void feed_ev_decide(struct fyai_evcore *core,
@@ -473,10 +480,10 @@ static struct fyai_mcp_feed *feed_create(void *data, struct fyai_mcp *mc,
 {
 	struct fyai_mcp_feed *feed;
 
-	(void)data;
 	feed = calloc(1, sizeof(*feed));
 	if (!feed)
 		return NULL;
+	feed->ctx = data;
 	feed->mc = mc;
 	feed->server = server;
 	fyai_evcore_init(&feed->core, &feed_ev_ops, mc);
@@ -601,7 +608,7 @@ err:
 static void feed_load_cursor(struct fyai_mcp_feed *feed, const char *name)
 {
 	free(feed->core.cursor);
-	feed->core.cursor = fyai_inbox_cursor(fyai_mcp_state_ctx(feed->mc),
+	feed->core.cursor = fyai_inbox_cursor(feed_ctx(feed),
 					      name);
 }
 

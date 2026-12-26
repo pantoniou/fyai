@@ -288,9 +288,9 @@ static void mcp_call_input(struct fyai_mcp_call_request *request,
 	fy_generic key, ir, answer;
 	const char *k, *method, *rs;
 
-	if (++request->rounds > mc->cfg->mcp_mrtr_rounds || !fy_is_mapping(inputs)) {
+	if (++request->rounds > mcp_options(mc).mrtr_rounds || !fy_is_mapping(inputs)) {
 		fyai_mcp_call_finish(request, FYAIMCS_FAILED,
-			fy_value(gb, request->rounds > mc->cfg->mcp_mrtr_rounds ?
+			fy_value(gb, request->rounds > mcp_options(mc).mrtr_rounds ?
 				 "tool error: MCP server asked for input too "
 				 "many times" :
 				 "tool error: MCP server sent input_required "
@@ -853,7 +853,7 @@ static void fyai_mcp_call_req_done(struct jsonrpc_request *req, void *userdata)
 				goto failed;
 			}
 			if (!fy_str_empty(protocol)) {
-				protocol = fy_gb_intern_string(mc->cfg->gb,
+				protocol = fy_gb_intern_string(mcp_gb(mc),
 							       protocol);
 				if (!protocol)
 					goto failed;
@@ -986,7 +986,7 @@ fyai_mcp_call_submit(struct fyai_mcp *mc, const char *name,
 	fyai_diag_check(mc->diag, request->tool_name && request->params_text &&
 			 (!event_id || request->event_id),
 			 err_free, "out of memory");
-	if (mc->cfg->mcp_logging)
+	if (mcp_options(mc).logging)
 		mc->host->log(mc->host_data, fy_mapping(
 			"event", "tool_call", "server", mcp->name,
 			"tool", tool_name));

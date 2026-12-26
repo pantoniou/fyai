@@ -3680,8 +3680,8 @@ static void sdk_conv_free(struct sdk_server *srv)
 	int i;
 
 	if (sdk_server_ctx(srv) && sdk_server_ctx(srv)->mcp &&
-	    sdk_server_ctx(srv)->mcp->conv_sink == sdk_conv_sink) {
-		sdk_server_ctx(srv)->mcp->conv_sink = NULL;
+	    sdk_server_ctx(srv)->mcp_conv_sink == sdk_conv_sink) {
+		sdk_server_ctx(srv)->mcp_conv_sink = NULL;
 		sdk_server_ctx(srv)->mcp->source_ready = NULL;
 	}
 	sdk_conv_calls_reap(srv, true);
@@ -5213,8 +5213,8 @@ static int sdk_cmd_setup(struct fyai_cmd_call *call, struct sdk_server *srv)
 	}
 	/* Server-managed workers route event-source conversations via the server. */
 	if (srv->remote_worker) {
-		ctx->mcp->conv_sink = sdk_conv_sink;
-		ctx->mcp->conv_sink_data = srv;
+		ctx->mcp_conv_sink = sdk_conv_sink;
+		ctx->mcp_conv_sink_data = srv;
 		ctx->mcp->source_ready = sdk_source_ready;
 		ctx->mcp->source_ready_data = srv;
 	}

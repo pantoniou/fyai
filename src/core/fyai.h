@@ -33,6 +33,27 @@
 #include "fyai_toolspec.h"
 #include "fyai_waitq.h"
 #include "fyai_mcp_state.h"
+
+struct fyai_event_age;
+
+/*
+ * Conversation event sink callback. Delivers an event routed to conversation
+ * @branch (forked from @from, or the current branch if NULL) with model prompt
+ * @text, acknowledgement callback @ack(@ackdata, ok), and age limits @age (-1
+ * fields defer to configuration).
+ *
+ * Returns 0 on acceptance (takes ownership of @text and @ackdata), -1 on
+ * failure (invokes @ack(@ackdata, false) so the source retries), or 1 if no
+ * project server backs the conversation (takes neither; caller wakes the
+ * session).
+ */
+typedef int (*fyai_mcp_conv_sink_fn)(void *data, const char *source,
+				     const char *id, const char *branch,
+				     const char *from,
+				     char *text, void (*ack)(void *, bool),
+				     void *ackdata,
+				     const struct fyai_event_age *age);
+
 #include "fyai_transport_state.h"
 #include <libfyaml.h>
 #include <libfyaml/libfyaml-allocator.h>
@@ -855,6 +876,9 @@ struct fyai_request_cache;
 struct fyai_link;
 
 struct fyai_ctx {
+	/* Conversation route sink of MCP events; NULL wakes the session. */
+	fyai_mcp_conv_sink_fn mcp_conv_sink;
+	void *mcp_conv_sink_data;
 	struct fyai_cfg *cfg;
 	/* The arena component, owned by struct fyai_app (src/store/fyai_arena.h). */
 	struct fyai_arena *arena;

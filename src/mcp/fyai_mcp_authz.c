@@ -124,7 +124,7 @@ const char *mcp_server_auth_token(struct fyai_mcp *mc,
 	const char *type, *value, *token;
 
 	if (fy_is_invalid(ref))
-		return mc->cfg->mcp_auth_token;
+		return mcp_options(mc).auth_token;
 	fyai_diag_check(mc->diag, fy_is_mapping(ref), err_out,
 			 "MCP auth_token must be a secret indirection mapping");
 	type = fy_get(ref, "type", "");
@@ -185,7 +185,7 @@ static int mcp_oauth_configure_grant(struct fyai_mcp *mc,
 		mcp->oauth_grant = MCP_GRANT_CLIENT_CREDENTIALS;
 	} else if (!strcmp(grant, "jwt_bearer")) {
 		mcp->oauth_grant = MCP_GRANT_JWT_BEARER;
-		mcp->oauth_assertion_ref = fy_gb_internalize(mc->cfg->gb,
+		mcp->oauth_assertion_ref = fy_gb_internalize(mcp_gb(mc),
 				fy_get(auth, "assertion", fy_invalid));
 		fyai_diag_check(mc->diag,
 				 fy_is_mapping(mcp->oauth_assertion_ref), err,
@@ -197,9 +197,9 @@ static int mcp_oauth_configure_grant(struct fyai_mcp *mc,
 			mcp_keep(mc, fy_get(idp, "token_endpoint", ""));
 		mcp->oauth_idp_client_id =
 			mcp_keep(mc, fy_get(idp, "client_id", ""));
-		mcp->oauth_idp_secret_ref = fy_gb_internalize(mc->cfg->gb,
+		mcp->oauth_idp_secret_ref = fy_gb_internalize(mcp_gb(mc),
 				fy_get(idp, "client_secret", fy_invalid));
-		mcp->oauth_idp_token_ref = fy_gb_internalize(mc->cfg->gb,
+		mcp->oauth_idp_token_ref = fy_gb_internalize(mcp_gb(mc),
 				fy_get(idp, "id_token", fy_invalid));
 		fyai_diag_check(mc->diag, mcp->oauth_idp_endpoint &&
 				 *mcp->oauth_idp_endpoint &&
@@ -362,9 +362,9 @@ redirect_done:
 		scope_text = fy_castp(&scope, "");
 		fyai_diag_check(mc->diag, *scope_text, err_out,
 				 "MCP OAuth scope must not be empty");
-		emitted = fy_append(mc->cfg->gb, emitted, scope_text);
+		emitted = fy_append(mcp_gb(mc), emitted, scope_text);
 	}
-	scope_text = emit_json_string(mc->cfg->gb, emitted);
+	scope_text = emit_json_string(mcp_gb(mc), emitted);
 	fyai_diag_check(mc->diag, scope_text, err_out,
 			 "could not retain MCP OAuth scopes");
 	/*
@@ -1916,7 +1916,7 @@ static int mcp_oauth_discovery_submit(struct mcp_oauth_discovery *od)
 	curl_easy_setopt(od->curl, CURLOPT_WRITEFUNCTION, write_response);
 	curl_easy_setopt(od->curl, CURLOPT_WRITEDATA, &od->response);
 	curl_easy_setopt(od->curl, CURLOPT_TIMEOUT, (long)od->mcp->timeout);
-	curl_easy_setopt(od->curl, CURLOPT_USERAGENT, mc->link->user_agent);
+	curl_easy_setopt(od->curl, CURLOPT_USERAGENT, mcp_options(mc).user_agent);
 	if (od->state == MCP_OD_TOKEN &&
 	    od->mcp->oauth_token_auth_method == MCP_TOKEN_AUTH_BASIC) {
 		curl_easy_setopt(od->curl, CURLOPT_HTTPAUTH, CURLAUTH_BASIC);
@@ -1936,7 +1936,7 @@ static int mcp_oauth_discovery_submit(struct mcp_oauth_discovery *od)
 	curl_easy_setopt(od->curl, CURLOPT_HEADERFUNCTION,
 			 mcp_oauth_as_header);
 	curl_easy_setopt(od->curl, CURLOPT_HEADERDATA, od->mcp);
-	od->transfer = fyai_curl_submit(mc->link->pump, od->curl,
+	od->transfer = fyai_curl_submit(mcp_options(mc).pump, od->curl,
 					mcp_oauth_discovery_complete, od);
 	fyai_diag_check(mc->diag, od->transfer, err_out,
 			 "could not submit OAuth discovery transfer");

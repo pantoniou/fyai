@@ -152,8 +152,9 @@ int fyai_mcp_attach(struct fyai_mcp *mc, const char *name,
 		    void (*lost)(void *userdata), void *userdata,
 		    const char **whyp)
 {
-	fy_generic servers = mc->cfg->mcp_servers, config = fy_map_empty;
-	fy_generic sources = fy_get(mc->cfg->config_doc, "sources", fy_invalid);
+	const struct fyai_mcp_options opt = mcp_options(mc);
+	fy_generic servers = opt.servers, config = fy_map_empty;
+	fy_generic sources = opt.sources;
 	fy_generic entry, listed;
 	struct fyai_mcp_ctx *mcp, *old, **tail;
 	const char *mode;
@@ -191,7 +192,7 @@ int fyai_mcp_attach(struct fyai_mcp *mc, const char *name,
 	} else if (fy_is_valid(entry)) {
 		config = entry;
 	} else {
-		mode = fy_get(mc->cfg->config_doc, "sources_attach", "listed");
+		mode = fy_castp(&opt.sources_attach, "listed");
 		if (strcmp(mode, "any")) {
 			*whyp = "the source is not listed in `sources`: list "
 				"it, or set sources_attach: any";
@@ -223,13 +224,13 @@ int fyai_mcp_attach(struct fyai_mcp *mc, const char *name,
 	mcp->auth_mode = MCP_AUTH_BEARER;
 	mcp->attached = true;
 	mcp->events_wanted = true;
-	mcp->name = fy_gb_intern_string(mc->cfg->gb, name);
-	mcp->protocol_version = fy_gb_intern_string(mc->cfg->gb,
-					mc->cfg->mcp_protocol_version);
+	mcp->name = fy_gb_intern_string(mcp_gb(mc), name);
+	mcp->protocol_version = fy_gb_intern_string(mcp_gb(mc),
+					mcp_options(mc).protocol_version);
 	mcp->legacy_version = mcp->protocol_version;
 	mcp->proto_mode = MCP_PROTO_MODERN;
 	mcp->era = MCP_ERA_UNKNOWN;
-	mcp->timeout = mc->cfg->mcp_timeout;
+	mcp->timeout = mcp_options(mc).timeout;
 	grace = fy_get(config, "grace", (long long)MCP_ATTACH_GRACE);
 	heartbeat = fy_get(config, "heartbeat", (long long)MCP_ATTACH_HEARTBEAT);
 	mcp->grace_s = grace < 0 ? 0 : grace;
