@@ -18,7 +18,11 @@ struct fyai_buf {
 	size_t off;
 };
 
-/* Make room for @need bytes in all, the content and its NUL included. */
+/*
+ * Make room for @need bytes in all, the content and its NUL included, counted
+ * from @data. The call can move the content of a queue to the front, so read
+ * @data, @len and @off again after it.
+ */
 int fyai_buf_reserve(struct fyai_buf *buf, size_t need);
 int fyai_buf_append(struct fyai_buf *buf, const char *text);
 int fyai_buf_append_data(struct fyai_buf *buf, const void *data, size_t len);

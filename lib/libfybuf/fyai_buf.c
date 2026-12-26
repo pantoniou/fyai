@@ -16,6 +16,21 @@ int fyai_buf_reserve(struct fyai_buf *buf, size_t need)
 	if (need <= buf->cap)
 		return 0;
 
+	/*
+	 * Give the consumed front of a queue back before it grows. Wait until
+	 * the front is not smaller than the content: a byte is then not moved
+	 * again and again, and the buffer stays near the size of what waits.
+	 */
+	if (buf->off && buf->off >= buf->len - buf->off) {
+		memmove(buf->data, buf->data + buf->off, buf->len - buf->off);
+		need -= buf->off;
+		buf->len -= buf->off;
+		buf->off = 0;
+		buf->data[buf->len] = '\0';
+		if (need <= buf->cap)
+			return 0;
+	}
+
 	cap = buf->cap ? buf->cap : 4096;
 	while (cap < need) {
 		if (cap > SIZE_MAX / 2)
