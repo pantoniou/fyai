@@ -30,20 +30,21 @@ struct fyai_ws_client {
 };
 
 /* Say why the answer @head to an upgrade, with @status from the check, is not one. */
-static void ws_client_refusal(struct fyai_diag *diag, int status, char *head)
+static void ws_client_refusal(struct fyai_diag *diag, int status, const char *head)
 {
-	char *eol = strchr(head, '\r');
+	/* The message shows the status line only. */
+	int n = (int)strcspn(head, "\r");
 
-	if (eol)
-		*eol = '\0';
 	if (status == 401)
-		fyai_diag_type(diag, FYAIET_ERROR, "the server refused the token (%s)", head);
+		fyai_diag_type(diag, FYAIET_ERROR, "the server refused the token (%.*s)",
+			       n, head);
 	else if (status == -2)
 		fyai_diag_type(diag, FYAIET_ERROR, "the server gave no Sec-WebSocket-Accept");
 	else if (status == -3)
 		fyai_diag_type(diag, FYAIET_ERROR, "the server answered with another Sec-WebSocket-Accept");
 	else
-		fyai_diag_type(diag, FYAIET_ERROR, "the server did not upgrade the connection (%s)", head);
+		fyai_diag_type(diag, FYAIET_ERROR, "the server did not upgrade the connection (%.*s)",
+			       n, head);
 }
 
 /* Read the answer to the upgrade; the bytes after its head stay in @c->in. */
@@ -209,7 +210,7 @@ struct fyai_wsc {
 	bool opened;			/* open() was called */
 	struct fyai_netio io;
 	struct fyai_event_source *src, *timer;
-	struct fyai_buf in;		/* the answer to the upgrade */
+	struct fyai_buf_queue in;	/* the answer to the upgrade */
 	struct fyai_buf_queue out;		/* bytes to the server */
 	struct fyai_ws ws;
 	char key[FYAI_WS_KEY_SIZE];
@@ -225,7 +226,7 @@ static void wsc_free_cb(void *data)
 {
 	struct fyai_wsc *c = data;
 
-	fyai_buf_free(&c->in);
+	fyai_buf_queue_free(&c->in);
 	fyai_buf_queue_free(&c->out);
 	fyai_ws_release(&c->ws);
 	if (c->bearer)
@@ -396,15 +397,17 @@ static void wsc_feed(struct fyai_wsc *c, const unsigned char *p, size_t n)
 /* The answer to the upgrade is whole: check it, and open the connection. */
 static int wsc_answer(struct fyai_wsc *c, size_t end)
 {
-	char *head = c->in.data + c->in.off;
+	const char *head;
+	size_t len;
 	int status;
 
+	head = fyai_buf_queue_pullup(&c->in, fyai_buf_queue_len(&c->in));
 	status = fyai_ws_client_check(head, c->key);
 	if (status) {
 		ws_client_refusal(fyai_wsc_diag(c), status, head);
 		return -1;
 	}
-	fyai_buf_consume(&c->in, end);
+	fyai_buf_queue_consume(&c->in, end);
 	fyai_event_source_remove(c->timer);
 	c->timer = NULL;
 	fyai_ws_init(&c->ws, false, c->o.ws.max_message);
@@ -413,10 +416,10 @@ static int wsc_answer(struct fyai_wsc *c, size_t end)
 	if (c->ops.open)
 		c->ops.open(c->ops.data, c);
 	/* The frames follow the answer at once, in the same bytes. */
-	if (c->state == WSC_OPEN && fyai_buf_pending(&c->in)) {
-		wsc_feed(c, (unsigned char *)c->in.data + c->in.off,
-			 fyai_buf_pending(&c->in));
-		fyai_buf_free(&c->in);
+	len = fyai_buf_queue_len(&c->in);
+	if (c->state == WSC_OPEN && len) {
+		wsc_feed(c, fyai_buf_queue_pullup(&c->in, len), len);
+		fyai_buf_queue_free(&c->in);
 	}
 	return 0;
 }
@@ -426,7 +429,8 @@ static void wsc_read(struct fyai_wsc *c)
 {
 	unsigned char chunk[FYAI_WS_CLIENT_CHUNK];
 	struct fyai_diag *diag = fyai_wsc_diag(c);
-	const char *mark;
+	const char *head, *mark;
+	size_t len;
 	ssize_t n;
 	int rc, rounds;
 
@@ -449,15 +453,18 @@ static void wsc_read(struct fyai_wsc *c)
 		}
 		if (c->state == WSC_CLOSING)
 			continue;
-		rc = fyai_buf_append_data(&c->in, chunk, (size_t)n);
+		rc = fyai_buf_queue_append(&c->in, chunk, (size_t)n);
 		fyai_diag_check(diag, !rc, err_end, "cannot keep the answer of the server");
-		mark = strstr(c->in.data + c->in.off, "\r\n\r\n");
+		len = fyai_buf_queue_len(&c->in);
+		/* All that waits, so a NUL ends it. */
+		head = fyai_buf_queue_pullup(&c->in, len);
+		mark = strstr(head, "\r\n\r\n");
 		if (!mark) {
-			fyai_diag_check(diag, fyai_buf_pending(&c->in) < FYAI_HTTP_HEAD_MAX,
+			fyai_diag_check(diag, len < FYAI_HTTP_HEAD_MAX,
 					 err_end, "the answer of the server is too long");
 			continue;
 		}
-		if (wsc_answer(c, (size_t)(mark - (c->in.data + c->in.off)) + 4))
+		if (wsc_answer(c, (size_t)(mark - head) + 4))
 			goto err_end;
 	}
 	return;
