@@ -69,10 +69,10 @@ ssize_t fyai_netio_send(struct fyai_netio *io, const void *buf, size_t n);
 bool fyai_netio_buffered(const struct fyai_netio *io);
 
 /*
- * Write what waits in @b. Returns 0 when @b is empty or the connection must
+ * Write what waits in @q. Returns 0 when @q is empty or the connection must
  * wait, and -1 when the connection has ended or failed.
  */
-int fyai_netio_flush(struct fyai_netio *io, struct fyai_buf *b);
+int fyai_netio_flush(struct fyai_netio *io, struct fyai_buf_queue *q);
 
 /* Write all @n bytes of a blocking connection. Returns 0, or -1 with errno. */
 int fyai_netio_send_all(struct fyai_netio *io, const void *buf, size_t n);

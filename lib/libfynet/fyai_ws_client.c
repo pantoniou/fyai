@@ -210,7 +210,7 @@ struct fyai_wsc {
 	struct fyai_netio io;
 	struct fyai_event_source *src, *timer;
 	struct fyai_buf in;		/* the answer to the upgrade */
-	struct fyai_buf out;		/* bytes to the server */
+	struct fyai_buf_queue out;		/* bytes to the server */
 	struct fyai_ws ws;
 	char key[FYAI_WS_KEY_SIZE];
 };
@@ -226,7 +226,7 @@ static void wsc_free_cb(void *data)
 	struct fyai_wsc *c = data;
 
 	fyai_buf_free(&c->in);
-	fyai_buf_free(&c->out);
+	fyai_buf_queue_free(&c->out);
 	fyai_ws_release(&c->ws);
 	if (c->bearer)
 		memset(c->bearer, 0, strlen(c->bearer));
@@ -271,7 +271,7 @@ static void wsc_interest(struct fyai_wsc *c)
 	default:
 		if (c->state != WSC_CLOSING || c->io.want_read)
 			events |= FYAIEV_READ;
-		if (fyai_buf_pending(&c->out) || c->io.want_write)
+		if (fyai_buf_queue_len(&c->out) || c->io.want_write)
 			events |= FYAIEV_WRITE;
 		break;
 	}
@@ -285,11 +285,11 @@ static int wsc_queue(struct fyai_wsc *c, int opcode, const void *data, size_t n)
 	size_t h;
 	char *at;
 
-	if (fyai_buf_pending(&c->out) + n > c->o.max_output)
+	if (fyai_buf_queue_len(&c->out) + n > c->o.max_output)
 		return -1;
 	fyai_random(key, sizeof(key));
 	h = fyai_ws_header(hdr, opcode, true, n, key);
-	at = fyai_buf_extend(&c->out, h + n);
+	at = fyai_buf_queue_extend(&c->out, h + n);
 	if (!at)
 		return -1;
 	memcpy(at, hdr, h);
@@ -340,7 +340,7 @@ void fyai_wsc_close(struct fyai_wsc *c, unsigned int code)
 	}
 	rc = wsc_queue(c, FYAI_WS_CLOSE, payload, sizeof(payload));
 	c->state = WSC_CLOSING;
-	if (rc || wsc_flush(c) || !fyai_buf_pending(&c->out)) {
+	if (rc || wsc_flush(c) || !fyai_buf_queue_len(&c->out)) {
 		wsc_end(c);
 		return;
 	}
@@ -476,7 +476,7 @@ static int wsc_request(struct fyai_wsc *c)
 	n = fyai_ws_client_request(c->path, c->o.ws.url.authority, c->bearer, nonce,
 				   c->key, request, sizeof(request));
 	fyai_diag_check(fyai_wsc_diag(c), n > 0, err, "cannot make the upgrade request");
-	rc = fyai_buf_append_data(&c->out, request, (size_t)n);
+	rc = fyai_buf_queue_append(&c->out, request, (size_t)n);
 	memset(request, 0, sizeof(request));
 	fyai_diag_check(fyai_wsc_diag(c), !rc, err, "cannot queue the upgrade request");
 	c->state = WSC_HEAD;
@@ -523,7 +523,7 @@ static void wsc_run(struct fyai_wsc *c, unsigned int events)
 			goto err_end;
 		events |= FYAIEV_WRITE;
 	}
-	if (fyai_buf_pending(&c->out) && ((events & FYAIEV_WRITE) || c->state == WSC_HEAD)) {
+	if (fyai_buf_queue_len(&c->out) && ((events & FYAIEV_WRITE) || c->state == WSC_HEAD)) {
 		rc = wsc_flush(c);
 		if (rc) {
 			if (!c->opened)
@@ -531,7 +531,7 @@ static void wsc_run(struct fyai_wsc *c, unsigned int events)
 			goto err_end;
 		}
 	}
-	if (c->state == WSC_CLOSING && !fyai_buf_pending(&c->out))
+	if (c->state == WSC_CLOSING && !fyai_buf_queue_len(&c->out))
 		goto err_end;
 	if (c->state >= WSC_HEAD && (events & (FYAIEV_READ | FYAIEV_EOF)))
 		wsc_read(c);
@@ -539,7 +539,7 @@ static void wsc_run(struct fyai_wsc *c, unsigned int events)
 		return;
 wait:
 	wsc_interest(c);
-	if (c->state == WSC_OPEN && !fyai_buf_pending(&c->out) && c->ops.drain)
+	if (c->state == WSC_OPEN && !fyai_buf_queue_len(&c->out) && c->ops.drain)
 		c->ops.drain(c->ops.data, c);
 	return;
 err_end:

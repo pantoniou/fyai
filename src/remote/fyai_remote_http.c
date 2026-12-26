@@ -64,7 +64,7 @@ struct remote_client {
 	struct fyai_netio sock;		/* our end of the pair */
 	struct fyai_event_source *src;
 	bool eof;			/* the server ended the client */
-	struct fyai_buf to_sock;	/* lines to the server */
+	struct fyai_buf_queue to_sock;	/* lines to the server */
 	struct fyai_buf lines;	/* a line from the server that is not whole */
 };
 
@@ -105,7 +105,7 @@ static void client_interest(struct remote_client *cl)
 		return;
 	if (!cl->eof && fyai_httpd_ws_pending(cl->conn) < HTTP_HIGH_WATER)
 		events |= FYAIEV_READ;
-	if (fyai_buf_pending(&cl->to_sock))
+	if (fyai_buf_queue_len(&cl->to_sock))
 		events |= FYAIEV_WRITE;
 	(void)fyai_event_fd_modify(cl->src, events ? events : FYAIEV_EOF);
 }
@@ -172,7 +172,7 @@ static void client_free(struct remote_client *cl)
 	fyai_event_source_remove(cl->src);
 	cl->src = NULL;
 	fyai_netio_close(&cl->sock);
-	fyai_buf_free(&cl->to_sock);
+	fyai_buf_queue_free(&cl->to_sock);
 	fyai_buf_free(&cl->lines);
 	free(cl);
 }
@@ -203,9 +203,9 @@ static void remote_message(void *data, struct fyai_httpd_conn *c,
 		fyai_httpd_ws_close(c, 1007);
 		return;
 	}
-	if (fyai_buf_pending(&cl->to_sock) + msg->size + 1 > REMOTE_OUTPUT_MAX ||
-	    fyai_buf_append_data(&cl->to_sock, msg->data, msg->size) ||
-	    fyai_buf_append_data(&cl->to_sock, &newline, 1) ||
+	if (fyai_buf_queue_len(&cl->to_sock) + msg->size + 1 > REMOTE_OUTPUT_MAX ||
+	    fyai_buf_queue_append(&cl->to_sock, msg->data, msg->size) ||
+	    fyai_buf_queue_append(&cl->to_sock, &newline, 1) ||
 	    fyai_netio_flush(&cl->sock, &cl->to_sock))
 		fyai_httpd_kill(c);
 }

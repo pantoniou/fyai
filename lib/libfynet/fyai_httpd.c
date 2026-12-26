@@ -241,7 +241,7 @@ struct fyai_httpd_conn {
 	bool keep;		/* the request in hand leaves the connection open */
 	bool continue_sent;	/* 100 Continue went for the request in hand */
 	struct fyai_buf in;	/* the request: its head, then its body */
-	struct fyai_buf out;		/* bytes to the client */
+	struct fyai_buf_queue out;		/* bytes to the client */
 	struct fyai_ws ws;
 	char peer[64];
 	void *user;
@@ -318,7 +318,7 @@ static void httpd_free(struct fyai_httpd_conn *c)
 {
 	fyai_netio_close(&c->io);
 	fyai_buf_free(&c->in);
-	fyai_buf_free(&c->out);
+	fyai_buf_queue_free(&c->out);
 	fyai_ws_release(&c->ws);
 	free(c);
 }
@@ -349,7 +349,7 @@ static void httpd_interest(struct fyai_httpd_conn *c)
 		return;
 	if (c->state != HTTPD_CONN_CLOSING || c->io.want_read)
 		events |= FYAIEV_READ;
-	if (fyai_buf_pending(&c->out) || c->io.want_write)
+	if (fyai_buf_queue_len(&c->out) || c->io.want_write)
 		events |= FYAIEV_WRITE;
 	(void)fyai_event_fd_modify(c->src, events ? events : FYAIEV_EOF);
 }
@@ -405,12 +405,12 @@ int fyai_httpd_conn_write(struct fyai_httpd_conn *c, const void *data, size_t n)
 	if (c->state >= HTTPD_CONN_CLOSING)
 		return -1;
 	/* A client that cannot be served is cut. */
-	if (fyai_buf_pending(&c->out) + n > c->h->opts.max_output) {
+	if (fyai_buf_queue_len(&c->out) + n > c->h->opts.max_output) {
 		httpd_log(c->h, "%s %s: the client holds too much output",
 			  c->io.ssl ? "https" : "http", c->peer);
 		goto err_kill;
 	}
-	rc = fyai_buf_append_data(&c->out, data, n);
+	rc = fyai_buf_queue_append(&c->out, data, n);
 	fyai_diag_check(diag, !rc, err_kill, "cannot queue %zu bytes for a client", n);
 	rc = fyai_netio_flush(&c->io, &c->out);
 	if (rc)
@@ -431,7 +431,7 @@ void fyai_httpd_conn_done(struct fyai_httpd_conn *c, bool close)
 		return;
 	if (close || !c->keep) {
 		c->state = HTTPD_CONN_CLOSING;
-		if (!fyai_buf_pending(&c->out))
+		if (!fyai_buf_queue_len(&c->out))
 			goto err_kill;
 		httpd_interest(c);
 		return;
@@ -478,8 +478,8 @@ void fyai_httpd_respond(struct fyai_httpd_conn *c, int status, const char *why,
 		httpd_log(c->h, "%s %s: refused: %d %s",
 			  c->io.ssl ? "https" : "http", c->peer, status, why);
 	/* A client that cannot be told is cut. */
-	if (n >= sizeof(head) || fyai_buf_append_data(&c->out, head, n) ||
-	    (body_len && fyai_buf_append_data(&c->out, body, body_len))) {
+	if (n >= sizeof(head) || fyai_buf_queue_append(&c->out, head, n) ||
+	    (body_len && fyai_buf_queue_append(&c->out, body, body_len))) {
 		fyai_httpd_kill(c);
 		return;
 	}
@@ -528,7 +528,7 @@ int fyai_httpd_ws_accept(struct fyai_httpd_conn *c, const struct fyai_http_reque
 	if (c->state >= HTTPD_CONN_CLOSING)
 		return -1;
 	n = fyai_ws_server_response(req->ws_key, answer, sizeof(answer));
-	if (n < 0 || fyai_buf_append_data(&c->out, answer, (size_t)n)) {
+	if (n < 0 || fyai_buf_queue_append(&c->out, answer, (size_t)n)) {
 		fyai_httpd_kill(c);
 		return -1;
 	}
@@ -546,11 +546,11 @@ int fyai_httpd_ws_send(struct fyai_httpd_conn *c, int opcode, const void *data, 
 	size_t h;
 	char *at;
 
-	if (fyai_buf_pending(&c->out) + n > c->h->opts.max_output)
+	if (fyai_buf_queue_len(&c->out) + n > c->h->opts.max_output)
 		return -1;
 	/* A frame of a server has no mask. */
 	h = fyai_ws_header(hdr, opcode, true, n, NULL);
-	at = fyai_buf_extend(&c->out, h + n);
+	at = fyai_buf_queue_extend(&c->out, h + n);
 	if (!at)
 		return -1;
 	memcpy(at, hdr, h);
@@ -577,7 +577,7 @@ void fyai_httpd_ws_close(struct fyai_httpd_conn *c, unsigned int code)
 
 size_t fyai_httpd_ws_pending(const struct fyai_httpd_conn *c)
 {
-	return fyai_buf_pending(&c->out);
+	return fyai_buf_queue_len(&c->out);
 }
 
 /* One message of the client. */
@@ -838,7 +838,7 @@ static enum fyai_event_action httpd_conn_cb(const struct fyai_event *ev)
 		fyai_httpd_kill(c);
 		return FYAIEA_CONTINUE;
 	}
-	if (c->state == HTTPD_CONN_CLOSING && !fyai_buf_pending(&c->out)) {
+	if (c->state == HTTPD_CONN_CLOSING && !fyai_buf_queue_len(&c->out)) {
 		fyai_httpd_kill(c);
 		return FYAIEA_CONTINUE;
 	}
@@ -996,7 +996,7 @@ void fyai_httpd_close(struct fyai_httpd *h)
 		return;
 	/* An answer queued by fyai_httpd_respond() is sent before the end. */
 	for (c = h->conns; c; c = c->next)
-		if (c->state == HTTPD_CONN_CLOSING && fyai_buf_pending(&c->out))
+		if (c->state == HTTPD_CONN_CLOSING && fyai_buf_queue_len(&c->out))
 			(void)fyai_netio_flush(&c->io, &c->out);
 	fyai_httpd_stop(h, NULL);
 	fyai_event_defer_cancel(h->loop, httpd_reap_cb, h);

@@ -167,19 +167,23 @@ bool fyai_netio_buffered(const struct fyai_netio *io)
 	return io->ssl && SSL_pending(io->ssl) > 0;
 }
 
-int fyai_netio_flush(struct fyai_netio *io, struct fyai_buf *b)
+int fyai_netio_flush(struct fyai_netio *io, struct fyai_buf_queue *q)
 {
+	const void *data;
+	size_t len;
 	ssize_t n;
 
-	while (fyai_buf_pending(b)) {
-		n = fyai_netio_send(io, b->data + b->off, fyai_buf_pending(b));
+	/* One part at a time: TLS has no form of writev(). */
+	while (fyai_buf_queue_len(q)) {
+		data = fyai_buf_queue_peek(q, &len);
+		n = fyai_netio_send(io, data, len);
 		if (n < 0 && errno == EINTR)
 			continue;
 		if (n < 0)
 			return errno == EAGAIN || errno == EWOULDBLOCK ? 0 : -1;
 		if (!n)
 			return -1;
-		fyai_buf_consume(b, (size_t)n);
+		fyai_buf_queue_consume(q, (size_t)n);
 	}
 	return 0;
 }
