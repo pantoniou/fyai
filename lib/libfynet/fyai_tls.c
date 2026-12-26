@@ -362,6 +362,12 @@ SSL *fyai_tls_client_new(struct fyai_diag *diag, const char *host, const char *p
 			 tls_error(text, sizeof(text)));
 	SSL_CTX_set_min_proto_version(tls, TLS1_2_VERSION);
 	SSL_CTX_set_options(tls, SSL_OP_NO_COMPRESSION);
+	/*
+	 * A write that did not end is tried again from the output buffer, which
+	 * can move in between.
+	 */
+	SSL_CTX_set_mode(tls, SSL_MODE_ENABLE_PARTIAL_WRITE |
+			 SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER);
 	if (pin) {
 		/* The pin is the whole check, as the key of a host in ssh. */
 		SSL_CTX_set_verify(tls, SSL_VERIFY_NONE, NULL);
