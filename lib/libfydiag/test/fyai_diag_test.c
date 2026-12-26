@@ -492,8 +492,8 @@ static void test_bare(struct diag_test *t, struct fyai_diag *diag)
 {
 	char *out;
 
-	fyai_diag_set_bare(true);
-	(void)fyai_diag_take_drained_max();
+	fyai_diag_set_bare(diag, true);
+	(void)fyai_diag_take_drained_max(diag);
 	fyai_diag_type(diag, FYAIET_NOTICE, "native web search is disabled");
 	fyai_diag_type(diag, FYAIET_WARNING, "could not persist to config");
 	out = drain_to_string(diag);
@@ -501,8 +501,8 @@ static void test_bare(struct diag_test *t, struct fyai_diag *diag)
 		   "note: native web search is disabled\n"
 		   "warning: could not persist to config\n");
 	free(out);
-	fyai_diag_set_bare(false);
-	expect_eq(t, "highest severity", fyai_diag_take_drained_max(),
+	fyai_diag_set_bare(diag, false);
+	expect_eq(t, "highest severity", fyai_diag_take_drained_max(diag),
 		  FYAIET_WARNING);
 
 	fyai_diag_type(diag, FYAIET_NOTICE, "again");

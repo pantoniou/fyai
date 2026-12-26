@@ -379,9 +379,9 @@ int branch_ui_unknown_state(void)
 			    "waiting for input"));
 	FYAI_TCHECK(fyai_diag_pending(cfg.diag));
 	unknown_state_text[0] = '\0';
-	fyai_diag_drain_tap(unknown_state_tap, NULL);
+	fyai_diag_drain_tap(cfg.diag, unknown_state_tap, NULL);
 	fyai_diag_drain(cfg.diag);
-	fyai_diag_drain_tap(NULL, NULL);
+	fyai_diag_drain_tap(cfg.diag, NULL, NULL);
 	FYAI_TCHECK(strstr(unknown_state_text, "runing") &&
 		    strstr(unknown_state_text, "main/agent:one"));
 	params = fy_gb_mapping(gb, "execution", execution,
