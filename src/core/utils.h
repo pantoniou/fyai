@@ -72,6 +72,7 @@ bool generic_ptr_in_dead_stack(fy_generic v, const void *live_floor);
 	(((void)(_v)), false)
 #endif
 
+#include "fyai_file.h"
 #include "fyai_json.h"
 #include "fyai_httputil.h"
 #include "fyai_proc.h"
@@ -80,8 +81,6 @@ bool generic_ptr_in_dead_stack(fy_generic v, const void *live_floor);
 struct fyai_ctx;
 
 /* utility methods */
-
-bool data_is_binary(const char *data, size_t len);
 
 /* True when JSON can carry @data unchanged as UTF-8 text. */
 bool data_is_wire_text(const char *data, size_t len);
@@ -128,7 +127,6 @@ fy_generic fyai_bytes_to_generic(struct fy_generic_builder *gb,
 /* Take the bytes back out. The caller frees the result. */
 char *fyai_bytes_from_generic(fy_generic value, size_t *lenp);
 char *join_args(int argc, char **argv);
-char *read_text_file(const char *path);
 /* The longest size label: "-9223372036854775808 B" and its NUL. */
 #define FYAI_SIZE_LABEL_MAX	24
 /* "29 B", "96 KiB", "4.0 MiB": a size a person reads, in @buf. */
@@ -137,28 +135,6 @@ void fyai_size_label(char *buf, size_t sz, long long bytes);
 const char *text_next_line(const char *p);
 /* Count lines in @text, including a final line without a trailing newline. */
 long long text_lines(const char *text);
-/* Read at most @max_bytes bytes. Set @fullp to the complete file size. */
-char *read_text_file_limited(const char *path, size_t max_bytes,
-			     size_t *fullp);
-
-/* Details about a windowed read. */
-struct read_text_info {
-	size_t full_bytes;	/* complete file size */
-	long long total_lines;	/* complete line count */
-	long long first_line;	/* 1-based first line returned, 0 if none */
-	long long last_line;	/* 1-based last line returned, 0 if none */
-	size_t first_byte;	/* zero-based first byte returned */
-	size_t next_byte;	/* zero-based byte after returned data */
-	bool byte_capped;	/* the byte limit stopped the read */
-	bool binary;		/* the report replaces the content */
-};
-
-/* Read a byte-bounded line window. A nonnegative @offset_bytes overrides
- * @offset. Zero values for @limit and @max_bytes remove those limits. */
-char *read_text_file_window(const char *path, long long offset,
-			    long long offset_bytes, long long limit,
-			    size_t max_bytes,
-			    struct read_text_info *info);
 /*
  * Read up to @max bytes of @path from zero-based @offset. Return them in a
  * malloc'd buffer, with *@lenp the bytes read and *@fullp the file size, or

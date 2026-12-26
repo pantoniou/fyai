@@ -70,6 +70,7 @@ set(FYAI_SRC_DIRS
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfybuf
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfycmd
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfydiag
+    ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfydiff
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfyev
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfynet
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfyrpc
@@ -634,7 +635,7 @@ set(FYAI_SOURCES
     src/store/fyai_branch.c
     src/store/fyai_query.c
     src/store/fyai_merge.c
-    src/core/fyai_diff.c
+    lib/libfydiff/fyai_diff.c
     lib/libfydiag/fyai_diag.c
     lib/libfyutil/fyai_path.c
     src/core/fyai_log.c
@@ -663,7 +664,7 @@ set(FYAI_SOURCES
     lib/libfyauth/fyai_mcp_oauth_urls.c
     src/mcp/fyai_mcp_import.c
     lib/libfyrpc/fyai_jsonrpc.c
-    src/tools/fyai_patch.c
+    lib/libfydiff/fyai_patch.c
     src/core/fyai_prof.c
     src/provider/fyai_grammar.c
     src/provider/fyai_grammar_chat.c
@@ -728,6 +729,7 @@ set(FYAI_SOURCES
     lib/libfyutil/fyai_json.c
     lib/libfyutil/fyai_base64.c
     lib/libfyutil/fyai_mem.c
+    lib/libfyutil/fyai_file.c
     lib/libfyutil/fyai_random.c
     src/core/utils.c
     src/core/fyai_app.c

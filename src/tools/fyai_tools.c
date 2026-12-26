@@ -2074,8 +2074,8 @@ static fy_generic tool_apply_patch(struct fyai_ctx *ctx, fy_generic args,
 
 	/* Resolve the patch before it changes the pre-image. */
 	free(ctx->jobs->patch_display);
-	ctx->jobs->patch_display = fyai_patch_to_unified_ctx(ctx, content);
-	result = fyai_apply_patch_text_ctx(ctx, content);
+	ctx->jobs->patch_display = fyai_patch_to_unified_diag(fyai_ctx_diag(ctx), content);
+	result = fyai_apply_patch_text_diag(fyai_ctx_diag(ctx), content);
 	*okp = result && strncmp(result, "tool error:", 11);
 	return fyai_tool_take_text(ctx, result);
 }
