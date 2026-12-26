@@ -9,7 +9,7 @@
 
 group util	buf
 group buf
-group diag	util
+group diag
 group ev	diag util
 group schema	util buf
 group net	ev diag util buf

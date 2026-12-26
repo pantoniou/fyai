@@ -14,18 +14,15 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 #include <time.h>
 #include <unistd.h>
 #include <fcntl.h>
 #include <errno.h>
-#include <sys/stat.h>
 
 #include <libfyaml.h>
 #include <libfyaml/libfyaml-allocator.h>
 
 #include "libfydiag.h"
-#include "fyai_path.h"
 
 /*
  * A diagnostic sink. Owns its builder outright: nothing else builds into @gb,
@@ -94,116 +91,62 @@ static const char *const diag_module_names[FYAIEM_COUNT] = {
 };
 
 /* Per-process state for the append-only, unbuffered trace log. */
-#define FYAI_TRACE_UNSET (-2)
-static int trace_fd = FYAI_TRACE_UNSET;
+static int trace_fd = -1;
 static char *trace_file;
 static enum fyai_error_type trace_level = FYAIET_DEBUG;
 static char trace_tag[128];
 static fyai_diag_tap_fn trace_tap;
 static void *trace_tap_user;
 
-static bool trace_off_value(const char *v)
+/* Open the file of the trace, and fail without raising a diagnostic. */
+static int trace_open_file(void)
 {
-	return !*v || !strcmp(v, "0") || !strcasecmp(v, "off") ||
-	       !strcasecmp(v, "no") || !strcasecmp(v, "false");
-}
-
-static bool trace_on_value(const char *v)
-{
-	return !strcmp(v, "1") || !strcasecmp(v, "on") ||
-	       !strcasecmp(v, "yes") || !strcasecmp(v, "true");
-}
-
-/* The lowest severity recorded, by name; an unknown name records everything. */
-static void trace_level_setup(void)
-{
-	const char *v = getenv("FYAI_TRACE_LEVEL");
-	unsigned int i;
-
-	if (!v || !*v)
-		return;
-	for (i = 0; i < FYAIET_COUNT; i++) {
-		if (diag_type_names[i] && !strcasecmp(v, diag_type_names[i])) {
-			trace_level = (enum fyai_error_type)i;
-			return;
-		}
-	}
-	if (!strcasecmp(v, "error"))
-		trace_level = FYAIET_ERROR;
-}
-
-/* Resolve the trace path, or NULL when tracing is off. The caller frees it. */
-static char *trace_path_setup(void)
-{
-	const char *v = getenv("FYAI_TRACE");
-	const char *home;
-	char *dir, *path;
 	int rc;
 
-	if (!v || trace_off_value(v))
-		return NULL;
-	if (!trace_on_value(v))
-		return strdup(v);
-
-	home = getenv("HOME");
-	if (!home || !*home)
-		return NULL;
-	rc = asprintf(&dir, "%s/.fyai", home);
-	if (rc < 0)
-		return NULL;
-	rc = fyai_mkdir_p(dir);
-	free(dir);
-	if (rc)
-		return NULL;
-	if (asprintf(&path, "%s/.fyai/trace.log", home) < 0)
-		return NULL;
-	return path;
-}
-
-/* Open the trace on demand and fail without raising a diagnostic. */
-static int trace_open(void)
-{
-	char *path;
-	int rc;
-
-	if (trace_fd != FYAI_TRACE_UNSET)
-		return trace_fd;
-
-	trace_fd = -1;			/* tried; do not try again */
-	path = trace_path_setup();
-	if (!path)
+	if (!trace_file)
 		return -1;
-	trace_level_setup();
-	trace_fd = open(path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
-	if (trace_fd < 0) {
-		free(path);
-		trace_fd = -1;
+	trace_fd = open(trace_file, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC,
+			0600);
+	if (trace_fd < 0)
 		return -1;
-	}
 	/* Keep the trace clear of the tool-child control descriptors. */
 	rc = fcntl(trace_fd, F_DUPFD_CLOEXEC, 10);
 	if (rc >= 0) {
 		close(trace_fd);
 		trace_fd = rc;
 	}
-	trace_file = path;
 	fyai_diag_tracef("start", "pid %ld, parent %ld",
 			 (long)getpid(), (long)getppid());
-	return trace_fd;
+	return 0;
+}
+
+int fyai_diag_trace_open(const struct fyai_diag_trace_cfg *cfg)
+{
+	if (trace_fd >= 0)
+		close(trace_fd);
+	trace_fd = -1;
+	free(trace_file);
+	trace_file = NULL;
+	trace_level = FYAIET_DEBUG;
+	if (!cfg || !cfg->path)
+		return 0;
+	trace_level = cfg->level;
+	if (cfg->tag)
+		fyai_diag_trace_tag(cfg->tag);
+	trace_file = strdup(cfg->path);
+	return trace_open_file();
 }
 
 void fyai_diag_trace_reopen(void)
 {
 	/* The inherited descriptor was closed and its number may be reused. */
-	trace_fd = FYAI_TRACE_UNSET;
-	free(trace_file);
-	trace_file = NULL;
-	(void)trace_open();
+	trace_fd = -1;
+	(void)trace_open_file();
 }
 
 const char *fyai_diag_trace_path(void)
 {
-	return trace_open() >= 0 ? trace_file : NULL;
+	return trace_fd >= 0 ? trace_file : NULL;
 }
 
 void fyai_diag_trace_tag(const char *tag)
@@ -270,7 +213,7 @@ void fyai_diag_tracef(const char *kind, const char *fmt, ...)
 	char *head;
 
 	/* The tap sees the event even when no file takes it. */
-	if (!fmt || (trace_open() < 0 && !trace_tap))
+	if (!fmt || (trace_fd < 0 && !trace_tap))
 		return;
 	va_start(ap, fmt);
 	body = fy_vsprintfa(fmt, ap);
@@ -294,7 +237,7 @@ static void trace_diag(enum fyai_error_type type, enum fyai_error_module module,
 	if (trace_tap && type >= FYAIET_WARNING)
 		trace_tap(diag_type_names[type] ? diag_type_names[type] : "error",
 			  msg, trace_tap_user);
-	if (trace_open() < 0 || type < trace_level)
+	if (trace_fd < 0 || type < trace_level)
 		return;
 	modname = (unsigned int)module < FYAIEM_COUNT ?
 			diag_module_names[module] : NULL;
@@ -427,9 +370,6 @@ struct fyai_diag *fyai_diag_create(void)
 
 	/* Not the all-zero word: an empty sequence is a tagged value. */
 	fy_atomic_store(&diag->list, fy_seq_empty_value);
-	/* Open the trace here, so a process appears in it from its first
-	 * moment rather than from its first complaint. */
-	(void)trace_open();
 	diag->fp = stderr;
 	diag->collect = true;
 	diag->source = false;

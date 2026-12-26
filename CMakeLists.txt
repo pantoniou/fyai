@@ -531,7 +531,7 @@ endif()
 # loop with no backend behind it.
 # The event layer reports through the diagnostic layer, so any target that
 # links it needs fyai_diag.c as well.
-set(FYAI_DIAG_SOURCES lib/libfydiag/fyai_diag.c lib/libfyutil/fyai_path.c)
+set(FYAI_DIAG_SOURCES lib/libfydiag/fyai_diag.c)
 set(FYAI_EVENT_SOURCES lib/libfyev/fyai_event.c lib/libfyev/fyai_event_dump.c
     lib/libfyev/fyai_proc.c
     lib/libfyev/fyai_interrupt.c

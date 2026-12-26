@@ -188,6 +188,22 @@ void fyai_diag_record(struct fyai_diag *diag, const char *channel,
  */
 bool fyai_diag_parse_text(fy_generic v, char *buf, size_t size);
 
+/*
+ * The trace file of the process. There is one, and the caller configures it:
+ * the library reads no variable and makes no directory.
+ */
+struct fyai_diag_trace_cfg {
+	const char *path;		/* its directory must exist */
+	enum fyai_error_type level;	/* the lowest severity recorded */
+	const char *tag;		/* NULL: keep the present label */
+};
+
+/*
+ * Open the trace, in place of one that is open. NULL, or a NULL path, turns
+ * tracing off. -1 when the file does not open; nothing is reported.
+ */
+int fyai_diag_trace_open(const struct fyai_diag_trace_cfg *cfg);
+
 /* Set the process label used in later trace records. */
 void fyai_diag_trace_tag(const char *tag);
 

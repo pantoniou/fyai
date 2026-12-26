@@ -27,6 +27,7 @@
 #include <stdlib.h>
 #include <stdbool.h>
 #include <string.h>
+#include <strings.h>
 #include <getopt.h>
 #include <errno.h>
 #include <unistd.h>
@@ -40,8 +41,63 @@
 #include "fyai_crash.h"
 #include "fyai_terminal.h"
 #include "fyai_prof.h"
+#include "fyai_path.h"
 #include "fyai_app.h"
 #include "fyai_resume_report.h"
+
+/* The lowest severity of the trace, by name; another name records everything. */
+static enum fyai_error_type main_trace_level(void)
+{
+	static const char *const names[FYAIET_COUNT] = {
+		[FYAIET_DEBUG]		= "debug",
+		[FYAIET_INFO]		= "info",
+		[FYAIET_NOTICE]		= "note",
+		[FYAIET_WARNING]	= "warning",
+		[FYAIET_ERROR]		= "error",
+	};
+	const char *v = getenv("FYAI_TRACE_LEVEL");
+	unsigned int i;
+
+	for (i = 0; v && i < FYAIET_COUNT; i++)
+		if (!strcasecmp(v, names[i]))
+			return (enum fyai_error_type)i;
+	return FYAIET_DEBUG;
+}
+
+/*
+ * Open the trace that FYAI_TRACE names: a path, or a true value for
+ * ~/.fyai/trace.log. A trace that does not open is left off.
+ */
+static void main_trace_open(void)
+{
+	struct fyai_diag_trace_cfg cfg = { 0 };
+	const char *v = getenv("FYAI_TRACE");
+	const char *home;
+	char *dir = NULL, *path = NULL;
+
+	if (!v || !*v || !strcmp(v, "0") || !strcasecmp(v, "off") ||
+	    !strcasecmp(v, "no") || !strcasecmp(v, "false"))
+		return;
+	cfg.path = v;
+	if (!strcmp(v, "1") || !strcasecmp(v, "on") ||
+	    !strcasecmp(v, "yes") || !strcasecmp(v, "true")) {
+		home = getenv("HOME");
+		if (!home || !*home)
+			return;
+		if (asprintf(&dir, "%s/.fyai", home) < 0)
+			return;
+		if (fyai_mkdir_p(dir) ||
+		    asprintf(&path, "%s/trace.log", dir) < 0) {
+			free(dir);
+			return;
+		}
+		cfg.path = path;
+	}
+	cfg.level = main_trace_level();
+	(void)fyai_diag_trace_open(&cfg);
+	free(path);
+	free(dir);
+}
 
 /*
  * libcurl initialises itself, and OpenSSL with it, when the first handle is
@@ -63,6 +119,11 @@ int main(int argc, char **argv)
 
 	/* 256MB of stack */
 	raise_stack(256LU << 20, argv);
+	/*
+	 * Before anything can raise, so that the trace loses no record. It is
+	 * after raise_stack(), which can run the program again.
+	 */
+	main_trace_open();
 	fyai_reserve_arena_ranges();
 
 	/*
