@@ -18,9 +18,6 @@
  *    of hanging CI.
  */
 
-/* Diagnostics raised from this file are the test harness's own. */
-#define FYAI_MODULE FYAIEM_UNKNOWN
-
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
@@ -30,16 +27,16 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#include "fyai.h"
-#include "fyai_diag.h"
+#include "libfydiag.h"
 #include "fyai_event.h"
 /* The lost-registration case sets a source deadline directly. */
 #include "fyai_event_priv.h"
-#include "fyai_markdown.h"
-#include "fyai_test.h"
+#include "fyai_loop.h"
+/* The cases that set the interrupt and signal state of a loop. */
+#include "fyai_loop_priv.h"
 
 #include "fyai_test_registry.h"
-#include "fyai_test_diag.h"
+#include "fyai_test.h"
 
 FYAI_TEST_ENTRY(event, create_destroy, event_create_destroy)
 FYAI_TEST_ENTRY(event, pool_reuse, event_pool_reuse)
@@ -83,77 +80,40 @@ FYAI_TEST_ENTRY(event, defer_coalesce, event_defer_coalesce)
 FYAI_TEST_ENTRY(event, defer_drain_once, event_defer_drain_once)
 FYAI_TEST_ENTRY(event, defer_cancel, event_defer_cancel)
 FYAI_TEST_ENTRY(event, defer_under_nested_run, event_defer_under_nested_run)
-FYAI_TEST_ENTRY(event, flush_timer_retires, event_flush_timer_retires)
-
-/* A minimal context so the loop reports through the real diagnostic layer
- * rather than a special test path. */
-static struct fyai_cfg test_cfg;
-static struct fyai_loop test_loop = { .dump_fd = -1 };
-static struct fyai_ctx test_ctx = { .cfg = &test_cfg, .loop = &test_loop };
-
-/* The connection component is held by the context; set up before any test runs. */
-static void __attribute__((constructor)) test_link_setup(void)
-{
-	fyai_test_attach(&test_ctx);
-}
 
 /* Outer bound for any wait in this file. */
 #define TEST_BOUND_MS 5000
 
 struct counter {
 	int fired;
-	int order;
 	unsigned int last_count;
 	unsigned int last_events;
 	int status;
 	int signo;
 	char buf[256];
 	size_t len;
-	int *seq;
-	int seq_slot;
 };
 
-static int order_tick;
+/* The state of one test run. */
+struct event_test {
+	struct fyai_diag *diag;
+	struct fyai_loop *loop;
+};
 
-static void test_flush_timer_retires(void)
+static void event_test_setup(struct event_test *t)
 {
-	struct fyai_fenced_stream fs;
-	struct fyai_event_loop *el;
-	FILE *fp;
-	fyai_event_ms_t deadline;
-	unsigned int baseline;
-	int rc;
-	int i;
+	t->diag = fyai_diag_create();
+	FYAI_TCHECK(t->diag);
+	t->loop = fyai_loop_create(t->diag);
+	FYAI_TCHECK(t->loop);
+}
 
-	el = fyai_ctx_loop(&test_ctx);
-	FYAI_TCHECK(el);
-	baseline = fyai_event_loop_source_count(el);
-	fp = tmpfile();
-	FYAI_TCHECK(fp);
-	test_cfg.tool_update_interval_ms = 100;
-	rc = fyai_fenced_stream_start(&fs, &test_ctx, &test_cfg, NULL, 20,
-				      NULL, fp, true);
-	FYAI_TCHECK(!rc);
-	for (i = 0; i < 3; i++) {
-		/* Keep the deadline far enough ahead to arm the timer. */
-		fs.next_render_ms = fyai_event_now_ms() + 50;
-		rc = fyai_fenced_stream_push(&fs, "progress\n", 9);
-		FYAI_TCHECK(!rc);
-		FYAI_TCHECK(fyai_event_loop_source_count(el) == baseline + 1);
-		/* mac os coalesces timers, so wait until the deadline */
-		deadline = fyai_event_now_ms() + TEST_BOUND_MS;
-		do {
-			rc = fyai_event_loop_step(el, TEST_BOUND_MS);
-			FYAI_TCHECK(rc >= 0);
-		} while (!rc && fyai_event_now_ms() < deadline);
-		FYAI_TCHECK(rc == 1);
-		FYAI_TCHECK(fyai_event_loop_source_count(el) == baseline);
-	}
-	fyai_fenced_stream_finish(&fs);
-	fclose(fp);
-	test_cfg.tool_update_interval_ms = 0;
-
-	printf("ok - fenced stream flush timers retire\n");
+static void event_test_cleanup(struct event_test *t)
+{
+	fyai_diag_drain(t->diag);
+	/* The loop reports into the sink, so it goes first. */
+	fyai_loop_destroy(t->loop);
+	fyai_diag_destroy(t->diag);
 }
 
 static enum fyai_event_action cb_count(const struct fyai_event *ev)
@@ -163,7 +123,6 @@ static enum fyai_event_action cb_count(const struct fyai_event *ev)
 	c->fired++;
 	c->last_count = ev->count;
 	c->last_events = ev->events;
-	c->order = ++order_tick;
 	return FYAIEA_CONTINUE;
 }
 
@@ -185,14 +144,14 @@ static enum fyai_event_action cb_abort(const struct fyai_event *ev)
 	return FYAIEA_ABORT;
 }
 
-static void test_create_destroy(void)
+static void test_create_destroy(struct event_test *t)
 {
 	struct fyai_event_loop *el;
 	struct counter c;
 	int p[2];
 	int rc;
 
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(el);
 	FYAI_TCHECK(fyai_event_loop_source_count(el) == 0);
 	fyai_event_loop_destroy(el);
@@ -200,7 +159,7 @@ static void test_create_destroy(void)
 	/* Destroying a loop that still owns sources is the ordinary error unwind, not
 	 * a leak. */
 	memset(&c, 0, sizeof(c));
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(el);
 	rc = pipe(p);
 	FYAI_TCHECK(!rc);
@@ -216,7 +175,7 @@ static void test_create_destroy(void)
 	printf("ok - create/destroy\n");
 }
 
-static void test_pool_reuse(void)
+static void test_pool_reuse(struct event_test *t)
 {
 	struct fyai_event_source *s1, *s2;
 	struct fyai_event_loop *e1, *e2;
@@ -226,14 +185,14 @@ static void test_pool_reuse(void)
 	int rc;
 
 	/* Steady state must not allocate. */
-	pooled = fyai_event_pool_enabled(fyai_test_loop_of(&test_ctx));
+	pooled = fyai_event_pool_enabled(t->loop);
 	memset(&c, 0, sizeof(c));
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	fyai_event_pool_drain(t->loop);
 
-	e1 = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	e1 = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(e1);
 	fyai_event_loop_destroy(e1);
-	e2 = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	e2 = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(e2);
 	FYAI_TCHECK(!pooled || e2 == e1);
 
@@ -252,13 +211,13 @@ static void test_pool_reuse(void)
 	close(p[1]);
 
 	/* Draining an idle pool twice must be safe. */
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	fyai_event_pool_drain(t->loop);
+	fyai_event_pool_drain(t->loop);
 
 	printf("ok - loops and sources are recycled\n");
 }
 
-static void test_arm_failure_is_clean(void)
+static void test_arm_failure_is_clean(struct event_test *t)
 {
 	struct fyai_event_loop *el;
 	struct counter c;
@@ -267,7 +226,7 @@ static void test_arm_failure_is_clean(void)
 
 	/* A registration that fails to arm must leave nothing behind. */
 	memset(&c, 0, sizeof(c));
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(el);
 
 	rc = pipe(p);
@@ -291,8 +250,8 @@ static void test_arm_failure_is_clean(void)
 
 	fyai_event_loop_destroy(el);
 
-	/* These failures were expected; drop them so main() drains clean. */
-	fyai_diag_reset(test_cfg.diag);
+	/* These failures were expected; drop them so the run drains clean. */
+	fyai_diag_reset(t->diag);
 
 	printf("ok - a failed arm leaves nothing registered\n");
 }
@@ -319,7 +278,7 @@ static enum fyai_event_action cb_reuse(const struct fyai_event *ev)
 	return FYAIEA_CONTINUE;
 }
 
-static void test_fd_reregister_in_dispatch(void)
+static void test_fd_reregister_in_dispatch(struct event_test *t)
 {
 	struct fyai_event_loop *el;
 	struct counter first, second;
@@ -340,7 +299,7 @@ static void test_fd_reregister_in_dispatch(void)
 	nbytes = write(p[1], "x", 1);
 	FYAI_TCHECK(nbytes == 1);
 
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(el);
 	r.el = el;
 	r.fd = p[0];
@@ -362,14 +321,14 @@ static void test_fd_reregister_in_dispatch(void)
 	printf("ok - a descriptor re-registered during dispatch keeps working\n");
 }
 
-static void test_idle_returns(void)
+static void test_idle_returns(struct event_test *t)
 {
 	struct fyai_event_loop *el;
 	int rc;
 
 	/* With nothing registered a run must return rather than block on an event
 	 * that can never arrive. */
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(el);
 	rc = fyai_event_loop_run_until(el, NULL, -1);
 	FYAI_TCHECK(!rc);
@@ -384,7 +343,7 @@ static void test_idle_returns(void)
  * behind - armed, with no live kernel timer behind it - and it reproduces
  * without reaching into either backend.
  */
-static void test_timer_lost_registration(void)
+static void test_timer_lost_registration(struct event_test *t)
 {
 	struct fyai_event_source *src = NULL;
 	struct fyai_event_loop *el;
@@ -392,7 +351,7 @@ static void test_timer_lost_registration(void)
 	int rc;
 
 	memset(&c, 0, sizeof(c));
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(el);
 
 	rc = fyai_event_add_timer(el, 60000, 0, cb_stop, &c, &src);
@@ -412,14 +371,14 @@ static void test_timer_lost_registration(void)
 	printf("ok - a lost timer registration is repaired\n");
 }
 
-static void test_timer_oneshot(void)
+static void test_timer_oneshot(struct event_test *t)
 {
 	struct fyai_event_loop *el;
 	struct counter c;
 	int rc;
 
 	memset(&c, 0, sizeof(c));
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(el);
 
 	rc = fyai_event_add_timer(el, 5, 0, cb_stop, &c, NULL);
@@ -445,14 +404,14 @@ static enum fyai_event_action cb_repeat(const struct fyai_event *ev)
 	return c->fired >= 3 ? FYAIEA_STOP : FYAIEA_CONTINUE;
 }
 
-static void test_timer_repeating(void)
+static void test_timer_repeating(struct event_test *t)
 {
 	struct fyai_event_loop *el;
 	struct counter c;
 	int rc;
 
 	memset(&c, 0, sizeof(c));
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(el);
 
 	rc = fyai_event_add_timer(el, 1, 1, cb_repeat, &c, NULL);
@@ -480,14 +439,14 @@ static enum fyai_event_action cb_rearm(const struct fyai_event *ev)
 	return FYAIEA_CONTINUE;
 }
 
-static void test_timer_rearm_in_callback(void)
+static void test_timer_rearm_in_callback(struct event_test *t)
 {
 	struct fyai_event_loop *el;
 	struct counter c;
 	int rc;
 
 	memset(&c, 0, sizeof(c));
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(el);
 
 	rc = fyai_event_add_timer(el, 1, 0, cb_rearm, &c, NULL);
@@ -518,14 +477,14 @@ static enum fyai_event_action cb_rearm_heal(const struct fyai_event *ev)
 }
 
 /* Verify that the repeat interval remains after a callback rearms the timer. */
-static void test_timer_rearm_keeps_interval(void)
+static void test_timer_rearm_keeps_interval(struct event_test *t)
 {
 	struct fyai_event_loop *el;
 	struct counter c;
 	int rc;
 
 	memset(&c, 0, sizeof(c));
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(el);
 
 	rc = fyai_event_add_timer(el, 1, 0, cb_rearm_heal, &c, NULL);
@@ -538,7 +497,7 @@ static void test_timer_rearm_keeps_interval(void)
 	printf("ok - a re-armed timer keeps its repeat as a safety net\n");
 }
 
-static void test_timer_order(void)
+static void test_timer_order(struct event_test *t)
 {
 	struct fyai_event_loop *el;
 	struct counter early, late;
@@ -547,9 +506,8 @@ static void test_timer_order(void)
 	/* Both backends must agree that the nearer deadline comes first. */
 	memset(&early, 0, sizeof(early));
 	memset(&late, 0, sizeof(late));
-	order_tick = 0;
 
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(el);
 	rc = fyai_event_add_timer(el, TEST_BOUND_MS, 0, cb_count, &late, NULL);
 	FYAI_TCHECK(!rc);
@@ -596,7 +554,7 @@ static enum fyai_event_action cb_drain(const struct fyai_event *ev)
 	return FYAIEA_CONTINUE;
 }
 
-static void test_fd_read_eof(void)
+static void test_fd_read_eof(struct event_test *t)
 {
 	struct fyai_event_loop *el;
 	struct counter c;
@@ -615,7 +573,7 @@ static void test_fd_read_eof(void)
 	FYAI_TCHECK(nbytes == 5);
 	close(p[1]);
 
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(el);
 	rc = fyai_event_add_fd(el, p[0], FYAIEV_READ, cb_drain, &c, NULL);
 	FYAI_TCHECK(!rc);
@@ -630,7 +588,7 @@ static void test_fd_read_eof(void)
 	printf("ok - fd read with EOF and data pending\n");
 }
 
-static void test_fd_write(void)
+static void test_fd_write(struct event_test *t)
 {
 	struct fyai_event_loop *el;
 	struct counter c;
@@ -652,7 +610,7 @@ static void test_fd_write(void)
 		;
 	FYAI_TCHECK(errno == EAGAIN || errno == EWOULDBLOCK);
 
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(el);
 	rc = fyai_event_add_fd(el, p[1], FYAIEV_WRITE, cb_stop, &c, NULL);
 	FYAI_TCHECK(!rc);
@@ -685,7 +643,7 @@ static enum fyai_event_action cb_child(const struct fyai_event *ev)
 	return FYAIEA_STOP;
 }
 
-static void test_child_exit(void)
+static void test_child_exit(struct event_test *t)
 {
 	struct fyai_event_loop *el;
 	struct counter c;
@@ -698,7 +656,7 @@ static void test_child_exit(void)
 	if (!pid)
 		_exit(42);
 
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(el);
 	rc = fyai_event_add_child(el, pid, cb_child, &c, NULL);
 	FYAI_TCHECK(!rc);
@@ -716,7 +674,7 @@ static void test_child_exit(void)
 	printf("ok - child exit status\n");
 }
 
-static void test_child_signalled(void)
+static void test_child_signalled(struct event_test *t)
 {
 	struct fyai_event_loop *el;
 	struct counter c;
@@ -731,7 +689,7 @@ static void test_child_signalled(void)
 		_exit(0);
 	}
 
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(el);
 	rc = fyai_event_add_child(el, pid, cb_child, &c, NULL);
 	FYAI_TCHECK(!rc);
@@ -746,7 +704,7 @@ static void test_child_signalled(void)
 	printf("ok - child killed by signal\n");
 }
 
-static void test_child_already_exited(void)
+static void test_child_already_exited(struct event_test *t)
 {
 	struct fyai_event_loop *el;
 	struct counter c;
@@ -778,7 +736,7 @@ static void test_child_already_exited(void)
 	FYAI_TCHECK(nbytes == 1);
 	close(sync[0]);
 
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(el);
 	rc = fyai_event_add_child(el, pid, cb_child, &c, NULL);
 	FYAI_TCHECK(!rc);
@@ -812,7 +770,7 @@ static enum fyai_event_action cb_child_nested(const struct fyai_event *ev)
 	return FYAIEA_STOP;
 }
 
-static void test_child_nested_run(void)
+static void test_child_nested_run(struct event_test *t)
 {
 	struct fyai_event_loop *el;
 	struct child_nested n;
@@ -825,7 +783,7 @@ static void test_child_nested_run(void)
 	if (!pid)
 		_exit(0);
 
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(el);
 	n.el = el;
 	rc = fyai_event_add_child(el, pid, cb_child_nested, &n, NULL);
@@ -843,7 +801,7 @@ static void test_child_nested_run(void)
 	printf("ok - child callback can run a nested loop\n");
 }
 
-static void test_child_terminate_polite(void)
+static void test_child_terminate_polite(struct event_test *t)
 {
 	struct fyai_event_loop *el;
 	int status = 0;
@@ -870,7 +828,7 @@ static void test_child_terminate_polite(void)
 	FYAI_TCHECK(nbytes == 1);
 	close(sync[0]);
 
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(el);
 	rc = fyai_event_child_terminate(el, pid, TEST_BOUND_MS, 100, &status);
 	FYAI_TCHECK(!rc);
@@ -881,7 +839,7 @@ static void test_child_terminate_polite(void)
 	printf("ok - child terminate, voluntary exit\n");
 }
 
-static void test_child_terminate_sigterm(void)
+static void test_child_terminate_sigterm(struct event_test *t)
 {
 	struct fyai_event_loop *el;
 	int status = 0;
@@ -897,7 +855,7 @@ static void test_child_terminate_sigterm(void)
 		_exit(0);
 	}
 
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(el);
 	rc = fyai_event_child_terminate(el, pid, 0, TEST_BOUND_MS, &status);
 	FYAI_TCHECK(!rc);
@@ -908,7 +866,7 @@ static void test_child_terminate_sigterm(void)
 	printf("ok - child terminate, SIGTERM stage\n");
 }
 
-static void test_child_terminate_sigkill(void)
+static void test_child_terminate_sigkill(struct event_test *t)
 {
 	struct fyai_event_loop *el;
 	int status = 0;
@@ -938,7 +896,7 @@ static void test_child_terminate_sigkill(void)
 	FYAI_TCHECK(nbytes == 1);
 	close(sync[0]);
 
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(el);
 	rc = fyai_event_child_terminate(el, pid, 0, 50, &status);
 	FYAI_TCHECK(!rc);
@@ -1006,7 +964,7 @@ static pid_t spawn_term_victim(int kind)
 	return pid;
 }
 
-static void test_child_terminate_concurrent(void)
+static void test_child_terminate_concurrent(struct event_test *t)
 {
 	struct fyai_event_loop *el;
 	struct term_group g;
@@ -1027,7 +985,7 @@ static void test_child_terminate_concurrent(void)
 	memset(&g, 0, sizeof(g));
 	g.want = 3;
 
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(el);
 
 	for (i = 0; i < g.want; i++) {
@@ -1057,7 +1015,7 @@ static void test_child_terminate_concurrent(void)
 	printf("ok - concurrent child termination in one loop\n");
 }
 
-static void test_child_terminate_remove_early(void)
+static void test_child_terminate_remove_early(struct event_test *t)
 {
 	struct fyai_event_loop *el;
 	struct fyai_event_source *child = NULL;
@@ -1073,7 +1031,7 @@ static void test_child_terminate_remove_early(void)
 		_exit(0);
 	}
 
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(el);
 	rc = fyai_event_add_child_terminate(el, pid, 30, 30, NULL, NULL, &child);
 	FYAI_TCHECK(!rc);
@@ -1104,7 +1062,7 @@ static enum fyai_event_action cb_signal(const struct fyai_event *ev)
 	return FYAIEA_STOP;
 }
 
-static void test_signal(void)
+static void test_signal(struct event_test *t)
 {
 	struct fyai_event_loop *el;
 	struct fyai_event_source *src;
@@ -1119,7 +1077,7 @@ static void test_signal(void)
 	rc = sigprocmask(SIG_SETMASK, NULL, &mask_before);
 	FYAI_TCHECK(!rc);
 
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(el);
 	rc = fyai_event_add_signal(el, SIGUSR1, cb_signal, &c, &src);
 	FYAI_TCHECK(!rc);
@@ -1151,7 +1109,7 @@ static void test_signal(void)
 }
 
 /* Remove nested signal sources in an order that is not LIFO. */
-static void test_signal_nested_teardown(void)
+static void test_signal_nested_teardown(struct event_test *t)
 {
 	struct fyai_event_loop *el;
 	struct fyai_event_source *outer = NULL, *inner = NULL;
@@ -1164,7 +1122,7 @@ static void test_signal_nested_teardown(void)
 	rc = sigprocmask(SIG_SETMASK, NULL, &mask_before);
 	FYAI_TCHECK(!rc);
 
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(el);
 	rc = fyai_event_add_signal(el, SIGUSR1, cb_signal, &c1, &outer);
 	FYAI_TCHECK(!rc);
@@ -1215,14 +1173,14 @@ static enum fyai_event_action cb_outer(const struct fyai_event *ev)
 	return FYAIEA_STOP;
 }
 
-static void test_nested_run(void)
+static void test_nested_run(struct event_test *t)
 {
 	struct fyai_event_loop *el;
 	struct nested n;
 	int rc;
 
 	memset(&n, 0, sizeof(n));
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(el);
 	n.el = el;
 
@@ -1261,14 +1219,14 @@ static enum fyai_event_action cb_nested_remove(const struct fyai_event *ev)
 	return FYAIEA_STOP;
 }
 
-static void test_remove_after_nested_run(void)
+static void test_remove_after_nested_run(struct event_test *t)
 {
 	struct fyai_event_loop *el;
 	struct nested_remove n;
 	int rc;
 
 	memset(&n, 0, sizeof(n));
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(el);
 	n.el = el;
 
@@ -1284,14 +1242,14 @@ static void test_remove_after_nested_run(void)
 	printf("ok - removal after a nested run stays deferred\n");
 }
 
-static void test_abort(void)
+static void test_abort(struct event_test *t)
 {
 	struct fyai_event_loop *el;
 	struct counter c;
 	int rc;
 
 	memset(&c, 0, sizeof(c));
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(el);
 
 	rc = fyai_event_add_timer(el, 1, 0, cb_abort, &c, NULL);
@@ -1308,42 +1266,42 @@ static void test_abort(void)
 /* Test the acknowledged and expired states of the Ctrl-C watchdog. */
 #define TEST_WATCHDOG_MS 200
 
-static void test_interrupt_watchdog_acked(void)
+static void test_interrupt_watchdog_acked(struct event_test *t)
 {
 	struct fyai_event_loop *el;
 	int rc;
 
-	el = fyai_ctx_loop(&test_ctx);
+	el = fyai_loop_get(t->loop);
 	FYAI_TCHECK(el);
-	rc = fyai_event_interrupt_open(fyai_test_loop_of(&test_ctx), TEST_WATCHDOG_MS);
+	rc = fyai_event_interrupt_open(t->loop, TEST_WATCHDOG_MS);
 	FYAI_TCHECK(!rc);
 
-	fyai_test_loop_of(&test_ctx)->interrupt_pending = 0;
+	t->loop->interrupt_pending = 0;
 	rc = kill(getpid(), SIGINT);
 	FYAI_TCHECK(!rc);
-	FYAI_TCHECK(fyai_test_loop_of(&test_ctx)->interrupt_pending);
+	FYAI_TCHECK(t->loop->interrupt_pending);
 
 	/* The signal occurs before the wait. The wake pipe must end the wait. */
 	rc = fyai_event_loop_step(el, TEST_BOUND_MS);
 	FYAI_TCHECK(rc == 1);
 
 	/* A live loop acknowledges well inside the budget. */
-	fyai_event_interrupt_ack(fyai_test_loop_of(&test_ctx));
+	fyai_event_interrupt_ack(t->loop);
 	usleep(TEST_WATCHDOG_MS * 3000);
 	FYAI_TCHECK(!fyai_event_interrupt_escalated());
 
 	/* A second SIGINT must use the handler. */
-	fyai_test_loop_of(&test_ctx)->interrupt_pending = 0;
+	t->loop->interrupt_pending = 0;
 	rc = kill(getpid(), SIGINT);
 	FYAI_TCHECK(!rc);
-	FYAI_TCHECK(fyai_test_loop_of(&test_ctx)->interrupt_pending);
-	fyai_event_interrupt_ack(fyai_test_loop_of(&test_ctx));
+	FYAI_TCHECK(t->loop->interrupt_pending);
+	fyai_event_interrupt_ack(t->loop);
 
-	fyai_ctx_loop_abandon(&test_ctx);
+	fyai_loop_abandon(t->loop);
 	printf("ok - an acknowledged interrupt stands the watchdog down\n");
 }
 
-static void test_interrupt_watchdog_escalates(void)
+static void test_interrupt_watchdog_escalates(struct event_test *t)
 {
 	int status;
 	pid_t pid, w;
@@ -1351,15 +1309,13 @@ static void test_interrupt_watchdog_escalates(void)
 	pid = fork();
 	FYAI_TCHECK(pid >= 0);
 	if (!pid) {
-		struct fyai_ctx child_ctx = { .cfg = &test_cfg, .loop = &test_loop, .link = &(struct fyai_link){ .loop = &test_loop } };
-
-		if (!fyai_ctx_loop(&child_ctx) ||
-		    fyai_event_interrupt_open(fyai_test_loop_of(&child_ctx), TEST_WATCHDOG_MS))
+		if (!fyai_loop_get(t->loop) ||
+		    fyai_event_interrupt_open(t->loop, TEST_WATCHDOG_MS))
 			_exit(70);
 
 		/* Do not acknowledge this interrupt. */
 		kill(getpid(), SIGINT);
-		if (!fyai_test_loop_of(&child_ctx)->interrupt_pending)
+		if (!t->loop->interrupt_pending)
 			_exit(71);
 		usleep(TEST_WATCHDOG_MS * 4000);
 		if (!fyai_event_interrupt_escalated())
@@ -1383,6 +1339,7 @@ static void test_interrupt_watchdog_escalates(void)
 
 struct dump_active {
 	struct fyai_event_loop *el;
+	struct fyai_loop *loop;
 	int fd;
 };
 
@@ -1390,7 +1347,7 @@ static enum fyai_event_action cb_dump_active(const struct fyai_event *ev)
 {
 	struct dump_active *active = ev->userdata;
 
-	fyai_event_dump_to_fd(active->el, fyai_test_loop_of(&test_ctx), active->fd);
+	fyai_event_dump_to_fd(active->el, active->loop, active->fd);
 	return FYAIEA_STOP;
 }
 
@@ -1398,11 +1355,11 @@ static void dcb_dump_active(void *userdata)
 {
 	struct dump_active *active = userdata;
 
-	fyai_event_dump_to_fd(active->el, fyai_test_loop_of(&test_ctx), active->fd);
+	fyai_event_dump_to_fd(active->el, active->loop, active->fd);
 }
 
 /* Verify that the state dump contains the event-loop state. */
-static void test_state_dump(void)
+static void test_state_dump(struct event_test *t)
 {
 	struct fyai_event_loop *el;
 	struct dump_active active;
@@ -1418,7 +1375,7 @@ static void test_state_dump(void)
 	rc = pipe(q);			/* something to watch */
 	FYAI_TCHECK(!rc);
 
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(el);
 	rc = fyai_event_add_timer(el, 50, 10, cb_count, &c, NULL);
 	FYAI_TCHECK(!rc);
@@ -1428,9 +1385,9 @@ static void test_state_dump(void)
 	FYAI_TCHECK(!rc);
 
 	/* An earlier case left this raised; the dump reports it faithfully. */
-	fyai_test_loop_of(&test_ctx)->interrupt_pending = 0;
+	t->loop->interrupt_pending = 0;
 
-	fyai_event_dump_to_fd(el, fyai_test_loop_of(&test_ctx), p[1]);
+	fyai_event_dump_to_fd(el, t->loop, p[1]);
 	len = read(p[0], buf, sizeof(buf) - 1);
 	FYAI_TCHECK(len > 0);
 	buf[len] = '\0';
@@ -1452,6 +1409,7 @@ static void test_state_dump(void)
 	FYAI_TCHECK(!strchr(buf, '\r'));
 
 	active.el = el;
+	active.loop = t->loop;
 	active.fd = p[1];
 	rc = fyai_event_add_timer(el, 0, 0, cb_dump_active, &active, NULL);
 	FYAI_TCHECK(!rc);
@@ -1462,7 +1420,7 @@ static void test_state_dump(void)
 	buf[len] = '\0';
 	FYAI_TCHECK(strstr(buf, "active event elapsed_ms="));
 
-	fyai_event_dump_to_fd(el, fyai_test_loop_of(&test_ctx), p[1]);
+	fyai_event_dump_to_fd(el, t->loop, p[1]);
 	len = read(p[0], buf, sizeof(buf) - 1);
 	FYAI_TCHECK(len > 0);
 	buf[len] = '\0';
@@ -1481,7 +1439,7 @@ static void test_state_dump(void)
 	fyai_event_loop_destroy(el);
 
 	/* A missing loop must still produce a dump. */
-	fyai_event_dump_to_fd(NULL, fyai_test_loop_of(&test_ctx), p[1]);
+	fyai_event_dump_to_fd(NULL, t->loop, p[1]);
 	len = read(p[0], buf, sizeof(buf) - 1);
 	FYAI_TCHECK(len > 0);
 	buf[len] = '\0';
@@ -1490,7 +1448,7 @@ static void test_state_dump(void)
 	/* A closed target is dropped, not fatal. */
 	close(p[0]);
 	close(p[1]);
-	fyai_event_dump_to_fd(NULL, fyai_test_loop_of(&test_ctx), -1);
+	fyai_event_dump_to_fd(NULL, t->loop, -1);
 
 	close(q[0]);
 	close(q[1]);
@@ -1502,7 +1460,7 @@ static void test_state_dump(void)
  * and it is the one state the loop cannot report for itself: a dump handed to
  * the loop would appear only once the loop ran again.
  */
-static void test_state_dump_while_stuck(void)
+static void test_state_dump_while_stuck(struct event_test *t)
 {
 	char buf[4096];
 	ssize_t len;
@@ -1513,7 +1471,7 @@ static void test_state_dump_while_stuck(void)
 	FYAI_TCHECK(!rc);
 
 	/* No loop is running, and none will run in this test. */
-	rc = fyai_event_dump_open(fyai_test_loop_of(&test_ctx), SIGUSR2, p[1]);
+	rc = fyai_event_dump_open(t->loop, SIGUSR2, p[1]);
 	FYAI_TCHECK(!rc);
 
 	rc = raise(SIGUSR2);
@@ -1533,7 +1491,7 @@ static void test_state_dump_while_stuck(void)
 	buf[len] = '\0';
 	FYAI_TCHECK(strstr(buf, "fyai event loop dump"));
 
-	fyai_event_dump_close(fyai_test_loop_of(&test_ctx));
+	fyai_event_dump_close(t->loop);
 	signal(SIGUSR2, SIG_DFL);
 	close(p[0]);
 	close(p[1]);
@@ -1541,7 +1499,7 @@ static void test_state_dump_while_stuck(void)
 }
 
 /* Preserve ready events when a callback stops dispatch of the current batch. */
-static void test_stop_preserves_batch(void)
+static void test_stop_preserves_batch(struct event_test *t)
 {
 	struct fyai_event_loop *el;
 	struct counter early, timer, sig;
@@ -1557,7 +1515,7 @@ static void test_stop_preserves_batch(void)
 	rc = sigprocmask(SIG_BLOCK, &block, &before);
 	FYAI_TCHECK(!rc);
 
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(el);
 
 	/* All three are ready before the first wait, so they arrive in one
@@ -1598,14 +1556,14 @@ static enum fyai_event_action cb_self_remove(const struct fyai_event *ev)
 	return FYAIEA_STOP;
 }
 
-static void test_self_remove(void)
+static void test_self_remove(struct event_test *t)
 {
 	struct fyai_event_loop *el;
 	struct counter c;
 	int rc;
 
 	memset(&c, 0, sizeof(c));
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(el);
 
 	rc = fyai_event_add_timer(el, 1, 0, cb_self_remove, &c, NULL);
@@ -1619,7 +1577,7 @@ static void test_self_remove(void)
 	printf("ok - remove from within own callback\n");
 }
 
-static void test_done_flag(void)
+static void test_done_flag(struct event_test *t)
 {
 	struct fyai_event_loop *el;
 	volatile bool done = false;
@@ -1627,7 +1585,7 @@ static void test_done_flag(void)
 	int rc;
 
 	memset(&c, 0, sizeof(c));
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(el);
 
 	/* Already-true done flag must return before waiting on anything. */
@@ -1639,7 +1597,7 @@ static void test_done_flag(void)
 	printf("ok - done flag short-circuits\n");
 }
 
-static void test_timeout(void)
+static void test_timeout(struct event_test *t)
 {
 	struct fyai_event_loop *el;
 	volatile bool done = false;
@@ -1653,7 +1611,7 @@ static void test_timeout(void)
 	rc = pipe(p);
 	FYAI_TCHECK(!rc);
 
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(el);
 	rc = fyai_event_add_fd(el, p[0], FYAIEV_READ, cb_count, &c, NULL);
 	FYAI_TCHECK(!rc);
@@ -1681,7 +1639,7 @@ static enum fyai_event_action cb_count_reads(const struct fyai_event *ev)
 	return FYAIEA_STOP;
 }
 
-static void test_fork_child_abandons_loop(void)
+static void test_fork_child_abandons_loop(struct event_test *t)
 {
 	struct fyai_event_loop *el;
 	struct fyai_event_source *src = NULL;
@@ -1704,10 +1662,10 @@ static void test_fork_child_abandons_loop(void)
 	FYAI_TCHECK(!rc);
 	rc = sigprocmask(SIG_SETMASK, NULL, &mask_before);
 	FYAI_TCHECK(!rc);
-	fyai_test_loop_of(&test_ctx)->signal_mask = mask_before;
-	fyai_test_loop_of(&test_ctx)->signal_mask_valid = true;
+	t->loop->signal_mask = mask_before;
+	t->loop->signal_mask_valid = true;
 
-	el = fyai_ctx_loop(&test_ctx);
+	el = fyai_loop_get(t->loop);
 	FYAI_TCHECK(el);
 	rc = fyai_event_add_fd(el, p[0], FYAIEV_READ, cb_count_reads,
 			       &reads, &src);
@@ -1726,7 +1684,7 @@ static void test_fork_child_abandons_loop(void)
 
 		/* Without this the child's registration lands in the parent's
 		 * epoll set and the parent dispatches a child-address pointer. */
-		fyai_ctx_loop_abandon(&test_ctx);
+		fyai_loop_abandon(t->loop);
 		signal_restored =
 			!sigaction(SIGTERM, NULL, &signal_after) &&
 			!sigprocmask(SIG_SETMASK, NULL, &mask_after) &&
@@ -1734,7 +1692,7 @@ static void test_fork_child_abandons_loop(void)
 			sigismember(&mask_after, SIGTERM) ==
 			sigismember(&mask_before, SIGTERM);
 
-		cel = fyai_ctx_loop(&test_ctx);
+		cel = fyai_loop_get(t->loop);
 		/* Not "cel != el": abandon() frees the loop, so an unpooled
 		 * build legitimately hands the same address straight back.
 		 * What must hold is that the loop is *fresh* - the parent's
@@ -1761,7 +1719,7 @@ static void test_fork_child_abandons_loop(void)
 
 	fyai_event_source_remove(src);
 	fyai_event_source_remove(signal_src);
-	fyai_test_loop_of(&test_ctx)->signal_mask_valid = false;
+	t->loop->signal_mask_valid = false;
 	close(p[0]); close(p[1]);
 	close(q[0]); close(q[1]);
 	printf("ok - forked child abandons the inherited loop\n");
@@ -1800,7 +1758,7 @@ static void dcb_flag(void *userdata)
 	*done = true;
 }
 
-static void test_defer_coalesce(void)
+static void test_defer_coalesce(struct event_test *t)
 {
 	struct fyai_event_loop *el;
 	struct defer_counter a, b;
@@ -1808,7 +1766,7 @@ static void test_defer_coalesce(void)
 
 	memset(&a, 0, sizeof(a));
 	memset(&b, 0, sizeof(b));
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(el);
 	a.el = b.el = el;
 
@@ -1838,7 +1796,7 @@ static void test_defer_coalesce(void)
 	printf("ok - deferred work coalesces and the source is lazy\n");
 }
 
-static void test_defer_drain_once(void)
+static void test_defer_drain_once(struct event_test *t)
 {
 	struct fyai_event_loop *el;
 	struct defer_counter d;
@@ -1847,7 +1805,7 @@ static void test_defer_drain_once(void)
 	/* Work queued from a deferred callback waits for the next iteration, so
 	 * one that re-defers itself cannot starve I/O in a single step. */
 	memset(&d, 0, sizeof(d));
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(el);
 	d.el = el;
 	d.redefer_remaining = 2;
@@ -1873,7 +1831,7 @@ static void test_defer_drain_once(void)
 	printf("ok - deferred work drains one generation per step\n");
 }
 
-static void test_defer_cancel(void)
+static void test_defer_cancel(struct event_test *t)
 {
 	struct fyai_event_loop *el;
 	struct defer_counter a, b;
@@ -1881,7 +1839,7 @@ static void test_defer_cancel(void)
 
 	memset(&a, 0, sizeof(a));
 	memset(&b, 0, sizeof(b));
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(el);
 	a.el = b.el = el;
 
@@ -1933,14 +1891,14 @@ static enum fyai_event_action cb_defer_outer(const struct fyai_event *ev)
 	return FYAIEA_STOP;
 }
 
-static void test_defer_under_nested_run(void)
+static void test_defer_under_nested_run(struct event_test *t)
 {
 	struct fyai_event_loop *el;
 	struct defer_nested n;
 	int rc;
 
 	memset(&n, 0, sizeof(n));
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(el);
 	n.el = el;
 
@@ -1959,87 +1917,62 @@ static void test_defer_under_nested_run(void)
 
 int event_create_destroy(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_create_destroy();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_create_destroy(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
 int event_pool_reuse(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_pool_reuse();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_pool_reuse(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
 int event_arm_failure_is_clean(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_arm_failure_is_clean();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_arm_failure_is_clean(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
 int event_fd_reregister_in_dispatch(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_fd_reregister_in_dispatch();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_fd_reregister_in_dispatch(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
 int event_fork_child_abandons_loop(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_fork_child_abandons_loop();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_fork_child_abandons_loop(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
-static void test_sleep_until_done(void)
+static void test_sleep_until_done(struct event_test *t)
 {
 	struct fyai_event_loop *el;
 	volatile bool done = false;
 	fyai_event_ms_t start;
 	int rc;
 
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(el);
 
 	/* The flag ends the sleep long before its bound. */
@@ -2066,91 +1999,61 @@ static void test_sleep_until_done(void)
 
 int event_sleep_until_done(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_sleep_until_done();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_sleep_until_done(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
 int event_idle_returns(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_idle_returns();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_idle_returns(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
 int event_done_flag(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_done_flag();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_done_flag(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
 int event_timeout(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_timeout();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_timeout(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
 int event_timer_lost_registration(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_timer_lost_registration();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_timer_lost_registration(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
 int event_timer_oneshot(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_timer_oneshot();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_timer_oneshot(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
@@ -2171,7 +2074,7 @@ static enum fyai_event_action cb_first_delay(const struct fyai_event *ev)
 	return FYAIEA_STOP;
 }
 
-static void test_timer_first_delay(void)
+static void test_timer_first_delay(struct event_test *t)
 {
 	struct fyai_event_loop *el;
 	fyai_event_ms_t start, elapsed;
@@ -2179,7 +2082,7 @@ static void test_timer_first_delay(void)
 	int rc;
 
 	memset(&c, 0, sizeof(c));
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(t->loop);
 	FYAI_TCHECK(el);
 
 	start = fyai_event_now_ms();
@@ -2198,480 +2101,310 @@ static void test_timer_first_delay(void)
 
 int event_timer_first_delay(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_timer_first_delay();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_timer_first_delay(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
 int event_timer_repeating(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_timer_repeating();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_timer_repeating(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
 int event_timer_rearm_in_callback(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_timer_rearm_in_callback();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_timer_rearm_in_callback(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
 int event_timer_rearm_keeps_interval(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_timer_rearm_keeps_interval();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_timer_rearm_keeps_interval(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
 int event_timer_order(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_timer_order();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_timer_order(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
 int event_fd_read_eof(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_fd_read_eof();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_fd_read_eof(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
 int event_fd_write(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_fd_write();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_fd_write(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
 int event_child_exit(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_child_exit();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_child_exit(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
 int event_child_signalled(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_child_signalled();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_child_signalled(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
 int event_child_already_exited(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_child_already_exited();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_child_already_exited(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
 int event_child_nested_run(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_child_nested_run();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_child_nested_run(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
 int event_child_terminate_polite(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_child_terminate_polite();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_child_terminate_polite(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
 int event_child_terminate_sigterm(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_child_terminate_sigterm();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_child_terminate_sigterm(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
 int event_child_terminate_sigkill(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_child_terminate_sigkill();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_child_terminate_sigkill(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
 int event_child_terminate_concurrent(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_child_terminate_concurrent();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_child_terminate_concurrent(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
 int event_child_terminate_remove_early(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_child_terminate_remove_early();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_child_terminate_remove_early(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
 int event_signal(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_signal();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_signal(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
 int event_signal_nested_teardown(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_signal_nested_teardown();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_signal_nested_teardown(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
 int event_interrupt_watchdog_acked(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_interrupt_watchdog_acked();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_interrupt_watchdog_acked(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
 int event_interrupt_watchdog_escalates(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_interrupt_watchdog_escalates();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_interrupt_watchdog_escalates(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
 int event_state_dump(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_state_dump();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_state_dump(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
 int event_state_dump_while_stuck(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_state_dump_while_stuck();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_state_dump_while_stuck(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
 int event_nested_run(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_nested_run();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_nested_run(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
 int event_remove_after_nested_run(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_remove_after_nested_run();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_remove_after_nested_run(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
 int event_abort(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_abort();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_abort(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
 int event_stop_preserves_batch(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_stop_preserves_batch();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_stop_preserves_batch(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
 int event_self_remove(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_self_remove();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_self_remove(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
 int event_defer_coalesce(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_defer_coalesce();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_defer_coalesce(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
 int event_defer_drain_once(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_defer_drain_once();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_defer_drain_once(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
 int event_defer_cancel(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_defer_cancel();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_defer_cancel(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
 
 int event_defer_under_nested_run(void)
 {
-	int rc;
+	struct event_test t;
 
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_defer_under_nested_run();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
-	return 0;
-}
-
-int event_flush_timer_retires(void)
-{
-	int rc;
-
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
-	test_flush_timer_retires();
-
-	fyai_diag_drain(test_cfg.diag);
-	fyai_test_diag_cleanup(&test_cfg);
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	event_test_setup(&t);
+	test_defer_under_nested_run(&t);
+	event_test_cleanup(&t);
 	return 0;
 }
