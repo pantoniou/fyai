@@ -87,7 +87,7 @@ void fyai_uilog_begin(struct fyai_ctx *ctx)
 	l->parts = fy_seq_empty;
 	l->level = FYAIET_INFO;
 	l->open = true;
-	fyai_diag_drain_tap(uilog_diag, ctx);
+	fyai_diag_drain_tap(fyai_ctx_diag(ctx), uilog_diag, ctx);
 	return;
 err:
 	return;
@@ -164,7 +164,7 @@ void fyai_uilog_end(struct fyai_ctx *ctx, const char *title, bool error,
 	if (!l || !l->open)
 		return;
 	l->open = false;
-	fyai_diag_drain_tap(NULL, NULL);
+	fyai_diag_drain_tap(fyai_ctx_diag(ctx), NULL, NULL);
 	if (fy_empty(l->parts))
 		return;
 	level = l->level;
@@ -202,7 +202,7 @@ void fyai_uilog_release(struct fyai_ctx *ctx)
 	if (!l)
 		return;
 	if (l->open)
-		fyai_diag_drain_tap(NULL, NULL);
+		fyai_diag_drain_tap(fyai_ctx_diag(ctx), NULL, NULL);
 	fy_generic_builder_destroy(l->gb);
 	free(l->request);
 	free(l);

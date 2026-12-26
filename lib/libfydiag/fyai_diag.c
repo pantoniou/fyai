@@ -53,6 +53,11 @@ struct fyai_diag {
 	fyai_diag_record_fn record;	/* the writer of the logs */
 	void *record_user;
 	bool collect;			/* false: drain each diagnostic at once */
+	/* The settings of the drain; the thread that drains uses them. */
+	bool bare;			/* leave out the module prefix */
+	enum fyai_error_type drained_max;
+	fyai_diag_drain_fn tap;
+	void *tap_user;
 };
 
 /*
@@ -60,23 +65,6 @@ struct fyai_diag {
  * the subsystem prefix already reads as a failure, so labelling every one of
  * them would only add noise to the messages this replaces.
  */
-/* The drain settings of the process; the main thread drains. */
-static bool diag_bare;
-static enum fyai_error_type diag_drained_max;
-
-void fyai_diag_set_bare(bool bare)
-{
-	diag_bare = bare;
-}
-
-enum fyai_error_type fyai_diag_take_drained_max(void)
-{
-	enum fyai_error_type max = diag_drained_max;
-
-	diag_drained_max = FYAIET_DEBUG;
-	return max;
-}
-
 static const char *const diag_type_names[FYAIET_COUNT] = {
 	[FYAIET_DEBUG]		= "debug",
 	[FYAIET_INFO]		= "info",
@@ -112,8 +100,6 @@ static char *trace_file;
 static enum fyai_error_type trace_level = FYAIET_DEBUG;
 static char trace_tag[128];
 static fyai_diag_tap_fn trace_tap;
-static fyai_diag_drain_fn drain_tap;
-static void *drain_tap_user;
 static void *trace_tap_user;
 
 static bool trace_off_value(const char *v)
@@ -362,6 +348,23 @@ bool fyai_diag_source(const struct fyai_diag *diag)
 	return diag && diag->source;
 }
 
+void fyai_diag_set_bare(struct fyai_diag *diag, bool bare)
+{
+	if (diag && diag != &diag_muted)
+		diag->bare = bare;
+}
+
+enum fyai_error_type fyai_diag_take_drained_max(struct fyai_diag *diag)
+{
+	enum fyai_error_type max;
+
+	if (!diag || diag == &diag_muted)
+		return FYAIET_DEBUG;
+	max = diag->drained_max;
+	diag->drained_max = FYAIET_DEBUG;
+	return max;
+}
+
 void fyai_diag_set_record_tap(struct fyai_diag *diag, fyai_diag_record_fn fn,
 			      void *user)
 {
@@ -545,7 +548,8 @@ void fyai_diagf(struct fyai_diag *diag, enum fyai_error_type type,
 	 */
 	if (!diag || !diag->gb || !diag->collect) {
 		diag_emit(diag ? diag->fp : stderr,
-			  diag ? diag->source : false, !diag_bare, type, module, msg, file,
+			  diag ? diag->source : false,
+			  !(diag && diag->bare), type, module, msg, file,
 			  line, func);
 		return;
 	}
@@ -601,10 +605,13 @@ static void diag_emit_item(FILE *fp, bool source, bool module_prefix,
 		  (int)fy_get(item, "line", 0LL), fy_castp(&func, ""));
 }
 
-void fyai_diag_drain_tap(fyai_diag_drain_fn fn, void *user)
+void fyai_diag_drain_tap(struct fyai_diag *diag, fyai_diag_drain_fn fn,
+			 void *user)
 {
-	drain_tap = fn;
-	drain_tap_user = user;
+	if (!diag || diag == &diag_muted)
+		return;
+	diag->tap = fn;
+	diag->tap_user = user;
 }
 
 void fyai_diag_format_item(FILE *fp, fy_generic item, bool source,
@@ -625,12 +632,12 @@ void fyai_diag_drain(struct fyai_diag *diag)
 	list.v = fy_atomic_exchange(&diag->list, fy_seq_empty_value);
 
 	fy_foreach(item, list) {
-		if (fy_get(item, "type", 0LL) > (long long)diag_drained_max)
-			diag_drained_max = (enum fyai_error_type)
+		if (fy_get(item, "type", 0LL) > (long long)diag->drained_max)
+			diag->drained_max = (enum fyai_error_type)
 				fy_get(item, "type", 0LL);
-		if (drain_tap)
-			drain_tap(drain_tap_user, item);
-		diag_emit_item(diag->fp, diag->source, !diag_bare, item);
+		if (diag->tap)
+			diag->tap(diag->tap_user, item);
+		diag_emit_item(diag->fp, diag->source, !diag->bare, item);
 	}
 	fflush(diag->fp);
 

@@ -58,12 +58,11 @@ struct fyai_diag;
 
 /*
  * A bare drain leaves out the module prefix: the popup of the log shows the
- * cause. The setting is process-wide because a configuration change replaces
- * the sink in the middle of a command.
+ * cause. A NULL sink is never bare.
  */
-void fyai_diag_set_bare(bool bare);
+void fyai_diag_set_bare(struct fyai_diag *diag, bool bare);
 /* The highest severity drained since the last call, and clear it. */
-enum fyai_error_type fyai_diag_take_drained_max(void);
+enum fyai_error_type fyai_diag_take_drained_max(struct fyai_diag *diag);
 
 /* Enable or disable the severity @type. A NULL sink has no mask. */
 void fyai_diag_enable(struct fyai_diag *diag, enum fyai_error_type type,
@@ -104,10 +103,11 @@ void fyai_diag_drain(struct fyai_diag *diag);
 /*
  * Give each record that a drain reports to @fn, before it is written: a
  * mapping of type, module, msg, file, line and func, borrowed for the call.
- * The tap belongs to this process; NULL removes it.
+ * The tap belongs to the sink; NULL removes it.
  */
 typedef void (*fyai_diag_drain_fn)(void *user, fy_generic item);
-void fyai_diag_drain_tap(fyai_diag_drain_fn fn, void *user);
+void fyai_diag_drain_tap(struct fyai_diag *diag, fyai_diag_drain_fn fn,
+			 void *user);
 
 /* Write @item, a record of a drain, as the drain writes it. */
 void fyai_diag_format_item(FILE *fp, fy_generic item, bool source,

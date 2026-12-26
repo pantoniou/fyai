@@ -5268,8 +5268,8 @@ void fyai_ui_pane_begin(struct fyai_ctx *ctx)
 	ui->pane_kept = NULL;
 	fyai_ui_drain_output(ctx);
 	ui->pane_out.len = 0;
-	fyai_diag_set_bare(true);
-	(void)fyai_diag_take_drained_max();
+	fyai_diag_set_bare(fyai_ctx_diag(ctx), true);
+	(void)fyai_diag_take_drained_max(fyai_ctx_diag(ctx));
 	ui->capture_out = ui->out.off;
 	ui->capture_err = ui->err.off;
 	ui->capture = true;
@@ -5412,8 +5412,8 @@ static void ui_pane_end(struct fyai_ctx *ctx, const char *title, bool error,
 
 	if (ui) {
 		/* The popup shows a diagnostic as its cause, with no module. */
-		fyai_diag_set_bare(false);
-		level = fyai_diag_take_drained_max();
+		fyai_diag_set_bare(fyai_ctx_diag(ctx), false);
+		level = fyai_diag_take_drained_max(fyai_ctx_diag(ctx));
 		if (level < FYAIET_INFO)
 			level = FYAIET_INFO;
 		if (error && level < FYAIET_ERROR)
