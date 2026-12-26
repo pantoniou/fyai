@@ -1,10 +1,9 @@
 /* SPDX-License-Identifier: MIT */
 /*
- * A growing byte buffer. The content is data[off..len). A zeroed buffer is
+ * A growing byte buffer. The content is data[0..len). A zeroed buffer is
  * empty and valid. Every call that adds bytes keeps a NUL after the content,
- * so a buffer of text is a C string at data + off. A buffer that is read from
- * the front, a queue, takes the bytes out with fyai_buf_consume(); the others
- * keep @off at 0.
+ * so a buffer of text is a C string at data. Bytes that are read from the
+ * front go in a struct fyai_buf_queue.
  */
 #ifndef FYAI_BUF_H
 #define FYAI_BUF_H
@@ -17,14 +16,9 @@ struct fyai_buf {
 	char *data;
 	size_t len;
 	size_t cap;
-	size_t off;
 };
 
-/*
- * Make room for @need bytes in all, the content and its NUL included, counted
- * from @data. The call can move the content of a queue to the front, so read
- * @data, @len and @off again after it.
- */
+/* Make room for @need bytes in all, the content and its NUL included. */
 int fyai_buf_reserve(struct fyai_buf *buf, size_t need);
 int fyai_buf_append(struct fyai_buf *buf, const char *text);
 int fyai_buf_append_data(struct fyai_buf *buf, const void *data, size_t len);
@@ -58,9 +52,6 @@ void fyai_buf_drop_front(struct fyai_buf *buf, size_t n);
 /* The bytes of the content. */
 size_t fyai_buf_pending(const struct fyai_buf *buf);
 
-/* Take @n bytes from the front. A buffer that is empty then starts again. */
-void fyai_buf_consume(struct fyai_buf *buf, size_t n);
-
 /* Free the memory and leave an empty buffer. */
 void fyai_buf_free(struct fyai_buf *buf);
 
@@ -72,6 +63,7 @@ void fyai_buf_free(struct fyai_buf *buf);
  */
 struct fyai_buf_queue {
 	struct fyai_buf priv_buf;
+	size_t priv_off;	/* the bytes of @priv_buf that were read */
 };
 
 int fyai_buf_queue_append(struct fyai_buf_queue *q, const void *data, size_t len);
