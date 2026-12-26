@@ -1,13 +1,5 @@
 # The edges that break tests/lib-groups.txt today. This list only
 # gets shorter (tests/lib-edges.py).
-include src/auth/fyai_dpop.c fyai_auth_util.h
-include src/auth/fyai_dpop.c utils.h
-include src/auth/fyai_jose.c fyai_auth_util.h
-include src/auth/fyai_oauth.c fyai.h
-include src/auth/fyai_oauth.c fyai_auth_util.h
-include src/auth/fyai_oauth.c fyai_host.h
-include src/auth/fyai_secret.c fyai.h
-include src/auth/fyai_secret.c fyai_sink.h
 include src/mcp/fyai_mcp_channel.c utils.h
 include src/mcp/fyai_mcp_server.c fyai_mcp_proto.h
 include src/sandbox/fyai_fsview.c fyai.h
@@ -37,10 +29,6 @@ include src/transport/fyai_transport_server.c fyai_redact.h
 include src/transport/fyai_transport_server.c fyai_secret.h
 include src/transport/fyai_transport_server.c fyai_sub.h
 include src/transport/fyai_transport_server.c utils.h
-symbol src/auth/fyai_oauth.c fyai_ctx_diag
-symbol src/auth/fyai_oauth.c fyai_host_open_url_program
-symbol src/auth/fyai_secret.c fyai_report
-symbol src/auth/fyai_secret.c fyai_result
 symbol src/sandbox/fyai_fsview.c fyai_path_beneath
 symbol src/sandbox/fyai_fsview_linux.c fyai_path_beneath
 symbol src/sandbox/fyai_view_gc.c fyai_branch_decode
@@ -84,7 +72,6 @@ symbol src/transport/fyai_transport_server.c fyai_redactor_add_header
 symbol src/transport/fyai_transport_server.c fyai_redactor_add_secret
 symbol src/transport/fyai_transport_server.c fyai_redactor_clear
 symbol src/transport/fyai_transport_server.c fyai_redactor_init
-symbol src/transport/fyai_transport_server.c fyai_secret_clear
 symbol src/transport/fyai_transport_server.c fyai_sub_chatgpt_limits
 text lib/libfydiag/fyai_diag.c getenv
 text lib/libfyev/fyai_event.c getenv

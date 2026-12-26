@@ -130,7 +130,7 @@ static fy_generic verify(struct token_fixture *f, const char *token,
 			 fy_generic jwks, const char *client, const char *nonce,
 			 const char *subject)
 {
-	return fyai_auth_verify_id_token(f->gb, token, jwks, client, nonce, subject, 1500);
+	return fyai_auth_verify_id_token(f->gb, token, jwks, FYAI_AUTH_ISSUER, client, nonce, subject, 1500);
 }
 
 int auth_id_token_signature(void)

@@ -238,7 +238,7 @@ static void test_plain_redirect(void)
 
 	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
 	FYAI_TCHECK(el);
-	rc = fyai_oauth_flow_start(&test_ctx, el, &p, NULL, NULL, &f);
+	rc = fyai_oauth_flow_start(fyai_ctx_diag(&test_ctx), el, &p, NULL, NULL, &f);
 	FYAI_TCHECK(!rc);
 	FYAI_TCHECK(fyai_oauth_flow_state(f) == FYAI_OAUTH_LISTENING);
 	FYAI_TCHECK(fyai_oauth_flow_port(f) != 0);
@@ -275,7 +275,7 @@ static void test_favicon_does_not_fail_login(void)
 
 	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
 	FYAI_TCHECK(el);
-	rc = fyai_oauth_flow_start(&test_ctx, el, &p, NULL, NULL, &f);
+	rc = fyai_oauth_flow_start(fyai_ctx_diag(&test_ctx), el, &p, NULL, NULL, &f);
 	FYAI_TCHECK(!rc);
 
 	client_connect(el, &fav, fyai_oauth_flow_port(f),
@@ -318,7 +318,7 @@ static void test_silent_preconnect(void)
 
 	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
 	FYAI_TCHECK(el);
-	rc = fyai_oauth_flow_start(&test_ctx, el, &p, NULL, NULL, &f);
+	rc = fyai_oauth_flow_start(fyai_ctx_diag(&test_ctx), el, &p, NULL, NULL, &f);
 	FYAI_TCHECK(!rc);
 
 	/* opens, never speaks */
@@ -353,7 +353,7 @@ static void test_split_request(void)
 
 	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
 	FYAI_TCHECK(el);
-	rc = fyai_oauth_flow_start(&test_ctx, el, &p, NULL, NULL, &f);
+	rc = fyai_oauth_flow_start(fyai_ctx_diag(&test_ctx), el, &p, NULL, NULL, &f);
 	FYAI_TCHECK(!rc);
 
 	req = redirect_request("SPLITCODE", TEST_STATE);
@@ -382,7 +382,7 @@ static void test_bad_state_rejected(void)
 
 	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
 	FYAI_TCHECK(el);
-	rc = fyai_oauth_flow_start(&test_ctx, el, &p, NULL, NULL, &f);
+	rc = fyai_oauth_flow_start(fyai_ctx_diag(&test_ctx), el, &p, NULL, NULL, &f);
 	FYAI_TCHECK(!rc);
 
 	req = redirect_request("EVILCODE", "not-the-state");
@@ -409,7 +409,7 @@ static void test_timeout(void)
 
 	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
 	FYAI_TCHECK(el);
-	rc = fyai_oauth_flow_start(&test_ctx, el, &p, NULL, NULL, &f);
+	rc = fyai_oauth_flow_start(fyai_ctx_diag(&test_ctx), el, &p, NULL, NULL, &f);
 	FYAI_TCHECK(!rc);
 
 	run_until_settled(el, f);
@@ -445,7 +445,7 @@ static void test_completion_callback(void)
 	done_calls = 0;
 	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
 	FYAI_TCHECK(el);
-	rc = fyai_oauth_flow_start(&test_ctx, el, &p, on_done, NULL, &f);
+	rc = fyai_oauth_flow_start(fyai_ctx_diag(&test_ctx), el, &p, on_done, NULL, &f);
 	FYAI_TCHECK(!rc);
 
 	req = redirect_request("CBCODE", TEST_STATE);
@@ -494,7 +494,7 @@ static void test_shares_the_loop(void)
 	rc = fyai_event_add_timer(el, 10, 10, on_tick, NULL, &tick);
 	FYAI_TCHECK(!rc);
 
-	rc = fyai_oauth_flow_start(&test_ctx, el, &p, NULL, NULL, &f);
+	rc = fyai_oauth_flow_start(fyai_ctx_diag(&test_ctx), el, &p, NULL, NULL, &f);
 	FYAI_TCHECK(!rc);
 
 	/* the login is outstanding; the loop keeps serving the timer */
@@ -531,7 +531,7 @@ static void test_connection_flood(void)
 
 	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
 	FYAI_TCHECK(el);
-	rc = fyai_oauth_flow_start(&test_ctx, el, &p, NULL, NULL, &f);
+	rc = fyai_oauth_flow_start(fyai_ctx_diag(&test_ctx), el, &p, NULL, NULL, &f);
 	FYAI_TCHECK(!rc);
 
 	for (i = 0; i < 16; i++)
@@ -571,7 +571,7 @@ static void test_destroy_while_listening(void)
 
 	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
 	FYAI_TCHECK(el);
-	rc = fyai_oauth_flow_start(&test_ctx, el, &p, NULL, NULL, &f);
+	rc = fyai_oauth_flow_start(fyai_ctx_diag(&test_ctx), el, &p, NULL, NULL, &f);
 	FYAI_TCHECK(!rc);
 	port = fyai_oauth_flow_port(f);
 	FYAI_TCHECK(port);
@@ -580,7 +580,7 @@ static void test_destroy_while_listening(void)
 
 	/* the same port binds again immediately */
 	p.ports = &port;
-	rc = fyai_oauth_flow_start(&test_ctx, el, &p, NULL, NULL, &f);
+	rc = fyai_oauth_flow_start(fyai_ctx_diag(&test_ctx), el, &p, NULL, NULL, &f);
 	FYAI_TCHECK(!rc);
 	FYAI_TCHECK(fyai_oauth_flow_port(f) == port);
 
@@ -621,30 +621,29 @@ static void test_pkce(void)
 
 static void test_query_value(void)
 {
-	CURL *curl = test_ctx.link->curl;
 	char *v;
 
-	v = fyai_oauth_query_value(curl, "GET /cb?code=abc&state=xyz HTTP/1.1", "code");
+	v = fyai_oauth_query_value("GET /cb?code=abc&state=xyz HTTP/1.1", "code");
 	FYAI_TCHECK(v && !strcmp(v, "abc"));
 	free(v);
 
-	v = fyai_oauth_query_value(curl, "GET /cb?code=abc&state=xyz HTTP/1.1", "state");
+	v = fyai_oauth_query_value("GET /cb?code=abc&state=xyz HTTP/1.1", "state");
 	FYAI_TCHECK(v && !strcmp(v, "xyz"));
 	free(v);
 
 	/* percent-decoding */
-	v = fyai_oauth_query_value(curl, "GET /cb?code=a%20b HTTP/1.1", "code");
+	v = fyai_oauth_query_value("GET /cb?code=a%20b HTTP/1.1", "code");
 	FYAI_TCHECK(v && !strcmp(v, "a b"));
 	free(v);
 
 	/* absent key, and a prefix that must not match */
-	v = fyai_oauth_query_value(curl, "GET /cb?code=abc HTTP/1.1", "state");
+	v = fyai_oauth_query_value("GET /cb?code=abc HTTP/1.1", "state");
 	FYAI_TCHECK(!v);
-	v = fyai_oauth_query_value(curl, "GET /cb?xcode=abc HTTP/1.1", "code");
+	v = fyai_oauth_query_value("GET /cb?xcode=abc HTTP/1.1", "code");
 	FYAI_TCHECK(!v);
 
 	/* no query string at all */
-	v = fyai_oauth_query_value(curl, "GET /cb HTTP/1.1", "code");
+	v = fyai_oauth_query_value("GET /cb HTTP/1.1", "code");
 	FYAI_TCHECK(!v);
 
 	printf("  query value parsing: ok\n");
@@ -658,7 +657,7 @@ static void test_registration_redirect(void)
 	struct fyai_oauth_flow *f = NULL;
 	int rc;
 
-	rc = fyai_oauth_flow_start(&test_ctx, el, &p, NULL, NULL, &f);
+	rc = fyai_oauth_flow_start(fyai_ctx_diag(&test_ctx), el, &p, NULL, NULL, &f);
 	FYAI_TCHECK(!rc);
 	fyai_oauth_flow_redirect(f, "GET /auth/callback?state=" TEST_STATE
 		"&code=registration&client_id=oaiapp_test HTTP/1.1\r\n");
@@ -675,7 +674,7 @@ static void test_declined_redirect(void)
 	struct fyai_oauth_flow *f = NULL;
 	int rc;
 
-	rc = fyai_oauth_flow_start(&test_ctx, el, &p, NULL, NULL, &f);
+	rc = fyai_oauth_flow_start(fyai_ctx_diag(&test_ctx), el, &p, NULL, NULL, &f);
 	FYAI_TCHECK(!rc);
 	fyai_oauth_flow_redirect(f, "GET /auth/callback?state=" TEST_STATE
 		"&error=access_denied&code=ignored HTTP/1.1\r\n");
