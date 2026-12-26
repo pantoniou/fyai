@@ -71,6 +71,7 @@ set(FYAI_SRC_DIRS
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfyev
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfynet
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfyrpc
+    ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfysandbox
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfyschema
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfyutil
     ${CMAKE_CURRENT_SOURCE_DIR}/src/auth
@@ -571,8 +572,8 @@ set(FYAI_SOURCES
     src/store/fyai_project_capture_none.c
     src/sandbox/fyai_fsview.c
     src/sandbox/fyai_fsview_linux.c
-    src/sandbox/fyai_ns_linux.c
-    src/sandbox/fyai_ns_none.c
+    lib/libfysandbox/fyai_ns_linux.c
+    lib/libfysandbox/fyai_ns_none.c
     src/sandbox/fyai_fsview_macos.c
     src/sandbox/fyai_fsview_none.c
     src/sandbox/fyai_view_apply.c
@@ -671,15 +672,16 @@ set(FYAI_SOURCES
     src/provider/fyai_grammar_responses.c
     src/provider/fyai_provider.c
     src/core/fyai_render.c
-    src/sandbox/fyai_sandbox.c
-    src/sandbox/fyai_sandbox_linux.c
-    src/sandbox/fyai_sandbox_macos.c
-    src/sandbox/fyai_sandbox_none.c
+    lib/libfysandbox/fyai_sandbox.c
+    lib/libfysandbox/fyai_sandbox_linux.c
+    lib/libfysandbox/fyai_sandbox_macos.c
+    lib/libfysandbox/fyai_sandbox_none.c
     src/sandbox/fyai_scope.c
-    src/sandbox/fyai_cover_linux.c
-    src/sandbox/fyai_cover_none.c
-    src/sandbox/fyai_orphan_linux.c
-    src/sandbox/fyai_orphan_none.c
+    lib/libfysandbox/fyai_cover.c
+    lib/libfysandbox/fyai_cover_linux.c
+    lib/libfysandbox/fyai_cover_none.c
+    lib/libfysandbox/fyai_orphan_linux.c
+    lib/libfysandbox/fyai_orphan_none.c
     src/sandbox/fyai_home.c
     src/sandbox/fyai_sandbox_profile.c
     src/front/fyai_session.c
@@ -1009,8 +1011,8 @@ if(BUILD_TESTING)
 
     if(APPLE)
         add_executable(fyai_macos_sandbox_test
-            tests/macos/sandbox_backend_test.c src/sandbox/fyai_sandbox.c
-            src/sandbox/fyai_sandbox_macos.c)
+            tests/macos/sandbox_backend_test.c lib/libfysandbox/fyai_sandbox.c
+            lib/libfysandbox/fyai_sandbox_macos.c)
         target_include_directories(fyai_macos_sandbox_test PRIVATE ${FYAI_SRC_DIRS})
         target_compile_options(fyai_macos_sandbox_test PRIVATE
             ${FYAI_C_DIALECT} ${FYAI_C_WARNINGS} ${ASAN_C_FLAGS})

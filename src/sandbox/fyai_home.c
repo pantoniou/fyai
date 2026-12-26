@@ -729,7 +729,7 @@ void fyai_home_release(struct fyai_ctx *ctx)
 	}
 	/* A mount point can go only when the namespace that mounted on it is gone. */
 	if (h->mount_n)
-		fyai_cover_drain(&ctx->scope->cover);
+		fyai_cover_drain(ctx->scope->cover);
 	/*
 	 * A process that is inside the namespace does not remove the tree: its
 	 * mounts show the project. The process that waits for it does.

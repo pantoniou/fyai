@@ -2765,10 +2765,11 @@ void fyai_cleanup(struct fyai_ctx *ctx)
 		return;
 	cfg = ctx->cfg;
 
-	fyai_cover_release(&ctx->scope->cover);
-	fyai_orphan_release(ctx->scope);
+	fyai_cover_release(ctx->scope->cover);
+	fyai_orphans_release(ctx->scope->orphans,
+			     (long)ctx->cfg->sandbox_grace_ms);
 	/* The holder gives what is left in the scope its time before the process ends. */
-	fyai_cover_drain(&ctx->scope->cover);
+	fyai_cover_drain(ctx->scope->cover);
 
 	/* Remove the handlers before the context that they name is destroyed. */
 	/* A session cannot outlive the invocation that opened it, and neither
@@ -3075,8 +3076,16 @@ err:
 	return -1;
 }
 
+/* The variables that carry the holder of a scope into a tool. */
+static const struct fyai_cover_vars cover_vars = {
+	.holder = "FYAI_COVER_HOLDER",
+	.paths = "FYAI_COVER_PATHS",
+	.tmpfs = "FYAI_COVER_TMPFS",
+};
+
 int fyai_setup(struct fyai_ctx *ctx, struct fyai_app *app)
 {
+	struct fyai_cover_vars inherited;
 	struct fyai_cfg *cfg = &app->cfg;
 	struct timespec t_setup;
 	fy_generic skill_msg;
@@ -3120,7 +3129,10 @@ int fyai_setup(struct fyai_ctx *ctx, struct fyai_app *app)
 	fyai_loop_set_interrupt_hook(ctx->loop, fyai_loop_interrupt_hook, ctx);
 	fyai_diag_set_record_tap(app->diag, fyai_log_tap, ctx);
 	/* A holder that an ancestor started is in the environment, which a tool clears. */
-	fyai_cover_init(&ctx->scope->cover);
+	inherited.holder = getenv(cover_vars.holder);
+	inherited.paths = getenv(cover_vars.paths);
+	inherited.tmpfs = getenv(cover_vars.tmpfs);
+	fyai_cover_init(ctx->scope->cover, &cover_vars, &inherited);
 
 	ctx->tty->stdout_tty = terminal_is_tty(STDOUT_FILENO);
 	if (!terminal_window_size(STDOUT_FILENO, &ctx->tty->rows, &ctx->tty->cols))

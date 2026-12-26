@@ -7,7 +7,8 @@
 #include <sys/types.h>
 #include <libfyaml/libfyaml-generic.h>
 
-struct fyai_scope;
+struct fyai_diag;
+struct fyai_loop;
 struct fy_generic_builder;
 
 /*
@@ -41,12 +42,6 @@ fy_generic fyai_orphan_note(struct fy_generic_builder *gb, const char *until);
 /* Say that a process of a scope namespace has no pid that the invocation can use. */
 void fyai_orphan_namespaced(void);
 
-/* Keep @detached, the sequence that fyai_orphan_children() made, for the scope. */
-void fyai_orphan_track(struct fyai_scope *scope, fy_generic detached);
-
-/* A row {pid, name, kept: "tracked"} for each process that the scope keeps. */
-fy_generic fyai_orphan_rows(const struct fyai_scope *scope, struct fy_generic_builder *gb);
-
 /* The name that the kernel keeps for @pid, into @name of @size bytes. */
 void fyai_orphan_name(pid_t pid, char *name, size_t size);
 
@@ -56,24 +51,44 @@ void fyai_orphan_name(pid_t pid, char *name, size_t size);
  */
 void fyai_orphan_label(pid_t pid, char *label, size_t size);
 
+/* The processes that a scope keeps. */
+struct fyai_orphans;
+
+/* A set with no process, on @loop, that reports into @diag. NULL: no memory. */
+struct fyai_orphans *fyai_orphans_create(struct fyai_loop *loop,
+					 struct fyai_diag *diag);
+/* Close what the set holds and free it; no process is signalled. NULL is permitted. */
+void fyai_orphans_destroy(struct fyai_orphans *set);
+
+/* Keep @detached, the sequence that fyai_orphan_children() made. */
+void fyai_orphans_track(struct fyai_orphans *set, fy_generic detached);
+
+/* A row {pid, name, kept: "tracked"} for each process that the set keeps. */
+fy_generic fyai_orphans_rows(const struct fyai_orphans *set,
+			     struct fy_generic_builder *gb);
+
+/* The most other processes that fyai_orphans_stop() looks at. */
+#define FYAI_ORPHANS_MEMBERS_MAX 64
+
 /*
  * Stop the daemons that @which names, each by its label or its pid: SIGTERM at once,
- * and SIGKILL after `sandbox_grace_ms` for those that are still there. It looks at what
- * the invocation tracks and at what the holder of the scope holds. Returns how many
+ * and SIGKILL after @grace_ms for those that are still there. It looks at what
+ * the set tracks and at the @n processes of @members. Returns how many
  * processes it signalled.
  */
-size_t fyai_scope_stop(struct fyai_scope *scope, const char *which);
+size_t fyai_orphans_stop(struct fyai_orphans *set, const char *which,
+			 const pid_t *members, size_t n, long grace_ms);
 
-/* How many processes the scope keeps. */
-size_t fyai_orphan_count(const struct fyai_scope *scope);
+/* How many processes the set keeps. */
+size_t fyai_orphans_count(const struct fyai_orphans *set);
 
-/* The scope ends: stop what it keeps, and end what does not stop. */
-void fyai_orphan_sweep(struct fyai_scope *scope);
+/* The scope ends: stop what it keeps, and end what does not stop in @grace_ms. */
+void fyai_orphans_sweep(struct fyai_orphans *set, long grace_ms);
 
 /* The invocation ends: end every process now. */
-void fyai_orphan_release(struct fyai_scope *scope);
+void fyai_orphans_release(struct fyai_orphans *set, long grace_ms);
 
 /* A forked child does not own the processes of its parent: forget them. */
-void fyai_orphan_abandon(struct fyai_scope *scope);
+void fyai_orphans_abandon(struct fyai_orphans *set);
 
 #endif

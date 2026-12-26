@@ -831,12 +831,12 @@ static void fyai_scope_ensure(struct fyai_ctx *ctx)
 	if (ctx->cfg->tool_child || !ctx->cfg->enable_sandbox ||
 	    ctx->scope->sandbox_applied || ctx->cfg->sandbox_scope_kind == FYAI_SCOPE_CALL)
 		return;
-	holder = ctx->scope->cover.holder;
+	holder = fyai_cover_holder(ctx->scope->cover);
 	if (fyai_shell_sandbox_begin(ctx, &sb, &spec))
 		return;
 	fyai_shell_sandbox_end(&sb);
-	if (ctx->scope->cover.holder && ctx->scope->cover.holder != holder)
-		fyai_diag_tracef("scope", "begin, holder %ld", (long)ctx->scope->cover.holder);
+	if (fyai_cover_holder(ctx->scope->cover) && fyai_cover_holder(ctx->scope->cover) != holder)
+		fyai_diag_tracef("scope", "begin, holder %ld", (long)fyai_cover_holder(ctx->scope->cover));
 }
 
 /*
@@ -1472,7 +1472,7 @@ static fy_generic fyai_tool_job_serve(struct jsonrpc_conn *conn,
 	}
 	if (!strcmp(method, "shell/exit")) {
 		/* What the program left is tracked before the session lets go of the scope. */
-		fyai_orphan_track(fyai_tool_job_ctx(job)->scope, fy_get(params, "detached", fy_invalid));
+		fyai_orphans_track(fyai_tool_job_ctx(job)->scope->orphans, fy_get(params, "detached", fy_invalid));
 		if (job->session)
 			fyai_shell_session_exited(job->session,
 				(int)fy_get(params, "exit_code", 0LL),
@@ -1523,9 +1523,10 @@ static void fyai_tool_job_run_done(struct jsonrpc_request *req, void *userdata)
 		job->display = fy_get(r, "display", fy_invalid);
 		job->diag = fy_get(r, "diag", fy_invalid);
 		/* The scope keeps what the call left running. */
-		fyai_orphan_track(fyai_tool_job_ctx(job)->scope, fy_get(r, "detached", fy_invalid));
+		fyai_orphans_track(fyai_tool_job_ctx(job)->scope->orphans, fy_get(r, "detached", fy_invalid));
 		if (fyai_tool_job_ctx(job)->cfg->sandbox_scope_kind == FYAI_SCOPE_CALL)
-			fyai_orphan_sweep(fyai_tool_job_ctx(job)->scope);
+			fyai_orphans_sweep(fyai_tool_job_ctx(job)->scope->orphans,
+					   (long)fyai_tool_job_ctx(job)->cfg->sandbox_grace_ms);
 		/*
 		 * The reply goes with its request. A retained call is
 		 * collected later, so its reply moves to the builder that the

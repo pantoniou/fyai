@@ -9,6 +9,7 @@
 #ifndef FYAI_PROC_H
 #define FYAI_PROC_H
 
+#include <stddef.h>
 #include <sys/types.h>
 
 /*
@@ -18,5 +19,11 @@
  * namespace of its own may name itself. Safe after fork().
  */
 int fyai_kill_group(pid_t pid, int sig);
+
+/*
+ * Read at most @max pids from the procfs children file @path into @out, and
+ * return how many. Linux only.
+ */
+size_t fyai_proc_children_read(const char *path, pid_t *out, size_t max);
 
 #endif

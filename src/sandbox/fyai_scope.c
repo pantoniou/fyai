@@ -26,7 +26,7 @@ static enum fyai_event_action scope_reap_cb(const struct fyai_event *ev)
 	struct fyai_scope *scope = ev->userdata;
 
 	scope->cover_reap = NULL;
-	if (fyai_cover_reap(&scope->cover))
+	if (fyai_cover_reap(scope->cover))
 		scope_reap_arm(scope);
 	return FYAIEA_STOP;
 }
@@ -51,16 +51,16 @@ static void fyai_scope_settle(struct fyai_scope *scope)
 	    scope->cfg->sandbox_scope_kind == FYAI_SCOPE_SESSION)
 		return;
 	/* A process that did not start the holder does not end it. */
-	if (scope->cover.owner) {
-		fyai_diag_tracef("scope", "end, holder %ld", (long)scope->cover.holder);
-		fyai_cover_release(&scope->cover);
-		if (fyai_cover_reap(&scope->cover))
+	if (fyai_cover_owner(scope->cover)) {
+		fyai_diag_tracef("scope", "end, holder %ld", (long)fyai_cover_holder(scope->cover));
+		fyai_cover_release(scope->cover);
+		if (fyai_cover_reap(scope->cover))
 			scope_reap_arm(scope);
 	}
-	if (fyai_orphan_count(scope))
+	if (fyai_orphans_count(scope->orphans))
 		fyai_diag_tracef("scope", "stop %zu tracked daemons",
-				 fyai_orphan_count(scope));
-	fyai_orphan_sweep(scope);
+				 fyai_orphans_count(scope->orphans));
+	fyai_orphans_sweep(scope->orphans, (long)scope->cfg->sandbox_grace_ms);
 }
 
 void fyai_scope_exchange(struct fyai_scope *scope, bool begin)
@@ -97,8 +97,8 @@ fy_generic fyai_scope_rows(struct fyai_scope *scope, struct fy_generic_builder *
 	size_t n, i;
 	fy_generic rows;
 
-	rows = fyai_orphan_rows(scope, gb);
-	n = fyai_cover_members(&scope->cover, pids, ARRAY_SIZE(pids));
+	rows = fyai_orphans_rows(scope->orphans, gb);
+	n = fyai_cover_members(scope->cover, pids, ARRAY_SIZE(pids));
 	for (i = 0; i < n; i++) {
 		fyai_orphan_name(pids[i], name, sizeof(name));
 		fyai_orphan_label(pids[i], label, sizeof(label));
@@ -108,4 +108,14 @@ fy_generic fyai_scope_rows(struct fyai_scope *scope, struct fy_generic_builder *
 						      "held", "scope"));
 	}
 	return rows;
+}
+
+size_t fyai_scope_stop(struct fyai_scope *scope, const char *which)
+{
+	pid_t members[FYAI_ORPHANS_MEMBERS_MAX];
+	size_t n;
+
+	n = fyai_cover_members(scope->cover, members, ARRAY_SIZE(members));
+	return fyai_orphans_stop(scope->orphans, which, members, n,
+				 (long)scope->cfg->sandbox_grace_ms);
 }

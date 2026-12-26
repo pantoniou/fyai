@@ -34,30 +34,32 @@ enum fyai_cover_method {
 };
 
 /*
- * Most holders that wait to be reaped. A holder ends after its grace time, so a
- * holder retires at most once for each exchange; a full list makes the next one
- * wait for the oldest.
+ * What an invocation knows about covers. A process that started a holder owns
+ * it: it keeps the write end of the pipe that the holder reads, and the holder
+ * ends when that process does. A process that was started by one that owns a
+ * holder, by exec or by fork, only uses it.
  */
-#define FYAI_COVER_RETIRED_MAX 8
+struct fyai_cover;
 
 /*
- * What an invocation knows about covers, owned by its context. A process that
- * started a holder owns it: it keeps the write end of the pipe that the holder
- * reads, and the holder ends when that process does. A process that was started
- * by one that owns a holder, by exec or by fork, only uses it.
+ * The variables that carry a holder into a child program: their names, or the
+ * values that this process inherited. The names are those of the caller and
+ * live as long as the cover.
  */
-struct fyai_cover {
-	pid_t holder;		/* the holder in use, 0 when none */
-	bool owner;		/* this process started it and keeps @hold_fd */
-	char *tmpfs;		/* the holder's required tmpfs paths, one per line */
-	int hold_fd;		/* the write end of the pipe of the holder */
-	char *paths;		/* the paths that it covers, one for each line */
-	int userns;		/* a user namespace of the process: -1 unknown, 0 no, 1 yes */
-	bool bwrap_failed;	/* a holder could not be made or joined: do not try again */
-	bool userns_failed;	/* an init holder could not be made or joined */
-	pid_t waiter;		/* the child that runs the holder: reaped after it ends */
-	pid_t retired[FYAI_COVER_RETIRED_MAX];	/* holders that ended and are not reaped yet */
+struct fyai_cover_vars {
+	const char *holder;	/* the process id of the holder */
+	const char *paths;	/* the paths that it covers */
+	const char *tmpfs;	/* its required tmpfs */
 };
+
+/* A new cover with no holder. NULL: no memory. */
+struct fyai_cover *fyai_cover_create(void);
+/* Free @cover; the holder that it owns ends with its pipe. NULL is permitted. */
+void fyai_cover_destroy(struct fyai_cover *cover);
+/* The holder in use, 0 when none. */
+pid_t fyai_cover_holder(const struct fyai_cover *cover);
+/* Whether this process started the holder. */
+bool fyai_cover_owner(const struct fyai_cover *cover);
 
 /* Who may start the holder of a scope when a tool chooses its cover. */
 enum fyai_cover_start {
@@ -68,9 +70,11 @@ enum fyai_cover_start {
 
 /*
  * Set up @cover for a process that has just started. A holder that an ancestor
- * started is named by the environment, which a tool clears later: read it now.
+ * started is in @inherited, the values of the variables @names, which a tool
+ * clears later: the caller reads them now.
  */
-void fyai_cover_init(struct fyai_cover *cover);
+void fyai_cover_init(struct fyai_cover *cover, const struct fyai_cover_vars *names,
+		     const struct fyai_cover_vars *inherited);
 
 /* A forked child does not own the holder of its parent: close its copy of the pipe. */
 void fyai_cover_abandon(struct fyai_cover *cover);

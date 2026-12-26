@@ -263,7 +263,7 @@ int fyai_shell_sandbox_build(struct fyai_ctx *ctx,
 					       FYAI_COVER_START_SCOPE;
 	fyai_ns_set_grace((long)ctx->cfg->sandbox_grace_ms);
 	method = ctx->cfg->view_project ? FYAI_COVER_NONE :
-		 fyai_cover_select(&ctx->scope->cover, ctx->cfg->sandbox_cover,
+		 fyai_cover_select(ctx->scope->cover, ctx->cfg->sandbox_cover,
 				   (const char *const *)cand, cn, &holder, start, sp->tmpfs, sp->tmpfs_n);
 	fyai_error_check(ctx, !sp->tmpfs_n || sp->tmpfs_ready || method != FYAI_COVER_NONE, err_out,
 			 fyai_cover_supported() ?
@@ -274,7 +274,7 @@ int fyai_shell_sandbox_build(struct fyai_ctx *ctx,
 			 "cannot make");
 	for (i = 0; i < cn; i++) {
 		if (method == FYAI_COVER_USERNS ||
-		    (method == FYAI_COVER_BWRAP && fyai_cover_covers(&ctx->scope->cover, cand[i]))) {
+		    (method == FYAI_COVER_BWRAP && fyai_cover_covers(ctx->scope->cover, cand[i]))) {
 			sb->hide[sb->hide_n++] = cand[i];
 		} else {
 			sb->deny[sp->deny_n++] = cand[i];

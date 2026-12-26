@@ -28,14 +28,16 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 
-#include "fyai_host_backend.h"
-#include "fyai_cover.h"
-#include "fyai_fsview.h"
+#include "fyai_cover_priv.h"
+#include "fyai_sandbox.h"
 
-#ifndef FYAI_HOST_BACKEND_LINUX
+#ifndef __linux__
 
-void fyai_cover_init(struct fyai_cover *cover)
+void fyai_cover_init(struct fyai_cover *cover, const struct fyai_cover_vars *names,
+		     const struct fyai_cover_vars *inherited)
 {
+	(void)names;
+	(void)inherited;
 	memset(cover, 0, sizeof(*cover));
 	cover->hold_fd = -1;
 	cover->userns = -1;
@@ -116,4 +118,4 @@ bool fyai_cover_supported(void)
 	return false;
 }
 
-#endif /* !FYAI_HOST_BACKEND_LINUX */
+#endif /* !__linux__ */

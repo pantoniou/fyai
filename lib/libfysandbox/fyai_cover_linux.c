@@ -29,28 +29,37 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 
-#include "fyai_host_backend.h"
-#include "fyai_cover.h"
+#include "fyai_cover_priv.h"
 #include "fyai_ns.h"
 #include "fyai_sandbox.h"
 #include "fyai_sandbox_backend.h"
 
-#ifdef FYAI_HOST_BACKEND_LINUX
+#ifdef __linux__
 #include <sched.h>
 
-#define COVER_ENV_HOLDER	"FYAI_COVER_HOLDER"
-#define COVER_ENV_PATHS		"FYAI_COVER_PATHS"
-#define COVER_ENV_TMPFS	"FYAI_COVER_TMPFS"
 #define COVER_INFO_MAX		1024
 /* A shell redirects only a single digit: the program says that it is ready on this one. */
 #define COVER_READY_FD		8
 
-void fyai_cover_init(struct fyai_cover *cover)
+/* Give @value to the children under @name, or take it back with no @value. */
+static void cover_export(const char *name, const char *value)
 {
-	const char *pid = getenv(COVER_ENV_HOLDER), *paths = getenv(COVER_ENV_PATHS);
-	const char *tmpfs = getenv(COVER_ENV_TMPFS);
+	if (!name)
+		return;
+	if (value)
+		(void)setenv(name, value, 1);
+	else
+		(void)unsetenv(name);
+}
+
+void fyai_cover_init(struct fyai_cover *cover, const struct fyai_cover_vars *names,
+		     const struct fyai_cover_vars *inherited)
+{
+	const char *pid = inherited->holder, *paths = inherited->paths;
+	const char *tmpfs = inherited->tmpfs;
 
 	memset(cover, 0, sizeof(*cover));
+	cover->names = *names;
 	cover->hold_fd = -1;
 	cover->userns = -1;
 	if (pid && paths && atoi(pid) > 0) {
@@ -126,9 +135,9 @@ void fyai_cover_release(struct fyai_cover *cover)
 {
 	/* The pipe ends, the holder reads the end, and the namespaces go with it. */
 	if (cover->owner) {
-		(void)unsetenv(COVER_ENV_HOLDER);
-		(void)unsetenv(COVER_ENV_PATHS);
-		(void)unsetenv(COVER_ENV_TMPFS);
+		cover_export(cover->names.holder, NULL);
+		cover_export(cover->names.paths, NULL);
+		cover_export(cover->names.tmpfs, NULL);
 		cover_retire(cover, cover->waiter);
 	}
 	cover->waiter = 0;
@@ -247,8 +256,8 @@ static int cover_paths_set(struct fyai_cover *cover, const char *const *paths, s
 	free(cover->tmpfs);
 	cover->paths = joined;
 	cover->tmpfs = required;
-	(void)setenv(COVER_ENV_PATHS, joined, 1);
-	(void)setenv(COVER_ENV_TMPFS, required, 1);
+	cover_export(cover->names.paths, joined);
+	cover_export(cover->names.tmpfs, required);
 	return 0;
 }
 
@@ -591,7 +600,7 @@ static int holder_start(struct fyai_cover *cover, const char *const *paths, size
 	cover->hold_fd = hold[1];
 	cover->waiter = child;
 	snprintf(num, sizeof(num), "%d", (int)pid);
-	(void)setenv(COVER_ENV_HOLDER, num, 1);
+	cover_export(cover->names.holder, num);
 	free(argv);
 	return 0;
 err:
@@ -669,7 +678,7 @@ static int userns_holder_start(struct fyai_cover *cover, const char *const *path
 	cover->hold_fd = hold[1];
 	cover->waiter = waiter;
 	snprintf(num, sizeof(num), "%d", (int)init);
-	(void)setenv(COVER_ENV_HOLDER, num, 1);
+	cover_export(cover->names.holder, num);
 	return 0;
 }
 
@@ -744,4 +753,4 @@ void fyai_cover_probe(struct fyai_cover *cover, bool *userns, bool *bwrap)
 	cover->bwrap_failed = !*bwrap;
 }
 
-#endif /* FYAI_HOST_BACKEND_LINUX */
+#endif /* __linux__ */

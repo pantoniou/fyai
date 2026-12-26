@@ -848,7 +848,7 @@ struct fyai_catalog_update_request;
 
 struct fyai_event_loop;
 struct fyai_event_source;
-struct fyai_orphan;
+struct fyai_orphans;
 struct fyai_home;
 
 
@@ -988,6 +988,14 @@ int fyai_setup_transient_builder(struct fyai_ctx *ctx);
  * when no active turn owns it.
  */
 struct fy_generic_builder *fyai_ctx_transient_gb(struct fyai_ctx *ctx);
+
+/* fyai_env_sanitize(), which also keeps the variables that the sandbox of @ctx names. */
+int fyai_env_sanitize_policy(struct fyai_ctx *ctx, const char *const *keep);
+
+struct fyai_fsview;
+/* fyai_fsview_enter() with the tmpfs that the profile of @cfg asks for. */
+int fyai_view_enter(struct fyai_cfg *cfg, const struct fyai_fsview *view,
+		    int status_fd, int announce_fd);
 
 /* What a JSON-RPC connection of this run stands on. */
 struct jsonrpc_cfg fyai_jsonrpc_cfg(struct fyai_ctx *ctx);

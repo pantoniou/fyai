@@ -13,13 +13,13 @@
 #include <libfyaml/libfyaml-generic.h>
 
 #include "fyai_cover.h"
+#include "fyai_orphan.h"
 
 struct fyai_cfg;
 struct fyai_diag;
 struct fyai_event_source;
 struct fyai_home;
 struct fyai_loop;
-struct fyai_orphan;
 
 /*
  * What confines and ends the processes that the tools start: the cover that
@@ -35,11 +35,10 @@ struct fyai_scope {
 	struct fyai_diag *diag;
 	const struct fyai_cfg *cfg;	/* the grace time of the processes it ends */
 
-	struct fyai_cover cover;	/* how a tool hides the arena, and the holder of it */
+	struct fyai_cover *cover;	/* how a tool hides the arena, and the holder of it */
 	int pins;			/* objects that keep the scope of an exchange */
 	bool open;			/* an exchange runs */
-	struct fyai_orphan *orphans;	/* processes that a tool left, to end with the scope */
-	struct fyai_event_source *orphan_kill;
+	struct fyai_orphans *orphans;	/* processes that a tool left, to end with the scope */
 	struct fyai_event_source *cover_reap;	/* cover holder reap timer */
 	struct fyai_home *home;		/* the home of the tools, when a profile gives them one */
 	/*
@@ -51,8 +50,11 @@ struct fyai_scope {
 	bool sandbox_warned;		/* the failure of the sandbox was reported */
 };
 
-void fyai_scope_state_init(struct fyai_scope *scope, struct fyai_loop *loop,
-			   struct fyai_diag *diag, const struct fyai_cfg *cfg);
+/* Returns 0, or -1 when the objects cannot be made. */
+int fyai_scope_state_init(struct fyai_scope *scope, struct fyai_loop *loop,
+			  struct fyai_diag *diag, const struct fyai_cfg *cfg);
+/* Free the cover and the set of orphans. */
+void fyai_scope_state_cleanup(struct fyai_scope *scope);
 /* The child owns neither the holder nor the pins of its parent. */
 void fyai_scope_abandon(struct fyai_scope *scope);
 
@@ -75,6 +77,12 @@ struct fyai_scope_pin {
 
 void fyai_scope_pin(struct fyai_scope *scope, struct fyai_scope_pin *pin);
 void fyai_scope_unpin(struct fyai_scope *scope, struct fyai_scope_pin *pin);
+
+/*
+ * Stop the daemons of the scope that @which names (fyai_orphans_stop()).
+ * Returns how many processes it signalled.
+ */
+size_t fyai_scope_stop(struct fyai_scope *scope, const char *which);
 
 /* The processes of the scope as rows of pid, name and how the scope holds them. */
 fy_generic fyai_scope_rows(struct fyai_scope *scope, struct fy_generic_builder *gb);

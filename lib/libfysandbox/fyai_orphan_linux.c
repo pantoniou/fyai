@@ -19,16 +19,19 @@
 #include <unistd.h>
 #include <dirent.h>
 
-#include "fyai_host_backend.h"
-#include "fyai_host.h"
-#include "fyai.h"
-#include "fyai_cover.h"
+#include <libfyaml.h>
+#include <libfyaml/libfyaml-generic.h>
+#include <libfyaml/libfyaml-util.h>
+
+#include "libfydiag.h"
 #include "fyai_event.h"
+#include "fyai_loop.h"
 #include "fyai_orphan.h"
+#include "fyai_proc.h"
 
 #define FYAI_MODULE FYAIEM_TOOLS
 
-#ifdef FYAI_HOST_BACKEND_LINUX
+#ifdef __linux__
 #include <sys/prctl.h>
 #include <sys/syscall.h>
 
@@ -41,8 +44,32 @@ struct fyai_orphan {
 	pid_t pid;
 };
 
+struct orphan_stop;
+
+struct fyai_orphans {
+	/* Dependencies. */
+	struct fyai_loop *loop;
+	struct fyai_diag *diag;
+
+	struct fyai_orphan *list;
+	struct fyai_event_source *kill;		/* ends what a sweep asked to stop */
+	struct orphan_stop *stops;		/* stops that wait for their grace time */
+};
+
 /* Set once this process is in a PID namespace that a scope holds. */
 static bool orphan_namespaced;
+
+struct fyai_orphans *fyai_orphans_create(struct fyai_loop *loop,
+					 struct fyai_diag *diag)
+{
+	struct fyai_orphans *set = calloc(1, sizeof(*set));
+
+	if (!set)
+		return NULL;
+	set->loop = loop;
+	set->diag = diag;
+	return set;
+}
 
 void fyai_orphan_subreaper(void)
 {
@@ -117,7 +144,7 @@ static size_t orphan_children_of(pid_t pid, pid_t *out, size_t max)
 			continue;
 		snprintf(path, sizeof(path), "/proc/%d/task/%s/children",
 			 (int)pid, de->d_name);
-		n += fyai_host_children_read(path, out + n, max - n);
+		n += fyai_proc_children_read(path, out + n, max - n);
 	}
 	closedir(dir);
 	return n;
@@ -242,13 +269,13 @@ static int orphan_signal(int pidfd, int sig)
 }
 
 /* Keep @pid by a descriptor, if it is the process that started at @start. */
-static void orphan_add(struct fyai_scope *scope, pid_t pid,
+static void orphan_add(struct fyai_orphans *set, pid_t pid,
 		       unsigned long long start)
 {
 	struct fyai_orphan *o;
 	int fd;
 
-	for (o = scope->orphans; o; o = o->next)
+	for (o = set->list; o; o = o->next)
 		if (o->pid == pid)
 			return;
 	fd = orphan_pidfd_open(pid);
@@ -262,16 +289,16 @@ static void orphan_add(struct fyai_scope *scope, pid_t pid,
 	o = calloc(1, sizeof(*o));
 	if (!o) {
 		close(fd);
-		fyai_diag_type(scope->diag, FYAIET_ERROR, "could not keep a process that a tool left");
+		fyai_diag_type(set->diag, FYAIET_ERROR, "could not keep a process that a tool left");
 		return;
 	}
 	o->pidfd = fd;
 	o->pid = pid;
-	o->next = scope->orphans;
-	scope->orphans = o;
+	o->next = set->list;
+	set->list = o;
 }
 
-void fyai_orphan_track(struct fyai_scope *scope, fy_generic detached)
+void fyai_orphans_track(struct fyai_orphans *set, fy_generic detached)
 {
 	fy_generic item;
 
@@ -282,17 +309,17 @@ void fyai_orphan_track(struct fyai_scope *scope, fy_generic detached)
 		long long start = fy_get(item, "start", 0LL);
 
 		if (pid > 1 && start > 0)
-			orphan_add(scope, (pid_t)pid, (unsigned long long)start);
+			orphan_add(set, (pid_t)pid, (unsigned long long)start);
 	}
 }
 
-fy_generic fyai_orphan_rows(const struct fyai_scope *scope, struct fy_generic_builder *gb)
+fy_generic fyai_orphans_rows(const struct fyai_orphans *set, struct fy_generic_builder *gb)
 {
 	const struct fyai_orphan *o;
 	fy_generic rows = fy_sequence(gb);
 	char name[32], label[64];
 
-	for (o = scope->orphans; o; o = o->next) {
+	for (o = set->list; o; o = o->next) {
 		fyai_orphan_name(o->pid, name, sizeof(name));
 		fyai_orphan_label(o->pid, label, sizeof(label));
 		rows = fy_append(gb, rows, fy_mapping(gb, "pid", (long long)o->pid,
@@ -303,12 +330,12 @@ fy_generic fyai_orphan_rows(const struct fyai_scope *scope, struct fy_generic_bu
 	return rows;
 }
 
-size_t fyai_orphan_count(const struct fyai_scope *scope)
+size_t fyai_orphans_count(const struct fyai_orphans *set)
 {
 	const struct fyai_orphan *o;
 	size_t n = 0;
 
-	for (o = scope->orphans; o; o = o->next)
+	for (o = set->list; o; o = o->next)
 		n++;
 	return n;
 }
@@ -322,12 +349,11 @@ static void orphan_free(struct fyai_orphan *o)
 /* Processes that a stop asked to end: SIGKILL follows when the grace time is over. */
 struct orphan_stop {
 	struct orphan_stop *next;
+	struct fyai_orphans *set;
 	struct fyai_event_source *timer;
 	int *pidfds;
 	size_t n;
 };
-
-static struct orphan_stop *orphan_stops;
 
 static void orphan_stop_free(struct orphan_stop *s)
 {
@@ -345,7 +371,7 @@ static void orphan_stop_unlink(struct orphan_stop *s)
 {
 	struct orphan_stop **pp;
 
-	for (pp = &orphan_stops; *pp; pp = &(*pp)->next)
+	for (pp = &s->set->stops; *pp; pp = &(*pp)->next)
 		if (*pp == s) {
 			*pp = s->next;
 			return;
@@ -377,33 +403,33 @@ static bool orphan_matches(pid_t pid, const char *which)
 	return *label && !strcmp(label, which);
 }
 
-size_t fyai_scope_stop(struct fyai_scope *scope, const char *which)
+size_t fyai_orphans_stop(struct fyai_orphans *set, const char *which,
+			 const pid_t *members, size_t nmembers, long grace_ms)
 {
 	struct fyai_orphan *o;
 	struct orphan_stop *s;
 	struct fyai_event_loop *el;
-	pid_t members[64];
-	size_t nmembers, i, n = 0;
+	const size_t max = FYAI_ORPHANS_MEMBERS_MAX * 2;
+	size_t i, n = 0;
 	int fd;
 
 	s = calloc(1, sizeof(*s));
 	if (!s)
 		return 0;
-	s->pidfds = calloc(ARRAY_SIZE(members) * 2, sizeof(*s->pidfds));
+	s->pidfds = calloc(max, sizeof(*s->pidfds));
 	if (!s->pidfds) {
 		free(s);
 		return 0;
 	}
 	/* What the invocation tracks, and what the holder of the scope holds. */
-	for (o = scope->orphans; o && n < ARRAY_SIZE(members) * 2; o = o->next) {
+	for (o = set->list; o && n < max; o = o->next) {
 		if (!orphan_matches(o->pid, which))
 			continue;
 		fd = orphan_pidfd_open(o->pid);
 		if (fd >= 0)
 			s->pidfds[n++] = fd;
 	}
-	nmembers = fyai_cover_members(&scope->cover, members, ARRAY_SIZE(members));
-	for (i = 0; i < nmembers && n < ARRAY_SIZE(members) * 2; i++) {
+	for (i = 0; i < nmembers && n < max; i++) {
 		if (!orphan_matches(members[i], which))
 			continue;
 		fd = orphan_pidfd_open(members[i]);
@@ -417,11 +443,12 @@ size_t fyai_scope_stop(struct fyai_scope *scope, const char *which)
 	}
 	for (i = 0; i < n; i++)
 		(void)orphan_signal(s->pidfds[i], SIGTERM);
-	el = fyai_loop_get(scope->loop);
-	if (el && !fyai_event_add_timer(el, (int)scope->cfg->sandbox_grace_ms, 0,
+	el = fyai_loop_get(set->loop);
+	if (el && !fyai_event_add_timer(el, (int)grace_ms, 0,
 					orphan_stop_cb, s, &s->timer)) {
-		s->next = orphan_stops;
-		orphan_stops = s;
+		s->set = set;
+		s->next = set->stops;
+		set->stops = s;
 		return n;
 	}
 	/* No loop to wait on: end them now. */
@@ -431,31 +458,31 @@ size_t fyai_scope_stop(struct fyai_scope *scope, const char *which)
 	return n;
 }
 
-static void orphan_stops_drop(void)
+static void orphan_stops_drop(struct fyai_orphans *set)
 {
 	struct orphan_stop *s;
 
-	while ((s = orphan_stops)) {
-		orphan_stops = s->next;
+	while ((s = set->stops)) {
+		set->stops = s->next;
 		orphan_stop_free(s);
 	}
 }
 
-static void orphan_end_all(struct fyai_scope *scope, int sig)
+static void orphan_end_all(struct fyai_orphans *set, int sig)
 {
 	struct fyai_orphan *o;
 
-	for (o = scope->orphans; o; o = o->next)
+	for (o = set->list; o; o = o->next)
 		(void)orphan_signal(o->pidfd, sig);
 }
 
 /* Whether a tracked process still runs. A pidfd is readable once its process ends. */
-static bool orphan_alive(const struct fyai_scope *scope)
+static bool orphan_alive(const struct fyai_orphans *set)
 {
 	const struct fyai_orphan *o;
 	struct pollfd pfd;
 
-	for (o = scope->orphans; o; o = o->next) {
+	for (o = set->list; o; o = o->next) {
 		pfd.fd = o->pidfd;
 		pfd.events = POLLIN;
 		pfd.revents = 0;
@@ -465,18 +492,18 @@ static bool orphan_alive(const struct fyai_scope *scope)
 	return false;
 }
 
-static void orphan_drop_all(struct fyai_scope *scope)
+static void orphan_drop_all(struct fyai_orphans *set)
 {
 	struct fyai_orphan *o;
 
-	while ((o = scope->orphans)) {
-		scope->orphans = o->next;
+	while ((o = set->list)) {
+		set->list = o->next;
 		orphan_free(o);
 	}
 }
 
 /* Add the processes below the roots, so that what a daemon started stops too. */
-static void orphan_add_tree(struct fyai_scope *scope)
+static void orphan_add_tree(struct fyai_orphans *set)
 {
 	struct fyai_orphan *o, *head, *scanned = NULL;
 	pid_t kids[256];
@@ -484,13 +511,13 @@ static void orphan_add_tree(struct fyai_scope *scope)
 	int walked = 0;
 
 	/* Each pass reads the processes that the one before added. */
-	while (scope->orphans != scanned && walked < ORPHAN_WALK_MAX) {
-		head = scope->orphans;
+	while (set->list != scanned && walked < ORPHAN_WALK_MAX) {
+		head = set->list;
 		for (o = head; o != scanned; o = o->next) {
 			walked++;
 			n = orphan_children_of(o->pid, kids, ARRAY_SIZE(kids));
 			for (i = 0; i < n; i++)
-				orphan_add(scope, kids[i], 0);
+				orphan_add(set, kids[i], 0);
 		}
 		scanned = head;
 	}
@@ -498,62 +525,73 @@ static void orphan_add_tree(struct fyai_scope *scope)
 
 static enum fyai_event_action orphan_kill_cb(const struct fyai_event *ev)
 {
-	struct fyai_scope *scope = ev->userdata;
+	struct fyai_orphans *set = ev->userdata;
 
-	scope->orphan_kill = NULL;
-	orphan_end_all(scope, SIGKILL);
-	orphan_drop_all(scope);
+	set->kill = NULL;
+	orphan_end_all(set, SIGKILL);
+	orphan_drop_all(set);
 	return FYAIEA_STOP;
 }
 
-void fyai_orphan_sweep(struct fyai_scope *scope)
+void fyai_orphans_sweep(struct fyai_orphans *set, long grace_ms)
 {
 	struct fyai_event_loop *el;
 	int rc;
 
-	if (!scope->orphans)
+	if (!set->list)
 		return;
 	/* The tree is read before the signal: a parent that ends hides its children. */
-	orphan_add_tree(scope);
-	orphan_end_all(scope, SIGTERM);
-	el = fyai_loop_get(scope->loop);
-	if (el && !scope->orphan_kill) {
-		rc = fyai_event_add_timer(el, (int)scope->cfg->sandbox_grace_ms, 0, orphan_kill_cb,
-					  scope, &scope->orphan_kill);
+	orphan_add_tree(set);
+	orphan_end_all(set, SIGTERM);
+	el = fyai_loop_get(set->loop);
+	if (el && !set->kill) {
+		rc = fyai_event_add_timer(el, (int)grace_ms, 0, orphan_kill_cb,
+					  set, &set->kill);
 		if (!rc)
 			return;
 	}
 	/* No loop to wait on: end them now. */
-	orphan_end_all(scope, SIGKILL);
-	orphan_drop_all(scope);
+	orphan_end_all(set, SIGKILL);
+	orphan_drop_all(set);
 }
 
-void fyai_orphan_release(struct fyai_scope *scope)
+void fyai_orphans_release(struct fyai_orphans *set, long grace_ms)
 {
 	int left;
 
-	orphan_stops_drop();
-	if (scope->orphan_kill) {
-		fyai_event_source_remove(scope->orphan_kill);
-		scope->orphan_kill = NULL;
+	orphan_stops_drop(set);
+	if (set->kill) {
+		fyai_event_source_remove(set->kill);
+		set->kill = NULL;
 	}
-	if (scope->orphans) {
+	if (set->list) {
 		/* The invocation ends: give the processes the grace time that a sweep gives. */
-		orphan_add_tree(scope);
-		orphan_end_all(scope, SIGTERM);
-		for (left = (int)scope->cfg->sandbox_grace_ms; left > 0 && orphan_alive(scope); left -= 20)
+		orphan_add_tree(set);
+		orphan_end_all(set, SIGTERM);
+		for (left = (int)grace_ms; left > 0 && orphan_alive(set); left -= 20)
 			(void)poll(NULL, 0, 20);
-		orphan_end_all(scope, SIGKILL);
+		orphan_end_all(set, SIGKILL);
 	}
-	orphan_drop_all(scope);
+	orphan_drop_all(set);
 }
 
-void fyai_orphan_abandon(struct fyai_scope *scope)
+void fyai_orphans_abandon(struct fyai_orphans *set)
 {
 	/* A forked child does not own the stops of its parent: forget them. */
-	orphan_stops = NULL;
-	orphan_drop_all(scope);
-	scope->orphan_kill = NULL;
+	set->stops = NULL;
+	orphan_drop_all(set);
+	set->kill = NULL;
 }
 
-#endif /* FYAI_HOST_BACKEND_LINUX */
+void fyai_orphans_destroy(struct fyai_orphans *set)
+{
+	if (!set)
+		return;
+	orphan_stops_drop(set);
+	if (set->kill)
+		fyai_event_source_remove(set->kill);
+	orphan_drop_all(set);
+	free(set);
+}
+
+#endif /* __linux__ */

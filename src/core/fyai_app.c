@@ -23,13 +23,27 @@
 #include "fyai_orphan.h"
 #include "fyai_project_capture.h"
 
-void fyai_scope_state_init(struct fyai_scope *scope, struct fyai_loop *loop,
-			   struct fyai_diag *diag, const struct fyai_cfg *cfg)
+int fyai_scope_state_init(struct fyai_scope *scope, struct fyai_loop *loop,
+			  struct fyai_diag *diag, const struct fyai_cfg *cfg)
 {
 	memset(scope, 0, sizeof(*scope));
 	scope->loop = loop;
 	scope->diag = diag;
 	scope->cfg = cfg;
+	scope->cover = fyai_cover_create();
+	scope->orphans = fyai_orphans_create(loop, diag);
+	if (scope->cover && scope->orphans)
+		return 0;
+	fyai_scope_state_cleanup(scope);
+	return -1;
+}
+
+void fyai_scope_state_cleanup(struct fyai_scope *scope)
+{
+	fyai_orphans_destroy(scope->orphans);
+	scope->orphans = NULL;
+	fyai_cover_destroy(scope->cover);
+	scope->cover = NULL;
 }
 
 void fyai_tty_init(struct fyai_tty *tty, struct fyai_loop *loop,
@@ -265,6 +279,15 @@ int fyai_app_init(struct fyai_app *app)
 		app->diag = NULL;
 		return -1;
 	}
+	if (fyai_scope_state_init(&app->scope, app->loop, app->diag, &app->cfg)) {
+		fyai_curl_pump_destroy(app->pump);
+		app->pump = NULL;
+		fyai_loop_destroy(app->loop);
+		app->loop = NULL;
+		fyai_diag_destroy(app->diag);
+		app->diag = NULL;
+		return -1;
+	}
 	fyai_cred_init(&app->cred, app->loop, &app->cfg, &app->transient,
 		       &app->link, &app->transport, app->diag);
 	fyai_transport_state_init(&app->transport, app->loop, &app->cred, &app->cfg, app->diag);
@@ -273,7 +296,6 @@ int fyai_app_init(struct fyai_app *app)
 	fyai_waitq_init(&app->waitq, app->loop, app->diag);
 	fyai_askq_init(&app->askq, app->diag, &app->waitq, &app->cfg);
 	fyai_fleet_watch_init(&app->fleet, app->loop, &app->waitq);
-	fyai_scope_state_init(&app->scope, app->loop, app->diag, &app->cfg);
 	fyai_tty_init(&app->tty, app->loop, app->diag);
 	fyai_skills_init(&app->skills, &app->arena, &app->transient);
 	fyai_toolspec_init(&app->toolspec, &app->skills);
@@ -304,7 +326,8 @@ void fyai_app_cleanup(struct fyai_app *app)
 	fyai_project_stat_cache_free(app->bstate.stat_cache);
 	app->bstate.stat_cache = NULL;
 	fyai_arena_release(&app->arena);
-	/* The pump has sources on the loop, so it goes first. */
+	/* The scope and the pump have sources on the loop, so they go first. */
+	fyai_scope_state_cleanup(&app->scope);
 	fyai_curl_pump_destroy(app->pump);
 	app->pump = NULL;
 	app->link.pump = NULL;
@@ -384,8 +407,8 @@ void fyai_link_abandon(struct fyai_link *link)
 
 void fyai_scope_abandon(struct fyai_scope *scope)
 {
-	fyai_cover_abandon(&scope->cover);
-	fyai_orphan_abandon(scope);	/* the processes that the scope keeps */
+	fyai_cover_abandon(scope->cover);
+	fyai_orphans_abandon(scope->orphans);	/* the processes that the scope keeps */
 	scope->cover_reap = NULL;
 	scope->pins = 0;
 	scope->open = false;

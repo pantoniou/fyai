@@ -10,6 +10,7 @@
 #endif
 
 #include "fyai_host_backend.h"
+#include "fyai_proc.h"
 
 #ifdef FYAI_HOST_BACKEND_LINUX
 #include <errno.h>
@@ -130,42 +131,6 @@ static int linux_process_exited(pid_t pid)
 	return buf[rc] == 'Z' || buf[rc] == 'X' || buf[rc] == 'x';
 }
 
-size_t fyai_host_children_read(const char *path, pid_t *out, size_t max)
-{
-	char buf[1024];
-	size_t count = 0;
-	ssize_t n, i;
-	long v = 0;
-	int fd;
-
-	fd = open(path, O_RDONLY | O_CLOEXEC);
-	if (fd < 0)
-		return 0;
-	/*
-	 * The list has no size limit, and a read can end inside a number. A pid
-	 * counts only when the blank after it was read: a part of a pid is the
-	 * pid of another process.
-	 */
-	while (count < max) {
-		n = read(fd, buf, sizeof(buf));
-		if (n < 0 && errno == EINTR)
-			continue;
-		if (n <= 0)
-			break;
-		for (i = 0; i < n && count < max; i++) {
-			if (buf[i] >= '0' && buf[i] <= '9') {
-				v = v * 10 + (buf[i] - '0');
-			} else {
-				if (v > 0)
-					out[count++] = (pid_t)v;
-				v = 0;
-			}
-		}
-	}
-	close(fd);
-	return count;
-}
-
 /* The children of @pid, into @out. Returns how many were read. */
 static size_t linux_process_children(pid_t pid, pid_t *out, size_t max)
 {
@@ -173,7 +138,7 @@ static size_t linux_process_children(pid_t pid, pid_t *out, size_t max)
 
 	snprintf(path, sizeof(path), "/proc/%ld/task/%ld/children",
 		 (long)pid, (long)pid);
-	return fyai_host_children_read(path, out, max);
+	return fyai_proc_children_read(path, out, max);
 }
 
 static int linux_pipe(int fd[2])
