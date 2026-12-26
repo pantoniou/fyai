@@ -17,7 +17,6 @@ Line numbers are those of the revision that the entry names.
 
 | # | Subject | Area | Status | Effect today |
 | - | ------- | ---- | ------ | ------------ |
-| 1 | A byte queue that never becomes empty grows without limit | core, net | Reproduced in the buffer | memory of a busy connection |
 | 3 | An installed `libfy*` library is used in place of the pin | build | Read | a build with the wrong version |
 | 4 | All 0.x versions of three siblings have one SONAME | siblings | Read | a program can load a version that does not match |
 | 5 | libfymd4c stops when its parent already has libfyts | libfymd4c | Seen | a build with a parent project fails |
@@ -25,28 +24,6 @@ Line numbers are those of the revision that the entry names.
 | 8 | A split session does not always exit | front | Reproduced | a program that does not end; a test fails now and then |
 | 9 | `slash_midturn` fails now and then | front | Reproduced | a test fails now and then |
 | 6 | A static fyai defines `libfyaml::libfyaml` a second time | build | Seen | a static build with a parent project fails |
-
-### 1. A byte queue that never becomes empty grows without limit
-
-`src/core/fyai_buf.c`, `6c7f2ad2`.
-
-`fyai_buf_consume()` gives the space at the front back only when the buffer
-becomes empty, and `fyai_buf_reserve()` does not move the content to the front.
-
-A small program kept one byte in the buffer, and 100000 times appended 1000
-bytes and consumed 1000. One byte was pending after each step, and the
-allocation grew to 128 MiB.
-
-The limits of the queues do not stop this. `max_output` in `fyai_httpd.c` and
-`fyai_ws_client.c`, and `FYAI_RELAY_PENDING_MAX` in `fyai_terminal_session.c`,
-compare `fyai_buf_pending()`, which does not count the space at the front. A
-peer that reads slowly but steadily can thus hold much more memory than the
-limit. This was not reproduced with a real connection.
-
-Fix: when `fyai_buf_reserve()` needs space and `off` is not zero, move the
-content to the front first. Check the callers that keep a pointer into the
-buffer over an append. This is patch B0 of `doc/library-split-sdd.md`, section
-9.3. The queue type of section 3.3 is the later form.
 
 ### 3. An installed libfy* library is used in place of the pin
 
@@ -162,13 +139,19 @@ It failed once in a parallel run of the suite, and in parallel repeats of the
 
 ## Fixed
 
+### 1. A byte queue that never becomes empty grows without limit
+
+Fixed by "libfybuf: give the consumed front back before the buffer grows".
+`fyai_buf_reserve()` now moves the content of a queue to the front when the
+consumed part is not smaller than the content. The test
+`libfybuf/buf/a_queue_that_is_never_empty_stays_small` fails without this.
+
 ### 2. A TLS client on the loop can fail with "bad write retry"
 
 Fixed by "libfynet: let the TLS client write from a moving buffer".
 `fyai_tls_client_new()` now sets `SSL_MODE_ENABLE_PARTIAL_WRITE` and
 `SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER`, as the server does. The test
 `libfynet/wsc/writes_to_a_tls_server_that_does_not_read` fails without them.
-
 
 ## Not a bug
 

@@ -1344,6 +1344,11 @@ musl static build succeeds. The musl build needed one include in
 N0 is done: the TLS client sets the two write modes of the server, so the
 client on the loop can try a write again from a buffer that moved.
 
+B0 is done: `fyai_buf_reserve()` moves the content to the front before it
+grows, when the consumed part is not smaller than the content. It does not
+move at each growth, because a small consumed part would then move a large
+content again and again. No caller kept a pointer into a queue over an append.
+
 Each library now has its own test program in `lib/libfyX/test`
 (`cmake/unit-tests.cmake`); what is left in `tests/` is in
 `library-split-tests.md`, section 3. `libfybuf`, `libfyutil` and the other
@@ -1378,7 +1383,7 @@ leaves it in fyai.
   (trace options) and D5 (filter for `adopt`). It still reads `FYAI_TRACE`,
   `FYAI_TRACE_LEVEL` and `HOME`. It needs `fyai_mkdir_p()` of `libfyutil`
   until D4 gives that task to the caller.
-- **libfybuf:** B0 to B4.
+- **libfybuf:** B1 to B4.
 - **libfyev:** L2 (interrupt header), L3 (one owner of the signals) and L4
   (`FYAI_EVENT_NO_POOL`, which it still reads). `fyai_event.h` keeps the
   interrupt calls. Of L5, the pidfd helpers are in; the group kill was not
