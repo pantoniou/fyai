@@ -158,4 +158,14 @@ function(fyai_add_library_tests)
         set_property(GLOBAL APPEND PROPERTY FYAI_LIBRARY_TEST_TARGETS
             ${_target})
     endforeach()
+
+    # The example of libfyrpc is built from the libraries only, and is a test.
+    add_executable(fyai_rpc_echo lib/libfyrpc/example/fyai_rpc_echo.c)
+    target_link_libraries(fyai_rpc_echo PRIVATE fyai_librpc)
+    add_test(NAME libfyrpc/example/echo COMMAND fyai_rpc_echo)
+    math(EXPR _timeout "180 * ${FYAI_TIMEOUT_SCALE}")
+    set_tests_properties(libfyrpc/example/echo PROPERTIES
+        LABELS libfyrpc TIMEOUT ${_timeout})
+    set_property(GLOBAL APPEND PROPERTY FYAI_LIBRARY_TEST_TARGETS
+        fyai_rpc_echo)
 endfunction()
