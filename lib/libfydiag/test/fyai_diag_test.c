@@ -267,6 +267,12 @@ static void test_diag_string(struct diag_test *t, struct fyai_diag *diag)
 	free(drain_to_string(diag));
 }
 
+static bool not_a_notice(void *user, fy_generic item)
+{
+	(void)user;
+	return fy_get(item, "type", 0LL) != (long long)FYAIET_NOTICE;
+}
+
 /* A child hands its collected diagnostics over; the sink it took them from is
  * left empty, so nothing is reported twice. */
 static void test_take_generic(struct diag_test *t, struct fyai_diag *diag)
@@ -293,7 +299,7 @@ static void test_take_generic(struct diag_test *t, struct fyai_diag *diag)
 	}
 
 	/* The adopting process marks what it received with the child's path. */
-	fyai_diag_adopt(diag, list, "main/agent:greeter");
+	fyai_diag_adopt(diag, list, "main/agent:greeter", NULL, NULL);
 	out = drain_to_string(diag);
 	expect_str(t, "adopt marks the origin", out,
 		   "config: [main/agent:greeter] the model refused the "
@@ -301,9 +307,9 @@ static void test_take_generic(struct diag_test *t, struct fyai_diag *diag)
 	free(out);
 
 	/* A message that arrives marked keeps the path it came with. */
-	fyai_diag_adopt(diag, list, "main/agent:greeter");
+	fyai_diag_adopt(diag, list, "main/agent:greeter", NULL, NULL);
 	list = fyai_diag_take_generic(diag, gb);
-	fyai_diag_adopt(diag, list, "main/agent:outer");
+	fyai_diag_adopt(diag, list, "main/agent:outer", NULL, NULL);
 	out = drain_to_string(diag);
 	expect_str(t, "adopt keeps the innermost origin", out,
 		   "config: [main/agent:greeter] the model refused the "
@@ -313,9 +319,9 @@ static void test_take_generic(struct diag_test *t, struct fyai_diag *diag)
 	fyai_diag_type(diag, FYAIET_NOTICE, "endpoint feature unavailable");
 	fyai_diag_type(diag, FYAIET_WARNING, "child warning");
 	list = fyai_diag_take_generic(diag, gb);
-	fyai_diag_adopt_agent(diag, list, "main/agent:greeter");
+	fyai_diag_adopt(diag, list, "main/agent:greeter", not_a_notice, NULL);
 	out = drain_to_string(diag);
-	expect_str(t, "agent notices stay in the user session", out,
+	expect_str(t, "adopt drops what the filter refuses", out,
 		   "config: warning: [main/agent:greeter] child warning\n");
 	free(out);
 
