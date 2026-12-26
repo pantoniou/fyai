@@ -20,9 +20,8 @@ The table of section 3 lists what is left.
   fyai.
 - **Checks of the tree:** `lib_edges`, `sink_only`, `ctx_accessor`,
   `case_lint` and `preflight`. They stay with fyai.
-- **Others:** `tests/conformance` (WebSocket and HTTP server),
-  `tests/macos/sandbox_backend_test.c` (a program of its own, linked with two
-  files of `libfysandbox`), and the MCP, ACP and SDK suites.
+- **Others:** `tests/conformance` (WebSocket and HTTP server) and the MCP, ACP
+  and SDK suites.
 
 Run all with `cmake --build build --target parallel-test -j12`. ASAN uses
 `build-asan`.
@@ -44,12 +43,12 @@ leaves the tree needs a copy of the harness, or one home for it.
 
 | Test | Library | What is left |
 | ---- | ------- | ------------ |
-| `jose` | `libfyauth` | divide: the grant form cases use `fyai_mcp_grant` |
-| `auth` | divide | ID token cases to `libfyauth`, base64 cases to `libfyutil` |
-| `event` | `libfyev` | divide: the fenced-stream cases are of the markdown code |
-| `utils` | `libfyutil`, `libfyev` | the functions are still in `core/utils.c` (P0.3) |
-| `transport_cfg`, `transport_client`, `transport_server` | `libfybroker` | configuration and fake context of fyai; `transport_mock.c` moves with them |
-| `macos/sandbox` | `libfysandbox` | a program of its own, not yet under the library |
+| `utils/close_fds_except` | `libfyutil` | `fyai_close_fds_range()` uses the host layer of fyai |
+| `utils/ansi_text` | `libfyutil` or the Markdown UI | the functions use `libfymd4c` |
+
+Some tests in `tests/` drive a library through fyai, and stay: `auth` (plan,
+subscription and billing), `event_md` (a fenced Markdown stream),
+`transport_cfg`, `transport_log` and `transport_xfer`.
 
 All other unit tests in `tests/` are of fyai.
 

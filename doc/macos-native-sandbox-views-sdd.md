@@ -399,8 +399,8 @@ protection, service mediation, and complete filesystem-alias enforcement
 remain feature gaps. This is filesystem tool confinement, not the complete
 protected agent mode or transactional-view implementation.
 
-`tests/macos/sandbox_backend_test.c` is registered as
-`fyai/macos/sandbox` by CMake on macOS. It tests actual C backend application,
+`lib/libfysandbox/test/fyai_sandbox_macos_test.c` is registered as
+`libfysandbox/sandbox/seatbelt` by CMake on macOS. It tests actual C backend application,
 project writes, denied secrets and arena access, unrelated-file read denial,
 PATH filtering, profile control-character rejection, unsupported policy
 rejection, and compilation with the selected native clang and macOS SDK.
