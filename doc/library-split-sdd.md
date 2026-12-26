@@ -1299,7 +1299,13 @@ The client in fyai (section 9.6) is divided into files by part, with no change
 of behaviour: the code moved as it was, and `fyai_mcp_priv.h` declares what the
 parts share. This is not yet the division that a library needs. The parts
 still use the structure of a server as one, and the context and configuration
-of fyai. The host operations of section 5.6 are not made.
+of fyai.
+
+The first host operations are those of authorization (`struct fyai_mcp_host`,
+`fyai_mcp_host_ops.h`): the record store, the secrets, the authorization page
+and the token refresh. fyai implements them in `fyai_mcp_host_fyai.c`. The
+authorization code still reads the configuration and the builders of fyai. The
+operations for spawn, elicitation, sampling, roots and events are not made.
 
 **Deferred: a library for the Markdown UI** (`libfymdui`). It is wanted, and
 it is set aside until the other libraries are done. It is not in section 3.

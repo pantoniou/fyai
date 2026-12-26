@@ -296,6 +296,8 @@ This document gives the owner of each source file and of each shared component. 
   `_authz.c` (OAuth), `_events.c` (event sources, subscriptions, channels),
   `_host.c` (roots and elicitation), `_call.c` (calls and tasks) and
   `_source.c` (sources that the model starts or that attach).
+  `fyai_mcp_host_ops.h` has what authorization asks of the host, and
+  `fyai_mcp_host_fyai.c` is what fyai gives it.
 - `src/mcp/fyai_mcp_elicit.c`: elicitation forms as questions, and the answers
   as their content.
 - `lib/libfyauth/fyai_mcp_oauth_urls.c`: the well-known URLs of OAuth discovery.
