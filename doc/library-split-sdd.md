@@ -1351,6 +1351,11 @@ content again and again. No caller kept a pointer into a queue over an append.
 
 B1 is done: `fyai_buf_clear()`.
 
+B2 is done: `struct fyai_buf_queue` in `fyai_buf.h`, with the operations of
+section 9.3 and `fyai_buf_queue_extend()`, which the writers of WebSocket
+frames need. `pullup` puts a NUL after the content only when it gives all that
+waits.
+
 Each library now has its own test program in `lib/libfyX/test`
 (`cmake/unit-tests.cmake`); what is left in `tests/` is in
 `library-split-tests.md`, section 3. `libfybuf`, `libfyutil` and the other
@@ -1385,7 +1390,7 @@ leaves it in fyai.
   (trace options) and D5 (filter for `adopt`). It still reads `FYAI_TRACE`,
   `FYAI_TRACE_LEVEL` and `HOME`. It needs `fyai_mkdir_p()` of `libfyutil`
   until D4 gives that task to the caller.
-- **libfybuf:** B2 to B4.
+- **libfybuf:** B3 and B4.
 - **libfyev:** L2 (interrupt header), L3 (one owner of the signals) and L4
   (`FYAI_EVENT_NO_POOL`, which it still reads). `fyai_event.h` keeps the
   interrupt calls. Of L5, the pidfd helpers are in; the group kill was not
