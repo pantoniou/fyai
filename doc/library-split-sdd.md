@@ -1266,6 +1266,28 @@ their paths are relative to the working directory. The bounded file reads
 moved from `utils.c` to `libfyutil` (`fyai_file.c`), which thus uses
 `libfybuf`.
 
+**Deferred: a library for the Markdown UI** (`libfymdui`). It is wanted, and
+it is set aside until the other libraries are done. It is not in section 3.
+
+As measured: `fyai_markdown.c`, the core, reads `struct fyai_cfg` 197 times,
+mostly for the palette, the theme and the terminal, and calls the sink, the UI
+adapter and the work stores.
+
+Proposed boundary:
+
+| In the library | Stays in fyai |
+| -------------- | ------------- |
+| the Markdown renderer, themes and palettes | the work pane and tile frames (UI adapter, agent views) |
+| terminal probe, block spacing, Kitty graphics, scroll panels | Markdown images (media and image conversion) |
+| | the page files, the sink and the display |
+
+Steps: (1) make the theme and terminal state an object, in place; this is the
+large step and it can change what the screen shows. (2) Replace the calls into
+the sink, the UI adapter and the work stores with hooks. (3) Move the files.
+
+Open: whether the page engine (`fyai_page.c`) is part of it. The proposal
+leaves it in fyai.
+
 ### 12.2 Left in the moved components
 
 - **libfydiag:** D2 (process-wide drain settings), D3 (domain string), D4
