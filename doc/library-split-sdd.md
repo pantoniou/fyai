@@ -1323,8 +1323,13 @@ now in `libfyutil`.
 The client no longer takes the context of fyai. Its tools for the model are
 in `fyai_mcp_tools.c`, which stays in fyai. Logging, the publishing of tools,
 the settings of a connection, images, skills, the removal of a record, the
-live view and the hold of a source are host operations. What is left is
-`struct fyai_cfg`, the arena, the link and the conversation sink.
+live view and the hold of a source are host operations.
+
+The settings are `struct fyai_mcp_options`, which the client asks the host
+for each time it needs one: the builders, the HTTP pump and the values of the
+configuration. `struct fyai_mcp` has the loop, the transient builder, the
+diagnostics and the host. The conversation sink is a member of the context.
+The client can now move into `libfymcp`.
 
 **Deferred: a library for the Markdown UI** (`libfymdui`). It is wanted, and
 it is set aside until the other libraries are done. It is not in section 3.
