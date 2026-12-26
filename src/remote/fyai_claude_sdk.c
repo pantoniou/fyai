@@ -868,7 +868,7 @@ int fyai_cmd_claude_sdk_early(struct fyai_cfg *cfg, fy_generic args)
 	 */
 	named = !resume && !sid && cfg->branch_explicit && cfg->branch;
 	if (named) {
-		rc = fyai_peek_arena_config(cfg->view_arena ? cfg->view_arena :
+		rc = fyai_peek_arena_config(cfg->view.arena ? cfg->view.arena :
 					    cfg->arena_dir, cfg->branch,
 					    cfg->root_spec, cfg->gb, &stored,
 					    NULL, NULL, NULL);

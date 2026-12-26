@@ -200,17 +200,17 @@ int fyai_config_reload_exec(struct fyai_cfg *cfg)
 	}
 	argc = 0;
 	argv[argc++] = "fyai";
-	if (cfg->view_project) {
+	if (cfg->view.project) {
 		argv[argc++] = "--view-project";
-		argv[argc++] = cfg->view_project;
+		argv[argc++] = cfg->view.project;
 		argv[argc++] = "--view-scratch";
-		argv[argc++] = cfg->view_scratch;
+		argv[argc++] = cfg->view.scratch;
 	}
-	if (cfg->view_arena_fd >= 0) {
-		snprintf(arena_text, sizeof(arena_text), "%d", cfg->view_arena_fd);
+	if (cfg->view.arena_fd >= 0) {
+		snprintf(arena_text, sizeof(arena_text), "%d", cfg->view.arena_fd);
 		argv[argc++] = "--view-arena-fd";
 		argv[argc++] = arena_text;
-		if (fyai_fsview_arena_pass(cfg)) {
+		if (fyai_fsview_arena_pass(&cfg->view)) {
 			fyai_cfg_error(cfg, "reload: cannot pass the arena of the view: %s",
 				       strerror(errno));
 			unsetenv(FYAI_RELOAD_FD_ENV);
@@ -485,8 +485,8 @@ static void config_apply_request(struct fyai_cfg *cfg, fy_generic root)
 		fy_get(root, "parallel_tool_calls_prompt",
 		       cfg->parallel_tool_calls_prompt);
 	cfg->api_url = fy_get(root, "api_url", cfg->api_url);
-	cfg->arena_dir = cfg->view_arena ?
-		cfg->view_arena :
+	cfg->arena_dir = cfg->view.arena ?
+		cfg->view.arena :
 		fy_get(root, "arena_dir", cfg->arena_dir);
 
 	cfg->temperature = fy_get(root, "temperature",
@@ -1609,7 +1609,7 @@ int fyai_config_load(struct fyai_cfg *cfg,
 
 	/* Load the catalogue and selected branch configuration. */
 	branch = NULL;
-	if (fyai_peek_arena_config(cfg->view_arena ? cfg->view_arena :
+	if (fyai_peek_arena_config(cfg->view.arena ? cfg->view.arena :
 				   fy_is_mapping(cfg->reload_state) ?
 				   cfg->arena_dir : NULL,
 				   cfg->branch_explicit ? cfg->branch : NULL,
@@ -2908,7 +2908,7 @@ static void config_cover_report(struct fyai_ctx *ctx, const char *key)
 	char path[PATH_MAX];
 	int n;
 
-	if (cfg->view_project || !fyai_cover_supported())
+	if (cfg->view.project || !fyai_cover_supported())
 		return;
 	if (fyai_sandbox_has_tmpfs(cfg->sandbox)) {
 		/* The generic probe skips bubblewrap when user namespaces work. */
@@ -3402,7 +3402,7 @@ void fyai_config_set_defaults(struct fyai_cfg *cfg)
 	cfg->agent_timeout_kill = true;
 	cfg->agent_transport_isolation = "none";
 	cfg->transport_ctl_fd = -1;
-	cfg->view_arena_fd = -1;
+	cfg->view.arena_fd = -1;
 	cfg->retry_max_attempts = DEFAULT_RETRY_MAX_ATTEMPTS;
 	cfg->retry_initial_delay_ms = DEFAULT_RETRY_INITIAL_DELAY_MS;
 	cfg->retry_max_delay_ms = DEFAULT_RETRY_MAX_DELAY_MS;
@@ -4500,10 +4500,10 @@ static int config_parse_cli_options(struct fyai_cfg *cfg, int argc, char *argv[]
 				return -1;
 			break;
 		case OPT_VIEW_PROJECT:
-			cfg->view_project = fy_gb_intern_string(cfg->gb, optarg);
+			cfg->view.project = fy_gb_intern_string(cfg->gb, optarg);
 			break;
 		case OPT_VIEW_SCRATCH:
-			cfg->view_scratch = fy_gb_intern_string(cfg->gb, optarg);
+			cfg->view.scratch = fy_gb_intern_string(cfg->gb, optarg);
 			break;
 		case OPT_VIEW_ARENA_FD:
 			errno = 0;
@@ -4513,7 +4513,7 @@ static int config_parse_cli_options(struct fyai_cfg *cfg, int argc, char *argv[]
 				fyai_cfg_error(cfg, "view: '%s' names no arena directory", optarg);
 				return -1;
 			}
-			if (fyai_fsview_arena_adopt(cfg, (int)fd)) {
+			if (fyai_fsview_arena_adopt(&cfg->view, cfg->gb, &cfg->arena_dir, (int)fd)) {
 				fyai_cfg_error(cfg, "view: cannot adopt the arena descriptor %ld: %s",
 					       fd, strerror(errno));
 				return -1;

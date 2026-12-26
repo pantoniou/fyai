@@ -1802,7 +1802,7 @@ static void view_exec_self(struct fyai_ctx *ctx, char *const argv[])
 	char arena_text[32];
 	size_t argc = 0, i;
 
-	if (ctx->cfg->view_arena_fd < 0) {
+	if (ctx->cfg->view.arena_fd < 0) {
 		fyai_exec_self((const char *const *)argv);
 		return;
 	}
@@ -1811,13 +1811,13 @@ static void view_exec_self(struct fyai_ctx *ctx, char *const argv[])
 	child_argv = calloc(argc + 3, sizeof(*child_argv));
 	if (!child_argv)
 		return;
-	snprintf(arena_text, sizeof(arena_text), "%d", ctx->cfg->view_arena_fd);
+	snprintf(arena_text, sizeof(arena_text), "%d", ctx->cfg->view.arena_fd);
 	child_argv[0] = argv[0];
 	child_argv[1] = "--view-arena-fd";
 	child_argv[2] = arena_text;
 	for (i = 1; i < argc; i++)
 		child_argv[i + 2] = argv[i];
-	if (!fyai_fsview_arena_pass(ctx->cfg))
+	if (!fyai_fsview_arena_pass(&ctx->cfg->view))
 		fyai_exec_self(child_argv);
 	free(child_argv);
 }
@@ -1958,7 +1958,7 @@ static int view_exec(struct fyai_ctx *ctx, struct fyai_fsview *view, char *const
 		rc = fyai_child_exec_prepare(ctx, &spec);
 		if (rc)
 			_exit(rc);
-		if (fyai_fsview_confine(ctx, view)) {
+		if (fyai_fsview_needs_confine() && fyai_tools_confine_native_view(ctx, view)) {
 			fyai_child_status_report(3, FYAI_CHILD_STAGE_SANDBOX, errno);
 			_exit(FYAI_SHELL_EXIT_SANDBOX);
 		}
@@ -2221,7 +2221,7 @@ static int view_open_run(struct fyai_ctx *ctx, const char *name, struct fyai_vie
 	rc = flock(run->lock, LOCK_EX | LOCK_NB);
 	if (rc)
 		return -2;
-	rc = fyai_fsview_prepare(ctx, spec, view, &run->execution, error, error_size);
+	rc = fyai_fsview_prepare(ctx->arena->gb, spec, view, &run->execution, error, error_size);
 	if (rc)
 		return -2;
 	rc = view_recover(ctx, view, spec, error, error_size);
@@ -3467,7 +3467,7 @@ int fyai_view_run_begin(struct fyai_ctx *ctx, const char *name, struct fyai_view
 
 	request.replace = fy_is_mapping(view_find(ctx, name));
 	if (!request.replace) {
-		root = ctx->cfg->view_project ? strdup(ctx->cfg->view_project) :
+		root = ctx->cfg->view.project ? strdup(ctx->cfg->view.project) :
 		       fyai_discover_project_root();
 		request.project = root ? root : ".";
 	}
@@ -3944,7 +3944,7 @@ int fyai_view_session_bootstrap(struct fyai_ctx *ctx)
 	size_t argc = 0, i;
 	int rc = -1, saved, status;
 
-	if (!fy_get(section, "isolate_session", false) || ctx->cfg->view_project ||
+	if (!fy_get(section, "isolate_session", false) || ctx->cfg->view.project ||
 	    cfg->tool_child || !cfg->argv || fyai_cfg_no_requests(cfg))
 		return 0;
 	if (!fyai_exec_self_available()) {
@@ -4119,8 +4119,8 @@ static char *project_state_root(struct fyai_ctx *ctx)
 	const char *arena = ctx->cfg->arena_dir, *marker;
 	char *root, *real;
 
-	if (ctx->cfg->view_project)
-		return strdup(ctx->cfg->view_project);
+	if (ctx->cfg->view.project)
+		return strdup(ctx->cfg->view.project);
 	if (fy_str_empty(arena))
 		return NULL;
 	real = realpath(arena, NULL);
@@ -4183,7 +4183,7 @@ bool fyai_view_session_available(struct fyai_ctx *ctx)
 const char *fyai_view_session_name(const struct fyai_ctx *ctx)
 {
 	/* The session restarts with explicit paths to the view named session. */
-	return ctx->cfg->view_project && !ctx->cfg->agent_child && !ctx->cfg->tool_child ?
+	return ctx->cfg->view.project && !ctx->cfg->agent_child && !ctx->cfg->tool_child ?
 	       "session" : NULL;
 }
 
@@ -4245,7 +4245,7 @@ bool fyai_view_isolation_available(struct fyai_ctx *ctx)
 	bool available;
 
 	if (ctx->cfg->transient || ctx->cfg->root_spec || ctx->arena->gb != ctx->arena->durable_gb ||
-	    ctx->cfg->view_project)
+	    ctx->cfg->view.project)
 		return false;
 	root = project_state_root(ctx);
 	available = root != NULL;
@@ -4258,7 +4258,7 @@ bool fyai_project_state_enabled(struct fyai_ctx *ctx)
 	fy_generic section = fy_get(ctx->cfg->config_doc, "view", fy_invalid);
 
 	return fy_get(section, "track_project", true) && !ctx->cfg->transient &&
-	       !ctx->cfg->root_spec && !ctx->cfg->tool_child && !ctx->cfg->view_project;
+	       !ctx->cfg->root_spec && !ctx->cfg->tool_child && !ctx->cfg->view.project;
 }
 
 void fyai_tool_change_record(struct fyai_ctx *ctx, fy_generic before, fy_generic after)
@@ -4371,7 +4371,7 @@ static int tool_diff_storage(struct fyai_ctx *ctx, const char *root, char **stor
 	char error[PATH_MAX];
 	int arena, rc;
 
-	if (!ctx->cfg->view_project)
+	if (!ctx->cfg->view.project)
 		return view_storage(root, storage, objects, views);
 	arena = open(ctx->cfg->arena_dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
 	if (arena < 0)
@@ -4516,7 +4516,7 @@ int fyai_project_state_capture(struct fyai_ctx *ctx, fy_generic *ref)
 						  .data_fd = -1,
 						  .borrow_git = true,
 						  /* In a view the owners are those of its user namespace. */
-						  .mapped_owner = ctx->cfg->view_project != NULL,
+						  .mapped_owner = ctx->cfg->view.project != NULL,
 						  .host_uid = getuid(),
 						  .host_gid = getgid(),
 						  .defer_sync = true };

@@ -115,15 +115,16 @@ int fyai_tool_child_fds(struct fyai_ctx *ctx, int req_fd, int rsp_fd, int tp_age
 	int rc;
 
 	/* Only a sub-agent runtime keeps the arena of the view, above the fixed targets. */
-	if (keep_arena && ctx->cfg->view_arena_fd >= 0) {
-		arena_dup = fcntl(ctx->cfg->view_arena_fd, F_DUPFD_CLOEXEC, first_free);
+	if (keep_arena && ctx->cfg->view.arena_fd >= 0) {
+		arena_dup = fcntl(ctx->cfg->view.arena_fd, F_DUPFD_CLOEXEC, first_free);
 		if (arena_dup < 0)
 			goto err;
-		close(ctx->cfg->view_arena_fd);
-		if (fyai_fsview_arena_adopt(ctx->cfg, arena_dup))
+		close(ctx->cfg->view.arena_fd);
+		if (fyai_fsview_arena_adopt(&ctx->cfg->view, ctx->cfg->gb,
+					    &ctx->cfg->arena_dir, arena_dup))
 			goto err;
 	} else {
-		fyai_fsview_arena_drop(ctx->cfg);
+		fyai_fsview_arena_drop(&ctx->cfg->view);
 	}
 	/* Move all clear of the target numbers before dup2 can clobber one. */
 	req_dup = fcntl(req_fd, F_DUPFD_CLOEXEC, 7);
@@ -194,7 +195,7 @@ int fyai_tool_child_fds(struct fyai_ctx *ctx, int req_fd, int rsp_fd, int tp_age
 		goto err;
 
 close_fds:
-	fyai_close_fds_except(first_free, ctx->cfg->view_arena_fd);
+	fyai_close_fds_except(first_free, ctx->cfg->view.arena_fd);
 	return 0;
 
 err:
@@ -832,17 +833,17 @@ void fyai_tool_child_exec(struct fyai_ctx *ctx, bool pty, bool tp)
 		argv[argc++] = "-d";
 	argv[argc++] = "-b";
 	argv[argc++] = fyai_ctx_branch(ctx);
-	if (ctx->cfg->view_project) {
+	if (ctx->cfg->view.project) {
 		argv[argc++] = "--view-project";
-		argv[argc++] = ctx->cfg->view_project;
+		argv[argc++] = ctx->cfg->view.project;
 		argv[argc++] = "--view-scratch";
-		argv[argc++] = ctx->cfg->view_scratch;
+		argv[argc++] = ctx->cfg->view.scratch;
 	}
-	if (ctx->cfg->view_arena_fd >= 0) {
-		snprintf(arena_text, sizeof(arena_text), "%d", ctx->cfg->view_arena_fd);
+	if (ctx->cfg->view.arena_fd >= 0) {
+		snprintf(arena_text, sizeof(arena_text), "%d", ctx->cfg->view.arena_fd);
 		argv[argc++] = "--view-arena-fd";
 		argv[argc++] = arena_text;
-		if (fyai_fsview_arena_pass(ctx->cfg))
+		if (fyai_fsview_arena_pass(&ctx->cfg->view))
 			_exit(126);
 	}
 	argv[argc++] = "agent";

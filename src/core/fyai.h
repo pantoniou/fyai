@@ -40,6 +40,7 @@
 #include <libfypalette.h>
 
 #include "fyai_cover.h"
+#include "fyai_fsview.h"
 #include "utils.h"
 #include "commands.h"
 #include "fyai_auth.h"
@@ -706,17 +707,12 @@ struct fyai_cfg {
 	int mcp_timeout;			/* seconds (default 30) */
 	int mcp_mrtr_rounds;		/* input_required rounds of a call (8) */
 
-	/* Invocation-local filesystem view paths; never stored in configuration. */
-	const char *view_project;
-	const char *view_scratch;
 	/*
-	 * The arena of an agent runtime in a view: a detached mount that only
-	 * this descriptor reaches, and its /proc/self/fd path. -1 and NULL
-	 * when absent. The descriptor is close-on-exec; only an execution of
-	 * this program receives it.
+	 * The filesystem view of this invocation; never stored in configuration.
+	 * The arena descriptor is close-on-exec; only an execution of this
+	 * program receives it.
 	 */
-	int view_arena_fd;
-	const char *view_arena;
+	struct fyai_fsview_state view;
 	const char *arena_dir;
 	/*
 	 * Catalogue of the selected branch, internalized into gb (fy_invalid

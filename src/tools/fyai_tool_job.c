@@ -497,7 +497,7 @@ static int fyai_tool_job_spawn(struct fyai_ctx *ctx,
 						       FYAI_TOOL_CHILD_VIEW_FD : -1))
 			_exit(FYAI_SHELL_EXIT_SANDBOX);
 		if (view && agent_runtime)
-			ctx->cfg->arena_dir = ctx->cfg->view_arena;
+			ctx->cfg->arena_dir = ctx->cfg->view.arena;
 		if (exec)
 			fyai_tool_child_exec(ctx, slave >= 0, tp);
 

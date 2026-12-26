@@ -478,7 +478,7 @@ int fyai_transport_bootstrap(struct fyai_cfg *cfg, int argc, char **argv)
 	 * outside the view. An image inside one cannot start it: a level that
 	 * was asked for later applies when fyai starts again.
 	 */
-	if (fyai_transport_supervised() || cfg->tool_exec || cfg->view_project ||
+	if (fyai_transport_supervised() || cfg->tool_exec || cfg->view.project ||
 	    !fyai_cfg_makes_requests(cfg))
 		return 0;
 	requested = fyai_config_transport_isolation(cfg);
@@ -1411,7 +1411,7 @@ int fyai_transport_config_changed(struct fyai_transport_state *tp, const char **
 	 * A live transport stays until fyai starts again: it holds the key. A
 	 * restart inside a view cannot start one.
 	 */
-	return want && !tp->cfg->view_project ? 1 : 0;
+	return want && !tp->cfg->view.project ? 1 : 0;
 }
 
 void fyai_transport_env_unchannel(void)

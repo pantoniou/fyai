@@ -197,7 +197,7 @@ static const char *claude_start(struct fyai_usage_request *request,
 	struct fyai_claude_cli_opts opts = {
 		.command = cfg->claude_code_command,
 		.api_billing = cfg->claude_code_api_billing,
-		.in_view = !fy_str_empty(cfg->view_project),
+		.in_view = !fy_str_empty(cfg->view.project),
 	};
 	struct fyai_transport_request rq = {
 		.method = "POST",

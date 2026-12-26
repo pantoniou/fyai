@@ -22,7 +22,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#include "fyai.h"
+#include "fyai_path.h"
 #include "fyai_fsview_backend.h"
 #include "fyai_project_capture.h"
 #include "fyai_scratch.h"
@@ -238,24 +238,25 @@ static int runtime_clear(int fd, unsigned int depth)
 #define backend (&fyai_fsview_backend_none)
 #endif
 
-int fyai_fsview_arena_adopt(struct fyai_cfg *cfg, int fd)
+int fyai_fsview_arena_adopt(struct fyai_fsview_state *state, struct fy_generic_builder *gb,
+			    const char **arena_dir, int fd)
 {
 	if (!backend->arena_adopt) {
 		errno = ENOTSUP;
 		return -1;
 	}
-	return backend->arena_adopt(cfg, fd);
+	return backend->arena_adopt(state, gb, arena_dir, fd);
 }
 
-void fyai_fsview_arena_drop(struct fyai_cfg *cfg)
+void fyai_fsview_arena_drop(struct fyai_fsview_state *state)
 {
 	if (backend->arena_drop)
-		backend->arena_drop(cfg);
+		backend->arena_drop(state);
 }
 
-int fyai_fsview_arena_pass(const struct fyai_cfg *cfg)
+int fyai_fsview_arena_pass(const struct fyai_fsview_state *state)
 {
-	return backend->arena_pass ? backend->arena_pass(cfg) : 0;
+	return backend->arena_pass ? backend->arena_pass(state) : 0;
 }
 
 int fyai_fsview_metacopy_check(const char *runtime)
@@ -302,7 +303,8 @@ int fyai_fsview_recover(struct fy_generic_builder *gb, const struct fyai_fsview 
 	return backend->recover(gb, view, expected, error, error_size);
 }
 
-int fyai_fsview_enter(struct fyai_cfg *cfg, const struct fyai_fsview *view,
+int fyai_fsview_enter(struct fyai_fsview_state *state, struct fy_generic_builder *gb,
+		      const char **arena_dir, const struct fyai_fsview *view,
 		      int status_fd, int announce_fd,
 		      const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n)
 {
@@ -310,8 +312,8 @@ int fyai_fsview_enter(struct fyai_cfg *cfg, const struct fyai_fsview *view,
 		errno = ENOTSUP;
 		return -1;
 	}
-	return backend->enter(cfg, view, status_fd, announce_fd, tmpfs,
-			      tmpfs_n);
+	return backend->enter(state, gb, arena_dir, view, status_fd, announce_fd,
+			      tmpfs, tmpfs_n);
 }
 
 int fyai_fsview_init_pidfd(int fd, int *pidfd)
@@ -361,14 +363,14 @@ int fyai_fsview_sync_backing(const char *runtime, const char *storage)
 	return backend->sync_backing(runtime, storage);
 }
 
-int fyai_fsview_prepare(struct fyai_ctx *ctx, struct fyai_fsview *spec, fy_generic *view,
-			char **execution, char *error, size_t error_size)
+int fyai_fsview_prepare(struct fy_generic_builder *gb, struct fyai_fsview *spec,
+			fy_generic *view, char **execution, char *error, size_t error_size)
 {
 	return backend->prepare ?
-	       backend->prepare(ctx, spec, view, execution, error, error_size) : 0;
+	       backend->prepare(gb, spec, view, execution, error, error_size) : 0;
 }
 
-int fyai_fsview_confine(struct fyai_ctx *ctx, const struct fyai_fsview *view)
+bool fyai_fsview_needs_confine(void)
 {
-	return backend->confine ? backend->confine(ctx, view) : 0;
+	return backend->needs_confine;
 }

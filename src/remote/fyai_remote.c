@@ -839,9 +839,9 @@ static int remote_split_open(struct remote_client *client)
 			_exit(126);
 		/* A session in a view keeps the arena of the view, which the
 		 * options that the worker takes name by descriptor. */
-		if (cfg->view_arena_fd >= 0 && fyai_fsview_arena_pass(cfg))
+		if (cfg->view.arena_fd >= 0 && fyai_fsview_arena_pass(&cfg->view))
 			_exit(126);
-		fyai_close_fds_except(STDERR_FILENO + 1, cfg->view_arena_fd);
+		fyai_close_fds_except(STDERR_FILENO + 1, cfg->view.arena_fd);
 		fyai_loop_restore_signal_mask(ctx->loop);
 		signal(SIGPIPE, SIG_DFL);
 		execvp(args[0], args);

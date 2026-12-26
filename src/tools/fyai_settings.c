@@ -131,9 +131,9 @@ static bool settings_arena_protected(struct fyai_ctx *ctx)
 	size_t len;
 	bool inside;
 
-	if (cfg->view_arena)
+	if (cfg->view.arena)
 		return true;
-	if (!cfg->enable_sandbox || !cfg->arena_dir || cfg->view_project)
+	if (!cfg->enable_sandbox || !cfg->arena_dir || cfg->view.project)
 		return false;
 	root = fyai_discover_project_root();
 	if (!root)

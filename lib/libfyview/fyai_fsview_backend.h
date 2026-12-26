@@ -29,9 +29,10 @@
 /* Each member has the contract of the function of fyai_fsview.h with its name. */
 struct fyai_fsview_backend {
 	const char *name;
-	int (*arena_adopt)(struct fyai_cfg *cfg, int fd);
-	void (*arena_drop)(struct fyai_cfg *cfg);
-	int (*arena_pass)(const struct fyai_cfg *cfg);
+	int (*arena_adopt)(struct fyai_fsview_state *state, struct fy_generic_builder *gb,
+			   const char **arena_dir, int fd);
+	void (*arena_drop)(struct fyai_fsview_state *state);
+	int (*arena_pass)(const struct fyai_fsview_state *state);
 	int (*metacopy_check)(const char *runtime);
 	bool (*namespace_usable)(void);
 	int (*mount)(const struct fyai_fsview *view, const char *target,
@@ -40,7 +41,8 @@ struct fyai_fsview_backend {
 		       struct fyai_fsview_mount *identity);
 	int (*recover)(struct fy_generic_builder *gb, const struct fyai_fsview *view,
 		       fy_generic expected, char *error, size_t error_size);
-	int (*enter)(struct fyai_cfg *cfg, const struct fyai_fsview *view,
+	int (*enter)(struct fyai_fsview_state *state, struct fy_generic_builder *gb,
+		     const char **arena_dir, const struct fyai_fsview *view,
 		     int status_fd, int announce_fd,
 		     const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n);
 	int (*init_pidfd)(int fd, int *pidfd);
@@ -51,10 +53,10 @@ struct fyai_fsview_backend {
 	bool sessions;
 	int (*sync_backing)(const char *runtime, const char *storage);
 	/* NULL: nothing to prepare. */
-	int (*prepare)(struct fyai_ctx *ctx, struct fyai_fsview *spec, fy_generic *view,
+	int (*prepare)(struct fy_generic_builder *gb, struct fyai_fsview *spec, fy_generic *view,
 		       char **execution, char *error, size_t error_size);
-	/* NULL: nothing to confine. */
-	int (*confine)(struct fyai_ctx *ctx, const struct fyai_fsview *view);
+	/* The caller confines the child (fyai_fsview_needs_confine()). */
+	bool needs_confine;
 };
 
 #ifdef FYAI_FSVIEW_BACKEND_LINUX

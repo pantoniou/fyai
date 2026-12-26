@@ -6,7 +6,18 @@
 #include "fyai_sandbox.h"
 #include "fyai_project.h"
 
-struct fyai_cfg;
+/*
+ * The view that this process runs in. A process outside every view has
+ * arena_fd -1 and NULL strings.
+ */
+struct fyai_fsview_state {
+	/* The arena of an agent runtime in a view, and its /proc/self/fd name. */
+	int arena_fd;
+	const char *arena;
+	/* The project and scratch directories that fyai_fsview_enter() mounted. */
+	const char *project;
+	const char *scratch;
+};
 
 /* Mount point of the backing runtime tree below the scratch directory. */
 #define FYAI_FSVIEW_BACKING_NAME ".fyai-view-runtime"
@@ -15,13 +26,15 @@ struct fyai_cfg;
  * Make @fd, a directory of the arena, the arena of an agent runtime in a view:
  * close-on-exec, named /proc/self/fd/@fd, and in a process that is not
  * dumpable, so another process of the view cannot open it through /proc. An
- * arena directory that named the previous descriptor names the new one.
+ * *@arena_dir that named the previous descriptor names the new one. The name
+ * belongs to @gb.
  */
-int fyai_fsview_arena_adopt(struct fyai_cfg *cfg, int fd);
+int fyai_fsview_arena_adopt(struct fyai_fsview_state *state, struct fy_generic_builder *gb,
+			    const char **arena_dir, int fd);
 /* Close the arena descriptor in a process that runs no agent runtime. */
-void fyai_fsview_arena_drop(struct fyai_cfg *cfg);
+void fyai_fsview_arena_drop(struct fyai_fsview_state *state);
 /* Keep the arena descriptor across the next execution of this program. */
-int fyai_fsview_arena_pass(const struct fyai_cfg *cfg);
+int fyai_fsview_arena_pass(const struct fyai_fsview_state *state);
 
 struct fyai_fsview {
 	const char *project;
@@ -133,10 +146,13 @@ int fyai_fsview_recover(struct fy_generic_builder *gb, const struct fyai_fsview 
  * Every process closes the descriptor.
  * The @tmpfs_n directories of @tmpfs become private tmpfs mounts.
  * On macOS this prepares the native directory and environment, with no
- * announcement protocol. The standalone launcher must then call
- * fyai_tools_confine_native_view() before executing untrusted code.
+ * announcement protocol; see fyai_fsview_needs_confine().
+ *
+ * @state records the view. Its strings belong to @gb. @arena_dir is as for
+ * fyai_fsview_arena_adopt().
  */
-int fyai_fsview_enter(struct fyai_cfg *cfg, const struct fyai_fsview *view,
+int fyai_fsview_enter(struct fyai_fsview_state *state, struct fy_generic_builder *gb,
+		      const char **arena_dir, const struct fyai_fsview *view,
 		      int status_fd, int announce_fd,
 		      const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n);
 
@@ -184,14 +200,17 @@ int fyai_fsview_sync_backing(const char *runtime, const char *storage);
  * Make a stored view ready to run. A backend that runs the view in a physical
  * directory checks the baseline and makes that directory, or finds it again,
  * and sets spec->execution; *@execution is then the string that spec names, which
- * the caller frees, and *@view records it. A platform that needs nothing does
- * nothing. Returns 0, or -1 with errno set or the cause in @error.
+ * the caller frees, and *@view, in @gb, records it. A platform that needs
+ * nothing does nothing. Returns 0, or -1 with errno set or the cause in @error.
  */
-struct fyai_ctx;
-int fyai_fsview_prepare(struct fyai_ctx *ctx, struct fyai_fsview *spec, fy_generic *view,
-			char **execution, char *error, size_t error_size);
+int fyai_fsview_prepare(struct fy_generic_builder *gb, struct fyai_fsview *spec,
+			fy_generic *view, char **execution, char *error, size_t error_size);
 
-/* Confine the calling child to the physical directory of the view, if the platform needs it. */
-int fyai_fsview_confine(struct fyai_ctx *ctx, const struct fyai_fsview *view);
+/*
+ * Whether the caller must confine the child to the physical directory of the
+ * view before it runs untrusted code. The policy of that confinement is of the
+ * caller.
+ */
+bool fyai_fsview_needs_confine(void);
 
 #endif

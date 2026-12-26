@@ -822,7 +822,7 @@ bool fyai_agent_isolated(struct fyai_ctx *ctx, fy_generic args)
 	fy_generic section = fy_get(ctx->cfg->config_doc, "agent", fy_invalid);
 
 	/* The view that an agent or a session runs in is shared by what it starts. */
-	if (ctx->cfg->view_project)
+	if (ctx->cfg->view.project)
 		return false;
 	if (fy_is_bool(asked))
 		return fy_cast(asked, false);
@@ -841,7 +841,7 @@ int fyai_agent_view_begin(struct fyai_ctx *ctx, const char *agent,
 	size_t i, n;
 	int rc;
 
-	if (ctx->cfg->view_project) {
+	if (ctx->cfg->view.project) {
 		fyai_error(ctx, "a sub-agent that runs in a view cannot isolate "
 			   "its own sub-agents");
 		return -1;

@@ -493,7 +493,7 @@ static int home_show_granted(struct home_entry *e, const char *root)
 		return -1;
 	}
 	free(res);
-	if (ctx->cfg->view_scratch && home_rebind(e, ctx->cfg->view_scratch)) {
+	if (ctx->cfg->view.scratch && home_rebind(e, ctx->cfg->view.scratch)) {
 		fyai_error(ctx, "sandbox: could not show the scratch directory in the "
 			   "home directory: %s", strerror(errno));
 		return -1;

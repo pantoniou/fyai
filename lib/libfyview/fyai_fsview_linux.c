@@ -25,7 +25,7 @@
 
 #include "fyai_filc_compat.h"
 
-#include "fyai.h"
+#include "fyai_path.h"
 #include "fyai_fsview_backend.h"
 #include "fyai_ns.h"
 #include "fyai_project_capture.h"
@@ -514,9 +514,10 @@ static int linux_init_pidfd(int fd, int *pidfd)
 	return 0;
 }
 
-static int linux_arena_adopt(struct fyai_cfg *cfg, int fd)
+static int linux_arena_adopt(struct fyai_fsview_state *state, struct fy_generic_builder *gb,
+			     const char **arena_dir, int fd)
 {
-	const char *previous = cfg->view_arena, *path;
+	const char *previous = state->arena, *path;
 	int rc;
 
 	rc = fcntl(fd, F_SETFD, FD_CLOEXEC);
@@ -526,31 +527,31 @@ static int linux_arena_adopt(struct fyai_cfg *cfg, int fd)
 	rc = prctl(PR_SET_DUMPABLE, 0, 0, 0, 0);
 	if (rc)
 		return -1;
-	path = fy_gb_intern_string(cfg->gb, fy_sprintfa("/proc/self/fd/%d", fd));
+	path = fy_gb_intern_string(gb, fy_sprintfa("/proc/self/fd/%d", fd));
 	if (!path) {
 		errno = ENOMEM;
 		return -1;
 	}
-	cfg->view_arena_fd = fd;
-	cfg->view_arena = path;
-	if (previous && cfg->arena_dir && !strcmp(cfg->arena_dir, previous))
-		cfg->arena_dir = path;
+	state->arena_fd = fd;
+	state->arena = path;
+	if (previous && *arena_dir && !strcmp(*arena_dir, previous))
+		*arena_dir = path;
 	return 0;
 }
 
-static void linux_arena_drop(struct fyai_cfg *cfg)
+static void linux_arena_drop(struct fyai_fsview_state *state)
 {
-	if (cfg->view_arena_fd >= 0)
-		close(cfg->view_arena_fd);
-	cfg->view_arena_fd = -1;
-	cfg->view_arena = NULL;
+	if (state->arena_fd >= 0)
+		close(state->arena_fd);
+	state->arena_fd = -1;
+	state->arena = NULL;
 }
 
-static int linux_arena_pass(const struct fyai_cfg *cfg)
+static int linux_arena_pass(const struct fyai_fsview_state *state)
 {
-	if (cfg->view_arena_fd < 0)
+	if (state->arena_fd < 0)
 		return 0;
-	return fcntl(cfg->view_arena_fd, F_SETFD, 0);
+	return fcntl(state->arena_fd, F_SETFD, 0);
 }
 
 /*
@@ -578,7 +579,8 @@ static bool view_grant_usable(const struct fyai_fsview *view, const char *path)
 	return true;
 }
 
-static int linux_enter(struct fyai_cfg *cfg, const struct fyai_fsview *view,
+static int linux_enter(struct fyai_fsview_state *state, struct fy_generic_builder *gb,
+		       const char **arena_dir, const struct fyai_fsview *view,
 		      int status_fd, int announce_fd,
 		       const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n)
 {
@@ -782,11 +784,11 @@ static int linux_enter(struct fyai_cfg *cfg, const struct fyai_fsview *view,
 	 * other program receives.
 	 */
 	if (view->agent) {
-		rc = linux_arena_adopt(cfg, arena_tree);
+		rc = linux_arena_adopt(state, gb, arena_dir, arena_tree);
 		if (rc)
 			goto out;
 		arena_tree = -1;
-		allowed[1].path = cfg->view_arena;
+		allowed[1].path = state->arena;
 		sandbox.allow_n = 2;
 	}
 	/* The grants that were mounted, after the scratch and the arena. */
@@ -795,9 +797,9 @@ static int linux_enter(struct fyai_cfg *cfg, const struct fyai_fsview *view,
 			continue;
 		allowed[sandbox.allow_n++] = allowed[2 + i];
 	}
-	cfg->view_project = fy_gb_intern_string(cfg->gb, view->project);
-	cfg->view_scratch = fy_gb_intern_string(cfg->gb, view->scratch);
-	if (!cfg->view_project || !cfg->view_scratch) {
+	state->project = fy_gb_intern_string(gb, view->project);
+	state->scratch = fy_gb_intern_string(gb, view->scratch);
+	if (!state->project || !state->scratch) {
 		rc = -1;
 		goto out;
 	}
@@ -834,7 +836,7 @@ static int linux_enter(struct fyai_cfg *cfg, const struct fyai_fsview *view,
 			goto out;
 		}
 		if (child) {
-			linux_arena_drop(cfg);
+			linux_arena_drop(state);
 			if (status_fd >= 0)
 				close(status_fd);
 			if (announce_fd >= 0)

@@ -37,7 +37,6 @@ files sandbox	lib/libfysandbox/*
 files auth	lib/libfyauth/*
 
 files mcp	lib/libfymcp/*
-files view	src/sandbox/fyai_fsview*
 files view	lib/libfyview/*
 files broker	src/transport/fyai_transport.[ch] src/transport/fyai_transport_msg.*
 files broker	src/transport/fyai_transport_ctl.* src/transport/fyai_transport_client.*

@@ -2519,8 +2519,8 @@ int fyai_tools_confine_native_view(struct fyai_ctx *ctx, const struct fyai_fsvie
 	struct fyai_shell_sandbox sb;
 	const struct fyai_sandbox_spec *configured;
 	struct fyai_sandbox_spec policy = { 0 };
-	const char *previous_project = ctx->cfg->view_project;
-	const char *previous_scratch = ctx->cfg->view_scratch;
+	const char *previous_project = ctx->cfg->view.project;
+	const char *previous_scratch = ctx->cfg->view.scratch;
 	const char **deny = NULL, *scratch;
 	const char *slash = strrchr(view->execution, '/');
 	size_t i, count;
@@ -2531,11 +2531,11 @@ int fyai_tools_confine_native_view(struct fyai_ctx *ctx, const struct fyai_fsvie
 		return -1;
 	}
 	scratch = fy_sprintfa("%.*s/tmp", (int)(slash - view->execution), view->execution);
-	ctx->cfg->view_project = view->execution;
-	ctx->cfg->view_scratch = scratch;
+	ctx->cfg->view.project = view->execution;
+	ctx->cfg->view.scratch = scratch;
 	rc = fyai_shell_sandbox_build(ctx, &sb, &configured);
-	ctx->cfg->view_project = previous_project;
-	ctx->cfg->view_scratch = previous_scratch;
+	ctx->cfg->view.project = previous_project;
+	ctx->cfg->view.scratch = previous_scratch;
 	if (rc)
 		return -1;
 	if (configured)
@@ -2941,7 +2941,7 @@ static fy_generic fyai_view_tool(struct fyai_ctx *ctx, fy_generic args, bool *ok
 	int rc;
 
 	*okp = false;
-	if (ctx->cfg->view_project)
+	if (ctx->cfg->view.project)
 		return fy_value(ctx->transient->gb, "tool error: project_view is not available inside a view");
 	/* The tool is not given to such an agent: refuse a call that names it anyway. */
 	if (ctx->cfg->agent_child && !ctx->astate->execution)

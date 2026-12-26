@@ -14,9 +14,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-#include "fyai.h"
+#include "fyai_path.h"
 #include "fyai_project_capture.h"
-#include "fyai_tools.h"
 
 static bool native_path(const char *value, const char *logical)
 {
@@ -143,7 +142,8 @@ out:
 	return result;
 }
 
-static int mac_enter(struct fyai_cfg *cfg, const struct fyai_fsview *view,
+static int mac_enter(struct fyai_fsview_state *state, struct fy_generic_builder *gb,
+		     const char **arena_dir, const struct fyai_fsview *view,
 		      int status_fd, int announce_fd,
 		     const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n)
 {
@@ -152,7 +152,9 @@ static int mac_enter(struct fyai_cfg *cfg, const struct fyai_fsview *view,
 
 	(void)tmpfs;
 	(void)tmpfs_n;
-	(void)cfg;
+	(void)state;
+	(void)gb;
+	(void)arena_dir;
 	(void)status_fd;
 	if (view->agent || announce_fd >= 0 || !view->execution) {
 		errno = ENOTSUP;
@@ -314,7 +316,7 @@ static int mac_sync_backing(const char *runtime, const char *storage)
 	return 0;
 }
 
-static int mac_clone(struct fyai_ctx *ctx, struct fyai_fsview *spec, fy_generic *view,
+static int mac_clone(struct fy_generic_builder *gb, struct fyai_fsview *spec, fy_generic *view,
 		     char **execution)
 {
 	fy_generic recorded = fy_get(*view, "execution", fy_invalid);
@@ -399,7 +401,7 @@ create:
 	*execution = target;
 	target = NULL;
 	spec->execution = *execution;
-	*view = fy_assoc(ctx->arena->gb, *view, "execution", fy_value(ctx->arena->gb, *execution));
+	*view = fy_assoc(gb, *view, "execution", fy_value(gb, *execution));
 	rc = fy_is_mapping(*view) ? 0 : -1;
 out:
 	saved = errno;
@@ -417,7 +419,7 @@ out:
 	return rc;
 }
 
-static int mac_prepare(struct fyai_ctx *ctx, struct fyai_fsview *spec, fy_generic *view,
+static int mac_prepare(struct fy_generic_builder *gb, struct fyai_fsview *spec, fy_generic *view,
 		       char **execution, char *error, size_t error_size)
 {
 	bool created;
@@ -427,11 +429,11 @@ static int mac_prepare(struct fyai_ctx *ctx, struct fyai_fsview *spec, fy_generi
 	rc = fyai_fsview_verify(spec, error, error_size);
 	if (rc)
 		return -1;
-	rc = mac_clone(ctx, spec, view, execution);
+	rc = mac_clone(gb, spec, view, execution);
 	if (rc)
 		return -1;
 	if (created)
-		return mac_recover(ctx->arena->gb, spec, spec->baseline, error, error_size);
+		return mac_recover(gb, spec, spec->baseline, error, error_size);
 	return 0;
 }
 
@@ -443,7 +445,7 @@ const struct fyai_fsview_backend fyai_fsview_backend_macos = {
 	.snapshot = mac_snapshot,
 	.sync_backing = mac_sync_backing,
 	.prepare = mac_prepare,
-	.confine = fyai_tools_confine_native_view,
+	.needs_confine = true,
 };
 
 #endif /* FYAI_FSVIEW_BACKEND_MACOS */

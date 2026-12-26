@@ -189,14 +189,14 @@ int fyai_shell_sandbox_build(struct fyai_ctx *ctx,
 	if (!ctx->cfg->enable_sandbox || ctx->scope->sandbox_applied)
 		return 0;
 
-	sb->root = ctx->cfg->view_project ? strdup(ctx->cfg->view_project) :
+	sb->root = ctx->cfg->view.project ? strdup(ctx->cfg->view.project) :
 		   fyai_discover_project_root();
 	if (!sb->root && getcwd(cwd, sizeof(cwd)))
 		sb->root = strdup(cwd);
 	fyai_error_check(ctx, sb->root, err_out,
 			 "sandbox: could not resolve the project root");
 	sp->project_root = sb->root;
-	sp->scratch_root = ctx->cfg->view_scratch;
+	sp->scratch_root = ctx->cfg->view.scratch;
 	sp->strict = false;			/* floor is the config policy */
 	sp->filter_path = true;
 	if (fyai_sandbox_has_tmpfs(cs)) {
@@ -205,7 +205,7 @@ int fyai_shell_sandbox_build(struct fyai_ctx *ctx,
 		rc = fyai_sandbox_tmpfs_paths(cs, &sb->tmpfs, &sb->tmpfs_n);
 		fyai_error_check(ctx, !rc, err_out,
 				 "sandbox: could not resolve required tmpfs targets: %s", strerror(errno));
-		if (ctx->cfg->view_project) {
+		if (ctx->cfg->view.project) {
 			fyai_error_check(ctx, fyai_ns_tmpfs_ready(sb->tmpfs, sb->tmpfs_n, true), err_out,
 					 "sandbox: the view lacks required tmpfs mounts; restart it with this profile");
 			sp->tmpfs_ready = true;
@@ -247,7 +247,7 @@ int fyai_shell_sandbox_build(struct fyai_ctx *ctx,
 	resolved = fyai_sandbox_resolve_path(sb->root, ".fyai");
 	fyai_error_check(ctx, resolved, err_out,
 			 "sandbox: could not resolve the arena deny path");
-	if (ctx->cfg->view_project || access(resolved, F_OK))
+	if (ctx->cfg->view.project || access(resolved, F_OK))
 		free(resolved);
 	else
 		cand[cn++] = resolved;
@@ -262,7 +262,7 @@ int fyai_shell_sandbox_build(struct fyai_ctx *ctx,
 		start = ctx->cfg->tool_child ? FYAI_COVER_JOIN_ONLY :
 					       FYAI_COVER_START_SCOPE;
 	fyai_ns_set_grace((long)ctx->cfg->sandbox_grace_ms);
-	method = ctx->cfg->view_project ? FYAI_COVER_NONE :
+	method = ctx->cfg->view.project ? FYAI_COVER_NONE :
 		 fyai_cover_select(ctx->scope->cover, ctx->cfg->sandbox_cover,
 				   (const char *const *)cand, cn, &holder, start, sp->tmpfs, sp->tmpfs_n);
 	fyai_error_check(ctx, !sp->tmpfs_n || sp->tmpfs_ready || method != FYAI_COVER_NONE, err_out,
@@ -289,7 +289,7 @@ int fyai_shell_sandbox_build(struct fyai_ctx *ctx,
 	sp->hide_n = sb->hide_n;
 	mounts = ctx->scope->home ? ctx->scope->home->mount_n : 0;
 	fyai_error_check(ctx, !mounts || method != FYAI_COVER_NONE, err_out,
-			 ctx->cfg->view_project ?
+			 ctx->cfg->view.project ?
 			 "sandbox: the profile makes mounts, which a view does not support yet" :
 			 fyai_cover_supported() ?
 			 "sandbox: the profile makes mounts, which need a user namespace; "
@@ -503,7 +503,7 @@ int fyai_view_enter(struct fyai_cfg *cfg, const struct fyai_fsview *view,
 	if (view->profile_mounts &&
 	    fyai_sandbox_tmpfs_paths(cfg->sandbox, &tmpfs, &tmpfs_n))
 		return -1;
-	rc = fyai_fsview_enter(cfg, view, status_fd, announce_fd, tmpfs,
+	rc = fyai_fsview_enter(&cfg->view, cfg->gb, &cfg->arena_dir, view, status_fd, announce_fd, tmpfs,
 			       tmpfs_n);
 	saved = errno;
 	fyai_sandbox_tmpfs_free(tmpfs, tmpfs_n);

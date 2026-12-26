@@ -575,12 +575,12 @@ set(FYAI_SOURCES
     lib/libfyview/fyai_project_capture_linux.c
     lib/libfyview/fyai_project_capture_macos.c
     lib/libfyview/fyai_project_capture_none.c
-    src/sandbox/fyai_fsview.c
-    src/sandbox/fyai_fsview_linux.c
+    lib/libfyview/fyai_fsview.c
+    lib/libfyview/fyai_fsview_linux.c
     lib/libfysandbox/fyai_ns_linux.c
     lib/libfysandbox/fyai_ns_none.c
-    src/sandbox/fyai_fsview_macos.c
-    src/sandbox/fyai_fsview_none.c
+    lib/libfyview/fyai_fsview_macos.c
+    lib/libfyview/fyai_fsview_none.c
     lib/libfyview/fyai_view_apply.c
     src/sandbox/fyai_view_gc.c
     ${FYAI_EVENT_SOURCES}
