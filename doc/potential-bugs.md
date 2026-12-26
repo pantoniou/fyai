@@ -174,6 +174,14 @@ with AddressSanitizer.
 It failed once in a parallel run, with no sanitizer report. 3 runs alone then
 passed. The cause was not looked at.
 
+### 14. `ui_completion_auto` fails in parallel runs
+
+`tests/cases/ui_completion_auto.sh`, in the work tree of the MCP host
+operations. The case configures no MCP server.
+
+It failed once in a parallel run of the suite, and in parallel repeats of the
+`ui_completion` cases. 8 runs alone then passed. The cause was not looked at.
+
 ## Fixed
 
 None yet.

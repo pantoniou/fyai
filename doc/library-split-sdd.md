@@ -1304,8 +1304,13 @@ of fyai.
 The first host operations are those of authorization (`struct fyai_mcp_host`,
 `fyai_mcp_host_ops.h`): the record store, the secrets, the authorization page
 and the token refresh. fyai implements them in `fyai_mcp_host_fyai.c`. The
-authorization code still reads the configuration and the builders of fyai. The
-operations for spawn, elicitation, sampling, roots and events are not made.
+authorization code still reads the configuration and the builders of fyai.
+
+The table also has elicitation (who can be asked, the answers of `--answer`,
+the form, the browser) and the preparation of the child of a stdio server,
+which confines a command that the model gave. Roots use nothing of fyai. The
+client does not do sampling. The events are not behind operations: they stand
+on the event core of fyai, and need their own division.
 
 **Deferred: a library for the Markdown UI** (`libfymdui`). It is wanted, and
 it is set aside until the other libraries are done. It is not in section 3.
