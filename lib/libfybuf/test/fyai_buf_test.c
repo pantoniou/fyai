@@ -18,6 +18,9 @@ FYAI_TEST_ENTRY(buf, a_queue_is_consumed_from_the_front, buf_queue)
 FYAI_TEST_ENTRY(buf, a_queue_that_is_never_empty_stays_small, buf_queue_bounded)
 FYAI_TEST_ENTRY(buf, trim_stops_at_the_front, buf_trim)
 FYAI_TEST_ENTRY(buf, clear_keeps_the_memory, buf_clear)
+FYAI_TEST_ENTRY(queue, is_read_in_the_order_of_its_appends, queue_order)
+FYAI_TEST_ENTRY(queue, finds_and_pulls_up, queue_find)
+FYAI_TEST_ENTRY(queue, that_is_never_empty_stays_small, queue_bounded)
 
 int buf_append(void)
 {
@@ -122,5 +125,88 @@ int buf_clear(void)
 	FYAI_TCHECK(!fyai_buf_pending(&b) && !*b.data);
 	FYAI_TCHECK(b.data == data && b.cap == cap);
 	fyai_buf_free(&b);
+	return 0;
+}
+
+int queue_order(void)
+{
+	struct fyai_buf_queue q = { 0 };
+	struct iovec iov[2];
+	const char *p;
+	char *at;
+	size_t n;
+
+	/* A queue of nothing answers every call. */
+	p = fyai_buf_queue_peek(&q, &n);
+	FYAI_TCHECK(p && !n && !fyai_buf_queue_len(&q));
+	FYAI_TCHECK(!fyai_buf_queue_iovec(&q, iov, 2));
+	fyai_buf_queue_consume(&q, 3);
+	fyai_buf_queue_clear(&q);
+
+	FYAI_TCHECK(!fyai_buf_queue_append(&q, "abc", 3));
+	at = fyai_buf_queue_extend(&q, 2);
+	FYAI_TCHECK(at);
+	memcpy(at, "de", 2);
+	FYAI_TCHECK(fyai_buf_queue_len(&q) == 5);
+	fyai_buf_queue_consume(&q, 2);
+	p = fyai_buf_queue_peek(&q, &n);
+	FYAI_TCHECK(n == 3 && !memcmp(p, "cde", 3));
+	FYAI_TCHECK(!fyai_buf_queue_iovec(&q, iov, 0));
+	FYAI_TCHECK(fyai_buf_queue_iovec(&q, iov, 2) == 1);
+	FYAI_TCHECK(iov[0].iov_len == 3 && !memcmp(iov[0].iov_base, "cde", 3));
+
+	/* To take more than waits takes all. */
+	fyai_buf_queue_consume(&q, 100);
+	FYAI_TCHECK(!fyai_buf_queue_len(&q));
+	FYAI_TCHECK(!fyai_buf_queue_append(&q, "f", 1));
+	p = fyai_buf_queue_peek(&q, &n);
+	FYAI_TCHECK(n == 1 && *p == 'f');
+	fyai_buf_queue_clear(&q);
+	FYAI_TCHECK(!fyai_buf_queue_len(&q));
+	fyai_buf_queue_free(&q);
+	return 0;
+}
+
+int queue_find(void)
+{
+	struct fyai_buf_queue q = { 0 };
+	const char *p;
+
+	FYAI_TCHECK(fyai_buf_queue_find(&q, 0, '\n') == -1);
+	FYAI_TCHECK(!fyai_buf_queue_append(&q, "xx\nab\ncd", 8));
+	fyai_buf_queue_consume(&q, 3);
+	/* The offsets count from the front, not from the start of memory. */
+	FYAI_TCHECK(fyai_buf_queue_find(&q, 0, '\n') == 2);
+	FYAI_TCHECK(fyai_buf_queue_find(&q, 2, '\n') == 2);
+	FYAI_TCHECK(fyai_buf_queue_find(&q, 3, '\n') == -1);
+	FYAI_TCHECK(fyai_buf_queue_find(&q, 100, '\n') == -1);
+	p = fyai_buf_queue_pullup(&q, 3);
+	FYAI_TCHECK(p && !memcmp(p, "ab\n", 3));
+	p = fyai_buf_queue_pullup(&q, 5);
+	FYAI_TCHECK(p && !strcmp(p, "ab\ncd"));
+	FYAI_TCHECK(!fyai_buf_queue_pullup(&q, 6));
+	fyai_buf_queue_free(&q);
+	return 0;
+}
+
+int queue_bounded(void)
+{
+	struct fyai_buf_queue q = { 0 };
+	char block[1000];
+	const char *p;
+	size_t i, n;
+
+	/* One byte waits after each step, so the queue is never empty. */
+	FYAI_TCHECK(!fyai_buf_queue_append(&q, "a", 1));
+	for (i = 0; i < 100000; i++) {
+		memset(block, 'a' + (int)(i % 26), sizeof(block));
+		FYAI_TCHECK(!fyai_buf_queue_append(&q, block, sizeof(block)));
+		fyai_buf_queue_consume(&q, sizeof(block));
+		p = fyai_buf_queue_peek(&q, &n);
+		FYAI_TCHECK(n == 1 && *p == 'a' + (int)(i % 26));
+	}
+	/* The one test that looks inside: it never leaves its first allocation. */
+	FYAI_TCHECK(q.priv_buf.cap <= 4096);
+	fyai_buf_queue_free(&q);
 	return 0;
 }
