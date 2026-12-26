@@ -8,17 +8,22 @@
 #ifndef FYAI_MCP_HOST_OPS_H
 #define FYAI_MCP_HOST_OPS_H
 
+#include <stdbool.h>
+#include <stddef.h>
+
 #include <libfyaml.h>
 #include <libfyaml/libfyaml-generic.h>
 
+#include "fyai_ask.h"
 #include "fyai_mcp_oauth.h"
 
 struct fyai_mcp;
 
 /*
  * The operations of section 5.6 of doc/library-split-sdd.md, for
- * authorization. The client keeps the protocol; the host keeps the
- * credentials and reaches the user. @data is that of fyai_mcp_set_host().
+ * authorization, elicitation and the start of a stdio server. The client keeps
+ * the protocol; the host keeps the credentials, reaches the user and confines
+ * what it starts. @data is that of fyai_mcp_set_host().
  */
 struct fyai_mcp_host {
 	/* The record @name of the token store, or NULL. The caller frees it. */
@@ -42,6 +47,39 @@ struct fyai_mcp_host {
 	void (*refresh_cancel)(struct fyai_mcp_oauth_refresh *request);
 	void (*refresh_destroy)(struct fyai_mcp_oauth_refresh *request);
 	void (*refresh_abort)(struct fyai_mcp_oauth_refresh *request);
+
+	/* Whether a form can reach a user, so that the client declares it. */
+	bool (*can_elicit)(void *data);
+	/* Whether a server may ask at all; a delegated agent declines. */
+	bool (*may_ask)(void *data);
+	/* Whether an answer that the invocation gave is left. */
+	bool (*batch)(void *data);
+	/*
+	 * Take the next answer for @question, report @notice with it and parse
+	 * it into @reply. Returns 0, or -1 when the text cannot be kept. Call it
+	 * only when batch() is true.
+	 */
+	int (*batch_answer)(void *data, const char *notice, fy_generic question,
+			    struct fyai_ask_reply *reply);
+	void (*replies_free)(struct fyai_ask_reply *replies, size_t n);
+	/*
+	 * Put @questions to the user, as @from asks them. @done runs one time,
+	 * unless ask_close() takes the questions of @user back first. Returns 0,
+	 * or -1 when nobody can be asked.
+	 */
+	int (*ask)(void *data, fy_generic questions, const char *from,
+		   fyai_ask_done_fn done, void *user);
+	void (*ask_close)(void *data, void *user);
+	/* Open a page that the user consented to. */
+	void (*open_browser)(void *data, const char *url);
+
+	/*
+	 * In the forked child of a stdio server, before its command runs: give
+	 * it @in_fd and @out_fd, the directory @cwd and the environment of a
+	 * child, and confine it when @confine. Returns 0, or the exit status.
+	 */
+	int (*child_prepare)(void *data, int in_fd, int out_fd, const char *cwd,
+			     bool confine);
 };
 
 /* The host of fyai; its data is the context. */

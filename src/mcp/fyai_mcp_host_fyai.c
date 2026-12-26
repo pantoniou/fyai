@@ -12,6 +12,12 @@
 #include <string.h>
 
 #include "fyai.h"
+#include "fyai_ask.h"
+#include "fyai_ui.h"
+#include "fyai_tools.h"
+#include "fyai_shell_capture.h"
+#include "fyai_sink.h"
+#include "fyai_agent.h"
 #include "fyai_app.h"
 #include "fyai_auth_util.h"
 #include "fyai_display.h"
@@ -133,6 +139,73 @@ host_refresh_submit(void *data, const struct fyai_mcp_oauth_spec *spec,
 	return fyai_mcp_oauth_refresh_submit(data, spec, done, userdata);
 }
 
+static bool host_may_ask(void *data)
+{
+	return !fyai_agent_delegated(data);
+}
+
+static bool host_batch(void *data)
+{
+	struct fyai_ctx *ctx = data;
+
+	return ctx->turn->answer_next < ctx->cfg->answer_count;
+}
+
+static bool host_can_elicit(void *data)
+{
+	return host_may_ask(data) &&
+	       (fyai_ui_ask_available(data) || host_batch(data));
+}
+
+static int host_batch_answer(void *data, const char *notice, fy_generic question,
+			     struct fyai_ask_reply *reply)
+{
+	struct fyai_ctx *ctx = data;
+	const char *a;
+
+	a = ctx->cfg->answers[ctx->turn->answer_next++];
+	fyai_report(ctx, "%s\n> %s\n", notice, a ? a : "");
+	return fyai_ask_reply_from_line(question, a ? a : "", reply);
+}
+
+static int host_ask(void *data, fy_generic questions, const char *from,
+		    fyai_ask_done_fn done, void *user)
+{
+	return fyai_ask_open(data, questions, from, done, user);
+}
+
+static void host_ask_close(void *data, void *user)
+{
+	fyai_ask_close(data, user);
+}
+
+static void host_open_browser(void *data, const char *url)
+{
+	(void)data;
+	fyai_oauth_open_browser(fyai_host_open_url_program(), url);
+}
+
+static int host_child_prepare(void *data, int in_fd, int out_fd, const char *cwd,
+			      bool confine)
+{
+	struct fyai_child_spec spec = {
+		.in_fd = in_fd,
+		.out_fd = out_fd,
+		.err_fd = -1,
+		.ctty_fd = -1,
+		.own_session = true,
+		.workdir = cwd,
+	};
+	int rc;
+
+	rc = fyai_child_exec_prepare(data, &spec);
+	if (rc)
+		return rc;
+	if (confine && fyai_tools_confine(data))
+		return 126;
+	return 0;
+}
+
 const struct fyai_mcp_host fyai_mcp_host_fyai = {
 	.record_load = host_record_load,
 	.record_save = host_record_save,
@@ -142,4 +215,13 @@ const struct fyai_mcp_host fyai_mcp_host_fyai = {
 	.refresh_cancel = fyai_mcp_oauth_refresh_cancel,
 	.refresh_destroy = fyai_mcp_oauth_refresh_destroy,
 	.refresh_abort = fyai_mcp_oauth_refresh_abort,
+	.can_elicit = host_can_elicit,
+	.may_ask = host_may_ask,
+	.batch = host_batch,
+	.batch_answer = host_batch_answer,
+	.replies_free = fyai_ask_replies_free,
+	.ask = host_ask,
+	.ask_close = host_ask_close,
+	.open_browser = host_open_browser,
+	.child_prepare = host_child_prepare,
 };

@@ -147,7 +147,8 @@ static bool mcp_url_allowed(const char *url)
  * The result of a URL elicitation: option 0 opens the page (the consent),
  * option 1 declines, anything else cancels. @open is false in batch mode.
  */
-static fy_generic mcp_url_result(struct fy_generic_builder *gb, const char *url,
+static fy_generic mcp_url_result(struct fyai_mcp *mc,
+				 struct fy_generic_builder *gb, const char *url,
 				 const struct fyai_ask_reply *replies,
 				 size_t n, bool open)
 {
@@ -156,7 +157,7 @@ static fy_generic mcp_url_result(struct fy_generic_builder *gb, const char *url,
 	if (replies[0].selected & 2u)
 		return fy_mapping(gb, "action", "decline");
 	if (open)
-		fyai_oauth_open_browser(fyai_host_open_url_program(), url);
+		mc->host->open_browser(mc->host_data, url);
 	return fy_mapping(gb, "action", "accept");
 }
 
@@ -178,7 +179,7 @@ static void mcp_elicit_done(void *user, const struct fyai_ask_reply *replies,
 	mcp_elicit_unlink(e);
 	if (gb && mcp->conn) {
 		if (e->url)
-			result = mcp_url_result(gb, e->url, replies, n, true);
+			result = mcp_url_result(mc, gb, e->url, replies, n, true);
 		else
 			result = replies ? mcp_elicit_result(gb, e->schema,
 					replies, n, why, sizeof(why)) :
@@ -209,12 +210,12 @@ static void mcp_elicit_done(void *user, const struct fyai_ask_reply *replies,
 /* Take back the forms of a server that goes away. */
 void mcp_elicit_release(struct fyai_mcp_ctx *mcp)
 {
-	struct fyai_ctx *ctx = fyai_mcp_state_ctx(mcp_owner(mcp));
+	struct fyai_mcp *mc = mcp_owner(mcp);
 	struct mcp_elicit *e;
 
 	while ((e = mcp->elicits)) {
 		mcp->elicits = e->next;
-		fyai_ask_close(ctx, e);
+		mc->host->ask_close(mc->host_data, e);
 		mcp_elicit_free(e);
 	}
 }
@@ -222,7 +223,7 @@ void mcp_elicit_release(struct fyai_mcp_ctx *mcp)
 /* Take back the forms that the call @cbdata waits for. */
 void mcp_elicit_close_for(struct fyai_mcp_ctx *mcp, void *cbdata)
 {
-	struct fyai_ctx *ctx = fyai_mcp_state_ctx(mcp_owner(mcp));
+	struct fyai_mcp *mc = mcp_owner(mcp);
 	struct mcp_elicit **link = &mcp->elicits, *e;
 
 	while ((e = *link)) {
@@ -231,7 +232,7 @@ void mcp_elicit_close_for(struct fyai_mcp_ctx *mcp, void *cbdata)
 			continue;
 		}
 		*link = e->next;
-		fyai_ask_close(ctx, e);
+		mc->host->ask_close(mc->host_data, e);
 		mcp_elicit_free(e);
 	}
 }
@@ -245,30 +246,29 @@ static fy_generic mcp_elicit_canned(struct fyai_mcp_ctx *mcp, fy_generic schema,
 				    struct fy_generic_builder *gb)
 {
 	struct fyai_mcp *mc = mcp_owner(mcp);
-	struct fyai_ctx *ctx = fyai_mcp_state_ctx(mc);
 	struct fyai_ask_reply replies[FYAI_ASK_FORM_MAX] = { 0 };
 	fy_generic question, result;
-	const char *a;
+	const char *notice;
 	char why[256];
 	size_t n = 0;
 
 	why[0] = '\0';
 	fy_foreach(question, questions) {
-		if (ctx->turn->answer_next >= ctx->cfg->answer_count)
+		if (!mc->host->batch(mc->host_data))
 			break;
-		a = ctx->cfg->answers[ctx->turn->answer_next++];
-		fyai_report(ctx, "MCP server %s asks: %s\n> %s\n", mcp->name,
-			    fy_get(question, "header", ""), a ? a : "");
-		if (fyai_ask_reply_from_line(question, a ? a : "", &replies[n]))
+		notice = fy_sprintfa("MCP server %s asks: %s", mcp->name,
+				     fy_get(question, "header", ""));
+		if (mc->host->batch_answer(mc->host_data, notice, question,
+					   &replies[n]))
 			break;
 		n++;
 	}
 	if (n != fy_len(questions)) {
-		fyai_ask_replies_free(replies, n);
+		mc->host->replies_free(replies, n);
 		return fy_mapping(gb, "action", "decline");
 	}
 	result = mcp_elicit_result(gb, schema, replies, n, why, sizeof(why));
-	fyai_ask_replies_free(replies, n);
+	mc->host->replies_free(replies, n);
 	if (*why)
 		fyai_diag_type(mc->diag, FYAIET_WARNING,
 			       "MCP server '%s': the form was not sent: %s",
@@ -283,13 +283,12 @@ static fy_generic mcp_elicit_url(struct fyai_mcp_ctx *mcp, fy_generic params,
 				 void *cbdata, const char *key)
 {
 	struct fyai_mcp *mc = mcp_owner(mcp);
-	struct fyai_ctx *ctx = fyai_mcp_state_ctx(mc);
 	const char *url = fy_get(params, "url", "");
 	const char *message = fy_get(params, "message", "");
 	struct fyai_ask_reply reply = { 0 };
 	fy_generic questions, result;
 	struct mcp_elicit *e;
-	const char *a;
+	const char *notice;
 	fy_generic open, decline, options;
 
 	if (!mcp_url_allowed(url)) {
@@ -309,16 +308,15 @@ static fy_generic mcp_elicit_url(struct fyai_mcp_ctx *mcp, fy_generic params,
 					message),
 		"multi_select", false, "options", options);
 	questions = fy_sequence(gb, questions);
-	if (ctx->turn->answer_next < ctx->cfg->answer_count) {
+	if (mc->host->batch(mc->host_data)) {
 		/* Batch mode: the value of --answer is the consent; no page. */
-		a = ctx->cfg->answers[ctx->turn->answer_next++];
-		fyai_report(ctx, "MCP server %s asks you to open %s\n> %s\n",
-			    mcp->name, url, a ? a : "");
-		if (fyai_ask_reply_from_line(fy_get_at(questions, 0),
-					     a ? a : "", &reply))
+		notice = fy_sprintfa("MCP server %s asks you to open %s",
+				     mcp->name, url);
+		if (mc->host->batch_answer(mc->host_data, notice,
+					   fy_get_at(questions, 0), &reply))
 			return fy_mapping(gb, "action", "decline");
-		result = mcp_url_result(gb, url, &reply, 1, false);
-		fyai_ask_replies_free(&reply, 1);
+		result = mcp_url_result(mc, gb, url, &reply, 1, false);
+		mc->host->replies_free(&reply, 1);
 		return result;
 	}
 	e = mcp_elicit_new(mcp, id, key);
@@ -329,8 +327,8 @@ static fy_generic mcp_elicit_url(struct fyai_mcp_ctx *mcp, fy_generic params,
 	e->url = strdup(url);
 	e->next = mcp->elicits;
 	mcp->elicits = e;
-	if (!e->url || fyai_ask_open(ctx, questions, mcp->name,
-				     mcp_elicit_done, e)) {
+	if (!e->url || mc->host->ask(mc->host_data, questions, mcp->name,
+				   mcp_elicit_done, e)) {
 		mcp_elicit_unlink(e);
 		mcp_elicit_free(e);
 		fyai_diag_type(mc->diag, FYAIET_WARNING,
@@ -355,15 +353,14 @@ fy_generic mcp_elicit_create(struct fyai_mcp_ctx *mcp, fy_generic params,
 				    void *cbdata, const char *key)
 {
 	struct fyai_mcp *mc = mcp_owner(mcp);
-	struct fyai_ctx *ctx = fyai_mcp_state_ctx(mc);
 	const char *mode = fy_get(params, "mode", "form");
 	fy_generic schema = fy_get(params, "requestedSchema", fy_invalid);
 	fy_generic questions;
 	struct mcp_elicit *e;
 	char why[256];
 
-	if (fyai_agent_delegated(ctx) || (strcmp(mode, "form") &&
-					  strcmp(mode, "url")))
+	if (!mc->host->may_ask(mc->host_data) ||
+	    (strcmp(mode, "form") && strcmp(mode, "url")))
 		return fy_mapping(gb, "action", "decline");
 	if (!strcmp(mode, "url"))
 		return mcp_elicit_url(mcp, params, id, gb, cb, cbdata, key);
@@ -375,7 +372,7 @@ fy_generic mcp_elicit_create(struct fyai_mcp_ctx *mcp, fy_generic params,
 			       "show: %s", mcp->name, why);
 		return fy_mapping(gb, "action", "decline");
 	}
-	if (ctx->turn->answer_next < ctx->cfg->answer_count)
+	if (mc->host->batch(mc->host_data))
 		return mcp_elicit_canned(mcp, schema, questions, gb);
 	e = mcp_elicit_new(mcp, id, key);
 	if (!e)
@@ -385,7 +382,7 @@ fy_generic mcp_elicit_create(struct fyai_mcp_ctx *mcp, fy_generic params,
 	e->schema = fy_gb_internalize(e->gb, schema);
 	e->next = mcp->elicits;
 	mcp->elicits = e;
-	if (fyai_ask_open(ctx, questions, mcp->name, mcp_elicit_done, e)) {
+	if (mc->host->ask(mc->host_data, questions, mcp->name, mcp_elicit_done, e)) {
 		mcp_elicit_unlink(e);
 		mcp_elicit_free(e);
 		fyai_diag_type(mc->diag, FYAIET_WARNING,

@@ -419,12 +419,10 @@ static const char *mcp_startup_phase_name(enum mcp_startup_phase phase)
 static fy_generic mcp_base_capabilities(struct fyai_mcp_ctx *mcp,
 					struct fy_generic_builder *gb)
 {
-	struct fyai_ctx *ctx = fyai_mcp_state_ctx(mcp_owner(mcp));
+	struct fyai_mcp *mc = mcp_owner(mcp);
 	fy_generic caps = fy_mapping(gb, "roots", fy_map_empty);
 
-	if (!fyai_agent_delegated(ctx) &&
-	    (fyai_ui_ask_available(ctx) ||
-	     ctx->turn->answer_next < ctx->cfg->answer_count))
+	if (mc->host->can_elicit(mc->host_data))
 		caps = fy_assoc(gb, caps, "elicitation",
 				fy_mapping(gb, "form", fy_map_empty,
 					   "url", fy_map_empty));
@@ -1125,26 +1123,19 @@ int mcp_stdio_spawn(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp,
 			 mcp->name, strerror(errno));
 
 	if (!pid) {
-		struct fyai_child_spec spec = {};
-
 		signal(SIGPIPE, SIG_DFL);
 		close(inpipe[1]);
 		close(outpipe[0]);
 		inpipe[1] = outpipe[0] = -1;
 
-		/* Run the configured server on pipes without model confinement. */
-		spec.in_fd = inpipe[0];
-		spec.out_fd = outpipe[1];
-		spec.err_fd = -1;
-		spec.ctty_fd = -1;
-		spec.own_session = true;
-		spec.workdir = cwd;
-		rc = fyai_child_exec_prepare(fyai_mcp_state_ctx(mc), &spec);
+		/*
+		 * A configured server runs on pipes without model confinement.
+		 * A command that the model gave runs as its shell commands do.
+		 */
+		rc = mc->host->child_prepare(mc->host_data, inpipe[0], outpipe[1],
+					     cwd, mcp->by_model);
 		if (rc)
 			_exit(rc);
-		/* A command that the model gave runs as its shell commands do. */
-		if (mcp->by_model && fyai_tools_confine(fyai_mcp_state_ctx(mc)))
-			_exit(126);
 
 		/* Apply configured variables after removing credentials. */
 		if (fy_is_mapping(env)) {
