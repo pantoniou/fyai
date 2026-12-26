@@ -1343,7 +1343,8 @@ leaves it in fyai.
 - **libfybuf:** B0 to B4.
 - **libfyev:** L2 (interrupt header), L3 (one owner of the signals) and L4
   (`FYAI_EVENT_NO_POOL`, which it still reads). `fyai_event.h` keeps the
-  interrupt calls. The pidfd helpers of L5 were not looked at.
+  interrupt calls. Of L5, the pidfd helpers are in; the group kill was not
+  looked at.
 - **libfyrpc:** the example program of section 9.4.
 - **libfynet:** N0 (write modes of the TLS client). `fyai_net.c` and
   the curl pump need libcurl with no option to omit it.
@@ -1352,4 +1353,24 @@ leaves it in fyai.
 
 ### 12.3 Next
 
-Next are the parts of phase 3 (section 9.5). Track W is not started.
+Decided: the events of MCP stay in fyai for now. The client gets hooks for
+them, and the event core does not move.
+
+In this order:
+
+1. **MCP client, events.** Put `fyai_mcp_events.c` behind hooks: what arrives
+   from a server goes to the host, and the host keeps the event core, the
+   routes, the decider and the conversations.
+2. **MCP client, the rest of the ties.** The configuration, the builders, the
+   context and the UI of fyai that the connection, the catalogue, the calls,
+   the sources and authorization still use. Then `libfymcp` can take the
+   client (section 9.6).
+3. **Left in the moved components** (section 12.2).
+4. **Frames:** for each library its project, its own tests, a reference, an
+   example and the names (section 9.3, common steps;
+   `library-split-tests.md`).
+5. **Track W and phase 5:** the wrapper, one source of the pins, and publish
+   (sections 9.1 and 9.7).
+
+Deferred: `libfymdui` (section 12.1). Also open: the written reference of the
+formats of `libfyview`.
