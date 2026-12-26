@@ -12,8 +12,7 @@
 #include <string.h>
 #include <unistd.h>
 
-#include "fyai.h"
-#include "utils.h"
+#include "fyai_file.h"
 #include "fyai_test.h"
 
 #include "fyai_test_registry.h"

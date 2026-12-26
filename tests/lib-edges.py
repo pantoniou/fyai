@@ -101,7 +101,8 @@ def main():
 			home = headers.get(name)
 			if home and not allowed(group(rel), group(home)):
 				edges.add(f'include {rel} {name}')
-		if rel.startswith('lib/'):
+		# A test of a library may read the environment.
+		if rel.startswith('lib/') and '/test/' not in rel:
 			# Comments may name what the code must not.
 			code = re.sub(r'/\*.*?\*/', '', text, flags=re.S)
 			for word, pattern in WORDS:

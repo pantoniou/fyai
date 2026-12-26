@@ -13,8 +13,8 @@
 #include <unistd.h>
 
 #include "fyai_test.h"
+#include "fyai_json.h"
 #include "fyai_transport_ctl.h"
-#include "utils.h"
 
 #include "fyai_test_registry.h"
 

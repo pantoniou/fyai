@@ -11,7 +11,7 @@
 #include <unistd.h>
 
 #include "fyai_patch.h"
-#include "utils.h"
+#include "fyai_file.h"
 
 #include "fyai_test_registry.h"
 #include "fyai_test_scratch.h"

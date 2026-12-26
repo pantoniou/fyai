@@ -9,7 +9,6 @@
 
 #include <libfyaml.h>
 
-#include "fyai.h"
 #include "fyai_mcp_proto.h"
 #include "fyai_mcp_server.h"
 #include "fyai_test.h"
