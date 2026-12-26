@@ -171,3 +171,78 @@ void fyai_buf_free(struct fyai_buf *buf)
 	free(buf->data);
 	memset(buf, 0, sizeof(*buf));
 }
+
+int fyai_buf_queue_append(struct fyai_buf_queue *q, const void *data, size_t len)
+{
+	return fyai_buf_append_data(&q->priv_buf, data, len);
+}
+
+char *fyai_buf_queue_extend(struct fyai_buf_queue *q, size_t n)
+{
+	return fyai_buf_extend(&q->priv_buf, n);
+}
+
+size_t fyai_buf_queue_len(const struct fyai_buf_queue *q)
+{
+	return fyai_buf_pending(&q->priv_buf);
+}
+
+const void *fyai_buf_queue_peek(const struct fyai_buf_queue *q, size_t *lenp)
+{
+	*lenp = fyai_buf_queue_len(q);
+	if (!q->priv_buf.data)
+		return "";
+	return q->priv_buf.data + q->priv_buf.off;
+}
+
+const void *fyai_buf_queue_pullup(struct fyai_buf_queue *q, size_t len)
+{
+	const void *data;
+	size_t have;
+
+	data = fyai_buf_queue_peek(q, &have);
+	return len <= have ? data : NULL;
+}
+
+int fyai_buf_queue_iovec(const struct fyai_buf_queue *q, struct iovec *iov,
+			 int max)
+{
+	const void *data;
+	size_t len;
+
+	data = fyai_buf_queue_peek(q, &len);
+	if (!len || max < 1)
+		return 0;
+	/* writev() does not write through this pointer. */
+	iov[0].iov_base = (void *)data;
+	iov[0].iov_len = len;
+	return 1;
+}
+
+ssize_t fyai_buf_queue_find(const struct fyai_buf_queue *q, size_t from,
+			    int byte)
+{
+	const char *data, *at;
+	size_t len;
+
+	data = fyai_buf_queue_peek(q, &len);
+	if (from >= len)
+		return -1;
+	at = memchr(data + from, byte, len - from);
+	return at ? at - data : -1;
+}
+
+void fyai_buf_queue_consume(struct fyai_buf_queue *q, size_t len)
+{
+	fyai_buf_consume(&q->priv_buf, len);
+}
+
+void fyai_buf_queue_clear(struct fyai_buf_queue *q)
+{
+	fyai_buf_clear(&q->priv_buf);
+}
+
+void fyai_buf_queue_free(struct fyai_buf_queue *q)
+{
+	fyai_buf_free(&q->priv_buf);
+}

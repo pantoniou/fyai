@@ -10,6 +10,8 @@
 #define FYAI_BUF_H
 
 #include <stddef.h>
+#include <sys/types.h>
+#include <sys/uio.h>
 
 struct fyai_buf {
 	char *data;
@@ -54,5 +56,43 @@ void fyai_buf_consume(struct fyai_buf *buf, size_t n);
 
 /* Free the memory and leave an empty buffer. */
 void fyai_buf_free(struct fyai_buf *buf);
+
+/*
+ * A queue of bytes: append at the end, read from the front. A zeroed queue is
+ * empty and valid. The fields are private: use the calls, so that the queue
+ * can become a chain of segments with no change of a caller. A pointer that a
+ * call returns is valid until the next call that changes the queue.
+ */
+struct fyai_buf_queue {
+	struct fyai_buf priv_buf;
+};
+
+int fyai_buf_queue_append(struct fyai_buf_queue *q, const void *data, size_t len);
+/*
+ * Queue @n bytes and return where they go, in one piece, for the caller to
+ * fill. NULL when memory runs out.
+ */
+char *fyai_buf_queue_extend(struct fyai_buf_queue *q, size_t n);
+/* The bytes that wait. */
+size_t fyai_buf_queue_len(const struct fyai_buf_queue *q);
+/* The first contiguous part. @lenp gets its size, 0 for an empty queue. */
+const void *fyai_buf_queue_peek(const struct fyai_buf_queue *q, size_t *lenp);
+/*
+ * Make the first @len bytes contiguous. NULL: not that many, or no memory.
+ * When @len is all that waits, a NUL follows them.
+ */
+const void *fyai_buf_queue_pullup(struct fyai_buf_queue *q, size_t len);
+/* Fill @iov for writev(). Returns the number of parts, at most @max. */
+int fyai_buf_queue_iovec(const struct fyai_buf_queue *q, struct iovec *iov,
+			 int max);
+/* The offset of @byte from the front, searched from @from on, or -1. */
+ssize_t fyai_buf_queue_find(const struct fyai_buf_queue *q, size_t from,
+			    int byte);
+/* Take @len bytes from the front, or all when fewer wait. */
+void fyai_buf_queue_consume(struct fyai_buf_queue *q, size_t len);
+/* Drop all that waits and keep the memory. */
+void fyai_buf_queue_clear(struct fyai_buf_queue *q);
+/* Free the memory and leave an empty queue. */
+void fyai_buf_queue_free(struct fyai_buf_queue *q);
 
 #endif
