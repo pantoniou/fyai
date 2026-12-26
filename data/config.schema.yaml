@@ -129,7 +129,7 @@ properties:
       and chatgpt force the selected method.
   model:
     x-fyai-model: review
-    x-fyai-complete: model
+    x-fy-complete: model
     type: string
     # A `provider/` prefix with no model after it names no model.
     pattern: '(^$|[^/]$)'
@@ -1433,7 +1433,7 @@ properties:
       them this long at most; a run with no such process does not wait.
   sandbox_profile:
     x-fyai-model: read
-    x-fyai-complete: sandbox-profile
+    x-fy-complete: sandbox-profile
     type: string
     default: dev
     description: >-
@@ -1688,7 +1688,7 @@ properties:
                   items: {type: integer, minimum: 1, maximum: 65535}
   sandbox_layer:
     x-fyai-model: review
-    x-fyai-complete: sandbox-layer
+    x-fy-complete: sandbox-layer
     type: array
     default: []
     description: >-
@@ -2275,7 +2275,7 @@ properties:
         type: string
         minLength: 1
         default: auto
-        x-fyai-complete: page-layout
+        x-fy-complete: page-layout
         description: >-
           Select the layout of the page document by name. auto takes the first
           layout that the terminal is large enough for. A named layout is
@@ -2499,7 +2499,7 @@ properties:
         description: Select output colour mode. auto uses colour for terminals; on forces colour even through a pipe.
       theme:
         x-fyai-scope: stored
-        x-fyai-complete: theme
+        x-fy-complete: theme
         type: string
         default: "ember:auto"
         description: >-

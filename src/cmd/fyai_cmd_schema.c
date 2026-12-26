@@ -47,9 +47,9 @@ static fy_generic schema_arguments(struct fy_generic_builder *gb,
 		return args;
 	kept = fy_map_empty;
 	fy_foreach_key_value(name, p, props) {
-		if (fy_get(p, "x-fyai-hidden", false))
+		if (fy_get(p, "x-fy-hidden", false))
 			continue;
-		v = fy_get(p, "x-fyai-surfaces", fy_invalid);
+		v = fy_get(p, "x-fy-surfaces", fy_invalid);
 		if (surface != SCHEMA_ALL && fy_is_valid(v) &&
 		    !fyai_cmd_seq_has(v, fyai_cmd_surface_name(surface)))
 			continue;

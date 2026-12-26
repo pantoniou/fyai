@@ -86,22 +86,22 @@ $defs:
           minimum: {type: number}
           maximum: {type: number}
           pattern: {type: string}
-      x-fyai-positional: {type: integer, minimum: 0}
-      x-fyai-rest: {type: boolean}
+      x-fy-positional: {type: integer, minimum: 0}
+      x-fy-rest: {type: boolean}
       # A long option of a foreign grammar, such as the Claude CLI, can
       # have capitals.
-      x-fyai-long:
+      x-fy-long:
         type: string
         pattern: "^[A-Za-z_][A-Za-z0-9_-]*$"
-      x-fyai-short:
+      x-fy-short:
         type: string
         pattern: "^[A-Za-z0-9]$"
-      x-fyai-meta: {type: string, minLength: 1}
-      x-fyai-complete: {type: string, minLength: 1}
-      x-fyai-repeat: {type: boolean}
-      x-fyai-negate: {type: boolean}
-      x-fyai-hidden: {type: boolean}
-      x-fyai-surfaces:
+      x-fy-meta: {type: string, minLength: 1}
+      x-fy-complete: {type: string, minLength: 1}
+      x-fy-repeat: {type: boolean}
+      x-fy-negate: {type: boolean}
+      x-fy-hidden: {type: boolean}
+      x-fy-surfaces:
         type: array
         items: {$ref: "#/$defs/surface"}
 

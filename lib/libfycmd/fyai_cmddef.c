@@ -323,7 +323,7 @@ int fyai_cmd_props(fy_generic def, enum fyai_cmd_surface surface,
 		     fy_invalid);
 	n = 0;
 	fy_foreach_key_value(name, p, map) {
-		v = fy_get(p, "x-fyai-surfaces", fy_invalid);
+		v = fy_get(p, "x-fy-surfaces", fy_invalid);
 		if (fy_is_valid(v) &&
 		    !fyai_cmd_seq_has(v, fyai_cmd_surface_name(surface)))
 			continue;
@@ -333,23 +333,23 @@ int fyai_cmd_props(fy_generic def, enum fyai_cmd_surface surface,
 		memset(cp, 0, sizeof(*cp));
 		cp->name = name;
 		cp->p = p;
-		cp->pos = fy_get(p, "x-fyai-positional", -1LL);
-		cp->rest = fy_get(p, "x-fyai-rest", false);
-		cp->repeat = fy_get(p, "x-fyai-repeat", false);
-		cp->negate = fy_get(p, "x-fyai-negate", false);
-		cp->hidden = fy_get(p, "x-fyai-hidden", false);
+		cp->pos = fy_get(p, "x-fy-positional", -1LL);
+		cp->rest = fy_get(p, "x-fy-rest", false);
+		cp->repeat = fy_get(p, "x-fy-repeat", false);
+		cp->negate = fy_get(p, "x-fy-negate", false);
+		cp->hidden = fy_get(p, "x-fy-hidden", false);
 		v = fy_get(p, "type", fy_invalid);
 		cp->boolean = fy_equal(v, "boolean");
 		cp->array = fy_equal(v, "array");
-		v = fy_get(p, "x-fyai-long", fy_invalid);
+		v = fy_get(p, "x-fy-long", fy_invalid);
 		if (fy_is_string(v))
 			snprintf(cp->lname, sizeof(cp->lname), "%s",
 				 fy_castp(&v, ""));
 		else
 			fyai_cmd_long_name(name, cp->lname, sizeof(cp->lname));
-		v = fy_get(p, "x-fyai-short", fy_invalid);
+		v = fy_get(p, "x-fy-short", fy_invalid);
 		cp->sname = *fy_castp(&v, "");
-		v = fy_get(p, "x-fyai-meta", fy_invalid);
+		v = fy_get(p, "x-fy-meta", fy_invalid);
 		snprintf(cp->meta, sizeof(cp->meta), "%s",
 			 fy_is_string(v) ? fy_castp(&v, "") : "VALUE");
 	}

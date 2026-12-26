@@ -7,7 +7,7 @@
  *
  * One engine completes a verb line for a shell (`fyai __complete`) and a
  * slash line for the session. An argument names a completion kind with
- * x-fyai-complete; a kind is a provider in the table below.
+ * x-fy-complete; a kind is a provider in the table below.
  */
 
 #ifdef HAVE_CONFIG_H
@@ -371,7 +371,7 @@ static void complete_remote(struct complete_req *r, const char *kind,
 
 /*
  * The values of a configuration item: its enum, true and false, or the
- * completion kind that the schema names with x-fyai-complete.
+ * completion kind that the schema names with x-fy-complete.
  */
 static void config_values(struct complete_req *r, fy_generic node,
 			  const char *prefix)
@@ -388,7 +388,7 @@ static void config_values(struct complete_req *r, fy_generic node,
 		cand(r, fy_sprintfa("%strue", prefix), NULL);
 		cand(r, fy_sprintfa("%sfalse", prefix), NULL);
 	}
-	kind = fy_get(node, "x-fyai-complete", fy_invalid);
+	kind = fy_get(node, "x-fy-complete", fy_invalid);
 	if (!fy_is_string(kind) || *prefix)
 		return;
 	/* The kind completes the whole word. */

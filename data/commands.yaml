@@ -6,7 +6,7 @@
 # describes the design.
 #
 # A command has either `commands` (a group) or a `handler`. `arguments` is a
-# JSON Schema of the argument mapping; the x-fyai-* keywords bind each
+# JSON Schema of the argument mapping; the x-fy-* keywords bind each
 # property to the command line.
 
 global:
@@ -20,109 +20,109 @@ global:
       help:
         type: boolean
         description: show the help, as fyai help does with the words that follow
-        x-fyai-short: h
+        x-fy-short: h
       version:
         type: boolean
         description: print the fyai version
-        x-fyai-short: v
+        x-fy-short: v
       config:
         type: string
         description: load an explicit configuration file
-        x-fyai-short: C
-        x-fyai-meta: FILE
-        x-fyai-complete: file
+        x-fy-short: C
+        x-fy-meta: FILE
+        x-fy-complete: file
       env:
         type: string
         description: source a .env file (only the variables that are used)
-        x-fyai-short: e
-        x-fyai-meta: FILE
-        x-fyai-complete: file
+        x-fy-short: e
+        x-fy-meta: FILE
+        x-fy-complete: file
       model:
         type: string
         description: model, optionally as provider/model
-        x-fyai-short: m
-        x-fyai-meta: MODEL
-        x-fyai-complete: model
+        x-fy-short: m
+        x-fy-meta: MODEL
+        x-fy-complete: model
       branch:
         type: string
         description: work on this branch (else $FYAI_BRANCH, else HEAD)
-        x-fyai-short: b
-        x-fyai-meta: BRANCH
-        x-fyai-complete: branch
+        x-fy-short: b
+        x-fy-meta: BRANCH
+        x-fy-complete: branch
       root:
         type: string
         description: read one exact state by root handle (read-only)
-        x-fyai-meta: HANDLE
+        x-fy-meta: HANDLE
       project:
         type: string
         description: work in the directory DIR; with --remote, DIR is relative to the directory of the server of projects
-        x-fyai-meta: DIR
-        x-fyai-complete: dir
+        x-fy-meta: DIR
+        x-fy-complete: dir
       remote:
         type: string
         description: "run the command, or the interactive session, at the server TARGET: `.` is the server of the project (`fyai serve`), else the server of projects; a path is the socket of a server; `ssh://[USER@]HOST[:PORT]/DIR` is the server of projects of HOST, reached through ssh, with the project DIR; `http://HOST:PORT/DIR` and `https://HOST:PORT/DIR` are servers that `serve --listen` opened"
-        x-fyai-meta: TARGET
-        x-fyai-complete: file
+        x-fy-meta: TARGET
+        x-fy-complete: file
       split:
         type: boolean
         description: run the interactive session at a worker that is a child of this process
-        x-fyai-hidden: true
+        x-fy-hidden: true
       view-project:
         type: string
         description: use this project root in an internal view child
-        x-fyai-meta: DIR
-        x-fyai-hidden: true
+        x-fy-meta: DIR
+        x-fy-hidden: true
       sink-frames:
         type: boolean
         description: send each output as a frame on standard output, for a server that runs a remote command
-        x-fyai-hidden: true
+        x-fy-hidden: true
       view-scratch:
         type: string
         description: use this scratch directory in an internal view child
-        x-fyai-meta: DIR
-        x-fyai-hidden: true
+        x-fy-meta: DIR
+        x-fy-hidden: true
       view-arena-fd:
         type: integer
         minimum: 3
         maximum: 2147483647
         description: use the arena behind this inherited descriptor in an internal view child
-        x-fyai-meta: FD
-        x-fyai-hidden: true
+        x-fy-meta: FD
+        x-fy-hidden: true
       set:
         type: array
         items: {type: string}
         description: set a configuration key for this run and store it
-        x-fyai-repeat: true
-        x-fyai-meta: KEY=VALUE
-        x-fyai-complete: config-assign
+        x-fy-repeat: true
+        x-fy-meta: KEY=VALUE
+        x-fy-complete: config-assign
       get:
         type: string
         description: print a configuration key as one-line flow
-        x-fyai-meta: KEY
-        x-fyai-complete: config-path
+        x-fy-meta: KEY
+        x-fy-complete: config-path
       delete:
         type: array
         items: {type: string}
         description: delete a configuration key
-        x-fyai-repeat: true
-        x-fyai-meta: KEY
-        x-fyai-complete: config-path
+        x-fy-repeat: true
+        x-fy-meta: KEY
+        x-fy-complete: config-path
       transient:
         type: boolean
         description: keep the edits and the state of this run in memory only
       api-key:
         type: string
         description: API key (else the PROVIDER_API_KEY variable)
-        x-fyai-short: k
-        x-fyai-meta: KEY
+        x-fy-short: k
+        x-fy-meta: KEY
       new:
         type: boolean
         description: start a new conversation
       sandbox:
         type: string
         description: confine shell tools by this sandbox profile, for this run only; none confines nothing
-        x-fyai-meta: PROFILE
-        x-fyai-complete: sandbox-profile
+        x-fy-meta: PROFILE
+        x-fy-complete: sandbox-profile
       color:
         type: string
         enum: [auto, "off", "on"]
@@ -130,42 +130,42 @@ global:
       theme:
         type: string
         description: Markdown theme
-        x-fyai-meta: THEME
-        x-fyai-complete: theme
+        x-fy-meta: THEME
+        x-fy-complete: theme
       interactive:
         type: boolean
         description: interactive prompt loop
-        x-fyai-short: i
+        x-fy-short: i
       answer:
         type: array
         items: {type: string}
         description: supply an ask_user answer in advance
-        x-fyai-repeat: true
-        x-fyai-meta: TEXT
+        x-fy-repeat: true
+        x-fy-meta: TEXT
       image:
         type: array
         items: {type: string}
         description: attach an image from a file to the prompt
-        x-fyai-repeat: true
-        x-fyai-meta: PATH
-        x-fyai-complete: file
+        x-fy-repeat: true
+        x-fy-meta: PATH
+        x-fy-complete: file
       cast:
         type: string
         description: record the screen of an interactive session to an asciicast file
-        x-fyai-meta: FILE
-        x-fyai-complete: file
+        x-fy-meta: FILE
+        x-fy-complete: file
       cast-compat:
         type: boolean
         description: write the recording of --cast as plain asciicast, without the header member and the trace markers of fyai
       listen-sources:
         type: string
         description: "listen on this unix socket for event generators that attach their sources to this session, which needs no `fyai serve` (default: the key sources_listen)"
-        x-fyai-meta: PATH
-        x-fyai-complete: file
+        x-fy-meta: PATH
+        x-fy-complete: file
       debug:
         type: boolean
         description: increase the debug verbosity
-        x-fyai-short: d
+        x-fy-short: d
 
 topics:
   - topic: refs
@@ -251,17 +251,17 @@ commands:
           type: array
           items: {type: string}
           description: a command path or a topic name
-          x-fyai-positional: 0
-          x-fyai-meta: TOPIC
-          x-fyai-complete: help-topic
+          x-fy-positional: 0
+          x-fy-meta: TOPIC
+          x-fy-complete: help-topic
         markdown:
           type: boolean
           description: write the whole reference as Markdown
-          x-fyai-surfaces: [cli]
+          x-fy-surfaces: [cli]
         man:
           type: boolean
           description: write the whole reference as the manual page fyai(1)
-          x-fyai-surfaces: [cli]
+          x-fy-surfaces: [cli]
 
   - command: render
     title: render Markdown in the terminal
@@ -304,13 +304,13 @@ commands:
         file:
           type: string
           description: the Markdown file, image, page or URL (default standard input)
-          x-fyai-positional: 0
-          x-fyai-meta: FILE
-          x-fyai-complete: file
+          x-fy-positional: 0
+          x-fy-meta: FILE
+          x-fy-complete: file
         network:
           type: boolean
           description: let a page load from the network, and open a URL
-          x-fyai-surfaces: [cli]
+          x-fy-surfaces: [cli]
 
   - command: branch
     title: list, create, and manage branches
@@ -338,13 +338,13 @@ commands:
             under:
               type: string
               description: list only the branches below this name
-              x-fyai-positional: 0
-              x-fyai-meta: BRANCH
-              x-fyai-complete: branch
+              x-fy-positional: 0
+              x-fy-meta: BRANCH
+              x-fy-complete: branch
             all:
               type: boolean
               description: include sub-agent branches
-              x-fyai-short: a
+              x-fy-short: a
         render:
           table:
             title: Branches
@@ -378,18 +378,18 @@ commands:
               type: string
               minLength: 1
               description: name of the new branch
-              x-fyai-positional: 0
-              x-fyai-meta: NAME
+              x-fy-positional: 0
+              x-fy-meta: NAME
             ref:
               type: string
               description: start point (default the current head)
-              x-fyai-positional: 1
-              x-fyai-meta: REF
-              x-fyai-complete: ref
+              x-fy-positional: 1
+              x-fy-meta: REF
+              x-fy-complete: ref
             stay:
               type: boolean
               description: in a session, stay on the current branch
-              x-fyai-hidden: true
+              x-fy-hidden: true
         render:
           message:
             - "created branch {branch}"
@@ -411,13 +411,13 @@ commands:
               type: string
               minLength: 1
               description: the branch to delete
-              x-fyai-positional: 0
-              x-fyai-meta: BRANCH
-              x-fyai-complete: branch
+              x-fy-positional: 0
+              x-fy-meta: BRANCH
+              x-fy-complete: branch
             force:
               type: boolean
               description: also delete a branch that has branches below it
-              x-fyai-short: f
+              x-fy-short: f
         render:
           message: "deleted branch {branch}"
 
@@ -435,15 +435,15 @@ commands:
               type: string
               minLength: 1
               description: the branch to rename
-              x-fyai-positional: 0
-              x-fyai-meta: BRANCH
-              x-fyai-complete: branch
+              x-fy-positional: 0
+              x-fy-meta: BRANCH
+              x-fy-complete: branch
             new_name:
               type: string
               minLength: 1
               description: the new name
-              x-fyai-positional: 1
-              x-fyai-meta: NEW
+              x-fy-positional: 1
+              x-fy-meta: NEW
         render:
           message: "renamed {from} to {to}"
 
@@ -461,9 +461,9 @@ commands:
             name:
               type: string
               description: the branch (default the current branch)
-              x-fyai-positional: 0
-              x-fyai-meta: BRANCH
-              x-fyai-complete: branch
+              x-fy-positional: 0
+              x-fy-meta: BRANCH
+              x-fy-complete: branch
         render:
           table:
             title: Branch
@@ -487,15 +487,15 @@ commands:
               type: string
               minLength: 1
               description: the branch
-              x-fyai-positional: 0
-              x-fyai-meta: BRANCH
-              x-fyai-complete: branch
+              x-fy-positional: 0
+              x-fy-meta: BRANCH
+              x-fy-complete: branch
             text:
               type: string
               description: the description
-              x-fyai-positional: 1
-              x-fyai-rest: true
-              x-fyai-meta: TEXT
+              x-fy-positional: 1
+              x-fy-rest: true
+              x-fy-meta: TEXT
         render:
           message: "described branch {branch}"
 
@@ -516,9 +516,9 @@ commands:
               type: string
               minLength: 1
               description: the branch
-              x-fyai-positional: 0
-              x-fyai-meta: BRANCH
-              x-fyai-complete: branch
+              x-fy-positional: 0
+              x-fy-meta: BRANCH
+              x-fy-complete: branch
         render:
           message:
             - "created branch {created}"
@@ -539,9 +539,9 @@ commands:
               type: string
               minLength: 1
               description: the branch of the sub-agent
-              x-fyai-positional: 0
-              x-fyai-meta: AGENT
-              x-fyai-complete: agent-branch
+              x-fy-positional: 0
+              x-fy-meta: AGENT
+              x-fy-complete: agent-branch
 
       - command: detach
         title: leave the screen of a sub-agent
@@ -576,21 +576,21 @@ commands:
         create:
           type: boolean
           description: create the branch TARGET first
-          x-fyai-short: b
-          x-fyai-long: create
+          x-fy-short: b
+          x-fy-long: create
         target:
           type: string
           minLength: 1
           description: the branch, or a reference in a session
-          x-fyai-positional: 0
-          x-fyai-meta: BRANCH
-          x-fyai-complete: ref
+          x-fy-positional: 0
+          x-fy-meta: BRANCH
+          x-fy-complete: ref
         start:
           type: string
           description: the start point of a branch that -b creates
-          x-fyai-positional: 1
-          x-fyai-meta: START
-          x-fyai-complete: ref
+          x-fy-positional: 1
+          x-fy-meta: START
+          x-fy-complete: ref
     render:
       message:
         - "created branch {created}"
@@ -617,9 +617,9 @@ commands:
           type: string
           minLength: 1
           description: the model to select
-          x-fyai-positional: 0
-          x-fyai-meta: MODEL
-          x-fyai-complete: model
+          x-fy-positional: 0
+          x-fy-meta: MODEL
+          x-fy-complete: model
     render:
       message:
         - "model: {model} (provider {provider}, api {api})"
@@ -644,16 +644,16 @@ commands:
         force:
           type: boolean
           description: store the configuration over an existing one
-          x-fyai-short: f
+          x-fy-short: f
         root:
           type: boolean
           description: make the project a fleet root (set fleet/root)
         file:
           type: string
           description: the configuration file
-          x-fyai-positional: 0
-          x-fyai-meta: FILE
-          x-fyai-complete: file
+          x-fy-positional: 0
+          x-fy-meta: FILE
+          x-fy-complete: file
 
   - command: dump
     title: write the stored conversation as YAML
@@ -674,23 +674,23 @@ commands:
           enum: [state, anchors, providers]
           default: state
           description: what to write
-          x-fyai-positional: 0
-          x-fyai-meta: WHAT
+          x-fy-positional: 0
+          x-fy-meta: WHAT
         first:
           type: integer
           minimum: 0
           description: the first N turns
-          x-fyai-meta: N
+          x-fy-meta: N
         last:
           type: integer
           minimum: 0
           description: the last N turns
-          x-fyai-meta: N
+          x-fy-meta: N
         range:
           type: string
           pattern: "^[0-9]+[,:][0-9]+$"
           description: the turns A to B
-          x-fyai-meta: A,B
+          x-fy-meta: A,B
         decorate:
           type: boolean
           description: add comments that name each part
@@ -719,9 +719,9 @@ commands:
         input:
           type: string
           description: the input file (default standard input)
-          x-fyai-short: i
-          x-fyai-meta: FILE
-          x-fyai-complete: file
+          x-fy-short: i
+          x-fy-meta: FILE
+          x-fy-complete: file
         ignore_compact:
           type: boolean
           description: skip the compaction markers
@@ -729,16 +729,16 @@ commands:
           type: string
           enum: [fyai, auto, claude-code, codex]
           description: the program that wrote the input
-          x-fyai-meta: SOURCE
+          x-fy-meta: SOURCE
         source_root:
           type: string
           description: the state directory of the source
-          x-fyai-meta: DIR
-          x-fyai-complete: dir
+          x-fy-meta: DIR
+          x-fy-complete: dir
         session:
           type: string
           description: the ID of the session to import
-          x-fyai-meta: ID
+          x-fy-meta: ID
         dry_run:
           type: boolean
           description: check the input and store nothing
@@ -785,14 +785,14 @@ commands:
           type: string
           minLength: 1
           description: the tool
-          x-fyai-positional: 0
-          x-fyai-meta: NAME
+          x-fy-positional: 0
+          x-fy-meta: NAME
         json:
           type: string
           description: the arguments, as a JSON object
-          x-fyai-positional: 1
-          x-fyai-rest: true
-          x-fyai-meta: JSON
+          x-fy-positional: 1
+          x-fy-rest: true
+          x-fy-meta: JSON
 
   - command: term
     title: run a terminal that fyai draws
@@ -810,17 +810,17 @@ commands:
         command:
           type: string
           description: the command, as `sh -c` takes it
-          x-fyai-short: c
-          x-fyai-meta: COMMAND
+          x-fy-short: c
+          x-fy-meta: COMMAND
         shell:
           type: string
           description: the shell (default $SHELL)
-          x-fyai-meta: PATH
-          x-fyai-complete: file
+          x-fy-meta: PATH
+          x-fy-complete: file
         login:
           type: boolean
           description: run the shell as a login shell
-          x-fyai-short: l
+          x-fy-short: l
         hold:
           type: boolean
           description: keep the last screen until a key
@@ -828,17 +828,17 @@ commands:
           type: integer
           minimum: 1
           description: the rows, for a run with no terminal
-          x-fyai-meta: N
+          x-fy-meta: N
         cols:
           type: integer
           minimum: 1
           description: the columns, for a run with no terminal
-          x-fyai-meta: N
+          x-fy-meta: N
         screen:
           type: string
           description: write the last screen as text to FILE
-          x-fyai-meta: FILE
-          x-fyai-complete: file
+          x-fy-meta: FILE
+          x-fy-complete: file
 
   - command: decide
     title: let a model choose one option for each input
@@ -910,43 +910,43 @@ commands:
         decider:
           type: string
           description: the decider, a key of decisions, or list to show them
-          x-fyai-positional: 0
-          x-fyai-meta: NAME
-          x-fyai-complete: decider
+          x-fy-positional: 0
+          x-fy-meta: NAME
+          x-fy-complete: decider
         text:
           type: string
           description: plain text to send to the decider
-          x-fyai-positional: 1
-          x-fyai-rest: true
-          x-fyai-meta: TEXT
+          x-fy-positional: 1
+          x-fy-rest: true
+          x-fy-meta: TEXT
         options:
           type: string
           description: the options, a JSON mapping of name to description and schema
-          x-fyai-meta: FILE
-          x-fyai-complete: file
+          x-fy-meta: FILE
+          x-fy-complete: file
         instructions:
           type: string
           description: how to choose, in place of those of the decider
-          x-fyai-meta: TEXT
+          x-fy-meta: TEXT
         input:
           type: string
           description: decide on this one JSON value, not on standard input
-          x-fyai-meta: JSON
+          x-fy-meta: JSON
         image:
           type: array
           items: {type: string}
           description: show this image file with each decision
-          x-fyai-repeat: true
-          x-fyai-meta: FILE
-          x-fyai-complete: file
+          x-fy-repeat: true
+          x-fy-meta: FILE
+          x-fy-complete: file
         list:
           type: boolean
           description: list the deciders, canned and configured
         spec:
           type: string
           description: the resolved decider, as JSON, from a parent
-          x-fyai-hidden: true
-          x-fyai-meta: JSON
+          x-fy-hidden: true
+          x-fy-meta: JSON
 
   - command: source
     title: run an adapter that is an event source
@@ -982,35 +982,35 @@ commands:
             kind:
               type: string
               description: the kind of the events
-              x-fyai-meta: KIND
+              x-fy-meta: KIND
             json:
               type: boolean
               description: parse each line as JSON
             schema:
               type: string
               description: check each JSON line against this JSON Schema
-              x-fyai-meta: FILE
-              x-fyai-complete: file
+              x-fy-meta: FILE
+              x-fy-complete: file
             schema_json:
               type: string
               description: check each JSON line against this JSON Schema, given as JSON
-              x-fyai-meta: JSON
+              x-fy-meta: JSON
             conversation:
               type: array
               items: {type: string}
               description: >-
                 name the conversation of a JSON line by the value at this
                 JSON Pointer; repeat it for a key of several values
-              x-fyai-repeat: true
-              x-fyai-meta: POINTER
+              x-fy-repeat: true
+              x-fy-meta: POINTER
             command:
               type: array
               items: {type: string}
               minItems: 1
               description: the command and its arguments
-              x-fyai-positional: 0
-              x-fyai-rest: true
-              x-fyai-meta: COMMAND
+              x-fy-positional: 0
+              x-fy-rest: true
+              x-fy-meta: COMMAND
 
       - command: decide
         title: put a decider in front of an event source
@@ -1034,19 +1034,19 @@ commands:
             decider:
               type: string
               description: the decider, canned or of the configuration
-              x-fyai-meta: NAME
+              x-fy-meta: NAME
             model:
               type: string
               description: decide with this model
-              x-fyai-meta: MODEL
+              x-fy-meta: MODEL
             command:
               type: array
               items: {type: string}
               minItems: 1
               description: the event source and its arguments
-              x-fyai-positional: 0
-              x-fyai-rest: true
-              x-fyai-meta: COMMAND
+              x-fy-positional: 0
+              x-fy-rest: true
+              x-fy-meta: COMMAND
 
   - command: reset
     aliases: [rewind]
@@ -1076,14 +1076,14 @@ commands:
           type: boolean
           default: false
           description: take the recorded project state over paths that changed
-          x-fyai-long: force
+          x-fy-long: force
         ref:
           type: string
           minLength: 1
           description: the new head
-          x-fyai-positional: 0
-          x-fyai-meta: REF
-          x-fyai-complete: ref
+          x-fy-positional: 0
+          x-fy-meta: REF
+          x-fy-complete: ref
 
   - command: clear
     title: start a fresh conversation
@@ -1117,8 +1117,8 @@ commands:
           type: string
           enum: [responses, chat-completions, chat, messages, claude-code]
           description: the API grammar
-          x-fyai-positional: 0
-          x-fyai-meta: MODE
+          x-fy-positional: 0
+          x-fy-meta: MODE
 
   - command: context
     title: show the context fill and the token estimate
@@ -1151,7 +1151,7 @@ commands:
         raw:
           type: boolean
           description: write the Markdown source, not the rendering
-          x-fyai-surfaces: [cli]
+          x-fy-surfaces: [cli]
 
   - command: list
     title: list providers, models, turns, exchanges, the ref log, or live work
@@ -1183,34 +1183,34 @@ commands:
                  sources]
           default: providers
           description: what to list
-          x-fyai-positional: 0
-          x-fyai-meta: WHAT
+          x-fy-positional: 0
+          x-fy-meta: WHAT
         full:
           type: boolean
           description: include the details of each item
         brief:
           type: boolean
           description: a summary of each item (the default)
-          x-fyai-hidden: true
+          x-fy-hidden: true
         json:
           type: boolean
           description: write JSON
-          x-fyai-surfaces: [cli]
-          x-fyai-hidden: true
+          x-fy-surfaces: [cli]
+          x-fy-hidden: true
         yaml:
           type: boolean
           description: write YAML
-          x-fyai-surfaces: [cli]
-          x-fyai-hidden: true
+          x-fy-surfaces: [cli]
+          x-fy-hidden: true
         raw:
           type: boolean
           description: write the Markdown source, not the rendering
-          x-fyai-surfaces: [cli]
+          x-fy-surfaces: [cli]
         markdown:
           type: boolean
           description: render the Markdown (the default)
-          x-fyai-surfaces: [cli]
-          x-fyai-hidden: true
+          x-fy-surfaces: [cli]
+          x-fy-hidden: true
 
   - command: query
     scope: view
@@ -1243,31 +1243,31 @@ commands:
           enum: [branches]
           default: branches
           description: the data to ask for
-          x-fyai-positional: 0
-          x-fyai-meta: WHAT
+          x-fy-positional: 0
+          x-fy-meta: WHAT
         limit:
           type: integer
           minimum: 1
           maximum: 1000
           description: the most rows of the page (default 200)
-          x-fyai-meta: N
+          x-fy-meta: N
         after:
           type: string
           description: the cursor `next` of the page before
-          x-fyai-meta: CURSOR
+          x-fy-meta: CURSOR
         if_rev:
           type: integer
           description: answer `unchanged` when the data still has this `rev`
-          x-fyai-long: if-rev
-          x-fyai-meta: REV
+          x-fy-long: if-rev
+          x-fy-meta: REV
         all:
           type: boolean
           description: the branches of every directory, not of this one
         dir:
           type: string
           description: the branches that started in this directory
-          x-fyai-meta: DIR
-          x-fyai-complete: dir
+          x-fy-meta: DIR
+          x-fy-complete: dir
     render:
       document: yaml
 
@@ -1289,21 +1289,21 @@ commands:
         unified:
           type: boolean
           description: write unified rows, coloured on a terminal
-          x-fyai-short: u
+          x-fy-short: u
         from:
           type: string
           default: "HEAD@{1}"
           description: the older entry
-          x-fyai-positional: 0
-          x-fyai-meta: FROM
-          x-fyai-complete: ref
+          x-fy-positional: 0
+          x-fy-meta: FROM
+          x-fy-complete: ref
         to:
           type: string
           default: HEAD
           description: the newer entry
-          x-fyai-positional: 1
-          x-fyai-meta: TO
-          x-fyai-complete: ref
+          x-fy-positional: 1
+          x-fy-meta: TO
+          x-fy-complete: ref
 
   - command: root
     title: print the arena root, a handle for one exact state
@@ -1325,9 +1325,9 @@ commands:
             ref:
               type: string
               description: a ref-log entry
-              x-fyai-positional: 0
-              x-fyai-meta: REF
-              x-fyai-complete: ref
+              x-fy-positional: 0
+              x-fy-meta: REF
+              x-fy-complete: ref
       - command: show
         title: show the root and what it holds
         description: Show the root handle and the state it holds.
@@ -1345,9 +1345,9 @@ commands:
             ref:
               type: string
               description: a ref-log entry
-              x-fyai-positional: 0
-              x-fyai-meta: REF
-              x-fyai-complete: ref
+              x-fy-positional: 0
+              x-fy-meta: REF
+              x-fy-complete: ref
 
   - command: rebase
     title: put the exchanges of this branch after those of another
@@ -1366,9 +1366,9 @@ commands:
           type: string
           minLength: 1
           description: the other branch
-          x-fyai-positional: 0
-          x-fyai-meta: BRANCH
-          x-fyai-complete: branch
+          x-fy-positional: 0
+          x-fy-meta: BRANCH
+          x-fy-complete: branch
         allow_unrelated:
           type: boolean
           description: join branches that have no common base
@@ -1390,9 +1390,9 @@ commands:
           type: string
           minLength: 1
           description: the other branch
-          x-fyai-positional: 0
-          x-fyai-meta: BRANCH
-          x-fyai-complete: branch
+          x-fy-positional: 0
+          x-fy-meta: BRANCH
+          x-fy-complete: branch
         allow_unrelated:
           type: boolean
           description: join branches that have no common base
@@ -1426,19 +1426,19 @@ commands:
           type: integer
           minimum: 1
           description: keep only the last N ref-log entries
-          x-fyai-meta: N
+          x-fy-meta: N
         tips:
           type: boolean
           default: false
           description: keep only the tip of each branch and the views it stores, and drop every ref log
-          x-fyai-long: tips
+          x-fy-long: tips
         grace:
           type: integer
           minimum: 0
           default: 3600
           description: keep the files of the project storage that are younger than this many seconds
-          x-fyai-long: grace
-          x-fyai-meta: SECONDS
+          x-fy-long: grace
+          x-fy-meta: SECONDS
 
   - command: export
     title: write the conversation in the textual export format
@@ -1457,15 +1457,15 @@ commands:
         file:
           type: string
           description: the output file
-          x-fyai-short: o
-          x-fyai-meta: FILE
-          x-fyai-complete: file
+          x-fy-short: o
+          x-fy-meta: FILE
+          x-fy-complete: file
         ref:
           type: string
           description: a ref-log entry
-          x-fyai-positional: 0
-          x-fyai-meta: REF
-          x-fyai-complete: ref
+          x-fy-positional: 0
+          x-fy-meta: REF
+          x-fy-complete: ref
 
   - command: log
     aliases: [logging]
@@ -1486,8 +1486,8 @@ commands:
           enum: [wire, stream, conversation, mcp, transport, all]
           default: all
           description: the log
-          x-fyai-positional: 0
-          x-fyai-meta: TARGET
+          x-fy-positional: 0
+          x-fy-meta: TARGET
     commands:
       - command: show
         title: show which logs are on
@@ -1551,8 +1551,8 @@ commands:
             name:
               type: string
               description: the logical name
-              x-fyai-positional: 0
-              x-fyai-meta: NAME
+              x-fy-positional: 0
+              x-fy-meta: NAME
       - command: set
         title: store a secret
         description: Store the value of NAME, read from the terminal.
@@ -1567,12 +1567,12 @@ commands:
               type: string
               minLength: 1
               description: the logical name
-              x-fyai-positional: 0
-              x-fyai-meta: NAME
+              x-fy-positional: 0
+              x-fy-meta: NAME
             stdin:
               type: boolean
               description: read the value from standard input
-              x-fyai-surfaces: [cli]
+              x-fy-surfaces: [cli]
       - command: delete
         title: remove a secret
         description: Remove NAME from the secret store.
@@ -1587,8 +1587,8 @@ commands:
               type: string
               minLength: 1
               description: the logical name
-              x-fyai-positional: 0
-              x-fyai-meta: NAME
+              x-fy-positional: 0
+              x-fy-meta: NAME
 
   - command: compact
     title: summarize the conversation into a fresh chain
@@ -1607,9 +1607,9 @@ commands:
         hint:
           type: string
           description: what the summary must keep
-          x-fyai-positional: 0
-          x-fyai-rest: true
-          x-fyai-meta: HINT
+          x-fy-positional: 0
+          x-fy-rest: true
+          x-fy-meta: HINT
 
   - command: recall
     title: search the conversation, also what a compaction replaced
@@ -1640,46 +1640,46 @@ commands:
           type: string
           minLength: 1
           description: the words to find
-          x-fyai-positional: 0
-          x-fyai-rest: true
-          x-fyai-meta: QUERY
+          x-fy-positional: 0
+          x-fy-rest: true
+          x-fy-meta: QUERY
         scope:
           type: string
           enum: [earlier, current, all]
           description: the turns to search (default earlier)
-          x-fyai-long: scope
-          x-fyai-meta: SCOPE
+          x-fy-long: scope
+          x-fy-meta: SCOPE
         branches:
           type: string
           enum: [self, descendants]
           description: this branch, or also the branches below it (default self)
-          x-fyai-long: branches
-          x-fyai-meta: BRANCHES
+          x-fy-long: branches
+          x-fy-meta: BRANCHES
         role:
           type: string
           enum: [any, user, assistant, tool]
           description: the messages to search (default any)
-          x-fyai-long: role
-          x-fyai-meta: ROLE
+          x-fy-long: role
+          x-fy-meta: ROLE
         limit:
           type: integer
           minimum: 1
           maximum: 50
           description: the most rows to give (default 20)
-          x-fyai-long: limit
-          x-fyai-meta: N
+          x-fy-long: limit
+          x-fy-meta: N
         turn:
           type: integer
           minimum: 0
           description: show this turn, as a row of the search gave it
-          x-fyai-long: turn
-          x-fyai-meta: TURN
+          x-fy-long: turn
+          x-fy-meta: TURN
         branch:
           type: string
           minLength: 1
           description: the branch of the turn (default this one)
-          x-fyai-long: branch
-          x-fyai-meta: BRANCH
+          x-fy-long: branch
+          x-fy-meta: BRANCH
 
   - command: title
     title: give the session a title that the model writes
@@ -1701,13 +1701,13 @@ commands:
         summary:
           type: boolean
           description: also show a summary of the conversation
-          x-fyai-short: s
+          x-fy-short: s
         text:
           type: string
           description: the title to keep, with no model request
-          x-fyai-positional: 0
-          x-fyai-rest: true
-          x-fyai-meta: TEXT
+          x-fy-positional: 0
+          x-fy-rest: true
+          x-fy-meta: TEXT
     render:
       message: "{title}"
 
@@ -1756,9 +1756,9 @@ commands:
               type: string
               minLength: 1
               description: the configuration path
-              x-fyai-positional: 0
-              x-fyai-meta: KEY
-              x-fyai-complete: config-path
+              x-fy-positional: 0
+              x-fy-meta: KEY
+              x-fy-complete: config-path
         render:
           document: flow
 
@@ -1780,16 +1780,16 @@ commands:
               type: string
               minLength: 1
               description: the configuration path
-              x-fyai-positional: 0
-              x-fyai-meta: KEY
-              x-fyai-complete: config-path
+              x-fy-positional: 0
+              x-fy-meta: KEY
+              x-fy-complete: config-path
             value:
               type: string
               description: the value, as a YAML flow document
-              x-fyai-positional: 1
-              x-fyai-rest: true
-              x-fyai-meta: VALUE
-              x-fyai-complete: config-value
+              x-fy-positional: 1
+              x-fy-rest: true
+              x-fy-meta: VALUE
+              x-fy-complete: config-value
         render:
           message: []
 
@@ -1806,9 +1806,9 @@ commands:
               type: string
               minLength: 1
               description: the configuration path
-              x-fyai-positional: 0
-              x-fyai-meta: KEY
-              x-fyai-complete: config-path
+              x-fy-positional: 0
+              x-fy-meta: KEY
+              x-fy-complete: config-path
         render:
           message: []
 
@@ -1827,9 +1827,9 @@ commands:
               type: string
               minLength: 1
               description: the YAML file
-              x-fyai-positional: 0
-              x-fyai-meta: FILE
-              x-fyai-complete: file
+              x-fy-positional: 0
+              x-fy-meta: FILE
+              x-fy-complete: file
         render:
           message: "config: imported {file}"
 
@@ -1861,8 +1861,8 @@ commands:
               minimum: 1
               default: 1
               description: the configuration changes to go back
-              x-fyai-positional: 0
-              x-fyai-meta: N
+              x-fy-positional: 0
+              x-fy-meta: N
         render:
           message: "config: returned {count} change(s) back"
 
@@ -1926,8 +1926,8 @@ commands:
             id:
               type: string
               description: the id of the proposal, such as p1
-              x-fyai-positional: 0
-              x-fyai-meta: ID
+              x-fy-positional: 0
+              x-fy-meta: ID
         render:
           markdown:
             - "### Diff of {id} \u00b7 made by fyai"
@@ -1954,8 +1954,8 @@ commands:
             id:
               type: string
               description: the id of the proposal, such as p1
-              x-fyai-positional: 0
-              x-fyai-meta: ID
+              x-fy-positional: 0
+              x-fy-meta: ID
         render:
           markdown:
             - "config: proposal {id} is {status}"
@@ -1977,8 +1977,8 @@ commands:
             id:
               type: string
               description: the id of the proposal, such as p1
-              x-fyai-positional: 0
-              x-fyai-meta: ID
+              x-fy-positional: 0
+              x-fy-meta: ID
         render:
           message: "config: proposal {id} is {status}"
 
@@ -1999,12 +1999,12 @@ commands:
             id:
               type: string
               description: the id of the change, such as c1
-              x-fyai-positional: 0
-              x-fyai-meta: ID
+              x-fy-positional: 0
+              x-fy-meta: ID
             force:
               type: boolean
               description: take back the keys that did not change since
-              x-fyai-short: f
+              x-fy-short: f
         render:
           markdown:
             - "config: change {id} is taken back by change {change}"
@@ -2026,8 +2026,8 @@ commands:
             id:
               type: string
               description: the id of the temporary change, such as c1
-              x-fyai-positional: 0
-              x-fyai-meta: ID
+              x-fy-positional: 0
+              x-fy-meta: ID
         render:
           markdown:
             - "config: change {id} is kept by change {change}"
@@ -2048,9 +2048,9 @@ commands:
             file:
               type: string
               description: the output file
-              x-fyai-positional: 0
-              x-fyai-meta: FILE
-              x-fyai-complete: file
+              x-fy-positional: 0
+              x-fy-meta: FILE
+              x-fy-complete: file
         render:
           document: yaml
 
@@ -2096,9 +2096,9 @@ commands:
             path:
               type: string
               description: the configuration path
-              x-fyai-positional: 0
-              x-fyai-meta: PATH
-              x-fyai-complete: config-path
+              x-fy-positional: 0
+              x-fy-meta: PATH
+              x-fy-complete: config-path
 
   - command: view
     title: create and enter separate project filesystem views
@@ -2127,41 +2127,41 @@ commands:
               type: string
               enum: [lazy, durable]
               description: select lazy persistence or a durable filesystem barrier; default from view/durability
-              x-fyai-long: durability
-              x-fyai-meta: POLICY
+              x-fy-long: durability
+              x-fy-meta: POLICY
             copy_git_objects:
               type: boolean
               default: false
               description: copy Git object bytes instead of borrowing host inodes
-              x-fyai-long: copy-git-objects
+              x-fy-long: copy-git-objects
             debug:
               type: boolean
               default: false
               description: show capture progress and the final summary
-              x-fyai-long: debug
+              x-fy-long: debug
             quiet:
               type: boolean
               default: false
               description: suppress debug progress and the summary unless an output format is requested
-              x-fyai-long: quiet
+              x-fy-long: quiet
             verify:
               type: boolean
               default: false
               description: independently verify copied bytes and hashes serially before publication
-              x-fyai-long: verify
+              x-fy-long: verify
             name:
               type: string
               description: the name of the separate view
               pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$'
-              x-fyai-positional: 0
-              x-fyai-meta: NAME
+              x-fy-positional: 0
+              x-fy-meta: NAME
             project:
               type: string
               description: the project directory to capture
               default: '.'
-              x-fyai-positional: 1
-              x-fyai-meta: PROJECT
-              x-fyai-complete: dir
+              x-fy-positional: 1
+              x-fy-meta: PROJECT
+              x-fy-complete: dir
         render:
           document: yaml
       - command: list
@@ -2176,7 +2176,7 @@ commands:
               type: boolean
               default: false
               description: show complete stored view records
-              x-fyai-long: full
+              x-fy-long: full
         render:
           table:
             title: Filesystem views
@@ -2194,9 +2194,9 @@ commands:
             name:
               type: string
               description: the name of the view to inspect
-              x-fyai-positional: 0
-              x-fyai-meta: NAME
-              x-fyai-complete: view
+              x-fy-positional: 0
+              x-fy-meta: NAME
+              x-fy-complete: view
         render:
           document: yaml
       - command: update
@@ -2215,34 +2215,34 @@ commands:
               type: string
               enum: [lazy, durable]
               description: select lazy persistence or a durable filesystem barrier; update inherits the view policy
-              x-fyai-long: durability
-              x-fyai-meta: POLICY
+              x-fy-long: durability
+              x-fy-meta: POLICY
             copy_git_objects:
               type: boolean
               default: false
               description: copy Git object bytes instead of borrowing host inodes
-              x-fyai-long: copy-git-objects
+              x-fy-long: copy-git-objects
             debug:
               type: boolean
               default: false
               description: show capture progress and the final summary
-              x-fyai-long: debug
+              x-fy-long: debug
             quiet:
               type: boolean
               default: false
               description: suppress debug progress and the summary unless an output format is requested
-              x-fyai-long: quiet
+              x-fy-long: quiet
             verify:
               type: boolean
               default: false
               description: independently verify copied bytes and hashes serially before publication
-              x-fyai-long: verify
+              x-fy-long: verify
             name:
               type: string
               description: the name of the view to replace
-              x-fyai-positional: 0
-              x-fyai-meta: NAME
-              x-fyai-complete: view
+              x-fy-positional: 0
+              x-fy-meta: NAME
+              x-fy-complete: view
         render:
           document: yaml
       - command: diff
@@ -2267,25 +2267,25 @@ commands:
             name:
               type: string
               description: the view or reference to compare
-              x-fyai-positional: 0
-              x-fyai-meta: NAME
-              x-fyai-complete: view
+              x-fy-positional: 0
+              x-fy-meta: NAME
+              x-fy-complete: view
             other:
               type: string
               description: compare against the recorded result of this view or reference
-              x-fyai-positional: 1
-              x-fyai-meta: OTHER
-              x-fyai-complete: view
+              x-fy-positional: 1
+              x-fy-meta: OTHER
+              x-fy-complete: view
             unified:
               type: boolean
               default: false
               description: write unified rows, coloured on a terminal
-              x-fyai-short: u
+              x-fy-short: u
             stat:
               type: boolean
               default: false
               description: list changed paths instead of emitting a unified patch
-              x-fyai-long: stat
+              x-fy-long: stat
         render:
           message: '{patch}'
       - command: apply
@@ -2314,31 +2314,31 @@ commands:
               type: boolean
               default: false
               description: report what would change and write nothing
-              x-fyai-long: dry-run
+              x-fy-long: dry-run
             base:
               type: string
               description: the view or reference that the change starts from
-              x-fyai-long: base
-              x-fyai-meta: BASE
-              x-fyai-complete: view
+              x-fy-long: base
+              x-fy-meta: BASE
+              x-fy-complete: view
             to:
               type: string
               description: write the changes to this directory instead of the project
-              x-fyai-long: to
-              x-fyai-meta: DIR
+              x-fy-long: to
+              x-fy-meta: DIR
             name:
               type: string
               description: the view or reference whose changes to apply
-              x-fyai-positional: 0
-              x-fyai-meta: NAME
-              x-fyai-complete: view
+              x-fy-positional: 0
+              x-fy-meta: NAME
+              x-fy-complete: view
             paths:
               type: array
               items: {type: string}
               description: the paths to apply, relative to the project; omit to apply every change
-              x-fyai-positional: 1
-              x-fyai-rest: true
-              x-fyai-meta: PATH
+              x-fy-positional: 1
+              x-fy-rest: true
+              x-fy-meta: PATH
         render:
           document: yaml
       - command: remove
@@ -2356,9 +2356,9 @@ commands:
             name:
               type: string
               description: the filesystem view to remove
-              x-fyai-positional: 0
-              x-fyai-meta: NAME
-              x-fyai-complete: view
+              x-fy-positional: 0
+              x-fy-meta: NAME
+              x-fy-complete: view
         render:
           message: 'Removed view {name}.'
       - command: ls
@@ -2386,14 +2386,14 @@ commands:
               type: boolean
               default: false
               description: list the names that start with a dot, and . and ..
-              x-fyai-short: a
+              x-fy-short: a
             paths:
               type: array
               minItems: 1
               items: {type: string}
               description: the views and paths to list, as NAME or NAME:PATH
-              x-fyai-positional: 0
-              x-fyai-meta: NAME[:PATH]
+              x-fy-positional: 0
+              x-fy-meta: NAME[:PATH]
         render:
           table:
             title: View files
@@ -2419,15 +2419,15 @@ commands:
               type: boolean
               default: false
               description: ignore a path that the view does not have
-              x-fyai-short: f
-              x-fyai-long: force
+              x-fy-short: f
+              x-fy-long: force
             paths:
               type: array
               minItems: 1
               items: {type: string}
               description: the paths to remove, each as NAME:PATH
-              x-fyai-positional: 0
-              x-fyai-meta: NAME:PATH
+              x-fy-positional: 0
+              x-fy-meta: NAME:PATH
       - command: cp
         title: copy files between the project and a view
         description: |
@@ -2463,8 +2463,8 @@ commands:
               minItems: 2
               items: {type: string}
               description: the sources, then the destination
-              x-fyai-positional: 0
-              x-fyai-meta: SOURCE... DESTINATION
+              x-fy-positional: 0
+              x-fy-meta: SOURCE... DESTINATION
       - command: sync
         title: force a filesystem view to persistent storage
         description: |
@@ -2480,9 +2480,9 @@ commands:
             name:
               type: string
               description: the filesystem view to synchronize
-              x-fyai-positional: 0
-              x-fyai-meta: NAME
-              x-fyai-complete: view
+              x-fy-positional: 0
+              x-fy-meta: NAME
+              x-fy-complete: view
         render:
           document: yaml
       - command: mount
@@ -2501,15 +2501,15 @@ commands:
             name:
               type: string
               description: the view to inspect
-              x-fyai-positional: 0
-              x-fyai-meta: NAME
-              x-fyai-complete: view
+              x-fy-positional: 0
+              x-fy-meta: NAME
+              x-fy-complete: view
             path:
               type: string
               description: an empty mount directory, created when absent
-              x-fyai-positional: 1
-              x-fyai-meta: PATH
-              x-fyai-complete: dir
+              x-fy-positional: 1
+              x-fy-meta: PATH
+              x-fy-complete: dir
         render:
           document: yaml
       - command: unmount
@@ -2527,9 +2527,9 @@ commands:
             name:
               type: string
               description: the mounted view to release
-              x-fyai-positional: 0
-              x-fyai-meta: NAME
-              x-fyai-complete: view
+              x-fy-positional: 0
+              x-fy-meta: NAME
+              x-fy-complete: view
         render:
           document: yaml
       - command: enter
@@ -2553,31 +2553,31 @@ commands:
               type: boolean
               default: false
               description: independently verify copied bytes and hashes serially before publication
-              x-fyai-long: verify
+              x-fy-long: verify
             lockdown:
               type: boolean
               default: false
               description: confine the command as a tool of a session under /session sandbox profile lockdown, for this run only; the same as --profile lockdown
-              x-fyai-long: lockdown
+              x-fy-long: lockdown
             profile:
               type: string
               description: confine the command by the named sandbox profile, for this run only, as a tool of a session under /session sandbox profile NAME is confined
-              x-fyai-long: profile
-              x-fyai-meta: PROFILE
-              x-fyai-complete: sandbox-profile
+              x-fy-long: profile
+              x-fy-meta: PROFILE
+              x-fy-complete: sandbox-profile
             name:
               type: string
               description: the name of the view to enter
-              x-fyai-positional: 0
-              x-fyai-meta: NAME
-              x-fyai-complete: view
+              x-fy-positional: 0
+              x-fy-meta: NAME
+              x-fy-complete: view
             command:
               type: array
               items: {type: string}
               description: the command and arguments to execute; omit to start a shell
-              x-fyai-positional: 1
-              x-fyai-rest: true
-              x-fyai-meta: COMMAND
+              x-fy-positional: 1
+              x-fy-rest: true
+              x-fy-meta: COMMAND
 
   - command: cast
     title: play or inspect a recording of a session
@@ -2621,9 +2621,9 @@ commands:
             file:
               type: string
               description: the file, or a name with a run of X for a number
-              x-fyai-positional: 0
-              x-fyai-meta: FILE
-              x-fyai-complete: file
+              x-fy-positional: 0
+              x-fy-meta: FILE
+              x-fy-complete: file
       - command: stop
         scope: view
         title: end the recording of the screen
@@ -2678,21 +2678,21 @@ commands:
             file:
               type: string
               description: the recording
-              x-fyai-positional: 0
-              x-fyai-meta: FILE
-              x-fyai-complete: file
+              x-fy-positional: 0
+              x-fy-meta: FILE
+              x-fy-complete: file
             speed:
               type: number
               minimum: 0.01
               default: 1
               description: how fast to play; 2 is twice as fast
-              x-fyai-meta: N
+              x-fy-meta: N
             idle_limit:
               type: number
               minimum: 0
               default: 2
               description: the longest pause in seconds, 0 for no limit
-              x-fyai-meta: SECONDS
+              x-fy-meta: SECONDS
             plain:
               type: boolean
               description: write the bytes with their timing, with no controls
@@ -2710,9 +2710,9 @@ commands:
             file:
               type: string
               description: the recording
-              x-fyai-positional: 0
-              x-fyai-meta: FILE
-              x-fyai-complete: file
+              x-fy-positional: 0
+              x-fy-meta: FILE
+              x-fy-complete: file
         render:
           table:
             title: Markers
@@ -2735,9 +2735,9 @@ commands:
             file:
               type: string
               description: the recording
-              x-fyai-positional: 0
-              x-fyai-meta: FILE
-              x-fyai-complete: file
+              x-fy-positional: 0
+              x-fy-meta: FILE
+              x-fy-complete: file
         render:
           table:
             title: Recording
@@ -2769,24 +2769,24 @@ commands:
             file:
               type: string
               description: the recording
-              x-fyai-positional: 0
-              x-fyai-meta: FILE
-              x-fyai-complete: file
+              x-fy-positional: 0
+              x-fy-meta: FILE
+              x-fy-complete: file
             at:
               type: string
               description: the marker at which to stop
-              x-fyai-meta: MARKER
+              x-fy-meta: MARKER
             time:
               type: number
               minimum: 0
               description: the time in seconds at which to stop, as `cast markers` and `cast grep` show it
-              x-fyai-meta: SECONDS
+              x-fy-meta: SECONDS
             mask:
               type: array
               items: {type: string}
               description: an extended regular expression whose matches are written as '?'
-              x-fyai-repeat: true
-              x-fyai-meta: PATTERN
+              x-fy-repeat: true
+              x-fy-meta: PATTERN
             text:
               type: boolean
               description: write only the text of the rows
@@ -2811,22 +2811,22 @@ commands:
             file:
               type: string
               description: the recording
-              x-fyai-positional: 0
-              x-fyai-meta: FILE
-              x-fyai-complete: file
+              x-fy-positional: 0
+              x-fy-meta: FILE
+              x-fy-complete: file
             text:
               type: string
               description: the text to find
-              x-fyai-positional: 1
-              x-fyai-meta: TEXT
+              x-fy-positional: 1
+              x-fy-meta: TEXT
             from:
               type: string
               description: the marker at which to start
-              x-fyai-meta: MARKER
+              x-fy-meta: MARKER
             to:
               type: string
               description: the marker at which to stop
-              x-fyai-meta: MARKER
+              x-fy-meta: MARKER
             whole:
               type: boolean
               description: a row must hold TEXT alone, with the blanks at its ends removed
@@ -2869,9 +2869,9 @@ commands:
               type: string
               minLength: 1
               description: the profile to show
-              x-fyai-positional: 0
-              x-fyai-meta: PROFILE
-              x-fyai-complete: sandbox-profile
+              x-fy-positional: 0
+              x-fy-meta: PROFILE
+              x-fy-complete: sandbox-profile
         render:
           markdown: "{report}"
       - command: policy
@@ -2891,9 +2891,9 @@ commands:
               type: string
               minLength: 1
               description: the profile to show
-              x-fyai-positional: 0
-              x-fyai-meta: PROFILE
-              x-fyai-complete: sandbox-profile
+              x-fy-positional: 0
+              x-fy-meta: PROFILE
+              x-fy-complete: sandbox-profile
         render:
           document: yaml
       - command: apparmor
@@ -2975,17 +2975,17 @@ commands:
             profile:
               type: string
               description: the sandbox profile, for this run only
-              x-fyai-long: profile
-              x-fyai-meta: PROFILE
-              x-fyai-complete: sandbox-profile
+              x-fy-long: profile
+              x-fy-meta: PROFILE
+              x-fy-complete: sandbox-profile
             command:
               type: array
               items:
                 type: string
               description: the command and arguments to execute; omit to start a shell
-              x-fyai-positional: 0
-              x-fyai-rest: true
-              x-fyai-meta: COMMAND
+              x-fy-positional: 0
+              x-fy-rest: true
+              x-fy-meta: COMMAND
       - command: edit
         title: edit the configuration in an editor
         description: Edit the configuration with $VISUAL or $EDITOR.
@@ -3029,8 +3029,8 @@ commands:
               enum: [models, providers]
               default: models
               description: what to list
-              x-fyai-positional: 0
-              x-fyai-meta: WHAT
+              x-fy-positional: 0
+              x-fy-meta: WHAT
             available:
               type: boolean
               description: list only providers that can run here, or their models
@@ -3048,16 +3048,16 @@ commands:
             agent:
               type: string
               description: the agent
-              x-fyai-positional: 0
-              x-fyai-meta: AGENT
-              x-fyai-complete: catalog-agent
+              x-fy-positional: 0
+              x-fy-meta: AGENT
+              x-fy-complete: catalog-agent
             full:
               type: boolean
               description: show the complete tool descriptions
             brief:
               type: boolean
               description: show the summary of each tool (the default)
-              x-fyai-hidden: true
+              x-fy-hidden: true
 
       - command: get
         title: write the value at a path
@@ -3075,9 +3075,9 @@ commands:
               type: string
               minLength: 1
               description: the catalogue path
-              x-fyai-positional: 0
-              x-fyai-meta: PATH
-              x-fyai-complete: catalog-path
+              x-fy-positional: 0
+              x-fy-meta: PATH
+              x-fy-complete: catalog-path
 
       - command: set
         title: set the value at a path
@@ -3094,16 +3094,16 @@ commands:
               type: string
               minLength: 1
               description: the catalogue path
-              x-fyai-positional: 0
-              x-fyai-meta: PATH
-              x-fyai-complete: catalog-path
+              x-fy-positional: 0
+              x-fy-meta: PATH
+              x-fy-complete: catalog-path
             value:
               type: string
               description: the value, as a YAML flow document
-              x-fyai-positional: 1
-              x-fyai-rest: true
-              x-fyai-meta: VALUE
-              x-fyai-complete: catalog-value
+              x-fy-positional: 1
+              x-fy-rest: true
+              x-fy-meta: VALUE
+              x-fy-complete: catalog-value
 
       - command: delete
         title: remove the value at a path
@@ -3118,9 +3118,9 @@ commands:
               type: string
               minLength: 1
               description: the catalogue path
-              x-fyai-positional: 0
-              x-fyai-meta: PATH
-              x-fyai-complete: catalog-path
+              x-fy-positional: 0
+              x-fy-meta: PATH
+              x-fy-complete: catalog-path
 
       - command: import
         title: store a catalogue file
@@ -3137,9 +3137,9 @@ commands:
               type: string
               minLength: 1
               description: the catalogue file
-              x-fyai-positional: 0
-              x-fyai-meta: FILE
-              x-fyai-complete: file
+              x-fy-positional: 0
+              x-fy-meta: FILE
+              x-fy-complete: file
 
       - command: export
         title: write the catalogue to a file
@@ -3155,9 +3155,9 @@ commands:
             file:
               type: string
               description: the output file
-              x-fyai-positional: 0
-              x-fyai-meta: FILE
-              x-fyai-complete: file
+              x-fy-positional: 0
+              x-fy-meta: FILE
+              x-fy-complete: file
 
       - command: edit
         title: edit the catalogue in an editor
@@ -3219,16 +3219,16 @@ commands:
               type: array
               items: {type: string}
               description: update only this provider
-              x-fyai-repeat: true
-              x-fyai-meta: NAME
-              x-fyai-complete: provider
+              x-fy-repeat: true
+              x-fy-meta: NAME
+              x-fy-complete: provider
             names:
               type: array
               items: {type: string}
               description: update only these providers
-              x-fyai-positional: 0
-              x-fyai-meta: PROVIDER
-              x-fyai-complete: provider
+              x-fy-positional: 0
+              x-fy-meta: PROVIDER
+              x-fy-complete: provider
 
       - command: refresh
         title: refresh a provider from its model list
@@ -3251,9 +3251,9 @@ commands:
             provider:
               type: string
               description: the provider to refresh
-              x-fyai-positional: 0
-              x-fyai-meta: PROVIDER
-              x-fyai-complete: provider
+              x-fy-positional: 0
+              x-fy-meta: PROVIDER
+              x-fy-complete: provider
         render:
           message: "catalog: refreshed {provider} ({models} models, {added} new, {removed} removed, {skipped} unknown)"
 
@@ -3283,8 +3283,8 @@ commands:
           enum: [commands, config, catalog]
           default: commands
           description: the schema to write
-          x-fyai-positional: 0
-          x-fyai-meta: WHAT
+          x-fy-positional: 0
+          x-fy-meta: WHAT
         surface:
           type: string
           enum: [cli, session, all]
@@ -3292,7 +3292,7 @@ commands:
           description: |
             the surface whose commands are written; `all` writes every
             command and names its surfaces in each
-          x-fyai-meta: SURFACE
+          x-fy-meta: SURFACE
 
   - command: history
     scope: view
@@ -3325,33 +3325,33 @@ commands:
           type: array
           items: {type: string}
           description: all, first N, last N, or range A,B
-          x-fyai-positional: 0
-          x-fyai-meta: SELECTION
-          x-fyai-complete: history-select
+          x-fy-positional: 0
+          x-fy-meta: SELECTION
+          x-fy-complete: history-select
         first:
           type: integer
           minimum: 0
           description: the first N exchanges
-          x-fyai-meta: N
+          x-fy-meta: N
         last:
           type: integer
           minimum: 0
           description: the last N exchanges
-          x-fyai-meta: N
+          x-fy-meta: N
         range:
           type: string
           pattern: "^[0-9]+[,:][0-9]+$"
           description: the exchanges A to B, from 0, inclusive
-          x-fyai-meta: A,B
+          x-fy-meta: A,B
         raw:
           type: boolean
           description: write the Markdown source, not the rendering
-          x-fyai-surfaces: [cli]
+          x-fy-surfaces: [cli]
         tool_detail:
           type: string
           enum: [none, brief, default, full]
           description: how much of each tool result to show
-          x-fyai-meta: MODE
+          x-fy-meta: MODE
     stream:
       item: {type: object}
       render: markdown
@@ -3374,9 +3374,9 @@ commands:
           type: string
           default: openai
           description: the subscription provider
-          x-fyai-positional: 0
-          x-fyai-meta: PROVIDER
-          x-fyai-complete: provider
+          x-fy-positional: 0
+          x-fy-meta: PROVIDER
+          x-fy-complete: provider
     commands:
       - command: status
         title: show the login and the health of the credentials
@@ -3461,7 +3461,7 @@ commands:
             account:
               type: string
               description: reuse the issued client ID of a saved account
-              x-fyai-meta: CLIENT_ID
+              x-fy-meta: CLIENT_ID
             new_account:
               type: boolean
               description: register another ChatGPT account or workspace
@@ -3531,9 +3531,9 @@ commands:
             branch:
               type: string
               description: the branch (default the current one)
-              x-fyai-positional: 0
-              x-fyai-meta: BRANCH
-              x-fyai-complete: branch
+              x-fy-positional: 0
+              x-fy-meta: BRANCH
+              x-fy-complete: branch
             fences:
               type: boolean
               description: list the fence of each lane
@@ -3579,28 +3579,28 @@ commands:
               type: string
               minLength: 1
               description: the stored branch
-              x-fyai-positional: 0
-              x-fyai-meta: BRANCH
-              x-fyai-complete: branch
+              x-fy-positional: 0
+              x-fy-meta: BRANCH
+              x-fy-complete: branch
             lane:
               type: string
               minLength: 1
               description: the lane, which names the writer
-              x-fyai-positional: 1
-              x-fyai-meta: LANE
+              x-fy-positional: 1
+              x-fy-meta: LANE
             text:
               type: string
               minLength: 1
               description: the text for the model
-              x-fyai-positional: 2
-              x-fyai-rest: true
-              x-fyai-meta: TEXT
+              x-fy-positional: 2
+              x-fy-rest: true
+              x-fy-meta: TEXT
             received:
               type: string
               description: >-
                 when it was received: epoch seconds, or -90s, -30min, -3h,
                 -2d (default now)
-              x-fyai-meta: TIME
+              x-fy-meta: TIME
         render:
           message: "added delivery {seq} of {lane} to {branch}"
 
@@ -3634,27 +3634,27 @@ commands:
           type: string
           minLength: 1
           description: the event source, an MCP server or a built-in source
-          x-fyai-positional: 0
-          x-fyai-meta: SOURCE
-          x-fyai-complete: event-source
+          x-fy-positional: 0
+          x-fy-meta: SOURCE
+          x-fy-complete: event-source
         kind:
           type: string
           minLength: 1
           description: the kind of the event
-          x-fyai-positional: 1
-          x-fyai-meta: KIND
+          x-fy-positional: 1
+          x-fy-meta: KIND
         data:
           type: string
           minLength: 1
           description: the data of the event, a JSON object
-          x-fyai-positional: 2
-          x-fyai-rest: true
-          x-fyai-meta: JSON
+          x-fy-positional: 2
+          x-fy-rest: true
+          x-fy-meta: JSON
         id:
           type: string
           minLength: 1
           description: the id of the event
-          x-fyai-meta: ID
+          x-fy-meta: ID
 
   - command: mcp
     title: inspect and control the MCP servers
@@ -3693,9 +3693,9 @@ commands:
               type: string
               minLength: 1
               description: the server
-              x-fyai-positional: 0
-              x-fyai-meta: NAME
-              x-fyai-complete: mcp-server
+              x-fy-positional: 0
+              x-fy-meta: NAME
+              x-fy-complete: mcp-server
       - command: login
         title: sign in to an MCP server
         description: Start the OAuth sign-in of the server NAME.
@@ -3712,9 +3712,9 @@ commands:
               type: string
               minLength: 1
               description: the server
-              x-fyai-positional: 0
-              x-fyai-meta: NAME
-              x-fyai-complete: mcp-server
+              x-fy-positional: 0
+              x-fy-meta: NAME
+              x-fy-complete: mcp-server
       - command: logout
         title: sign out of an MCP server
         description: Remove the credentials of the server NAME.
@@ -3731,9 +3731,9 @@ commands:
               type: string
               minLength: 1
               description: the server
-              x-fyai-positional: 0
-              x-fyai-meta: NAME
-              x-fyai-complete: mcp-server
+              x-fy-positional: 0
+              x-fy-meta: NAME
+              x-fy-complete: mcp-server
       - command: event
         title: "make an event of an event source (deprecated, use /event)"
         description: |
@@ -3761,27 +3761,27 @@ commands:
               type: string
               minLength: 1
               description: the event source
-              x-fyai-positional: 0
-              x-fyai-meta: NAME
-              x-fyai-complete: mcp-server
+              x-fy-positional: 0
+              x-fy-meta: NAME
+              x-fy-complete: mcp-server
             kind:
               type: string
               minLength: 1
               description: the kind of the event
-              x-fyai-positional: 1
-              x-fyai-meta: KIND
+              x-fy-positional: 1
+              x-fy-meta: KIND
             data:
               type: string
               minLength: 1
               description: the data of the event, a JSON object
-              x-fyai-positional: 2
-              x-fyai-rest: true
-              x-fyai-meta: JSON
+              x-fy-positional: 2
+              x-fy-rest: true
+              x-fy-meta: JSON
             id:
               type: string
               minLength: 1
               description: the id of the event
-              x-fyai-meta: ID
+              x-fy-meta: ID
       - command: "on"
         title: turn the MCP servers on
         description: Turn the MCP servers on and store `mcp/enabled`.
@@ -3821,32 +3821,32 @@ commands:
                   type: string
                   minLength: 1
                   description: the server
-                  x-fyai-positional: 0
-                  x-fyai-meta: NAME
-                  x-fyai-complete: mcp-server
+                  x-fy-positional: 0
+                  x-fy-meta: NAME
+                  x-fy-complete: mcp-server
                 file:
                   type: string
                   minLength: 1
                   description: the client file
-                  x-fyai-positional: 1
-                  x-fyai-meta: FILE
-                  x-fyai-complete: file
+                  x-fy-positional: 1
+                  x-fy-meta: FILE
+                  x-fy-complete: file
                 endpoint:
                   type: string
                   minLength: 1
                   description: the endpoint of the server
-                  x-fyai-meta: URL
+                  x-fy-meta: URL
                 scope:
                   type: array
                   minItems: 1
                   items: {type: string}
                   description: an OAuth scope to request
-                  x-fyai-repeat: true
-                  x-fyai-meta: SCOPE
+                  x-fy-repeat: true
+                  x-fy-meta: SCOPE
                 secret_env:
                   type: string
                   description: store a reference to this variable
-                  x-fyai-meta: NAME
+                  x-fy-meta: NAME
                 force:
                   type: boolean
                   description: replace an existing server
@@ -3869,9 +3869,9 @@ commands:
           type: string
           minLength: 1
           description: the question
-          x-fyai-positional: 0
-          x-fyai-rest: true
-          x-fyai-meta: QUESTION
+          x-fy-positional: 0
+          x-fy-rest: true
+          x-fy-meta: QUESTION
 
   - command: branches
     scope: view
@@ -3907,13 +3907,13 @@ commands:
         last:
           type: boolean
           description: resume the session updated last
-          x-fyai-surfaces: [cli]
+          x-fy-surfaces: [cli]
         session:
           type: string
           description: the session
-          x-fyai-positional: 0
-          x-fyai-meta: SESSION
-          x-fyai-complete: session
+          x-fy-positional: 0
+          x-fy-meta: SESSION
+          x-fy-complete: session
 
   - command: background
     aliases: [detach]
@@ -3958,9 +3958,9 @@ commands:
           type: string
           minLength: 1
           description: the session, as PROJECT:BRANCH, BRANCH or PROJECT
-          x-fyai-positional: 0
-          x-fyai-meta: NAME
-          x-fyai-complete: fleet-session
+          x-fy-positional: 0
+          x-fy-meta: NAME
+          x-fy-complete: fleet-session
         split:
           type: boolean
           description: open the session in a tile and keep this one
@@ -3988,9 +3988,9 @@ commands:
           type: string
           minLength: 1
           description: the session to show, as PROJECT:BRANCH, BRANCH or PROJECT
-          x-fyai-positional: 0
-          x-fyai-meta: NAME
-          x-fyai-complete: fleet-session
+          x-fy-positional: 0
+          x-fy-meta: NAME
+          x-fy-complete: fleet-session
 
   - command: root
     title: go back to the session that the jump came from
@@ -4037,8 +4037,8 @@ commands:
         name:
           type: string
           description: the tile, or off
-          x-fyai-positional: 0
-          x-fyai-meta: NAME
+          x-fy-positional: 0
+          x-fy-meta: NAME
 
   - command: page
     scope: view
@@ -4075,8 +4075,8 @@ commands:
               type: string
               enum: ["on", "off"]
               description: turn the review on or off
-              x-fyai-positional: 0
-              x-fyai-meta: ON|OFF
+              x-fy-positional: 0
+              x-fy-meta: ON|OFF
       - command: review
         title: draw a sample page with its areas painted and named
         description: |
@@ -4101,25 +4101,25 @@ commands:
               enum: [prompt, question, popup]
               default: prompt
               description: the state of the page
-              x-fyai-positional: 0
-              x-fyai-meta: SAMPLE
+              x-fy-positional: 0
+              x-fy-meta: SAMPLE
             width:
               type: integer
               minimum: 20
               default: 80
               description: the columns of the page
-              x-fyai-meta: N
+              x-fy-meta: N
             height:
               type: integer
               minimum: 5
               default: 24
               description: the rows of the page
-              x-fyai-meta: N
+              x-fy-meta: N
             page:
               type: string
               description: the page document to review, in place of the embedded one
-              x-fyai-meta: FILE
-              x-fyai-complete: file
+              x-fy-meta: FILE
+              x-fy-complete: file
 
   - command: sessions
     title: list the live shell sessions and sub-agents
@@ -4225,15 +4225,15 @@ commands:
               type: string
               minLength: 1
               description: the skill
-              x-fyai-positional: 0
-              x-fyai-meta: NAME
-              x-fyai-complete: skill
+              x-fy-positional: 0
+              x-fy-meta: NAME
+              x-fy-complete: skill
             file:
               type: string
               minLength: 1
               description: a supporting file of the skill
-              x-fyai-positional: 1
-              x-fyai-meta: FILE
+              x-fy-positional: 1
+              x-fy-meta: FILE
       - command: import
         title: store skills, or a supporting file, from the filesystem
         description: |
@@ -4266,29 +4266,29 @@ commands:
               type: string
               enum: [project, user, plugins, all]
               description: import the skills and commands of Claude Code
-              x-fyai-meta: SCOPE
+              x-fy-meta: SCOPE
             path:
               type: string
               minLength: 1
               description: the SKILL.md or the directory, or mcp:SERVER:NAME
-              x-fyai-positional: 0
-              x-fyai-meta: PATH
-              x-fyai-complete: file
+              x-fy-positional: 0
+              x-fy-meta: PATH
+              x-fy-complete: file
             force:
               type: boolean
               description: replace a stored skill of the same name
-              x-fyai-short: f
+              x-fy-short: f
             into:
               type: string
               minLength: 1
               description: store the file PATH as a supporting file of this skill
-              x-fyai-meta: NAME
-              x-fyai-complete: skill
+              x-fy-meta: NAME
+              x-fy-complete: skill
             as:
               type: string
               minLength: 1
               description: the relative path of the supporting file (with --into)
-              x-fyai-meta: FILE
+              x-fy-meta: FILE
       - command: remove
         aliases: [rm]
         title: remove skills, or a supporting file
@@ -4308,14 +4308,14 @@ commands:
               minItems: 1
               items: {type: string, minLength: 1}
               description: the skills
-              x-fyai-positional: 0
-              x-fyai-meta: NAME
-              x-fyai-complete: skill
+              x-fy-positional: 0
+              x-fy-meta: NAME
+              x-fy-complete: skill
             file:
               type: string
               minLength: 1
               description: remove this supporting file of the skill
-              x-fyai-meta: FILE
+              x-fy-meta: FILE
       - command: new
         title: write a new skill in an editor
         description: |
@@ -4336,8 +4336,8 @@ commands:
               type: string
               minLength: 1
               description: the name of the new skill
-              x-fyai-positional: 0
-              x-fyai-meta: NAME
+              x-fy-positional: 0
+              x-fy-meta: NAME
       - command: edit
         title: edit a skill in an editor
         description: |
@@ -4359,16 +4359,16 @@ commands:
               type: string
               minLength: 1
               description: the skill
-              x-fyai-positional: 0
-              x-fyai-meta: NAME
-              x-fyai-complete: skill
+              x-fy-positional: 0
+              x-fy-meta: NAME
+              x-fy-complete: skill
             file:
               type: string
               minLength: 1
               description: a supporting file of the skill, instead of SKILL.md
-              x-fyai-positional: 1
-              x-fyai-meta: FILE
-              x-fyai-complete: skill-file
+              x-fy-positional: 1
+              x-fy-meta: FILE
+              x-fy-complete: skill-file
       - command: exec
         title: run a skill as a turn
         description: |
@@ -4387,15 +4387,15 @@ commands:
               type: string
               minLength: 1
               description: the skill
-              x-fyai-positional: 0
-              x-fyai-meta: NAME
-              x-fyai-complete: skill
+              x-fy-positional: 0
+              x-fy-meta: NAME
+              x-fy-complete: skill
             args:
               type: string
               description: the arguments of the skill
-              x-fyai-positional: 1
-              x-fyai-rest: true
-              x-fyai-meta: ARGS
+              x-fy-positional: 1
+              x-fy-rest: true
+              x-fy-meta: ARGS
       - command: enable
         title: let the model and /NAME run skills again
         description: Enable skills that `skill disable` disabled.
@@ -4412,9 +4412,9 @@ commands:
               minItems: 1
               items: {type: string, minLength: 1}
               description: the skills
-              x-fyai-positional: 0
-              x-fyai-meta: NAME
-              x-fyai-complete: skill
+              x-fy-positional: 0
+              x-fy-meta: NAME
+              x-fy-complete: skill
       - command: disable
         title: keep skills stored but unused
         description: |
@@ -4434,9 +4434,9 @@ commands:
               minItems: 1
               items: {type: string, minLength: 1}
               description: the skills
-              x-fyai-positional: 0
-              x-fyai-meta: NAME
-              x-fyai-complete: skill
+              x-fy-positional: 0
+              x-fy-meta: NAME
+              x-fy-complete: skill
       - command: files
         title: list the supporting files of a skill
         description: List the supporting files of a skill with their sizes.
@@ -4462,9 +4462,9 @@ commands:
               type: string
               minLength: 1
               description: the skill
-              x-fyai-positional: 0
-              x-fyai-meta: NAME
-              x-fyai-complete: skill
+              x-fy-positional: 0
+              x-fy-meta: NAME
+              x-fy-complete: skill
       - command: export
         title: write a skill, or one of its files, to a directory
         description: |
@@ -4484,21 +4484,21 @@ commands:
               type: string
               minLength: 1
               description: the skill
-              x-fyai-positional: 0
-              x-fyai-meta: NAME
-              x-fyai-complete: skill
+              x-fy-positional: 0
+              x-fy-meta: NAME
+              x-fy-complete: skill
             dir:
               type: string
               minLength: 1
               description: the directory to write, or - for standard output
-              x-fyai-positional: 1
-              x-fyai-meta: DIR
-              x-fyai-complete: dir
+              x-fy-positional: 1
+              x-fy-meta: DIR
+              x-fy-complete: dir
             file:
               type: string
               minLength: 1
               description: write this supporting file alone
-              x-fyai-meta: FILE
+              x-fy-meta: FILE
 
   - command: undo
     title: take back the changes of a group of tool calls
@@ -4522,8 +4522,8 @@ commands:
           minimum: 1
           default: 1
           description: which group to take back, 1 for the newest
-          x-fyai-positional: 0
-          x-fyai-meta: N
+          x-fy-positional: 0
+          x-fy-meta: N
 
   - command: kill
     title: stop a shell, a sub-agent, a monitor or a daemon
@@ -4551,8 +4551,8 @@ commands:
           type: string
           minLength: 1
           description: what to stop; a daemon is its label or pid
-          x-fyai-positional: 0
-          x-fyai-meta: NAME
+          x-fy-positional: 0
+          x-fy-meta: NAME
         all:
           type: boolean
           description: stop everything instead of one name
@@ -4599,20 +4599,20 @@ commands:
               type: string
               minLength: 1
               description: the file that holds the image
-              x-fyai-positional: 0
-              x-fyai-meta: PATH
-              x-fyai-complete: file
+              x-fy-positional: 0
+              x-fy-meta: PATH
+              x-fy-complete: file
             media_type:
               type: string
               description: >-
                 the type of the image; read from the bytes when not given
-              x-fyai-long: media-type
-              x-fyai-meta: TYPE
+              x-fy-long: media-type
+              x-fy-meta: TYPE
             name:
               type: string
               description: what to call the image; the file name when not given
-              x-fyai-long: name
-              x-fyai-meta: NAME
+              x-fy-long: name
+              x-fy-meta: NAME
 
       - command: paste
         title: attach the image in the clipboard
@@ -4637,8 +4637,8 @@ commands:
             name:
               type: string
               description: what to call the image
-              x-fyai-long: name
-              x-fyai-meta: NAME
+              x-fy-long: name
+              x-fy-meta: NAME
 
       - command: clear
         title: drop the images that wait for the next message
@@ -4713,9 +4713,9 @@ commands:
           type: string
           minLength: 1
           description: the file to attach
-          x-fyai-positional: 0
-          x-fyai-meta: PATH
-          x-fyai-complete: file
+          x-fy-positional: 0
+          x-fy-meta: PATH
+          x-fy-complete: file
 
   - command: status
     title: show the model, provider, login, and use
@@ -4749,7 +4749,7 @@ commands:
           type: string
           minLength: 1
           description: list for this sub-agent instead of the session
-          x-fyai-meta: AGENT
+          x-fy-meta: AGENT
     render:
       table:
         title: Profiles
@@ -4797,16 +4797,16 @@ commands:
         agent:
           type: string
           description: the agent
-          x-fyai-positional: 0
-          x-fyai-meta: AGENT
-          x-fyai-complete: catalog-agent
+          x-fy-positional: 0
+          x-fy-meta: AGENT
+          x-fy-complete: catalog-agent
         full:
           type: boolean
           description: show the complete tool descriptions
         brief:
           type: boolean
           description: show the summary of each tool (the default)
-          x-fyai-hidden: true
+          x-fy-hidden: true
 
   - command: exit
     aliases: [quit]
@@ -4882,9 +4882,9 @@ commands:
               type: string
               minLength: 1
               description: the live session, as BRANCH or PROJECT:BRANCH
-              x-fyai-positional: 0
-              x-fyai-meta: NAME
-              x-fyai-complete: fleet-session
+              x-fy-positional: 0
+              x-fy-meta: NAME
+              x-fy-complete: fleet-session
             force:
               type: boolean
               description: send SIGKILL, with no grace
@@ -4919,22 +4919,22 @@ commands:
               type: string
               minLength: 1
               description: the live session, as BRANCH or PROJECT:BRANCH
-              x-fyai-positional: 0
-              x-fyai-meta: NAME
-              x-fyai-complete: fleet-session
+              x-fy-positional: 0
+              x-fy-meta: NAME
+              x-fy-complete: fleet-session
             text:
               type: string
               minLength: 1
               description: the message
-              x-fyai-positional: 1
-              x-fyai-rest: true
-              x-fyai-meta: TEXT
+              x-fy-positional: 1
+              x-fy-rest: true
+              x-fy-meta: TEXT
             from:
               type: string
               minLength: 1
               description: who the message is from (default user)
-              x-fyai-long: from
-              x-fyai-meta: NAME
+              x-fy-long: from
+              x-fy-meta: NAME
             wait:
               type: boolean
               description: return when the session has published the message
@@ -4958,9 +4958,9 @@ commands:
               type: string
               minLength: 1
               description: the live session, as BRANCH or PROJECT:BRANCH
-              x-fyai-positional: 0
-              x-fyai-meta: NAME
-              x-fyai-complete: fleet-session
+              x-fy-positional: 0
+              x-fy-meta: NAME
+              x-fy-complete: fleet-session
       - command: answer
         title: answer the question of a live session
         description: |
@@ -4985,21 +4985,21 @@ commands:
               type: string
               minLength: 1
               description: the live session, as BRANCH or PROJECT:BRANCH
-              x-fyai-positional: 0
-              x-fyai-meta: NAME
-              x-fyai-complete: fleet-session
+              x-fy-positional: 0
+              x-fy-meta: NAME
+              x-fy-complete: fleet-session
             request:
               type: string
               minLength: 1
               description: answer only the question ID, as `fleet list` names it
-              x-fyai-meta: ID
+              x-fy-meta: ID
             answer:
               type: string
               minLength: 1
               description: the number of an option, or the text of the answer
-              x-fyai-positional: 1
-              x-fyai-rest: true
-              x-fyai-meta: ANSWER
+              x-fy-positional: 1
+              x-fy-rest: true
+              x-fy-meta: ANSWER
       - command: terminal
         title: show a terminal session of a live session in this terminal
         description: |
@@ -5026,14 +5026,14 @@ commands:
               type: string
               minLength: 1
               description: the terminal session
-              x-fyai-positional: 0
-              x-fyai-meta: NAME
+              x-fy-positional: 0
+              x-fy-meta: NAME
             in:
               type: string
               minLength: 1
               description: the live session, as PROJECT:BRANCH or BRANCH
-              x-fyai-meta: SESSION
-              x-fyai-complete: fleet-session
+              x-fy-meta: SESSION
+              x-fy-complete: fleet-session
       - command: call
         title: show the group of a call of a branch, whole
         hidden: true
@@ -5059,12 +5059,12 @@ commands:
               type: string
               minLength: 1
               description: the call_id of the call
-              x-fyai-positional: 0
-              x-fyai-meta: CALL
+              x-fy-positional: 0
+              x-fy-meta: CALL
             no-title:
               type: boolean
               description: leave out the title row of the call, for a pane that shows the title itself
-              x-fyai-hidden: true
+              x-fy-hidden: true
       - command: adopt
         title: make a live session a member of this root session
         description: |
@@ -5087,15 +5087,15 @@ commands:
               type: string
               minLength: 1
               description: the live session, as PROJECT:BRANCH or BRANCH
-              x-fyai-positional: 0
-              x-fyai-meta: NAME
-              x-fyai-complete: fleet-session
+              x-fy-positional: 0
+              x-fy-meta: NAME
+              x-fy-complete: fleet-session
             text:
               type: string
               description: what the session does, for the task
-              x-fyai-positional: 1
-              x-fyai-rest: true
-              x-fyai-meta: TEXT
+              x-fy-positional: 1
+              x-fy-rest: true
+              x-fy-meta: TEXT
       - command: new
         surfaces: [session]
         title: start a new session with an empty conversation
@@ -5131,13 +5131,13 @@ commands:
               type: boolean
               default: false
               description: report what would change and write nothing
-              x-fyai-long: dry-run
+              x-fy-long: dry-run
             paths:
               type: array
               items: {type: string}
               description: the paths to apply, relative to the project; omit to apply every change
-              x-fyai-positional: 0
-              x-fyai-meta: PATH
+              x-fy-positional: 0
+              x-fy-meta: PATH
         render:
           document: yaml
 
@@ -5232,9 +5232,9 @@ commands:
                   type: string
                   minLength: 1
                   description: the profile to select
-                  x-fyai-positional: 0
-                  x-fyai-meta: NAME
-                  x-fyai-complete: sandbox-profile
+                  x-fy-positional: 0
+                  x-fy-meta: NAME
+                  x-fy-complete: sandbox-profile
             render:
               message:
                 - "sandbox profile: {profile}"
@@ -5287,9 +5287,9 @@ commands:
                       minItems: 1
                       items: {type: string, minLength: 1}
                       description: the layers to add
-                      x-fyai-positional: 0
-                      x-fyai-meta: NAME
-                      x-fyai-complete: sandbox-layer-inactive
+                      x-fy-positional: 0
+                      x-fy-meta: NAME
+                      x-fy-complete: sandbox-layer-inactive
                 render:
                   message:
                     - "sandbox layers: {layers}"
@@ -5317,9 +5317,9 @@ commands:
                       minItems: 1
                       items: {type: string, minLength: 1}
                       description: the layers to remove
-                      x-fyai-positional: 0
-                      x-fyai-meta: NAME
-                      x-fyai-complete: sandbox-layer-active
+                      x-fy-positional: 0
+                      x-fy-meta: NAME
+                      x-fy-complete: sandbox-layer-active
                 render:
                   message:
                     - "sandbox layers: {layers}"
@@ -5383,9 +5383,9 @@ commands:
               type: string
               minLength: 1
               description: only the sessions of this project and below
-              x-fyai-positional: 0
-              x-fyai-meta: PROJECT
-              x-fyai-complete: dir
+              x-fy-positional: 0
+              x-fy-meta: PROJECT
+              x-fy-complete: dir
       - command: panel
         title: show or hide the fleet panel
         description: |
@@ -5403,8 +5403,8 @@ commands:
               type: string
               enum: ["on", "off"]
               description: on or off
-              x-fyai-positional: 0
-              x-fyai-meta: VALUE
+              x-fy-positional: 0
+              x-fy-meta: VALUE
         render:
           message: "{setting}: {value}"
       - command: kill
@@ -5434,13 +5434,13 @@ commands:
               type: string
               minLength: 1
               description: only the sessions of this project and below
-              x-fyai-positional: 0
-              x-fyai-meta: PROJECT
-              x-fyai-complete: dir
+              x-fy-positional: 0
+              x-fy-meta: PROJECT
+              x-fy-complete: dir
             force:
               type: boolean
               description: kill each worker at once (SIGKILL)
-              x-fyai-short: f
+              x-fy-short: f
       - command: start
         title: start a session of a project with a task
         description: |
@@ -5471,22 +5471,22 @@ commands:
               type: string
               minLength: 1
               description: the project, relative to the root
-              x-fyai-positional: 0
-              x-fyai-meta: PROJECT
-              x-fyai-complete: dir
+              x-fy-positional: 0
+              x-fy-meta: PROJECT
+              x-fy-complete: dir
             task:
               type: string
               minLength: 1
               description: the first message of the session
-              x-fyai-positional: 1
-              x-fyai-rest: true
-              x-fyai-meta: TASK
+              x-fy-positional: 1
+              x-fy-rest: true
+              x-fy-meta: TASK
             branch:
               type: string
               minLength: 1
               description: the branch of the session
-              x-fyai-long: branch
-              x-fyai-meta: BRANCH
+              x-fy-long: branch
+              x-fy-meta: BRANCH
       - command: create
         title: make a project below the root, and start a session in it
         description: |
@@ -5518,26 +5518,26 @@ commands:
               type: string
               minLength: 1
               description: the project, a path of names relative to the root
-              x-fyai-positional: 0
-              x-fyai-meta: PROJECT
-              x-fyai-complete: dir
+              x-fy-positional: 0
+              x-fy-meta: PROJECT
+              x-fy-complete: dir
             task:
               type: string
               minLength: 1
               description: the first message of a session in the project
-              x-fyai-positional: 1
-              x-fyai-rest: true
-              x-fyai-meta: TASK
+              x-fy-positional: 1
+              x-fy-rest: true
+              x-fy-meta: TASK
             branch:
               type: string
               minLength: 1
               description: the branch of the session
-              x-fyai-long: branch
-              x-fyai-meta: BRANCH
+              x-fy-long: branch
+              x-fy-meta: BRANCH
             default_config:
               type: boolean
               description: store the sample configuration, not the one of this project
-              x-fyai-long: default-config
+              x-fy-long: default-config
       - command: attach
         title: join a session of the fleet in this terminal
         description: |
@@ -5562,15 +5562,15 @@ commands:
               type: string
               minLength: 1
               description: the session, as PROJECT:BRANCH or BRANCH
-              x-fyai-positional: 0
-              x-fyai-meta: NAME
-              x-fyai-complete: fleet-session
+              x-fy-positional: 0
+              x-fy-meta: NAME
+              x-fy-complete: fleet-session
             return:
               type: string
               minLength: 1
               description: the session that /root goes back to
-              x-fyai-long: return
-              x-fyai-meta: NAME
+              x-fy-long: return
+              x-fy-meta: NAME
       - command: pane
         title: show a session of the fleet in a pane
         description: |
@@ -5600,14 +5600,14 @@ commands:
               type: string
               minLength: 1
               description: the session, as PROJECT:BRANCH or BRANCH
-              x-fyai-positional: 0
-              x-fyai-meta: NAME
-              x-fyai-complete: fleet-session
+              x-fy-positional: 0
+              x-fy-meta: NAME
+              x-fy-complete: fleet-session
             view:
               type: string
               enum: [full, compact, question]
               description: what the pane shows (full, compact or question)
-              x-fyai-meta: VIEW
+              x-fy-meta: VIEW
       - command: top
         title: watch the fleet and answer it from one overview
         description: |
@@ -5649,27 +5649,27 @@ commands:
               type: string
               enum: [auto, rex, tmux, tiles, none]
               description: what opens the panes
-              x-fyai-meta: HOST
-              x-fyai-surfaces: [cli]
+              x-fy-meta: HOST
+              x-fy-surfaces: [cli]
             tiles:
               type: string
               minLength: 1
               description: the session whose tiles are the panes, as PROJECT:BRANCH
-              x-fyai-meta: NAME
-              x-fyai-surfaces: [cli]
+              x-fy-meta: NAME
+              x-fy-surfaces: [cli]
             max_panes:
               type: integer
               minimum: 0
               maximum: 16
               description: the most panes that the overview opens by itself
-              x-fyai-long: max-panes
-              x-fyai-meta: N
-              x-fyai-surfaces: [cli]
+              x-fy-long: max-panes
+              x-fy-meta: N
+              x-fy-surfaces: [cli]
             auto:
               type: boolean
               description: open and close panes by themselves (--no-auto turns it off)
-              x-fyai-negate: true
-              x-fyai-surfaces: [cli]
+              x-fy-negate: true
+              x-fy-surfaces: [cli]
       - command: watch
         title: follow the fleet as a stream of events
         description: |
@@ -5697,7 +5697,7 @@ commands:
               type: integer
               minimum: 1
               description: end after this many events
-              x-fyai-meta: N
+              x-fy-meta: N
       - command: search
         title: find sessions and tasks by their words
         description: |
@@ -5723,16 +5723,16 @@ commands:
               type: string
               minLength: 1
               description: the words to find
-              x-fyai-positional: 0
-              x-fyai-rest: true
-              x-fyai-meta: WORDS
+              x-fy-positional: 0
+              x-fy-rest: true
+              x-fy-meta: WORDS
             limit:
               type: integer
               minimum: 1
               maximum: 50
               description: the most rows to give (default 20)
-              x-fyai-long: limit
-              x-fyai-meta: N
+              x-fy-long: limit
+              x-fy-meta: N
       - command: read
         title: read the last turns of a session of the fleet
         description: |
@@ -5757,16 +5757,16 @@ commands:
               type: string
               minLength: 1
               description: the session, as BRANCH or PROJECT:BRANCH
-              x-fyai-positional: 0
-              x-fyai-meta: NAME
-              x-fyai-complete: fleet-session
+              x-fy-positional: 0
+              x-fy-meta: NAME
+              x-fy-complete: fleet-session
             turns:
               type: integer
               minimum: 1
               maximum: 200
               description: the number of turns to give (default 4)
-              x-fyai-long: turns
-              x-fyai-meta: N
+              x-fy-long: turns
+              x-fy-meta: N
       - command: tasks
         title: list the tasks of the root sessions
         description: |
@@ -5805,14 +5805,14 @@ commands:
               type: string
               pattern: "^[1-9][0-9]*$"
               description: the id of the task
-              x-fyai-positional: 0
-              x-fyai-meta: ID
+              x-fy-positional: 0
+              x-fy-meta: ID
             state:
               type: string
               enum: [open, done, dropped]
               description: the new state of the task
-              x-fyai-positional: 1
-              x-fyai-meta: STATE
+              x-fy-positional: 1
+              x-fy-meta: STATE
       - command: scan
         title: list the projects under the root
         description: |
@@ -5858,21 +5858,21 @@ commands:
         tool_child:
           type: boolean
           description: run as the executed tool child of a session
-          x-fyai-hidden: true
+          x-fy-hidden: true
         pty:
           type: boolean
           description: the tool child has a terminal
-          x-fyai-hidden: true
+          x-fy-hidden: true
         arena:
           type: string
           description: the arena of the parent session
-          x-fyai-hidden: true
+          x-fy-hidden: true
         task:
           type: string
           description: the task
-          x-fyai-positional: 0
-          x-fyai-rest: true
-          x-fyai-meta: TASK
+          x-fy-positional: 0
+          x-fy-rest: true
+          x-fy-meta: TASK
 
   - command: acp
     title: serve Agent Client Protocol
@@ -5892,7 +5892,7 @@ commands:
         worker:
           type: boolean
           description: serve one ACP turn in a child process
-          x-fyai-hidden: true
+          x-fy-hidden: true
 
   - command: serve
     title: serve remote sessions on a Unix socket
@@ -5925,74 +5925,74 @@ commands:
             socket:
               type: string
               description: override the endpoint; only a socket that nobody serves is replaced
-              x-fyai-long: socket
-              x-fyai-meta: PATH
-              x-fyai-complete: file
+              x-fy-long: socket
+              x-fy-meta: PATH
+              x-fy-complete: file
             projects:
               type: string
               description: serve the projects under DIR, not the project of the current directory
-              x-fyai-long: projects
-              x-fyai-meta: DIR
-              x-fyai-complete: dir
+              x-fy-long: projects
+              x-fy-meta: DIR
+              x-fy-complete: dir
             once:
               type: boolean
               description: stop when the sessions that ran have no turn and no client, or when no session came in the time a client waits to be admitted, as `/background` starts a server
-              x-fyai-long: once
+              x-fy-long: once
             daemon:
               type: boolean
               description: run in the background; the log goes to the file that --log names
-              x-fyai-long: daemon
+              x-fy-long: daemon
             log:
               type: string
               description: "the log file of a daemon (default: .fyai/logs/serve.log of the project, or ~/.fyai/logs/serve.log with --projects)"
-              x-fyai-long: log
-              x-fyai-meta: FILE
-              x-fyai-complete: file
+              x-fy-long: log
+              x-fy-meta: FILE
+              x-fy-complete: file
             token_fd:
               type: integer
               minimum: 3
               maximum: 2147483647
               description: require token admission and write the generated launch token to this descriptor
-              x-fyai-long: token-fd
+              x-fy-long: token-fd
             listen:
               type: array
               items: {type: string}
               description: "also serve clients over HTTP or HTTPS at this numeric ADDRESS, HOST:PORT or [HOST]:PORT, with the scheme http:// (the default) or https://; a client enters with a bearer token; plain http is for loopback or a tunnel; port 0 takes one, and the log names it"
-              x-fyai-repeat: true
-              x-fyai-long: listen
-              x-fyai-meta: ADDRESS
+              x-fy-repeat: true
+              x-fy-long: listen
+              x-fy-meta: ADDRESS
             token_file:
               type: string
               description: "the file of the bearer token of --listen: 64 hexadecimal digits that only you can read (default: ~/.fyai/serve.token, made when it is missing)"
-              x-fyai-long: token-file
-              x-fyai-meta: FILE
-              x-fyai-complete: file
+              x-fy-long: token-file
+              x-fy-meta: FILE
+              x-fy-complete: file
             tls_cert:
               type: string
               description: "the certificate of an https:// listener, in PEM, with --tls-key (default: a self-signed one in ~/.fyai/tls/server.pem, made when it is missing)"
-              x-fyai-long: tls-cert
-              x-fyai-meta: FILE
-              x-fyai-complete: file
+              x-fy-long: tls-cert
+              x-fy-meta: FILE
+              x-fy-complete: file
             tls_key:
               type: string
               description: the private key of --tls-cert, in PEM, a file that only you can read
-              x-fyai-long: tls-key
-              x-fyai-meta: FILE
-              x-fyai-complete: file
+              x-fy-long: tls-key
+              x-fy-meta: FILE
+              x-fy-complete: file
             tls_name:
               type: array
               items: {type: string}
               description: a DNS name or an IP address for the self-signed certificate, which is made once; see `remote rekey`
-              x-fyai-repeat: true
-              x-fyai-long: tls-name
-              x-fyai-meta: NAME
+              x-fy-repeat: true
+              x-fy-long: tls-name
+              x-fy-meta: NAME
             front_fd:
               type: integer
               minimum: 3
               maximum: 2147483647
               description: take the clients of a server of projects from this descriptor
-              x-fyai-long: front-fd
-              x-fyai-hidden: true
+              x-fy-long: front-fd
+              x-fy-hidden: true
       - command: stop
         title: stop the server
         description: Stop the server of the project, or of the projects with `--projects`, and its workers.
@@ -6006,13 +6006,13 @@ commands:
             socket:
               type: string
               description: override the endpoint
-              x-fyai-long: socket
-              x-fyai-meta: PATH
-              x-fyai-complete: file
+              x-fy-long: socket
+              x-fy-meta: PATH
+              x-fy-complete: file
             projects:
               type: boolean
               description: stop the server of projects at ~/.fyai/unix/serve.sock
-              x-fyai-long: projects
+              x-fy-long: projects
         render:
           message: "serve: stopped the server {pid} at {socket}"
       - command: status
@@ -6028,13 +6028,13 @@ commands:
             socket:
               type: string
               description: override the endpoint
-              x-fyai-long: socket
-              x-fyai-meta: PATH
-              x-fyai-complete: file
+              x-fy-long: socket
+              x-fy-meta: PATH
+              x-fy-complete: file
             projects:
               type: boolean
               description: show the server of projects at ~/.fyai/unix/serve.sock
-              x-fyai-long: projects
+              x-fy-long: projects
         render:
           document: yaml
 
@@ -6068,12 +6068,12 @@ commands:
             socket:
               type: string
               description: relay to this socket instead of the server that the directory finds
-              x-fyai-positional: 0
+              x-fy-positional: 0
             nonce:
               type: string
               description: write the line "FYAI-BRIDGE NONCE" before anything else, which a client of an ssh target waits for, so that the output of a login script before it is skipped
-              x-fyai-meta: NONCE
-              x-fyai-long: nonce
+              x-fy-meta: NONCE
+              x-fy-long: nonce
       - command: fingerprint
         title: show the key of the TLS server
         description: |
@@ -6090,9 +6090,9 @@ commands:
             file:
               type: string
               description: "the PEM file with the certificate (default: ~/.fyai/tls/server.pem)"
-              x-fyai-positional: 0
-              x-fyai-meta: FILE
-              x-fyai-complete: file
+              x-fy-positional: 0
+              x-fy-meta: FILE
+              x-fy-complete: file
         render:
           message: "{fingerprint}"
       - command: rekey
@@ -6112,9 +6112,9 @@ commands:
               type: array
               items: {type: string}
               description: a DNS name or an IP address for the certificate, besides localhost, the loopback addresses and the host name
-              x-fyai-repeat: true
-              x-fyai-long: tls-name
-              x-fyai-meta: NAME
+              x-fy-repeat: true
+              x-fy-long: tls-name
+              x-fy-meta: NAME
         render:
           message: "rekey: the new key is {fingerprint} in {file}"
       - command: relay
@@ -6137,8 +6137,8 @@ commands:
             url:
               type: string
               description: the URL of the server, http://HOST:PORT
-              x-fyai-positional: 0
-              x-fyai-meta: URL
+              x-fy-positional: 0
+              x-fy-meta: URL
       - command: connect
         title: connect through a Unix socket
         description: Open the full-screen client of a session that a local fyai serves, or carry its SDK frames on standard input and output. The global option -b names the branch of the session, which the client attaches to or starts.
@@ -6153,26 +6153,26 @@ commands:
             socket:
               type: string
               description: override the project endpoint at .fyai/unix/remote.sock
-              x-fyai-positional: 0
+              x-fy-positional: 0
             protocol:
               type: string
               enum: [sdk]
               description: carry SDK JSON frames on standard input and output instead of opening the terminal UI
-              x-fyai-long: protocol
+              x-fy-long: protocol
             last:
               type: boolean
               description: take the session that fyai resume --last takes, the last session that started in this directory, instead of a branch of -b
-              x-fyai-long: last
+              x-fy-long: last
             watch:
               type: boolean
               description: only watch the live session of -b or --last, which another client may drive; the client sends no input to it
-              x-fyai-long: watch
+              x-fy-long: watch
             token_fd:
               type: integer
               minimum: 3
               maximum: 2147483647
               description: authenticate with the launch token read from this descriptor
-              x-fyai-long: token-fd
+              x-fy-long: token-fd
 
   - command: claude-sdk
     title: serve the Claude Agent SDK protocol
@@ -6196,19 +6196,19 @@ commands:
         remote_worker:
           type: boolean
           description: serve as a session worker of `fyai serve`, which a client can initialize again
-          x-fyai-long: remote-worker
-          x-fyai-hidden: true
+          x-fy-long: remote-worker
+          x-fy-hidden: true
         local_session:
           type: boolean
           description: start a session with no name as a local session starts, on a `session/` branch that has the configuration of the branch last used in this directory
-          x-fyai-long: local-session
-          x-fyai-hidden: true
+          x-fy-long: local-session
+          x-fy-hidden: true
         session_type:
           type: string
           enum: [fyai, sdk]
           description: "the client of a session worker: fyai, which keeps the policy of a local session, or an SDK client"
-          x-fyai-long: session-type
-          x-fyai-hidden: true
+          x-fy-long: session-type
+          x-fy-hidden: true
         output_format:
           type: string
           enum: [stream-json]
@@ -6241,11 +6241,11 @@ commands:
         allowed_tools:
           type: string
           description: rules of the tool calls that run without a permission request
-          x-fyai-long: allowedTools
+          x-fy-long: allowedTools
         disallowed_tools:
           type: string
           description: tools to remove and rules of the tool calls to deny
-          x-fyai-long: disallowedTools
+          x-fy-long: disallowedTools
         max_turns:
           type: integer
           minimum: 1
@@ -6296,12 +6296,12 @@ commands:
           type: array
           items: {type: string}
           description: not supported; ignored
-          x-fyai-repeat: true
+          x-fy-repeat: true
         plugin_dir:
           type: array
           items: {type: string}
           description: not supported
-          x-fyai-repeat: true
+          x-fy-repeat: true
         mcp_config:
           type: string
           description: MCP servers of the session, as JSON or the path of a JSON file
@@ -6354,11 +6354,11 @@ commands:
           type: integer
           minimum: 3
           description: the descriptor of the control channel
-          x-fyai-meta: FD
+          x-fy-meta: FD
         arena:
           type: string
           description: the arena whose logs directory receives the transport log
-          x-fyai-meta: DIR
+          x-fy-meta: DIR
 
   - command: reasoning-effort
     aliases: [effort]
@@ -6379,9 +6379,9 @@ commands:
         value:
           type: string
           description: the new value
-          x-fyai-positional: 0
-          x-fyai-meta: VALUE
-          x-fyai-complete: setting-value
+          x-fy-positional: 0
+          x-fy-meta: VALUE
+          x-fy-complete: setting-value
     render:
       message: "{setting}: {value}"
 
@@ -6404,9 +6404,9 @@ commands:
         value:
           type: string
           description: the new value
-          x-fyai-positional: 0
-          x-fyai-meta: VALUE
-          x-fyai-complete: setting-value
+          x-fy-positional: 0
+          x-fy-meta: VALUE
+          x-fy-complete: setting-value
     render:
       message: "{setting}: {value}"
 
@@ -6428,9 +6428,9 @@ commands:
         value:
           type: string
           description: the new value
-          x-fyai-positional: 0
-          x-fyai-meta: VALUE
-          x-fyai-complete: setting-value
+          x-fy-positional: 0
+          x-fy-meta: VALUE
+          x-fy-complete: setting-value
     render:
       message: "{setting}: {value}"
 
@@ -6453,9 +6453,9 @@ commands:
         value:
           type: string
           description: the new value
-          x-fyai-positional: 0
-          x-fyai-meta: VALUE
-          x-fyai-complete: setting-value
+          x-fy-positional: 0
+          x-fy-meta: VALUE
+          x-fy-complete: setting-value
     render:
       message: "{setting}: {value}"
 
@@ -6477,9 +6477,9 @@ commands:
         value:
           type: string
           description: the new value
-          x-fyai-positional: 0
-          x-fyai-meta: VALUE
-          x-fyai-complete: setting-value
+          x-fy-positional: 0
+          x-fy-meta: VALUE
+          x-fy-complete: setting-value
     render:
       message: "{setting}: {value}"
 
@@ -6501,9 +6501,9 @@ commands:
         value:
           type: string
           description: the new value
-          x-fyai-positional: 0
-          x-fyai-meta: VALUE
-          x-fyai-complete: setting-value
+          x-fy-positional: 0
+          x-fy-meta: VALUE
+          x-fy-complete: setting-value
     render:
       message: "{setting}: {value}"
 
@@ -6526,9 +6526,9 @@ commands:
         value:
           type: string
           description: the new value
-          x-fyai-positional: 0
-          x-fyai-meta: VALUE
-          x-fyai-complete: setting-value
+          x-fy-positional: 0
+          x-fy-meta: VALUE
+          x-fy-complete: setting-value
     render:
       message: "{setting}: {value}"
 
@@ -6550,9 +6550,9 @@ commands:
         value:
           type: string
           description: the new value
-          x-fyai-positional: 0
-          x-fyai-meta: VALUE
-          x-fyai-complete: setting-value
+          x-fy-positional: 0
+          x-fy-meta: VALUE
+          x-fy-complete: setting-value
     render:
       message: "{setting}: {value}"
 
@@ -6574,9 +6574,9 @@ commands:
         value:
           type: string
           description: the new value
-          x-fyai-positional: 0
-          x-fyai-meta: VALUE
-          x-fyai-complete: setting-value
+          x-fy-positional: 0
+          x-fy-meta: VALUE
+          x-fy-complete: setting-value
     render:
       message: "{setting}: {value}"
 
@@ -6598,9 +6598,9 @@ commands:
         value:
           type: string
           description: the new value
-          x-fyai-positional: 0
-          x-fyai-meta: VALUE
-          x-fyai-complete: setting-value
+          x-fy-positional: 0
+          x-fy-meta: VALUE
+          x-fy-complete: setting-value
     render:
       message: "{setting}: {value}"
 
@@ -6622,9 +6622,9 @@ commands:
         value:
           type: string
           description: the new value
-          x-fyai-positional: 0
-          x-fyai-meta: VALUE
-          x-fyai-complete: setting-value
+          x-fy-positional: 0
+          x-fy-meta: VALUE
+          x-fy-complete: setting-value
     render:
       message: "{setting}: {value}"
 
@@ -6646,9 +6646,9 @@ commands:
         value:
           type: string
           description: the new value
-          x-fyai-positional: 0
-          x-fyai-meta: VALUE
-          x-fyai-complete: setting-value
+          x-fy-positional: 0
+          x-fy-meta: VALUE
+          x-fy-complete: setting-value
     render:
       message: "{setting}: {value}"
 
@@ -6670,9 +6670,9 @@ commands:
         value:
           type: string
           description: the new value
-          x-fyai-positional: 0
-          x-fyai-meta: VALUE
-          x-fyai-complete: setting-value
+          x-fy-positional: 0
+          x-fy-meta: VALUE
+          x-fy-complete: setting-value
     render:
       message: "{setting}: {value}"
 
@@ -6694,9 +6694,9 @@ commands:
         value:
           type: string
           description: the new value
-          x-fyai-positional: 0
-          x-fyai-meta: VALUE
-          x-fyai-complete: setting-value
+          x-fy-positional: 0
+          x-fy-meta: VALUE
+          x-fy-complete: setting-value
     render:
       message: "{setting}: {value}"
 
@@ -6717,8 +6717,8 @@ commands:
           type: string
           enum: [bash, zsh, fish]
           description: the shell
-          x-fyai-positional: 0
-          x-fyai-meta: SHELL
+          x-fy-positional: 0
+          x-fy-meta: SHELL
 
   - command: __view-fs
     title: run an operation of `view cp` and `view rm` in a view
@@ -6740,19 +6740,19 @@ commands:
           type: boolean
           default: false
           description: ignore a path that is absent
-          x-fyai-long: force
+          x-fy-long: force
         op:
           type: string
           enum: [rm, pack, unpack]
           description: the operation
-          x-fyai-positional: 0
-          x-fyai-meta: OPERATION
+          x-fy-positional: 0
+          x-fy-meta: OPERATION
         paths:
           type: array
           items: {type: string}
           description: the paths of the operation
-          x-fyai-positional: 1
-          x-fyai-meta: PATH
+          x-fy-positional: 1
+          x-fy-meta: PATH
 
   - command: __check-builtins
     title: check the embedded data
@@ -6790,18 +6790,18 @@ commands:
           type: boolean
           default: false
           description: report each request on standard error
-          x-fyai-long: log
+          x-fy-long: log
         scenario:
           type: string
           description: the scenario file
-          x-fyai-positional: 0
-          x-fyai-meta: SCENARIO
+          x-fy-positional: 0
+          x-fy-meta: SCENARIO
         rundir:
           type: string
           default: '.'
           description: the directory of the run files
-          x-fyai-positional: 1
-          x-fyai-meta: RUNDIR
+          x-fy-positional: 1
+          x-fy-meta: RUNDIR
 
   - command: __pty-driver
     title: run a program on a pseudo-terminal as a script says
@@ -6825,33 +6825,33 @@ commands:
           type: array
           items: {type: string}
           description: set a variable in the environment of the program
-          x-fyai-long: env
-          x-fyai-repeat: true
-          x-fyai-meta: NAME=VALUE
+          x-fy-long: env
+          x-fy-repeat: true
+          x-fy-meta: NAME=VALUE
         cast:
           type: string
           description: record the session as an asciicast in this new file
-          x-fyai-long: cast
-          x-fyai-meta: PATH
-          x-fyai-complete: file
+          x-fy-long: cast
+          x-fy-meta: PATH
+          x-fy-complete: file
         script:
           type: string
           description: the script file
-          x-fyai-positional: 0
-          x-fyai-meta: SCRIPT
+          x-fy-positional: 0
+          x-fy-meta: SCRIPT
         output:
           type: string
           description: the file that gets the bytes the program sent
-          x-fyai-positional: 1
-          x-fyai-meta: OUTPUT
+          x-fy-positional: 1
+          x-fy-meta: OUTPUT
         program:
           type: array
           items: {type: string}
           minItems: 1
           description: the program and its arguments
-          x-fyai-positional: 2
-          x-fyai-rest: true
-          x-fyai-meta: PROGRAM
+          x-fy-positional: 2
+          x-fy-rest: true
+          x-fy-meta: PROGRAM
 
   - command: __complete
     title: list the completion candidates of a command line
@@ -6871,5 +6871,5 @@ commands:
           type: array
           items: {type: string}
           description: the words of the command line after `fyai`
-          x-fyai-positional: 0
-          x-fyai-meta: WORDS
+          x-fy-positional: 0
+          x-fy-meta: WORDS

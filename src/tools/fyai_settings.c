@@ -379,7 +379,7 @@ static fy_generic settings_schema(struct fy_generic_builder *gb,
 	out = fy_mapping(gb);
 	fy_foreach_key_value(key, v, node) {
 		name = fy_castp(&key, "");
-		if (!strncmp(name, "x-fyai-", 7) ||
+		if (!strncmp(name, "x-fyai-", 7) || !strncmp(name, "x-fy-", 5) ||
 		    fy_any_equal(key, "properties", "additionalProperties"))
 			continue;
 		out = fy_assoc(gb, out, key, v);

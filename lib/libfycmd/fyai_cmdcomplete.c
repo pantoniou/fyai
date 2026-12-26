@@ -107,7 +107,7 @@ static void complete_value(struct fyai_cmd_completion *r,
 	fy_foreach(v, en)
 		if (fy_is_string(v))
 			cand(r, gstr(&v), NULL);
-	kind = fy_get(cp->p, "x-fyai-complete", fy_invalid);
+	kind = fy_get(cp->p, "x-fy-complete", fy_invalid);
 	k = gstr(&kind);
 	if (*k && r->ops && r->ops->kind)
 		r->ops->kind(r->user, r, k, prev_value);

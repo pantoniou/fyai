@@ -354,14 +354,14 @@ static int reg_check_props(fy_generic def, const char *path)
 	rest_pos = -1;
 	array_pos = -1;
 	fy_foreach_key_value(name, p, props) {
-		kind = fy_get(p, "x-fyai-complete", fy_invalid);
+		kind = fy_get(p, "x-fy-complete", fy_invalid);
 		k = fy_castp(&kind, "");
 		if (*k && !fyai_cmd_kind_known(k)) {
 			reg_fail("%s: %s: unknown completion kind '%s'", path,
 				 name, k);
 			return -1;
 		}
-		pos = fy_get(p, "x-fyai-positional", -1LL);
+		pos = fy_get(p, "x-fy-positional", -1LL);
 		if (pos < 0)
 			continue;
 		if (pos >= FYAI_CMD_MAX_PROPS || seen[pos]) {
@@ -371,7 +371,7 @@ static int reg_check_props(fy_generic def, const char *path)
 		}
 		seen[pos] = true;
 		npos++;
-		rest_p = fy_get(p, "x-fyai-rest", fy_invalid);
+		rest_p = fy_get(p, "x-fy-rest", fy_invalid);
 		if (fy_equal(rest_p, true))
 			rest_pos = pos;
 		if (fy_equal(fy_get(p, "type", fy_invalid), "array"))
