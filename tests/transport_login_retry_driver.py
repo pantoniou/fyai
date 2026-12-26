@@ -16,7 +16,7 @@ import select
 import sys
 import time
 
-from transport_driver import Agent, END, Fail, Transport, chat, check, reply_text
+from transport_driver import Agent, CTL_VERSION, END, Fail, Transport, chat, check, reply_text
 from transport_login_driver import write_store
 
 
@@ -26,7 +26,7 @@ def main(fyai, mock_url, arena):
     url = mock_url + "/v1/chat/completions"
     tr = Transport(fyai, arena)
     try:
-        tr.ok("init", level="level-b", log=False)
+        tr.ok("init", version=CTL_VERSION, level="level-b", log=False)
         write_store(3600, access="secret-old")
         tr.ok("profiles", profiles=[
             {"name": "main", "url": url, "auth": "bearer", "tag": "chat",

@@ -137,6 +137,10 @@ int transport_frame_rejects_malformed(void)
 	FYAI_TCHECK(fyai_transport_hdr_decode(buf, sizeof(buf), &out));
 	buf[0] ^= 1;
 
+	buf[4] ^= 1;			/* another wire version */
+	FYAI_TCHECK(fyai_transport_hdr_decode(buf, sizeof(buf), &out) == -EPROTO);
+	buf[4] ^= 1;
+
 	h.kind = 0;
 	fyai_transport_hdr_encode(buf, &h);
 	FYAI_TCHECK(fyai_transport_hdr_decode(buf, sizeof(buf), &out));

@@ -24,6 +24,7 @@ FYAI_TEST_ENTRY(transport_ctl, grant_and_ns, transport_ctl_grant_and_ns)
 FYAI_TEST_ENTRY(transport_ctl, passes_descriptor, transport_ctl_passes_descriptor)
 FYAI_TEST_ENTRY(transport_ctl, refuses_bad_datagrams, transport_ctl_refuses_bad_datagrams)
 FYAI_TEST_ENTRY(transport_ctl, passes_two_descriptors, transport_ctl_passes_two_descriptors)
+FYAI_TEST_ENTRY(transport_ctl, refuses_other_version, transport_ctl_refuses_other_version)
 
 static struct fy_generic_builder *new_gb(void)
 {
@@ -267,5 +268,21 @@ int transport_ctl_refuses_bad_datagrams(void)
 	close(sv[0]);
 	close(sv[1]);
 	fy_generic_builder_destroy(gb);
+	return 0;
+}
+
+int transport_ctl_refuses_other_version(void)
+{
+	char storage[4096];
+	struct fy_generic_builder *gb;
+
+	gb = fy_generic_builder_create_in_place(FYGBCF_SCOPE_LEADER, NULL,
+						storage, sizeof(storage));
+	FYAI_TCHECK(gb);
+	FYAI_TCHECK(fyai_ctl_version_matches(fy_mapping(gb, "version",
+				(long long)FYAI_CTL_VERSION)));
+	FYAI_TCHECK(!fyai_ctl_version_matches(fy_mapping(gb, "version",
+				(long long)FYAI_CTL_VERSION + 1)));
+	FYAI_TCHECK(!fyai_ctl_version_matches(fy_mapping(gb, "op", "init")));
 	return 0;
 }

@@ -16,7 +16,7 @@ import os
 import sys
 import time
 
-from transport_driver import Agent, END, Fail, Transport, chat, check, connection, reply_text
+from transport_driver import Agent, CTL_VERSION, END, Fail, Transport, chat, check, connection, reply_text
 
 
 def enc(value):
@@ -50,7 +50,7 @@ def main(fyai, mock_url, arena):
     url = mock_url + "/v1/chat/completions"
     tr = Transport(fyai, arena)
     try:
-        tr.ok("init", level="level-b", log=False)
+        tr.ok("init", version=CTL_VERSION, level="level-b", log=False)
 
         # No login: the source holds nothing.
         r = tr.request("probe", credential="oauth:chatgpt")

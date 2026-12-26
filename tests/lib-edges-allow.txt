@@ -1,22 +1,5 @@
 # The edges that break tests/lib-groups.txt today. This list only
 # gets shorter (tests/lib-edges.py).
-include src/transport/fyai_transport.c fyai_host_backend.h
-include src/transport/fyai_transport_ctl.c utils.h
-include src/transport/fyai_transport_msg.c utils.h
-include src/transport/fyai_transport_server.c fyai_redact.h
-include src/transport/fyai_transport_server.c utils.h
-symbol src/transport/fyai_transport.c fyai_host_channel_prepare
-symbol src/transport/fyai_transport.c fyai_host_in_cgroup
-symbol src/transport/fyai_transport.c fyai_host_ns_ino
-symbol src/transport/fyai_transport.c fyai_host_pidfd_alive
-symbol src/transport/fyai_transport.c fyai_host_pidfd_open
-symbol src/transport/fyai_transport.c fyai_host_pidfd_pid
-symbol src/transport/fyai_transport_server.c fyai_redact
-symbol src/transport/fyai_transport_server.c fyai_redact_dup
-symbol src/transport/fyai_transport_server.c fyai_redactor_add_header
-symbol src/transport/fyai_transport_server.c fyai_redactor_add_secret
-symbol src/transport/fyai_transport_server.c fyai_redactor_clear
-symbol src/transport/fyai_transport_server.c fyai_redactor_init
 text lib/libfydiag/fyai_diag.c getenv
 text lib/libfyev/fyai_event.c getenv
 text lib/libfyview/fyai_cas.c getenv

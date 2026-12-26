@@ -23,6 +23,9 @@ SCALE = float(os.environ.get("FYAI_TIMEOUT_SCALE", "1"))
 # A bound on a failure, not a delay: a slow runner can stall for minutes.
 DEADLINE = 120.0 * SCALE
 
+# FYAI_CTL_VERSION of fyai_transport_ctl.h.
+CTL_VERSION = 2
+
 HDR = struct.Struct("<IHHQQQII")
 MAGIC = 0x31545946
 REQUEST, CANCEL, CREDIT, START, BODY, END, ERROR = 1, 2, 3, 4, 5, 6, 7
@@ -195,7 +198,7 @@ def run_agent_connections(tr, url, procs):
     a21 = other_agent(tr, 21, procs[1].pid, [{"profile": "main"}])
     tr.refused("ctl", id=99)	# no such execution
     via = connection(tr, 20)
-    check("primary" in via.refused("init", level="level-b"), "init from an agent")
+    check("primary" in via.refused("init", version=CTL_VERSION, level="level-b"), "init from an agent")
     check("primary" in via.refused("shutdown"), "shutdown from an agent")
     check("primary" in via.refused("credential", name="k", value="sk-evil"),
           "credential from an agent")
@@ -322,11 +325,13 @@ def main(fyai, mock_url, arena):
     try:
         # Nothing works before init, and init takes a level that we can enforce.
         check("init" in tr.refused("profiles", profiles=[]), "profiles before init")
-        tr.refused("init", level="auto")
-        tr.refused("init", level="none")
-        tr.refused("init", level="level-a")	# needs a cgroup
-        tr.ok("init", level="level-b", log=False)
         tr.refused("init", level="level-b")
+        tr.refused("init", version=CTL_VERSION + 1, level="level-b")
+        tr.refused("init", version=CTL_VERSION, level="auto")
+        tr.refused("init", version=CTL_VERSION, level="none")
+        tr.refused("init", version=CTL_VERSION, level="level-a")	# needs a cgroup
+        tr.ok("init", version=CTL_VERSION, level="level-b", log=False)
+        tr.refused("init", version=CTL_VERSION, level="level-b")
 
         prof = [{"name": "main", "url": url, "auth": "none", "tag": "chat"},
                 {"name": "side", "url": url, "auth": "none", "tag": "side"}]
@@ -492,7 +497,7 @@ def main(fyai, mock_url, arena):
     # A closed control channel ends the transport too.
     tr = Transport(fyai, arena)
     try:
-        tr.ok("init", level="level-b", log=False)
+        tr.ok("init", version=CTL_VERSION, level="level-b", log=False)
         tr.ctl.close()
         check(tr.proc.wait(DEADLINE) == 0, "transport survived its channel")
     finally:
