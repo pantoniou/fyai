@@ -1181,7 +1181,7 @@ and the rename come later.
 | `lib/libfybuf` | `fyai_buf.c`, `fyai_buf.h` | move only | The fields stay public (section 3.3). |
 | `lib/libfyschema` | `fyai_schema.c`, `fyai_schema.h` | move only; the `fyai_sink.h` include of P0.11 | It no longer includes `fyai.h`. It has no object to hide. |
 | `lib/libfyutil` | `fyai_path.c` (`fyai_mkdir_p()`), `fyai_utf8.c`, `fyai_base64.c`, `fyai_random.c`, `fyai_json.c`, `fyai_transient.c` | parts of P0.2 and P0.3 | `utils.h` includes `fyai_utf8.h`, so no caller changes. |
-| `lib/libfyev` | `fyai_event*.[ch]`, `fyai_loop.h`, `fyai_loop_priv.h`, `fyai_proc.c` | L1; `fyai_ctx_loop()` and `fyai_ctx_loop_abandon()` of P0.5; the group kill of L5 | `struct fyai_loop` is opaque. The tests include `fyai_loop_priv.h`. It no longer includes `fyai.h`. |
+| `lib/libfyev` | `fyai_event*.[ch]`, `fyai_loop.h`, `fyai_loop_priv.h`, `fyai_interrupt.[ch]`, `fyai_proc.c` | L1 to L4; `fyai_ctx_loop()` and `fyai_ctx_loop_abandon()` of P0.5; the group kill of L5 | `struct fyai_loop` is opaque. The tests include `fyai_loop_priv.h`. It no longer includes `fyai.h`. The interrupt calls are in `fyai_interrupt.h`; the state stays in the loop component (L2). One component owns the signals, by `fyai_loop_claim_signals()` (L3). `fyai_loop_set_pool()` replaces the read of `FYAI_EVENT_NO_POOL`, which fyai does (L4). |
 | `lib/libfynet` | `fyai_curl.c`, `fyai_curl.h` | P0.6 | `struct fyai_curl_pump` is opaque. The app owns it and the model connection borrows it. |
 | `lib/libfynet` | `fyai_net.c`, `fyai_tls.c`, `fyai_ws.c`, `fyai_ws_client.c`, `fyai_httpd.c` | P0.4, N1, N2 | They take a sink, and the loop is required. The HTTP server and both WebSocket clients are opaque. `struct fyai_netio` and `struct fyai_ws` stay public: they are values that a caller embeds. |
 | `lib/libfyrpc` | `fyai_jsonrpc.c`, `fyai_jsonrpc.h` | P0.7, P0.8, 2c | A constructor takes `struct jsonrpc_cfg`: the sink, the loop, the transient builder and the image mode. fyai makes it with `fyai_jsonrpc_cfg()`. |
@@ -1400,10 +1400,7 @@ leaves it in fyai.
   `FYAI_TRACE_LEVEL` and `HOME`. It needs `fyai_mkdir_p()` of `libfyutil`
   until D4 gives that task to the caller.
 - **libfybuf:** the common steps (B5) only.
-- **libfyev:** L2 (interrupt header), L3 (one owner of the signals) and L4
-  (`FYAI_EVENT_NO_POOL`, which it still reads). `fyai_event.h` keeps the
-  interrupt calls. Of L5, the pidfd helpers are in; the group kill was not
-  looked at.
+- **libfyev:** the common steps (L6) only.
 - **libfyrpc:** the example program of section 9.4.
 - **libfynet:** `fyai_net.c` and the curl pump need libcurl with no option to
   omit it.
