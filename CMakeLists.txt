@@ -68,6 +68,7 @@ project(fyai
 set(FYAI_SRC_DIRS
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfyauth
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfybuf
+    ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfycmd
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfydiag
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfyev
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfynet
@@ -773,6 +774,11 @@ set(FYAI_SOURCES
     lib/libfyauth/fyai_secret_libsecret.c
     lib/libfyauth/fyai_secret_none.c
     src/core/fyai_redact.c
+    lib/libfycmd/fyai_cmddef.c
+    lib/libfycmd/fyai_cmdparse.c
+    lib/libfycmd/fyai_cmdusage.c
+    lib/libfycmd/fyai_cmdline.c
+    lib/libfycmd/fyai_cmdcomplete.c
     src/cmd/fyai_cmd.c
     src/cmd/fyai_cmd_auth.c
     src/cmd/fyai_cmd_branch.c

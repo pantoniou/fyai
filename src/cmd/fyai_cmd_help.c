@@ -108,93 +108,6 @@ static void put_names(struct fyai_buf *out, bool *failp,
 		putf(out, failp, ", `%s%s`", pfx, gstr(&alias));
 }
 
-/* ---- usage ---------------------------------------------------------------- */
-
-static void usage_prop(struct fyai_buf *out, bool *failp,
-		       struct fyai_cmd_prop *cp, bool required)
-{
-	const char *open = required ? "" : "[", *close = required ? "" : "]";
-
-	if (cp->pos >= 0) {
-		putf(out, failp, " %s%s%s%s", open, cp->meta,
-		     cp->array || cp->rest ? "..." : "", close);
-		return;
-	}
-	if (cp->sname)
-		putf(out, failp, " %s-%c", open, cp->sname);
-	else
-		putf(out, failp, " %s--%s", open, cp->lname);
-	if (!cp->boolean)
-		putf(out, failp, " %s", cp->meta);
-	put(out, failp, close);
-}
-
-static bool prop_required(fy_generic def, const char *name)
-{
-	return fyai_cmd_seq_has(fy_get(fy_get(def, "arguments", fy_invalid),
-				       "required", fy_invalid), name);
-}
-
-char *fyai_cmd_usage(fy_generic def, const char *path,
-		     enum fyai_cmd_surface surface)
-{
-	struct fyai_cmd_prop props[FYAI_CMD_MAX_PROPS];
-	struct fyai_buf out = { 0 };
-	fy_generic subs, sub, name, *sdefs;
-	bool fail = false, first;
-	long long pos;
-	size_t nsub, si;
-	int n, i;
-
-	putf(&out, &fail, "%s%s", surface_prefix(surface), path);
-	subs = fy_get(def, "commands", fy_invalid);
-	if (fy_is_valid(subs)) {
-		n = fyai_cmd_props(def, surface, props, ARRAY_SIZE(props));
-		for (i = 0; i < n; i++)
-			if (props[i].pos >= 0)
-				usage_prop(&out, &fail, &props[i],
-					   prop_required(def, props[i].name));
-		put(&out, &fail, " {");
-		first = true;
-		sdefs = fyai_cmd_defs_sorted(subs, "command", &nsub);
-		if (!sdefs)
-			fail = true;
-		for (si = 0; si < nsub; si++) {
-			sub = sdefs[si];
-			if (!fyai_cmd_def_on(sub, fy_invalid, surface) ||
-			    fy_get(sub, "hidden", false))
-				continue;
-			name = fy_get(sub, "command", fy_invalid);
-			putf(&out, &fail, "%s%s", first ? "" : "|",
-			     gstr(&name));
-			first = false;
-		}
-		free(sdefs);
-		put(&out, &fail, "} ...");
-		goto out;
-	}
-	n = fyai_cmd_props(def, surface, props, ARRAY_SIZE(props));
-	for (i = 0; i < n; i++)
-		if (props[i].pos < 0 && !props[i].hidden)
-			usage_prop(&out, &fail, &props[i],
-				   prop_required(def, props[i].name));
-	for (pos = 0; ; pos++) {
-		for (i = 0; i < n; i++)
-			if (props[i].pos == pos)
-				break;
-		if (i == n)
-			break;
-		usage_prop(&out, &fail, &props[i],
-			   prop_required(def, props[i].name));
-	}
-out:
-	if (fail) {
-		free(out.data);
-		return NULL;
-	}
-	return out.data;
-}
-
 /* ---- help of one command ---------------------------------------------------- */
 
 static void help_prop_row(struct fyai_buf *out, bool *failp,
@@ -505,7 +418,7 @@ int fyai_cmd_help_source(struct fyai_cfg *cfg, enum fyai_cmd_surface surface,
 		help_list(out, &fail, surface);
 		goto out;
 	}
-	if (!fyai_cmd_walk(surface, nwords, words, nwords, &w)) {
+	if (!fyai_cmd_walk(fyai_cmd_registry(), surface, nwords, words, nwords, &w)) {
 		for (i = w.consumed; i < nwords; i++)
 			if (!word_is_flag(words[i]))
 				break;

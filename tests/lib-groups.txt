@@ -13,6 +13,7 @@ group diag	util
 group ev	diag util
 group schema	util buf
 group net	ev diag util buf
+group cmd	util buf diag
 group rpc	net ev diag util buf
 group sandbox	ev diag util buf
 group auth	net ev diag util buf
@@ -20,7 +21,7 @@ group auth	net ev diag util buf
 group mcpserver	rpc net ev diag util buf
 group view	sandbox ev diag util buf
 group broker	net ev diag util buf
-group app	util buf diag ev schema net rpc sandbox auth mcpserver view broker
+group app	cmd util buf diag ev schema net rpc sandbox auth mcpserver view broker
 
 files util	lib/libfyutil/*
 files buf	lib/libfybuf/*
@@ -29,6 +30,7 @@ files ev	lib/libfyev/*
 files schema	lib/libfyschema/*
 files net	lib/libfynet/*
 files rpc	lib/libfyrpc/*
+files cmd	lib/libfycmd/*
 files sandbox	lib/libfysandbox/*
 files auth	lib/libfyauth/*
 

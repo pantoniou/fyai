@@ -19,20 +19,11 @@
 
 #include <libfyaml/libfyaml-generic.h>
 
+#include "fyai_cmdline.h"
+
 struct fyai_cfg;
 struct fyai_ctx;
 struct fyai_buf;
-
-enum fyai_cmd_surface {
-	FYAI_CMD_CLI,
-	FYAI_CMD_SESSION,
-};
-
-enum fyai_cmd_format {
-	FYAI_CMD_OUT_MARKDOWN,
-	FYAI_CMD_OUT_JSON,
-	FYAI_CMD_OUT_YAML,
-};
 
 enum fyai_cmd_mode {
 	FYAI_CMD_MODE_RESULT,
@@ -201,15 +192,6 @@ bool fyai_cmd_arg_bool(struct fyai_cmd_call *call, const char *name);
 
 /* ---- completion ---------------------------------------------------------- */
 
-enum fyai_cmd_directive {
-	FYAI_CMD_COMPLETE_NOSPACE	= 1u << 0,	/* do not add a space */
-	FYAI_CMD_COMPLETE_FILES		= 1u << 1,	/* the shell lists files */
-	FYAI_CMD_COMPLETE_DIRS		= 1u << 2,	/* the shell lists directories */
-};
-
-typedef void (*fyai_cmd_candidate_fn)(void *arg, const char *value,
-				      const char *description);
-
 /*
  * Complete the last word of @words (@nwords >= 1; the last word can be
  * empty). On the CLI surface words[0] is the first word after the program
@@ -244,23 +226,6 @@ fy_generic fyai_cmd_complete_answer(struct fyai_ctx *ctx,
 void fyai_cmd_session_complete(struct fyai_ctx *ctx, const char *buf,
 			       fyai_cmd_candidate_fn add, void *arg);
 
-/*
- * The byte offset in the session line @buf of the word that
- * fyai_cmd_session_complete() replaces, or 0 when it completes nothing.
- */
-size_t fyai_cmd_session_word(const char *buf);
-
-/*
- * Split @line into words with the quoting rules of a shell: blanks separate,
- * single quotes are literal, double quotes and a backslash escape. *@wordsp
- * and *@offsp (the start of each word in @line) are allocated; free them with
- * free(). A line that ends in a blank, or in an open quote, ends in an empty
- * word when @partial is set. Returns the word count, or -1.
- */
-int fyai_cmd_split(const char *line, bool partial, char ***wordsp,
-		   size_t **offsp);
-void fyai_cmd_split_free(char **words, int n, size_t *offs);
-
 /* ---- help ---------------------------------------------------------------- */
 
 /*
@@ -276,10 +241,6 @@ int fyai_cmd_help_source(struct fyai_cfg *cfg, enum fyai_cmd_surface surface,
 int fyai_cmd_reference_markdown(struct fyai_buf *out);
 int fyai_cmd_reference_man(struct fyai_buf *out);
 
-/* The usage line of @def at @path on @surface, allocated. */
-char *fyai_cmd_usage(fy_generic def, const char *path,
-		     enum fyai_cmd_surface surface);
-
 /* ---- internal interfaces of the command sources -------------------------- */
 
 /* The handler named @name, or NULL. */
@@ -287,14 +248,6 @@ fyai_cmd_fn fyai_cmd_handler(const char *name);
 
 /* True if the completion kind @name has a provider. */
 bool fyai_cmd_kind_known(const char *name);
-
-/*
- * The words that name the commands and topics, for the help-topic kind. After
- * the @npath words of @path, the subcommands of the group that they name.
- */
-void fyai_cmd_complete_help_topics(const char *const *path, size_t npath,
-				   const char *partial,
-				   fyai_cmd_candidate_fn add, void *arg);
 
 /* Handlers. */
 int fyai_cmd_help(struct fyai_cmd_call *call, fy_generic *result);

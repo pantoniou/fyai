@@ -411,7 +411,8 @@ static int op_cmd(struct fyai_transport_conn *c, struct fy_generic_builder *gb,
 		}
 		argv[n++] = w;
 	}
-	rc = fyai_cmd_parse(fyai_transport_verb_ctx(v)->cfg, gb, FYAI_CMD_CLI, n, argv, NULL, NULL,
+	rc = fyai_cmd_parse(fyai_cmd_registry(),
+			    fyai_cfg_diag(fyai_transport_verb_ctx(v)->cfg), gb, FYAI_CMD_CLI, n, argv, NULL, NULL,
 			    &parsed);
 	if (rc || parsed.help) {
 		rc = -EINVAL;

@@ -1402,7 +1402,7 @@ static fy_generic remote_run_resume(struct fyai_cfg *cfg)
 	for (i = 0; i < n; i++)
 		words[i] = fy_get_at(cfg->remote_args, cfg->remote_globals + i, "");
 	memset(&parsed, 0, sizeof(parsed));
-	rc = fyai_cmd_parse(cfg, cfg->gb, FYAI_CMD_CLI, n, words, NULL, NULL, &parsed);
+	rc = fyai_cmd_parse(fyai_cmd_registry(), fyai_cfg_diag(cfg), cfg->gb, FYAI_CMD_CLI, n, words, NULL, NULL, &parsed);
 	if (rc || parsed.help || !parsed.path || strcmp(parsed.path, "resume"))
 		return fy_invalid;
 	return parsed.args;
