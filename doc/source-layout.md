@@ -184,14 +184,19 @@ This document gives the owner of each source file and of each shared component. 
   sync, prepare and confine members and test no platform.
 - `lib/libfysandbox/fyai_ns.h`: the namespaces and mounts that the sandbox and the
   views share (`fyai_ns_linux.c`, `fyai_ns_none.c`).
-- `src/store/fyai_project_capture.c`: the portable part of the project capture. Its
+- `lib/libfyview/fyai_project_capture.c`: the portable part of the project capture. Its
   file system primitives are in a backend
-  (`src/store/fyai_project_capture_backend.h`): `src/store/fyai_project_capture_linux.c`,
-  `src/store/fyai_project_capture_macos.c` and `src/store/fyai_project_capture_none.c`.
-- `src/store/fyai_cas.c`: the portable part of the blob store. Its file system
+  (`lib/libfyview/fyai_project_capture_backend.h`): `lib/libfyview/fyai_project_capture_linux.c`,
+  `lib/libfyview/fyai_project_capture_macos.c` and `lib/libfyview/fyai_project_capture_none.c`.
+- `lib/libfyview/fyai_cas.c`: the portable part of the blob store. Its file system
   primitives (sync, kernel copy, clone) are in a backend
-  (`src/store/fyai_cas_backend.h`): `src/store/fyai_cas_linux.c`, `src/store/fyai_cas_macos.c`
-  and `src/store/fyai_cas_none.c`.
+  (`lib/libfyview/fyai_cas_backend.h`): `lib/libfyview/fyai_cas_linux.c`, `lib/libfyview/fyai_cas_macos.c`
+  and `lib/libfyview/fyai_cas_none.c`.
+- `lib/libfyview/`: what a filesystem view records and how it goes back: the blob
+  store, manifests (`fyai_manifest.c`), the project (`fyai_project*.c`), ignore
+  rules (`fyai_ignore.c`), scratch directories (`fyai_scratch.c`), wire records
+  (`fyai_wire.c`), and the reading and applying of a view (`fyai_view_fs.c`,
+  `fyai_view_apply.c`).
 - `lib/libfysandbox/fyai_sandbox.c`: the portable part of tool confinement and the dispatch
   to the backend of the platform (`lib/libfysandbox/fyai_sandbox_backend.h`).
   `lib/libfysandbox/fyai_sandbox_linux.c` is Landlock and the seccomp UDP filter,
@@ -201,7 +206,7 @@ This document gives the owner of each source file and of each shared component. 
   (descriptors, processes, peer identity, entropy, browser launch) and the
   dispatch to the backend of the platform (`src/host/fyai_host_backend.h`).
   `src/host/fyai_host_linux.c`, `src/host/fyai_host_macos.c` and `src/host/fyai_host_none.c`
-  hold the platform code. Test a capability (`fyai_host_memfd_available()`),
+  hold the platform code. Test a capability (`fyai_memfd_available()`),
   never the name of a platform. `lib/libfysandbox/fyai_orphan_linux.c` and
   `lib/libfysandbox/fyai_cover_linux.c` are the Linux code of the scope and the cover; the
   `_none.c` files hold their stubs.

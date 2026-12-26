@@ -1272,6 +1272,15 @@ opaque) and the protocol constants. The constants still have the names of the
 extensions of fyai (`io.github.pantoniou.fyai/...`). The client stays in fyai.
 The server part of a conformance suite (section 9.5) was not run.
 
+`lib/libfyview` has the blob store, manifests, the project and its capture,
+ignore rules, scratch directories, wire records, and the reading and applying
+of a view. The hexadecimal decoder, `fyai_path_beneath()`, `fyai_stat.h` and
+the memfd helpers (`fyai_memfd.c`, which were in the host component) moved to
+`libfyutil`. The overlay views (`fyai_fsview*.c`) are still in `src/sandbox`:
+they use the configuration and the context of fyai. The view runtime and its
+collection (`fyai_view_gc.c`) stay in fyai, because they follow branches and
+turns. A written reference for the blob and manifest formats is not done.
+
 **Deferred: a library for the Markdown UI** (`libfymdui`). It is wanted, and
 it is set aside until the other libraries are done. It is not in section 3.
 

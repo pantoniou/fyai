@@ -24,7 +24,7 @@ See `doc/source-layout.md` for per-file ownership and
 - **OS backends:** Place platform-specific code in `*_linux.c`, `*_macos.c`,
   or `*_none.c` under the host, sandbox, fsview, project-capture, and
   blob-store components. Gate behavior on capability checks (such as
-  `fyai_host_memfd_available()`), never on platform names.
+  `fyai_memfd_available()`), never on platform names.
 - **Embedded documents:** Load large embedded YAML/JSON documents via
   `fyai_image_load()`, keeping text parsing as the fallback
   (`doc/embedded-images.md`).
