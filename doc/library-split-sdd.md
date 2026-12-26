@@ -1341,6 +1341,9 @@ At `945f3901`, the Linux ASAN suite passes (1638 tests, a few skipped) and the
 musl static build succeeds. The musl build needed one include in
 `libfysandbox`, which was made after the ASAN run. Fil-C was not built.
 
+N0 is done: the TLS client sets the two write modes of the server, so the
+client on the loop can try a write again from a buffer that moved.
+
 Each library now has its own test program in `lib/libfyX/test`
 (`cmake/unit-tests.cmake`); what is left in `tests/` is in
 `library-split-tests.md`, section 3. `libfybuf`, `libfyutil` and the other
@@ -1381,8 +1384,8 @@ leaves it in fyai.
   interrupt calls. Of L5, the pidfd helpers are in; the group kill was not
   looked at.
 - **libfyrpc:** the example program of section 9.4.
-- **libfynet:** N0 (write modes of the TLS client). `fyai_net.c` and
-  the curl pump need libcurl with no option to omit it.
+- **libfynet:** `fyai_net.c` and the curl pump need libcurl with no option to
+  omit it.
 - **All:** the project frame, references, examples and the rename. Each has
   tests of its own (`library-split-tests.md`).
 

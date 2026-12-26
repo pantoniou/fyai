@@ -18,7 +18,6 @@ Line numbers are those of the revision that the entry names.
 | # | Subject | Area | Status | Effect today |
 | - | ------- | ---- | ------ | ------------ |
 | 1 | A byte queue that never becomes empty grows without limit | core, net | Reproduced in the buffer | memory of a busy connection |
-| 2 | A TLS client on the loop can fail with "bad write retry" | net | Reproduced in OpenSSL | none: only tests use this client |
 | 3 | An installed `libfy*` library is used in place of the pin | build | Read | a build with the wrong version |
 | 4 | All 0.x versions of three siblings have one SONAME | siblings | Read | a program can load a version that does not match |
 | 5 | libfymd4c stops when its parent already has libfyts | libfymd4c | Seen | a build with a parent project fails |
@@ -48,27 +47,6 @@ Fix: when `fyai_buf_reserve()` needs space and `off` is not zero, move the
 content to the front first. Check the callers that keep a pointer into the
 buffer over an append. This is patch B0 of `doc/library-split-sdd.md`, section
 9.3. The queue type of section 3.3 is the later form.
-
-### 2. A TLS client on the loop can fail with "bad write retry"
-
-`src/remote/fyai_remote_tls.c:385`, `6c7f2ad2`.
-
-The TLS context of the server sets `SSL_MODE_ENABLE_PARTIAL_WRITE` and
-`SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER`. That of the client sets neither. When
-`SSL_write()` returns `SSL_ERROR_WANT_WRITE`, OpenSSL then wants the next try
-from the same address. `fyai_netio_flush()` writes from the output buffer, which
-can move when `wsc_queue()` appends to it. The connection then ends with `EIO`.
-
-A small program with a full BIO pair and a buffer that moved gives "bad write
-retry" without the modes, and goes on correctly with them. It used OpenSSL
-only, not the code of fyai.
-
-Only `fyai_wsc_open()` has this pattern, and today only
-`tests/fyai_httpd_test.c` calls it. The client that `remote relay` uses,
-`fyai_ws_client_open()`, sends each frame from one buffer that does not move.
-
-Fix: set the two modes in `fyai_tls_client_new()`, before the client on the loop
-gets a user. Add a test with a server that does not read. Patch N0, section 9.4.
 
 ### 3. An installed libfy* library is used in place of the pin
 
@@ -184,7 +162,13 @@ It failed once in a parallel run of the suite, and in parallel repeats of the
 
 ## Fixed
 
-None yet.
+### 2. A TLS client on the loop can fail with "bad write retry"
+
+Fixed by "libfynet: let the TLS client write from a moving buffer".
+`fyai_tls_client_new()` now sets `SSL_MODE_ENABLE_PARTIAL_WRITE` and
+`SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER`, as the server does. The test
+`libfynet/wsc/writes_to_a_tls_server_that_does_not_read` fails without them.
+
 
 ## Not a bug
 
