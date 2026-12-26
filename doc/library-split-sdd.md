@@ -1177,7 +1177,7 @@ and the rename come later.
 
 | Component | Content now | Patches | Note |
 | --------- | ----------- | ------- | ---- |
-| `lib/libfydiag` | `libfydiag.h`, `fyai_diag.c` | D1; `fyai_ctx_diag()` and `fyai_cfg_diag()` of P0.5 | `struct fyai_diag` is opaque. `src/core/fyai_diag.h` keeps the context and configuration macros. |
+| `lib/libfydiag` | `libfydiag.h`, `fyai_diag.c` | D1 to D5; `fyai_ctx_diag()` and `fyai_cfg_diag()` of P0.5 | `struct fyai_diag` is opaque. `src/core/fyai_diag.h` keeps the context and configuration macros. The sink holds the settings and the tap of the drain (D2). The domain is a string; a reader also accepts the old number (D3). fyai reads `FYAI_TRACE`, `FYAI_TRACE_LEVEL` and `HOME` in `main()` and calls `fyai_diag_trace_open()`, after `raise_stack()`, which can run the program again (D4). `adopt` takes a filter (D5). It depends on libfyaml only. |
 | `lib/libfybuf` | `fyai_buf.c`, `fyai_buf.h` | move only | The fields stay public (section 3.3). |
 | `lib/libfyschema` | `fyai_schema.c`, `fyai_schema.h` | move only; the `fyai_sink.h` include of P0.11 | It no longer includes `fyai.h`. It has no object to hide. |
 | `lib/libfyutil` | `fyai_path.c` (`fyai_mkdir_p()`), `fyai_utf8.c`, `fyai_base64.c`, `fyai_random.c`, `fyai_json.c`, `fyai_transient.c` | parts of P0.2 and P0.3 | `utils.h` includes `fyai_utf8.h`, so no caller changes. |
@@ -1395,10 +1395,9 @@ leaves it in fyai.
 
 ### 12.2 Left in the moved components
 
-- **libfydiag:** D2 (process-wide drain settings), D3 (domain string), D4
-  (trace options) and D5 (filter for `adopt`). It still reads `FYAI_TRACE`,
-  `FYAI_TRACE_LEVEL` and `HOME`. It needs `fyai_mkdir_p()` of `libfyutil`
-  until D4 gives that task to the caller.
+- **libfydiag:** the common steps (D6). The reader of D3 drops the old number
+  of the domain at the next change of the protocol. The files that name
+  `FYAIEM_UNKNOWN` can get a true domain.
 - **libfybuf:** the common steps (B5) only.
 - **libfyev:** the common steps (L6) only.
 - **libfyrpc:** the example program of section 9.4.
