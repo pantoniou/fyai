@@ -1337,6 +1337,10 @@ The types that it shares with fyai moved down: those of a set of questions to
 `lib/libfyauth/fyai_mcp_oauth_spec.h`. The program of a line source and the
 environment are host operations.
 
+At `945f3901`, the Linux ASAN suite passes (1638 tests, a few skipped) and the
+musl static build succeeds. The musl build needed one include in
+`libfysandbox`, which was made after the ASAN run. Fil-C was not built.
+
 **Deferred: a library for the Markdown UI** (`libfymdui`). It is wanted, and
 it is set aside until the other libraries are done. It is not in section 3.
 
