@@ -159,7 +159,7 @@ int app_wires_mcp(void)
 	struct fyai_app app;
 
 	FYAI_TCHECK(!fyai_app_init(&app));
-	FYAI_TCHECK(app.mcp.loop == app.loop && app.mcp.cred == &app.cred);
+	FYAI_TCHECK(app.mcp.loop == app.loop && app.mcp.host_data == &app.ctx);
 	FYAI_TCHECK(app.mcp.transient == &app.transient);
 	FYAI_TCHECK(!app.mcp.conns && !app.mcp.stopping && !app.mcp.invocation);
 	FYAI_TCHECK(fy_is_invalid(app.mcp.tools) && fy_is_invalid(app.mcp.active_tools));
