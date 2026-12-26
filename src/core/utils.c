@@ -875,37 +875,6 @@ int mkdir_private(const char *path)
 	return 0;
 }
 
-int hex_nibble(char c)
-{
-	if (c >= '0' && c <= '9')
-		return c - '0';
-	if (c >= 'a' && c <= 'f')
-		return c - 'a' + 10;
-	return -1;
-}
-
-int hex_decode(const char *text, unsigned char *bytes, size_t *count)
-{
-	size_t length = strlen(text), i;
-	int high, low;
-
-	if (length & 1) {
-		errno = EINVAL;
-		return -1;
-	}
-	for (i = 0; i < length / 2; i++) {
-		high = hex_nibble(text[i * 2]);
-		low = hex_nibble(text[i * 2 + 1]);
-		if (high < 0 || low < 0) {
-			errno = EINVAL;
-			return -1;
-		}
-		bytes[i] = (unsigned char)(high << 4 | low);
-	}
-	*count = length / 2;
-	return 0;
-}
-
 int fyai_shell_quote(struct fyai_buf *out, const char *s)
 {
 	int rc = fyai_buf_append(out, "'");
@@ -945,18 +914,6 @@ int fyai_parse_byte_size(const char *s, unsigned long long max, unsigned long lo
 		return -1;
 	*size = n << shift;
 	return 0;
-}
-
-bool fyai_path_beneath(const char *path, const char *root)
-{
-	size_t length = strlen(root);
-
-	while (length > 1 && root[length - 1] == '/')
-		length--;
-	if (length == 1 && root[0] == '/')
-		return path[0] == '/';
-	return !strncmp(path, root, length) &&
-	       (path[length] == '/' || path[length] == '\0');
 }
 
 /* ---- text of a terminal ---- */

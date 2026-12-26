@@ -41,3 +41,15 @@ int fyai_mkdir_p(const char *path)
 		return -1;
 	return 0;
 }
+
+bool fyai_path_beneath(const char *path, const char *root)
+{
+	size_t length = strlen(root);
+
+	while (length > 1 && root[length - 1] == '/')
+		length--;
+	if (length == 1 && root[0] == '/')
+		return path[0] == '/';
+	return !strncmp(path, root, length) &&
+	       (path[length] == '/' || path[length] == '\0');
+}

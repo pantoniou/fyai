@@ -211,20 +211,6 @@ int fyai_host_harden(const char **step)
 	return backend->harden(step);
 }
 
-bool fyai_host_memfd_available(void)
-{
-	return backend->memfd != NULL;
-}
-
-int fyai_host_memfd(const char *name, bool cloexec)
-{
-	if (!backend->memfd) {
-		errno = ENOSYS;
-		return -1;
-	}
-	return backend->memfd(name, cloexec);
-}
-
 int fyai_host_dir_watch_open(void)
 {
 	if (!backend->dir_watch_open) {

@@ -16,7 +16,7 @@
  * one table. The core calls the functions of fyai_host.h through the table of
  * the backend that this build selects.
  *
- *   Linux   fyai_host_linux.c   /proc, pidfd, memfd, prctl
+ *   Linux   fyai_host_linux.c   /proc, pidfd, prctl
  *   macOS   fyai_host_macos.c   dyld, sysctl
  *   other   fyai_host_none.c    the portable defaults only
  *
@@ -60,7 +60,6 @@ struct fyai_host_backend {
 	int (*peer_pid)(int fd, pid_t *pid);
 	int (*pid_parent)(pid_t pid, pid_t *parent);
 	int (*harden)(const char **step);
-	int (*memfd)(const char *name, bool cloexec);
 	bool (*mount_root)(const char *path);
 	void (*sort)(void *base, size_t count, size_t size,
 		     int (*compare)(const void *a, const void *b, void *arg), void *arg);

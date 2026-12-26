@@ -11,9 +11,10 @@
 
 #include <errno.h>
 #include <string.h>
+#include "fyai_memfd.h"
 #include "fyai_cas_backend.h"
-#include "fyai_host.h"
-#include "utils.h"
+#include "fyai_hex.h"
+#include "fyai_path.h"
 
 void fyai_cas_hex(char *out, const unsigned char *bytes, size_t count)
 {
@@ -751,8 +752,8 @@ int fyai_cas_put_bytes(int directory_fd, const void *data, size_t size, struct f
 	 * A host without memfd (macOS) takes an unlinked temporary file: the blob
 	 * store reads the bytes back through a descriptor either way.
 	 */
-	if (fyai_host_memfd_available()) {
-		fd = fyai_host_memfd("fyai-cas", true);
+	if (fyai_memfd_available()) {
+		fd = fyai_memfd("fyai-cas", true);
 	} else {
 		tmpdir = getenv("TMPDIR");
 		if (!tmpdir || !*tmpdir)

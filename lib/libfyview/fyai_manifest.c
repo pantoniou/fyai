@@ -26,7 +26,8 @@
 #include "fyai_manifest.h"
 #include "fyai_project.h"
 #include "fyai_scratch.h"
-#include "utils.h"
+#include "fyai_hex.h"
+#include "fyai_path.h"
 
 /*
  * File layout: the header, the object index, the object records, the attribute

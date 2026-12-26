@@ -73,6 +73,8 @@ bool generic_ptr_in_dead_stack(fy_generic v, const void *live_floor);
 #endif
 
 #include "fyai_file.h"
+#include "fyai_hex.h"
+#include "fyai_path.h"
 #include "fyai_json.h"
 #include "fyai_httputil.h"
 #include "fyai_proc.h"
@@ -196,23 +198,10 @@ bool is_writable_directory(const char *path);
 
 int mkdir_private(const char *path);
 
-/* The value of a lowercase hex digit, or -1. */
-int hex_nibble(char c);
-
-/*
- * Decode lowercase hex text into bytes and store the count, which is half the
- * length of the text. Return 0, or -1 with errno set to EINVAL for an odd
- * length or a character that is not a lowercase hex digit.
- */
-int hex_decode(const char *text, unsigned char *bytes, size_t *count);
-
 /* Append @s to @out in single quotes, so that a shell reads it as one word. */
 int fyai_shell_quote(struct fyai_buf *out, const char *s);
 /* Parse a positive byte count with an optional k/M/G/T binary suffix. */
 int fyai_parse_byte_size(const char *s, unsigned long long max, unsigned long long *size);
-
-/* True when @path is @root or a path under it. A '/' at the end of @root is ignored. */
-bool fyai_path_beneath(const char *path, const char *root);
 
 /* Return the columns of the longest row of @text. A tab counts as eight. */
 size_t fyai_text_width(const char *text);

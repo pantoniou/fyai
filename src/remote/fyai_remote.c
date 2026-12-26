@@ -22,6 +22,7 @@
 
 #include <openssl/crypto.h>
 
+#include "fyai_memfd.h"
 #include "fyai.h"
 #include "fyai_branch.h"
 #include "fyai_cmd.h"
@@ -817,8 +818,8 @@ static int remote_split_open(struct remote_client *client)
 	rc = fyai_remote_socketpair(SOCK_STREAM, sv);
 	fyai_error_check(ctx, !rc, out, "cannot make the channel of a worker: %s",
 			 strerror(errno));
-	if (fyai_host_memfd_available())
-		err = fyai_host_memfd("fyai-worker-error", true);
+	if (fyai_memfd_available())
+		err = fyai_memfd("fyai-worker-error", true);
 	/* Fall back to an unlinked temp file when memfd is unavailable. */
 	if (err < 0)
 		err = remote_unnamed_file();

@@ -412,11 +412,6 @@ static int linux_harden(const char **step)
 	return 0;
 }
 
-static int linux_memfd(const char *name, bool cloexec)
-{
-	return memfd_create(name, cloexec ? MFD_CLOEXEC : 0);
-}
-
 static int linux_openpty(int *master, int *slave)
 {
 	return openpty(master, slave, NULL, NULL, NULL);
@@ -471,7 +466,6 @@ const struct fyai_host_backend fyai_host_backend_linux = {
 	.peer_pid = linux_peer_pid,
 	.pid_parent = linux_pid_parent,
 	.harden = linux_harden,
-	.memfd = linux_memfd,
 	.mount_root = linux_mount_root,
 	.openpty = linux_openpty,
 	.dir_watch_open = linux_dir_watch_open,

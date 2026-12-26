@@ -23,6 +23,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <sys/stat.h>
+#include "fyai_memfd.h"
 #include "fyai_host.h"
 
 #include <libfyaml/libfyaml-blake3.h>
@@ -116,14 +117,14 @@ static FILE *config_reload_file(struct fyai_cfg *cfg)
 	FILE *fp;
 	int fd;
 
-	if (!fyai_host_memfd_available()) {
+	if (!fyai_memfd_available()) {
 		if (cfg->reload_key) {
 			errno = ENOTSUP;
 			return NULL;
 		}
 		return tmpfile();
 	}
-	fd = fyai_host_memfd("fyai-reload", true);
+	fd = fyai_memfd("fyai-reload", true);
 	if (fd < 0)
 		return NULL;
 	fp = fdopen(fd, "w+");

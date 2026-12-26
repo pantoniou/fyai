@@ -18,6 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "fyai_memfd.h"
 #include "fyai_buf.h"
 #include "fyai_fleet_ops.h"
 #include "fyai_config.h"
@@ -73,7 +74,7 @@ int fyai_cmd_reload(struct fyai_cmd_call *call, fy_generic *result)
 			 "reload: process queued input before restarting");
 	fyai_error_check(ctx, fyai_exec_self_available(), err,
 			 "reload: executing this binary is not supported here");
-	if (!fyai_host_memfd_available())
+	if (!fyai_memfd_available())
 		fyai_error_check(ctx,
 			 !ctx->cfg->api_key_explicit || !ctx->cfg->api_key, err,
 			 "reload: this platform cannot pass an explicit API key "

@@ -78,6 +78,7 @@ set(FYAI_SRC_DIRS
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfysandbox
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfyschema
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfyutil
+    ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfyview
     ${CMAKE_CURRENT_SOURCE_DIR}/src/auth
     ${CMAKE_CURRENT_SOURCE_DIR}/src/cmd
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core
@@ -554,33 +555,33 @@ endif()
 message(STATUS "fyai: crash backtrace ${FYAI_HAVE_BACKTRACE}")
 
 set(FYAI_SOURCES
-    src/store/fyai_cas.c
+    lib/libfyview/fyai_cas.c
     src/host/fyai_host.c
     src/host/fyai_host_linux.c
     src/host/fyai_host_macos.c
     src/host/fyai_host_none.c
-    src/store/fyai_cas_linux.c
-    src/store/fyai_cas_macos.c
-    src/store/fyai_cas_none.c
-    src/store/fyai_scratch.c
-    src/store/fyai_ignore.c
-    src/sandbox/fyai_view_fs.c
-    src/store/fyai_manifest.c
-    src/net/fyai_wire.c
+    lib/libfyview/fyai_cas_linux.c
+    lib/libfyview/fyai_cas_macos.c
+    lib/libfyview/fyai_cas_none.c
+    lib/libfyview/fyai_scratch.c
+    lib/libfyview/fyai_ignore.c
+    lib/libfyview/fyai_view_fs.c
+    lib/libfyview/fyai_manifest.c
+    lib/libfyview/fyai_wire.c
     src/store/fyai_fleet.c
-    src/store/fyai_project.c
-    src/store/fyai_project_diff.c
-    src/store/fyai_project_capture.c
-    src/store/fyai_project_capture_linux.c
-    src/store/fyai_project_capture_macos.c
-    src/store/fyai_project_capture_none.c
+    lib/libfyview/fyai_project.c
+    lib/libfyview/fyai_project_diff.c
+    lib/libfyview/fyai_project_capture.c
+    lib/libfyview/fyai_project_capture_linux.c
+    lib/libfyview/fyai_project_capture_macos.c
+    lib/libfyview/fyai_project_capture_none.c
     src/sandbox/fyai_fsview.c
     src/sandbox/fyai_fsview_linux.c
     lib/libfysandbox/fyai_ns_linux.c
     lib/libfysandbox/fyai_ns_none.c
     src/sandbox/fyai_fsview_macos.c
     src/sandbox/fyai_fsview_none.c
-    src/sandbox/fyai_view_apply.c
+    lib/libfyview/fyai_view_apply.c
     src/sandbox/fyai_view_gc.c
     ${FYAI_EVENT_SOURCES}
     src/core/fyai_crash.c
@@ -730,6 +731,8 @@ set(FYAI_SOURCES
     lib/libfyutil/fyai_json.c
     lib/libfyutil/fyai_base64.c
     lib/libfyutil/fyai_mem.c
+    lib/libfyutil/fyai_hex.c
+    lib/libfyutil/fyai_memfd.c
     lib/libfyutil/fyai_file.c
     lib/libfyutil/fyai_random.c
     src/core/utils.c

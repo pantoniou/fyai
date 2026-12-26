@@ -18,6 +18,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "fyai_memfd.h"
 #include "fyai.h"
 #include "fyai_host.h"
 #include "fyai_agent.h"
@@ -310,10 +311,10 @@ static int stdin_restore(const struct fyai_cfg *cfg)
 	int fd;
 	ssize_t n;
 
-	if (!cfg->stdin_consumed || !fyai_host_memfd_available())
+	if (!cfg->stdin_consumed || !fyai_memfd_available())
 		return 0;
 	len = cfg->prompt ? strlen(cfg->prompt) : 0;
-	fd = fyai_host_memfd("fyai-stdin", false);
+	fd = fyai_memfd("fyai-stdin", false);
 	if (fd < 0)
 		return -1;
 	while (done < len) {

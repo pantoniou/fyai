@@ -106,10 +106,6 @@ int fyai_host_dir_watch_open(void);
 int fyai_host_dir_watch_add(int fd, const char *dir);
 void fyai_host_dir_watch_drain(int fd);
 
-/* An anonymous file in memory, close-on-exec. Whether there is one, and make it. */
-bool fyai_host_memfd_available(void);
-int fyai_host_memfd(const char *name, bool cloexec);
-
 /* True when @path is a mount root, or when the system cannot say; false on a system with no such mounts. */
 bool fyai_host_mount_root(const char *path);
 
