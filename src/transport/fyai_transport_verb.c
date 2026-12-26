@@ -37,6 +37,7 @@
 #include "fyai_transport_ctl.h"
 #include "fyai_transport_sock.h"
 #include "fyai_transport_server.h"
+#include "fyai_transport_host.h"
 #include "utils.h"
 
 /* Descriptor that the control channel is moved to. */
@@ -238,8 +239,8 @@ static int op_init(struct fyai_transport_verb *v, fy_generic m)
 			fy_castp(&cg, "") : NULL);
 	if (!reg)
 		return -EINVAL;
-	srv = fyai_transport_server_create(fyai_transport_verb_ctx(v), reg, verb_cred, v,
-					   verb_event, v);
+	srv = fyai_transport_host_server_create(fyai_transport_verb_ctx(v), reg,
+						verb_cred, v, verb_event, v);
 	if (!srv) {
 		fyai_transport_registry_destroy(reg);
 		return -ENOMEM;

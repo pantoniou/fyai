@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "fyai_access.h"
+#include "fyai_hex.h"
 
 const char *fyai_access_policy_name(enum fyai_access_policy policy)
 {
@@ -47,12 +48,5 @@ const char *fyai_access_session_header(enum fyai_access_policy policy)
 
 bool fyai_access_session_id_valid(const char *id)
 {
-	const char *p;
-
-	if (!id || strlen(id) != 32)
-		return false;
-	for (p = id; *p; p++)
-		if (!((*p >= '0' && *p <= '9') || (*p >= 'a' && *p <= 'f')))
-			return false;
-	return true;
+	return fyai_hex_id_valid(id, 32);
 }

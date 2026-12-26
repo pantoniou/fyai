@@ -759,6 +759,7 @@ set(FYAI_SOURCES
     src/transport/fyai_transport.c
     src/transport/fyai_transport_msg.c
     src/transport/fyai_transport_server.c
+    src/transport/fyai_transport_host.c
     src/transport/fyai_transport_ctl.c
     src/transport/fyai_transport_verb.c
     src/transport/fyai_transport_client.c

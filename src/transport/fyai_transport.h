@@ -21,8 +21,6 @@
 #include <stdint.h>
 #include <sys/types.h>
 
-#include "fyai_access.h"
-
 #define FYAI_TRANSPORT_MAGIC		0x31545946u	/* "FYT1" */
 #define FYAI_TRANSPORT_VERSION		1
 #define FYAI_TRANSPORT_HDR_SIZE		40
@@ -80,6 +78,9 @@ struct fyai_transport_hdr {
 	uint32_t len;			/* payload bytes that follow */
 };
 
+/* True for a conversation ID in the accepted wire form. */
+bool fyai_transport_session_id_valid(const char *id);
+
 /* Encode @hdr into @out, which holds FYAI_TRANSPORT_HDR_SIZE bytes. */
 void fyai_transport_hdr_encode(uint8_t *out, const struct fyai_transport_hdr *hdr);
 
@@ -122,7 +123,11 @@ struct fyai_transport_profile {
 	enum fyai_transport_auth auth;
 	char *header;			/* FYAI_TA_HEADER only */
 	char *credential;		/* not FYAI_TA_NONE */
-	enum fyai_access_policy access_policy;
+	/*
+	 * The header that carries the conversation ID of a request, or NULL.
+	 * A profile with one needs the ID and a profile with none refuses it.
+	 */
+	char *session_header;
 	char **headers;			/* fixed "Name: value" lines, trusted */
 	size_t nheaders;
 	bool plain_http;		/* http to a host that is not loopback */
@@ -145,7 +150,7 @@ struct fyai_transport_profile_spec {
 	enum fyai_transport_auth auth;
 	const char *header;		/* FYAI_TA_HEADER only */
 	const char *credential;		/* not FYAI_TA_NONE */
-	enum fyai_access_policy access_policy;
+	const char *session_header;	/* NULL: no conversation ID */
 	bool plain_http;
 };
 

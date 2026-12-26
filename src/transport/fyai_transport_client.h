@@ -20,7 +20,8 @@
 
 #include "fyai_transport_msg.h"
 
-struct fyai_ctx;
+struct fyai_diag;
+struct fyai_event_loop;
 struct fyai_tclient;
 struct fyai_tcall;
 
@@ -70,7 +71,8 @@ struct fyai_tcall_callbacks {
  * of @ctx. @exec_id is the execution that the supervisor registered. The client
  * owns @channel. Return NULL, with a diagnostic, on failure.
  */
-struct fyai_tclient *fyai_tclient_open(struct fyai_ctx *ctx, int channel,
+struct fyai_tclient *fyai_tclient_open(struct fyai_event_loop *el,
+				       struct fyai_diag *diag, int channel,
 				       uint64_t exec_id);
 
 /*

@@ -18,7 +18,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-#include "fyai.h"
+#include "libfydiag.h"
 #include "fyai_event.h"
 #include "fyai_transport.h"
 #include "fyai_transport_client.h"
@@ -41,7 +41,7 @@ struct fyai_tcall {
 };
 
 struct fyai_tclient {
-	struct fyai_ctx *ctx;
+	struct fyai_diag *diag;
 	struct fyai_event_loop *el;
 	struct fyai_event_source *src;
 	int channel;
@@ -53,11 +53,6 @@ struct fyai_tclient {
 	bool lost;
 };
 
-/* The context that this object stands on. */
-static inline struct fyai_ctx *fyai_tclient_ctx(const struct fyai_tclient *o)
-{
-	return o->ctx;
-}
 
 static void tcall_unlink(struct fyai_tcall *call)
 {
@@ -277,24 +272,23 @@ static enum fyai_event_action client_on_event(const struct fyai_event *ev)
 	return FYAIEA_CONTINUE;
 }
 
-struct fyai_tclient *fyai_tclient_open(struct fyai_ctx *ctx, int channel,
+struct fyai_tclient *fyai_tclient_open(struct fyai_event_loop *el,
+				       struct fyai_diag *diag, int channel,
 				       uint64_t exec_id)
 {
 	struct fyai_tclient *c;
 	int rc;
 
 	c = calloc(1, sizeof(*c));
-	fyai_error_check(ctx, c, err, "could not allocate the transport client");
-	c->ctx = ctx;
+	fyai_diag_check(diag, c, err, "could not allocate the transport client");
+	c->diag = diag;
 	c->channel = channel;
 	c->exec_id = exec_id;
 	c->next_id = 1;
-	c->el = fyai_ctx_loop(ctx);
-	fyai_error_check(ctx, c->el, err_free,
-			 "could not create the transport event loop");
+	c->el = el;
 	rc = fyai_event_add_fd(c->el, channel, FYAIEV_READ, client_on_event, c,
 			       &c->src);
-	fyai_error_check(ctx, !rc, err_free,
+	fyai_diag_check(diag, !rc, err_free,
 			 "could not watch the transport channel");
 	return c;
 err_free:
@@ -353,15 +347,15 @@ struct fyai_tcall *fyai_tclient_submit(struct fyai_tclient *c,
 	size_t len = 0;
 	int rc;
 
-	fyai_error_check(fyai_tclient_ctx(c), !c->lost, err,
+	fyai_diag_check(c->diag, !c->lost, err,
 			 "the credential transport is not available");
 	call = calloc(1, sizeof(*call));
-	fyai_error_check(fyai_tclient_ctx(c), call, err, "out of memory");
+	fyai_diag_check(c->diag, call, err, "out of memory");
 	gb = fy_generic_builder_create(&cfg);
-	fyai_error_check(fyai_tclient_ctx(c), gb, err_call, "out of memory");
+	fyai_diag_check(c->diag, gb, err_call, "out of memory");
 	rc = fyai_transport_request_encode(gb, rq, &payload, &len);
 	fy_generic_builder_destroy(gb);
-	fyai_error_check(fyai_tclient_ctx(c), !rc, err_call,
+	fyai_diag_check(c->diag, !rc, err_call,
 			 "the request cannot be encoded for the transport");
 
 	call->client = c;
@@ -377,7 +371,7 @@ struct fyai_tcall *fyai_tclient_submit(struct fyai_tclient *c,
 		tcall_unlink(call);
 	if (rc)
 		c->lost = true;
-	fyai_error_check(fyai_tclient_ctx(c), !rc, err_call,
+	fyai_diag_check(c->diag, !rc, err_call,
 			 "the credential transport did not take the request: %s",
 			 strerror(-rc));
 	return call;

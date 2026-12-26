@@ -27,16 +27,12 @@
 #include <string.h>
 #include <strings.h>
 
-#include "fyai.h"
 #include "fyai_buf.h"
-#include "fyai_claude_cli.h"
-#include "fyai_codex_cli.h"
-#include "fyai_sub.h"
 #include "fyai_curl.h"
+#include "libfydiag.h"
 #include "fyai_event.h"
-#include "fyai_log.h"
+#include "fyai_mem.h"
 #include "fyai_redact.h"
-#include "fyai_secret.h"
 #include "fyai_transport_server.h"
 #include "utils.h"
 
@@ -112,12 +108,11 @@ struct req {
 	struct pframe pending[REQ_PENDING_MAX];
 	unsigned int npending;
 
-	/* A request of a program profile (fyai_claude_cli.h). */
-	struct fyai_claude_cli_call *program;
-	struct fyai_codex_query *codex;	/* a limits query */
+	/* A request of a program profile, of the program backend. */
+	void *program;
 	struct fyai_buf program_out;	/* reply bytes not yet sent */
 	bool program_ended;
-	enum fyai_claude_cli_end program_end;
+	enum fyai_transport_program_end program_end;
 	long program_status;
 	char *program_error;
 };
@@ -130,7 +125,7 @@ struct chan {
 	struct fyai_event_source *src;
 	struct req *reqs;
 	/* The program session of this execution: one exchange at a time. */
-	struct fyai_claude_cli *program;
+	void *program;
 	bool want_write;
 	bool doomed;
 };
@@ -143,11 +138,10 @@ struct rl_record {
 };
 
 struct fyai_transport_server {
-	struct fyai_ctx *ctx;
+	struct fyai_transport_server_cfg cfg;
 	struct rl_record *records;
 	struct pset *profiles;		/* the current snapshot */
 	struct fyai_redactor redactor;	/* every credential this server has read */
-	struct fyai_event_loop *el;
 	struct fyai_transport_registry *reg;
 	fyai_transport_cred_fn cred;
 	fyai_transport_prepare_fn prepare;
@@ -160,36 +154,27 @@ struct fyai_transport_server {
 	size_t active;
 };
 
-/* The context that this object stands on. */
-static inline struct fyai_ctx *fyai_transport_server_ctx(const struct fyai_transport_server *o)
+static unsigned int srv_tap_wants(const struct fyai_transport_server *srv)
 {
-	return o->ctx;
+	return srv->cfg.tap ? srv->cfg.tap->wants(srv->cfg.tap_userdata) : 0;
 }
 
 /*
- * Write one event to the transport log, if it is on. Everything that the log
- * takes passes the redactor: the log never holds a credential, and the
- * `whitewash_api_keys` setting does not turn that off.
+ * Write one event to the tap, if it takes them. Everything that it takes passes
+ * the redactor: the log never holds a credential, and the raw wire setting does
+ * not turn that off.
  */
 static void srv_event(struct fyai_transport_server *srv, uint64_t id,
 		      uint64_t request, const char *event, const char *detail)
 {
-	struct fyai_cfg *cfg = fyai_transport_server_ctx(srv)->cfg;
-	struct fy_generic_builder *gb;
 	char *safe;
-	fy_generic doc;
 
-	if (!cfg->transport_logging)
+	if (!(srv_tap_wants(srv) & FYAI_TAP_TRANSPORT))
 		return;
-	gb = fyai_transport_server_ctx(srv)->transient->gb ? fyai_transport_server_ctx(srv)->transient->gb : cfg->gb;
 	safe = fyai_redact_dup(&srv->redactor, detail ? detail : "");
 	if (!safe)
 		return;
-	doc = fy_mapping(gb, "kind", "transport", "event", event,
-			 "t_ms", (long long)fyai_event_now_ms(),
-			 "exec", (long long)id, "request", (long long)request,
-			 "detail", safe);
-	(void)fyai_log_generic(fyai_transport_server_ctx(srv), "transport", doc);
+	srv->cfg.tap->event(srv->cfg.tap_userdata, id, request, event, safe);
 	free(safe);
 }
 
@@ -265,9 +250,9 @@ int fyai_transport_headers_build(const struct fyai_transport_profile *pr,
 		if (rc)
 			goto err;
 	}
-	session_header = fyai_access_session_header(pr->access_policy);
+	session_header = pr->session_header;
 	if (session_header) {
-		if (!fyai_access_session_id_valid(rq->conversation_id)) {
+		if (!fyai_transport_session_id_valid(rq->conversation_id)) {
 			rc = -EINVAL;
 			goto err;
 		}
@@ -348,8 +333,9 @@ static int req_queue(struct req *rq, uint16_t kind, const char *json)
 
 static void req_free(struct req *rq)
 {
-	fyai_claude_cli_call_destroy(rq->program);
-	fyai_codex_query_destroy(rq->codex);
+	if (rq->program)
+		rq->chan->srv->cfg.program->destroy(rq->chan->srv->cfg.program_userdata,
+						    rq->program);
 	fyai_buf_free(&rq->program_out);
 	free(rq->program_error);
 	if (rq->xfer)
@@ -468,44 +454,35 @@ static int req_debug_cb(CURL *easy, curl_infotype type, char *data, size_t size,
 {
 	struct req *rq = ud;
 	struct fyai_transport_server *srv = rq->chan->srv;
-	struct fyai_cfg *cfg = fyai_transport_server_ctx(srv)->cfg;
+	unsigned int want = srv_tap_wants(srv);
 	const char *name = debug_type_name(type);
-	struct fy_generic_builder *gb;
 	char *copy;
 	char *wire;
-	fy_generic doc;
 
 	(void)easy;
-	if (!name || !(cfg->transport_logging || cfg->wire_logging) || !size)
+	if (!name || !(want & (FYAI_TAP_TRANSPORT | FYAI_TAP_WIRE)) || !size)
 		return 0;
 	copy = malloc(size + 1);
 	if (!copy)
 		return 0;
 	memcpy(copy, data, size);
 	copy[size] = '\0';
-	gb = fyai_transport_server_ctx(srv)->transient->gb ? fyai_transport_server_ctx(srv)->transient->gb : cfg->gb;
-	/* Wire logging keeps the standard curl record and its redaction setting. */
-	if (cfg->wire_logging) {
-		wire = cfg->whitewash_api_keys ? strdup(copy) : copy;
+	/* The wire records keep the standard curl form. */
+	if (want & FYAI_TAP_WIRE) {
+		wire = (want & FYAI_TAP_WIRE_RAW) ? copy : strdup(copy);
 
 		if (wire) {
 			if (wire != copy)
 				fyai_redact(&srv->redactor, wire, size);
-			doc = fy_mapping(gb, "kind", "curl", "type", name,
-					 "data", fy_string_size(wire, size));
-			(void)fyai_log_generic(fyai_transport_server_ctx(srv), "wire", doc);
+			srv->cfg.tap->wire(srv->cfg.tap_userdata, name, wire, size);
 			if (wire != copy)
 				free(wire);
 		}
 	}
 	fyai_redact(&srv->redactor, copy, size);
-	if (cfg->transport_logging) {
-		doc = fy_mapping(gb, "kind", "transport-wire", "type", name,
-				 "exec", (long long)rq->chan->id,
-				 "request", (long long)rq->id,
-				 "data", fy_string_size(copy, size));
-		(void)fyai_log_generic(fyai_transport_server_ctx(srv), "transport", doc);
-	}
+	if (want & FYAI_TAP_TRANSPORT)
+		srv->cfg.tap->traffic(srv->cfg.tap_userdata, rq->chan->id, rq->id,
+				      name, copy, size);
 	free(copy);
 	return 0;
 }
@@ -858,14 +835,14 @@ static const char *model_check(const struct fyai_transport_profile *pr,
 static const char *conversation_check(const struct fyai_transport_profile *pr,
 				      const struct fyai_transport_request *rq)
 {
-	const char *header = fyai_access_session_header(pr->access_policy);
+	const char *header = pr->session_header;
 
 	if (!header)
 		return rq->conversation_id ?
 		       "conversation ID is not allowed" : NULL;
 	if (!rq->conversation_id)
 		return "profile needs a conversation ID";
-	if (!fyai_access_session_id_valid(rq->conversation_id))
+	if (!fyai_transport_session_id_valid(rq->conversation_id))
 		return "conversation ID is not valid";
 	return NULL;
 }
@@ -888,8 +865,7 @@ static void req_setup_curl(struct req *rq, const struct fyai_transport_request *
 	curl_easy_setopt(rq->easy, CURLOPT_WRITEDATA, rq);
 	curl_easy_setopt(rq->easy, CURLOPT_HEADERFUNCTION, req_header_cb);
 	curl_easy_setopt(rq->easy, CURLOPT_HEADERDATA, rq);
-	if (fyai_transport_server_ctx(rq->chan->srv)->cfg->transport_logging ||
-	    fyai_transport_server_ctx(rq->chan->srv)->cfg->wire_logging) {
+	if (srv_tap_wants(rq->chan->srv) & (FYAI_TAP_TRANSPORT | FYAI_TAP_WIRE)) {
 		curl_easy_setopt(rq->easy, CURLOPT_VERBOSE, 1L);
 		curl_easy_setopt(rq->easy, CURLOPT_DEBUGFUNCTION, req_debug_cb);
 		curl_easy_setopt(rq->easy, CURLOPT_DEBUGDATA, rq);
@@ -941,11 +917,11 @@ static void req_program_pump(struct req *rq)
 		return;
 	/* A failure that no reply byte came before is the answer. */
 	if (!rq->started && rq->program_ended &&
-	    rq->program_end != FYAI_CLAUDE_CLI_OK) {
-		req_fail(rq, rq->program_end == FYAI_CLAUDE_CLI_CANCELLED ? -2 :
-			 rq->program_end == FYAI_CLAUDE_CLI_LOST ?
+	    rq->program_end != FYAI_TPE_OK) {
+		req_fail(rq, rq->program_end == FYAI_TPE_CANCELLED ? -2 :
+			 rq->program_end == FYAI_TPE_LOST ?
 			 CURLE_RECV_ERROR : -1, rq->program_error,
-			 rq->program_end == FYAI_CLAUDE_CLI_LOST);
+			 rq->program_end == FYAI_TPE_LOST);
 		return;
 	}
 	if (!rq->started) {
@@ -991,11 +967,11 @@ static void req_program_pump(struct req *rq)
 	}
 	if (!rq->program_ended)
 		return;
-	if (rq->program_end != FYAI_CLAUDE_CLI_OK) {
-		req_fail(rq, rq->program_end == FYAI_CLAUDE_CLI_CANCELLED ? -2 :
-			 rq->program_end == FYAI_CLAUDE_CLI_LOST ?
+	if (rq->program_end != FYAI_TPE_OK) {
+		req_fail(rq, rq->program_end == FYAI_TPE_CANCELLED ? -2 :
+			 rq->program_end == FYAI_TPE_LOST ?
 			 CURLE_RECV_ERROR : -1, rq->program_error,
-			 rq->program_end == FYAI_CLAUDE_CLI_LOST);
+			 rq->program_end == FYAI_TPE_LOST);
 		return;
 	}
 	req_queue(rq, FYAI_TK_RESP_END, NULL);
@@ -1016,7 +992,7 @@ static size_t req_program_body(const void *data, size_t len, void *ud)
 	return len;
 }
 
-static void req_program_end(enum fyai_claude_cli_end end, long status,
+static void req_program_end(enum fyai_transport_program_end end, long status,
 			    const char *error, void *ud)
 {
 	struct req *rq = ud;
@@ -1029,36 +1005,6 @@ static void req_program_end(enum fyai_claude_cli_end end, long status,
 	req_program_pump(rq);
 }
 
-/* Answer with the limits only: the agent gets no channel to the program. */
-static void req_codex_done(void *ud)
-{
-	struct req *rq = ud;
-	struct fyai_ctx *ctx = fyai_transport_server_ctx(rq->chan->srv);
-	const char *body = NULL, *why;
-
-	if (rq->cancelled) {
-		req_program_end(FYAI_CLAUDE_CLI_CANCELLED, 0, "cancelled", rq);
-		return;
-	}
-	why = fyai_sub_chatgpt_limits(ctx, rq->codex,
-				      fyai_ctx_transient_gb(ctx), &body);
-	if (!why && fyai_buf_append_data(&rq->program_out, body, strlen(body)))
-		why = "out of memory";
-	req_program_end(why ? FYAI_CLAUDE_CLI_FAILED : FYAI_CLAUDE_CLI_OK, 0,
-			why, rq);
-}
-
-static void req_run_codex(struct req *rq)
-{
-	struct fyai_ctx *ctx = fyai_transport_server_ctx(rq->chan->srv);
-
-	rq->codex = fyai_codex_query_start(ctx, req_codex_done, rq);
-	if (rq->codex)
-		return;
-	fyai_diag_reset(fyai_ctx_diag(ctx));
-	req_fail(rq, -1, "cannot start the Codex CLI", false);
-}
-
 /*
  * Run a request of a program profile in the program session of the channel.
  * The program holds its own login: no credential is resolved here.
@@ -1067,24 +1013,19 @@ static void req_run_program(struct req *rq,
 			    const struct fyai_transport_request *r)
 {
 	struct chan *ch = rq->chan;
-	struct fyai_ctx *ctx = fyai_transport_server_ctx(ch->srv);
-	struct fyai_claude_cli_opts opts = {
-		.command = rq->profile->program,
-		.api_billing = rq->profile->api_billing,
-	};
-	struct fyai_claude_cli_callbacks cb = {
+	struct fyai_transport_server *srv = ch->srv;
+	struct fyai_transport_program_cb cb = {
 		.body = req_program_body, .end = req_program_end, .userdata = rq,
 	};
-	char *why;
+	char *why = NULL;
 
-	rq->program = fyai_claude_cli_submit(ctx, &ch->program, &opts,
-					     (const char *)r->body,
-					     r->body_len, &cb);
+	if (srv->cfg.program)
+		rq->program = srv->cfg.program->submit(srv->cfg.program_userdata,
+						       &ch->program, rq->profile,
+						       r->body, r->body_len,
+						       &cb, &why);
 	if (rq->program)
 		return;
-	/* The diagnostic is the answer of the agent, not of the transport. */
-	why = fyai_diag_string(fyai_ctx_diag(ctx));
-	fyai_diag_reset(fyai_ctx_diag(ctx));
 	req_fail(rq, -1, why && *why ? why : "the program could not start",
 		 false);
 	free(why);
@@ -1180,10 +1121,7 @@ static void req_run(struct req *rq, const uint8_t *payload, size_t plen,
 		goto out;
 	}
 	if (rq->profile->program) {
-		if (rq->profile->codex_limits)
-			req_run_codex(rq);
-		else
-			req_run_program(rq, &r);
+		req_run_program(rq, &r);
 		goto out;
 	}
 
@@ -1191,7 +1129,7 @@ static void req_run(struct req *rq, const uint8_t *payload, size_t plen,
 		rc = srv->prepare(srv->cred_ud, rq->profile, resumed);
 		if (rc > 0) {
 			rq->park = malloc(plen ? plen : 1);
-			fyai_error_check(fyai_transport_server_ctx(srv), rq->park, err_park,
+			fyai_diag_check(srv->cfg.diag, rq->park, err_park,
 					 "could not allocate pending transport request");
 			memcpy(rq->park, payload, plen);
 			rq->park_len = plen;
@@ -1256,7 +1194,7 @@ static void req_run(struct req *rq, const uint8_t *payload, size_t plen,
 		goto out;
 	}
 	req_setup_curl(rq, &r);
-	rq->xfer = fyai_curl_submit((fyai_transport_server_ctx(srv))->link->pump, rq->easy, req_complete_cb, rq);
+	rq->xfer = fyai_curl_submit(srv->cfg.pump, rq->easy, req_complete_cb, rq);
 	if (!rq->xfer)
 		req_fail(rq, -1, "transfer could not be started", false);
 	goto out;
@@ -1275,9 +1213,8 @@ static void req_cancel(struct req *rq)
 	rq->cancelled = true;
 	/* The program stops with its reply; the end callback fails @rq. */
 	if (rq->program)
-		fyai_claude_cli_cancel(rq->program);
-	else if (rq->codex)
-		fyai_codex_query_cancel(rq->codex);
+		rq->chan->srv->cfg.program->cancel(rq->chan->srv->cfg.program_userdata,
+						   rq->program);
 	else if (rq->xfer)
 		fyai_curl_cancel(rq->xfer);
 	else if (rq->park)
@@ -1286,7 +1223,7 @@ static void req_cancel(struct req *rq)
 
 static void req_resume(struct req *rq)
 {
-	if (rq->program || rq->codex) {
+	if (rq->program) {
 		req_program_pump(rq);
 		return;
 	}
@@ -1328,7 +1265,7 @@ static void chan_doom(struct chan *ch, const char *why)
 	chan_unlink(ch);
 	ch->next = srv->doomed;
 	srv->doomed = ch;
-	fyai_event_defer(srv->el, chan_reap, srv);
+	fyai_event_defer(srv->cfg.el, chan_reap, srv);
 }
 
 /* Free a channel and cancel its work. The registry closes the descriptor. */
@@ -1343,7 +1280,9 @@ static void chan_free(struct chan *ch)
 		req_free(rq);
 		ch->srv->active--;
 	}
-	fyai_claude_cli_release(&ch->program);
+	if (ch->srv->cfg.program)
+		ch->srv->cfg.program->release(ch->srv->cfg.program_userdata,
+					      &ch->program);
 	fyai_transport_retire(ch->srv->reg, ch->id);
 	free(ch);
 }
@@ -1375,7 +1314,9 @@ static void chan_dispatch(struct chan *ch, const struct fyai_transport_msg *msg)
 	case FYAI_TK_EXCHANGE_END:
 		/* The program stops unless it can serve the next exchange. */
 		srv_event(ch->srv, ch->id, 0, "exchange-end", "");
-		fyai_claude_cli_exchange_end(&ch->program);
+		if (ch->srv->cfg.program)
+			ch->srv->cfg.program->exchange_end(ch->srv->cfg.program_userdata,
+							   &ch->program);
 		break;
 	case FYAI_TK_CANCEL:
 		rq = req_find(ch, msg->hdr.request_id);
@@ -1462,7 +1403,7 @@ static enum fyai_event_action chan_on_event(const struct fyai_event *ev)
 /* Server. */
 
 struct fyai_transport_server *
-fyai_transport_server_create(struct fyai_ctx *ctx,
+fyai_transport_server_create(const struct fyai_transport_server_cfg *cfg,
 			     struct fyai_transport_registry *reg,
 			     fyai_transport_cred_fn cred, void *cred_userdata,
 			     fyai_transport_log_fn log, void *log_userdata)
@@ -1470,11 +1411,8 @@ fyai_transport_server_create(struct fyai_ctx *ctx,
 	struct fyai_transport_server *srv;
 
 	srv = calloc(1, sizeof(*srv));
-	fyai_error_check(ctx, srv, err, "could not allocate the transport server");
-	srv->el = fyai_ctx_loop(ctx);
-	fyai_error_check(ctx, srv->el, err_free,
-			 "could not create the transport event loop");
-	srv->ctx = ctx;
+	fyai_diag_check(cfg->diag, srv, err, "could not allocate the transport server");
+	srv->cfg = *cfg;
 	fyai_redactor_init(&srv->redactor);
 	srv->reg = reg;
 	srv->cred = cred;
@@ -1482,8 +1420,6 @@ fyai_transport_server_create(struct fyai_ctx *ctx,
 	srv->log = log;
 	srv->log_ud = log_userdata;
 	return srv;
-err_free:
-	free(srv);
 err:
 	return NULL;
 }
@@ -1495,7 +1431,7 @@ void fyai_transport_server_destroy(struct fyai_transport_server *srv)
 
 	if (!srv)
 		return;
-	fyai_event_defer_cancel(srv->el, chan_reap, srv);
+	fyai_event_defer_cancel(srv->cfg.el, chan_reap, srv);
 	while ((ch = srv->chans)) {
 		srv->chans = ch->next;
 		chan_free(ch);
@@ -1619,7 +1555,7 @@ static int server_admit(struct fyai_transport_server *srv, uint64_t id,
 		rc = -errno;
 		goto err_retire;
 	}
-	rc = fyai_event_add_fd(srv->el, channel, FYAIEV_READ, chan_on_event, ch,
+	rc = fyai_event_add_fd(srv->cfg.el, channel, FYAIEV_READ, chan_on_event, ch,
 			       &ch->src);
 	if (rc) {
 		rc = -EIO;

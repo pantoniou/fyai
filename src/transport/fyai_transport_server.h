@@ -4,12 +4,11 @@
  *
  * SPDX-License-Identifier: MIT
  *
- * The server serves the channels of the registry on the event loop of a
- * context. It turns an authenticated request into a curl transfer to the
+ * The server serves the channels of the registry on an event loop. It turns an authenticated request into a curl transfer to the
  * endpoint of the granted profile, adds the credential, and streams the
  * response back in bounded frames. A slow agent pauses only its own transfer.
  * A request of a program profile goes to the program session of its channel
- * instead (fyai_claude_cli.h), which holds its own login.
+ * instead (struct fyai_transport_program_ops), which holds its own login.
  * See doc/agent-transport-isolation-sdd.md.
  */
 
@@ -22,8 +21,85 @@
 #include "fyai_transport.h"
 #include "fyai_transport_msg.h"
 
-struct fyai_ctx;
+struct fyai_curl_pump;
+struct fyai_diag;
 struct fyai_transport_server;
+
+/* How a request of a program profile ended. */
+enum fyai_transport_program_end {
+	FYAI_TPE_OK,		/* the reply ended */
+	FYAI_TPE_CANCELLED,
+	FYAI_TPE_LOST,		/* the program went away; it can be retried */
+	FYAI_TPE_FAILED,	/* a failure that a retry cannot fix */
+};
+
+struct fyai_transport_program_cb {
+	/* The bytes of the reply; returns @len when it takes them. */
+	size_t (*body)(const void *data, size_t len, void *userdata);
+	/* The request ended. @error is the text of a failure. */
+	void (*end)(enum fyai_transport_program_end end, long status,
+		    const char *error, void *userdata);
+	void *userdata;
+};
+
+/*
+ * What runs the requests of the program profiles. Each channel has one session
+ * pointer, NULL at first, which belongs to the backend until release().
+ */
+struct fyai_transport_program_ops {
+	/*
+	 * Start the request @body for the profile @pr. @cb is copied. The end
+	 * callback runs from the event loop, never from this call. Return the
+	 * request, or NULL with @why set to a text that the server frees, or
+	 * NULL.
+	 */
+	void *(*submit)(void *userdata, void **session,
+			const struct fyai_transport_profile *pr,
+			const void *body, size_t len,
+			const struct fyai_transport_program_cb *cb, char **why);
+	/* Stop the request; the end callback still runs. */
+	void (*cancel)(void *userdata, void *request);
+	/* Free the request; one that has not ended ends without its callback. */
+	void (*destroy)(void *userdata, void *request);
+	/* The exchange of the agent ended. */
+	void (*exchange_end)(void *userdata, void **session);
+	/* The channel goes: stop the program and empty @session. */
+	void (*release)(void *userdata, void **session);
+};
+
+/* What the tap takes now. */
+#define FYAI_TAP_TRANSPORT	(1u << 0)	/* events and traffic */
+#define FYAI_TAP_WIRE		(1u << 1)	/* the traffic as curl reports it */
+#define FYAI_TAP_WIRE_RAW	(1u << 2)	/* and with no redaction */
+
+/*
+ * The log of the server. Every text that it gets passes the redactor first,
+ * except the wire records under FYAI_TAP_WIRE_RAW. So the event and traffic
+ * records never hold a credential.
+ */
+struct fyai_transport_tap {
+	unsigned int (*wants)(void *userdata);
+	void (*event)(void *userdata, uint64_t exec_id, uint64_t request_id,
+		      const char *event, const char *detail);
+	void (*wire)(void *userdata, const char *type, const char *data,
+		     size_t size);
+	void (*traffic)(void *userdata, uint64_t exec_id, uint64_t request_id,
+			const char *type, const char *data, size_t size);
+};
+
+/*
+ * What the server stands on. The strings and objects must outlive the server.
+ * @tap can be NULL. With no @program, a request of a program profile fails.
+ */
+struct fyai_transport_server_cfg {
+	struct fyai_event_loop *el;
+	struct fyai_diag *diag;
+	struct fyai_curl_pump *pump;
+	const struct fyai_transport_tap *tap;
+	void *tap_userdata;
+	const struct fyai_transport_program_ops *program;
+	void *program_userdata;
+};
 
 /*
  * Resolve the credential source of @pr. Return 0 and a malloc'd secret that
@@ -73,9 +149,9 @@ uint64_t fyai_transport_credential_tag(const char *secret);
 typedef void (*fyai_transport_log_fn)(void *userdata, uint64_t exec_id,
 				      const char *event, const char *detail);
 
-/* @reg must outlive the server, which does not destroy it. */
+/* @cfg is copied; @reg must outlive the server, which does not destroy it. */
 struct fyai_transport_server *
-fyai_transport_server_create(struct fyai_ctx *ctx,
+fyai_transport_server_create(const struct fyai_transport_server_cfg *cfg,
 			     struct fyai_transport_registry *reg,
 			     fyai_transport_cred_fn cred, void *cred_userdata,
 			     fyai_transport_log_fn log, void *log_userdata);

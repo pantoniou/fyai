@@ -188,8 +188,8 @@ static int add_one(struct fyai_transport_grant *grant, const struct fyai_cfg *cf
 	spec.name = name;
 	spec.url = url;
 	spec.plain_http = !strncmp(url, "http://", 7);
-	spec.access_policy = !strcmp(kind, FYAI_TPC_USAGE) ?
-			     FYAI_ACCESS_STANDARD : cfg->access_policy;
+	spec.session_header = !strcmp(kind, FYAI_TPC_USAGE) ? NULL :
+			      fyai_access_session_header(cfg->access_policy);
 	if (cfg->no_auth) {
 		spec.auth = FYAI_TA_NONE;
 	} else {

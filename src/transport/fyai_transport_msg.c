@@ -12,7 +12,7 @@
 #include <strings.h>
 
 #include "fyai_transport_msg.h"
-#include "fyai_access.h"
+#include "fyai_transport.h"
 #include "utils.h"
 
 static const char *const rl_prefixes[] = {
@@ -117,7 +117,7 @@ int fyai_transport_request_encode(struct fy_generic_builder *gb,
 		hdr = fy_assoc(gb, hdr, fy_value(gb, "timeout_ms"),
 			       fy_value(gb, (long long)rq->timeout_ms));
 	if (rq->conversation_id) {
-		if (!fyai_access_session_id_valid(rq->conversation_id))
+		if (!fyai_transport_session_id_valid(rq->conversation_id))
 			return -EINVAL;
 		hdr = fy_assoc(gb, hdr, fy_value(gb, "conversation_id"),
 			       fy_value(gb, rq->conversation_id));
@@ -191,7 +191,7 @@ int fyai_transport_request_parse(struct fy_generic_builder *gb,
 			rq->timeout_ms = t;
 		} else if (!strcmp(k, "conversation_id")) {
 			if (!fy_is_string(val) ||
-			    !fyai_access_session_id_valid(fy_castp(&val, ""))) {
+			    !fyai_transport_session_id_valid(fy_castp(&val, ""))) {
 				*why = "conversation_id is invalid";
 				return -EPROTO;
 			}

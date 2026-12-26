@@ -39,3 +39,15 @@ int hex_decode(const char *text, unsigned char *bytes, size_t *count)
 	*count = length / 2;
 	return 0;
 }
+
+bool fyai_hex_id_valid(const char *id, size_t length)
+{
+	size_t i;
+
+	if (!id)
+		return false;
+	for (i = 0; i < length; i++)
+		if (hex_nibble(id[i]) < 0)
+			return false;
+	return !id[length];
+}

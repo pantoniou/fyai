@@ -25,6 +25,7 @@
 #include <libfyaml/libfyaml-endian.h>
 
 #include "fyai_buf.h"
+#include "fyai_hex.h"
 #include "fyai_host_backend.h"
 #include "fyai_transport.h"
 #include "fyai_transport_sock.h"
@@ -106,6 +107,11 @@ static uint64_t get_le64(const uint8_t *p)
  *   0 magic  4 version(2) 6 kind(2)  8 exec_id  16 request_id  24 seq
  *  32 len    36 flags
  */
+bool fyai_transport_session_id_valid(const char *id)
+{
+	return fyai_hex_id_valid(id, 32);
+}
+
 void fyai_transport_hdr_encode(uint8_t *out, const struct fyai_transport_hdr *hdr)
 {
 	put_le32(out, FYAI_TRANSPORT_MAGIC);
@@ -336,6 +342,7 @@ static void profile_clear(struct fyai_transport_profile *pr)
 	free(pr->tag);
 	free(pr->model);
 	free(pr->header);
+	free(pr->session_header);
 	free(pr->credential);
 	memset(pr, 0, sizeof(*pr));
 }
@@ -366,16 +373,18 @@ int fyai_transport_grant_add_spec(struct fyai_transport_grant *grant,
 	if (!name_ok(name))
 		return -EINVAL;
 	if (spec->program ? url || auth != FYAI_TA_NONE || spec->plain_http ||
-			    spec->access_policy != FYAI_ACCESS_STANDARD ||
+			    spec->session_header ||
 			    !program_ok(spec->program) :
 			    !url || !url_allowed(url, spec->plain_http))
 		return -EINVAL;
-	if (!fyai_access_policy_name(spec->access_policy))
+	if (spec->session_header &&
+	    (!header_ok(spec->session_header) ||
+	     !strcasecmp(spec->session_header, "authorization") ||
+	     (spec->header && !strcasecmp(spec->session_header, spec->header))))
 		return -EINVAL;
 	pr.plain_http = spec->plain_http;
 	pr.api_billing = spec->api_billing;
 	pr.codex_limits = spec->codex_limits;
-	pr.access_policy = spec->access_policy;
 	if (auth == FYAI_TA_NONE) {
 		if (header || credential)
 			return -EINVAL;
@@ -398,11 +407,13 @@ int fyai_transport_grant_add_spec(struct fyai_transport_grant *grant,
 	pr.tag = dup_opt(tag);
 	pr.model = dup_opt(model);
 	pr.header = dup_opt(header);
+	pr.session_header = dup_opt(spec->session_header);
 	pr.credential = dup_opt(credential);
 	np = realloc(grant->profiles, (grant->count + 1) * sizeof(*np));
 	if (!pr.name || (url && !pr.url) ||
 	    (spec->program && !pr.program) || (tag && !pr.tag) || (model && !pr.model) ||
-	    (header && !pr.header) || (credential && !pr.credential) || !np) {
+	    (header && !pr.header) ||
+	    (spec->session_header && !pr.session_header) || (credential && !pr.credential) || !np) {
 		profile_clear(&pr);
 		if (np)
 			grant->profiles = np;
@@ -473,7 +484,7 @@ static int grant_copy_profile(struct fyai_transport_grant *dst,
 		.plain_http = p->plain_http, .program = p->program,
 		.api_billing = p->api_billing,
 		.codex_limits = p->codex_limits,
-		.access_policy = p->access_policy,
+		.session_header = p->session_header,
 	};
 	size_t i;
 	int rc;

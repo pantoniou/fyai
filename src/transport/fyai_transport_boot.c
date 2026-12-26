@@ -1108,7 +1108,8 @@ int fyai_transport_child_attach(struct fyai_ctx *ctx, fy_generic state)
 			 fcntl(FYAI_TRANSPORT_CHILD_AGENT_FD, F_GETFD) >= 0 &&
 			 fcntl(FYAI_TRANSPORT_CHILD_CTL_FD, F_GETFD) >= 0, err,
 			 "the credential transport channels of this sub-agent are not open");
-	tp->client = fyai_tclient_open(ctx, FYAI_TRANSPORT_CHILD_AGENT_FD, exec_id);
+	tp->client = fyai_tclient_open(fyai_ctx_loop(ctx), fyai_ctx_diag(ctx),
+					      FYAI_TRANSPORT_CHILD_AGENT_FD, exec_id);
 	fyai_error_check(ctx, tp->client, err,
 			 "cannot open the credential transport client");
 	tp->exec = exec_id;
@@ -1337,7 +1338,8 @@ int fyai_transport_attach(struct fyai_ctx *ctx)
 	ctln = ctl ? atoi(ctl) : -1;
 	fyai_error_check(ctx, fdn > 2 && exec && fcntl(fdn, F_GETFD) >= 0, err,
 			 "the credential transport channel is not open");
-	ctx->transport->client = fyai_tclient_open(ctx, fdn, exec ? strtoull(exec, NULL, 10) : 0);
+	ctx->transport->client = fyai_tclient_open(fyai_ctx_loop(ctx), fyai_ctx_diag(ctx),
+						   fdn, exec ? strtoull(exec, NULL, 10) : 0);
 	fyai_error_check(ctx, ctx->transport->client, err,
 			 "cannot open the credential transport client");
 	if (ctln > 2 && fcntl(ctln, F_GETFD) >= 0) {
