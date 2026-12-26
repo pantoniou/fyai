@@ -72,6 +72,7 @@ set(FYAI_SRC_DIRS
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfydiag
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfydiff
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfyev
+    ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfymcp
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfynet
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfyrpc
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfysandbox
@@ -653,8 +654,8 @@ set(FYAI_SOURCES
     src/events/fyai_evcore.c
     src/events/fyai_inbox.c
     src/mcp/fyai_mcp.c
-    src/mcp/fyai_mcp_server.c
-    src/mcp/fyai_mcp_channel.c
+    lib/libfymcp/fyai_mcp_server.c
+    lib/libfymcp/fyai_mcp_channel.c
     src/mcp/fyai_mcp_elicit.c
     src/mcp/fyai_mcp_skills.c
     src/auth/fyai_mcp_oauth.c

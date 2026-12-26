@@ -19,10 +19,10 @@ group rpc	net ev diag util buf
 group sandbox	ev diag util buf
 group auth	net ev diag util buf
 # Components that are still under src/.
-group mcpserver	rpc net ev diag util buf
+group mcp	rpc net ev diag util buf
 group view	sandbox ev diag util buf
 group broker	net ev diag util buf
-group app	diff cmd util buf diag ev schema net rpc sandbox auth mcpserver view broker
+group app	diff cmd util buf diag ev schema net rpc sandbox auth mcp view broker
 
 files util	lib/libfyutil/*
 files buf	lib/libfybuf/*
@@ -36,7 +36,7 @@ files cmd	lib/libfycmd/*
 files sandbox	lib/libfysandbox/*
 files auth	lib/libfyauth/*
 
-files mcpserver	src/mcp/fyai_mcp_server.* src/mcp/fyai_mcp_channel.*
+files mcp	lib/libfymcp/*
 files view	src/sandbox/fyai_fsview* src/sandbox/fyai_view*
 files view	src/store/fyai_cas* src/store/fyai_manifest.*
 files view	src/store/fyai_project* src/store/fyai_ignore.*

@@ -13,12 +13,81 @@
 #include <string.h>
 
 #include "fyai_mcp_channel.h"
-#include "utils.h"
+#include <libfyaml/libfyaml-util.h>
+
+#include "fyai_json.h"
 
 struct mcp_channel_msg {
 	struct mcp_channel_msg *next;
 	char json[];		/* the record */
 };
+
+struct mcp_channel {
+	enum mcp_channel_state state;
+	long long epoch;	/* of the connection, in the ids */
+	unsigned long long seq;
+	struct mcp_channel_msg *head, *tail;
+	unsigned int queued;
+	unsigned long lost;	/* not enabled, not valid, or no room */
+};
+
+struct mcp_channel *mcp_channel_create(void)
+{
+	return calloc(1, sizeof(struct mcp_channel));
+}
+
+void mcp_channel_destroy(struct mcp_channel *ch)
+{
+	if (!ch)
+		return;
+	mcp_channel_release(ch);
+	free(ch);
+}
+
+enum mcp_channel_state mcp_channel_state_get(const struct mcp_channel *ch)
+{
+	return ch ? ch->state : MCP_CHAN_NONE;
+}
+
+void mcp_channel_state_set(struct mcp_channel *ch, enum mcp_channel_state state)
+{
+	if (ch)
+		ch->state = state;
+}
+
+void mcp_channel_set_epoch(struct mcp_channel *ch, long long epoch)
+{
+	if (ch)
+		ch->epoch = epoch;
+}
+
+void mcp_channel_lose(struct mcp_channel *ch)
+{
+	if (ch)
+		ch->lost++;
+}
+
+unsigned long mcp_channel_lost(const struct mcp_channel *ch)
+{
+	return ch ? ch->lost : 0;
+}
+
+unsigned int mcp_channel_queued(const struct mcp_channel *ch)
+{
+	return ch ? ch->queued : 0;
+}
+
+bool mcp_channel_configured(const struct mcp_channel *ch)
+{
+	enum mcp_channel_state state = mcp_channel_state_get(ch);
+
+	return state == MCP_CHAN_WANTED || state == MCP_CHAN_ACTIVE;
+}
+
+bool mcp_channel_active(const struct mcp_channel *ch)
+{
+	return mcp_channel_state_get(ch) == MCP_CHAN_ACTIVE;
+}
 
 fy_generic mcp_channel_kind(struct fy_generic_builder *gb, fy_generic config,
 			    fy_generic policy)
@@ -147,6 +216,8 @@ void mcp_channel_release(struct mcp_channel *ch)
 {
 	struct mcp_channel_msg *m;
 
+	if (!ch)
+		return;
 	while ((m = ch->head)) {
 		ch->head = m->next;
 		free(m);

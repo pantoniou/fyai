@@ -19,8 +19,6 @@
 #include <libfyaml.h>
 #include <libfyaml/libfyaml-generic.h>
 
-struct fyai_event_source;
-
 #define MCP_CHANNEL_KIND	"channel"
 /* Most bytes of the content of one message. */
 #define MCP_CHANNEL_CONTENT_MAX	(64 * 1024)
@@ -39,28 +37,26 @@ enum mcp_channel_state {
 	MCP_CHAN_ACTIVE,	/* its messages are events */
 };
 
-struct mcp_channel_msg;
+struct mcp_channel;
 
-struct mcp_channel {
-	enum mcp_channel_state state;
-	long long epoch;	/* of the connection, in the ids */
-	unsigned long long seq;
-	struct mcp_channel_msg *head, *tail;
-	unsigned int queued;
-	unsigned long lost;	/* not enabled, not valid, or no room */
-	struct fyai_event_source *drain;	/* armed to empty the backlog */
-};
+/* A channel in the state MCP_CHAN_NONE, or NULL. */
+struct mcp_channel *mcp_channel_create(void);
+void mcp_channel_destroy(struct mcp_channel *ch);
+
+/* A NULL channel is in the state MCP_CHAN_NONE. */
+enum mcp_channel_state mcp_channel_state_get(const struct mcp_channel *ch);
+void mcp_channel_state_set(struct mcp_channel *ch, enum mcp_channel_state state);
+/* The epoch of the connection, which the ids of the records carry. */
+void mcp_channel_set_epoch(struct mcp_channel *ch, long long epoch);
+/* Count one message that was not enabled, not valid, or had no room. */
+void mcp_channel_lose(struct mcp_channel *ch);
+unsigned long mcp_channel_lost(const struct mcp_channel *ch);
+/* The messages that wait. */
+unsigned int mcp_channel_queued(const struct mcp_channel *ch);
 
 /* Whether the configuration asks for the channel of this server. */
-static inline bool mcp_channel_configured(const struct mcp_channel *ch)
-{
-	return ch->state == MCP_CHAN_WANTED || ch->state == MCP_CHAN_ACTIVE;
-}
-
-static inline bool mcp_channel_active(const struct mcp_channel *ch)
-{
-	return ch->state == MCP_CHAN_ACTIVE;
-}
+bool mcp_channel_configured(const struct mcp_channel *ch);
+bool mcp_channel_active(const struct mcp_channel *ch);
 
 /*
  * The kind `channel`, built in @gb: @config is the mapping `channel` of the
@@ -88,7 +84,7 @@ int mcp_channel_push(struct mcp_channel *ch, struct fy_generic_builder *gb,
 fy_generic mcp_channel_pop(struct mcp_channel *ch,
 			   struct fy_generic_builder *gb);
 
-/* Drop the messages that wait. The caller removes the timer. */
+/* Drop the messages that wait. */
 void mcp_channel_release(struct mcp_channel *ch);
 
 #endif

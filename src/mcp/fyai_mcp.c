@@ -188,7 +188,8 @@ struct fyai_mcp_ctx {
 	bool events_wanted;
 	bool events_supported;
 	/* A Claude Code channel server, which is a source of one kind. */
-	struct mcp_channel channel;
+	struct mcp_channel *channel;		/* NULL: none */
+	struct fyai_event_source *channel_drain; /* empties its backlog */
 	fy_generic channel_config;	/* `channel` of the server entry */
 	/*
 	 * A source that the model started with source_start: its command runs
@@ -1654,7 +1655,7 @@ static bool mcp_ev_window_full(struct fyai_evcore *core)
 	struct mcp_ev_stream *st;
 
 	/* A channel holds its messages itself, before the core sees them. */
-	if (!mcp->events_supported || mcp_channel_active(&mcp->channel))
+	if (!mcp->events_supported || mcp_channel_active(mcp->channel))
 		return false;
 	if (mcp->ev_window == MCP_EVWIN_OPEN) {
 		mcp->ev_window = MCP_EVWIN_PAUSED;
@@ -2130,7 +2131,15 @@ static void mcp_channel_configure(struct fyai_mcp_ctx *mcp, fy_generic config)
 			       mcp->name);
 	if (fy_is_mapping(v))
 		mcp->channel_config = fy_gb_internalize(mc->cfg->gb, v);
-	mcp->channel.state = MCP_CHAN_WANTED;
+	if (!mcp->channel)
+		mcp->channel = mcp_channel_create();
+	if (!mcp->channel) {
+		fyai_diag_type(mc->diag, FYAIET_ERROR,
+			       "MCP server '%s': cannot create its channel",
+			       mcp->name);
+		return;
+	}
+	mcp_channel_state_set(mcp->channel, MCP_CHAN_WANTED);
 	mcp->events_wanted = true;
 	mcp->proto_mode = MCP_PROTO_LEGACY;
 	mcp->era = MCP_ERA_LEGACY;
@@ -2146,12 +2155,15 @@ static void mcp_channel_negotiated(struct fyai_mcp_ctx *mcp, fy_generic result)
 	exp = fy_get(fy_get(result, "capabilities", fy_map_empty),
 		     "experimental", fy_map_empty);
 	offered = fy_is_mapping(fy_get(exp, MCP_CHANNEL_CAP, fy_invalid));
-	if (!mcp_channel_configured(&mcp->channel)) {
-		mcp->channel.state = offered ? MCP_CHAN_OFFERED :
-					       MCP_CHAN_NONE;
+	if (!mcp_channel_configured(mcp->channel)) {
+		/* One that is offered is shown as not enabled. */
+		if (offered && !mcp->channel)
+			mcp->channel = mcp_channel_create();
+		mcp_channel_state_set(mcp->channel, offered ?
+				      MCP_CHAN_OFFERED : MCP_CHAN_NONE);
 		return;
 	}
-	mcp->channel.state = MCP_CHAN_WANTED;
+	mcp_channel_state_set(mcp->channel, MCP_CHAN_WANTED);
 	if (!offered) {
 		fyai_diag_type(mc->diag, FYAIET_WARNING,
 			       "MCP server '%s' is configured as a channel, "
@@ -2166,8 +2178,9 @@ static void mcp_channel_negotiated(struct fyai_mcp_ctx *mcp, fy_generic result)
 	mcp->ev.listed = true;
 	mcp->ev.credits = fyai_evcore_window(&mcp->ev);
 	mcp->events_supported = true;
-	mcp->channel.epoch = (long long)time(NULL) * 1000000 + mcp->pid;
-	mcp->channel.state = MCP_CHAN_ACTIVE;
+	mcp_channel_set_epoch(mcp->channel,
+			      (long long)time(NULL) * 1000000 + mcp->pid);
+	mcp_channel_state_set(mcp->channel, MCP_CHAN_ACTIVE);
 }
 
 /* The window has room again: take the messages that wait, oldest first. */
@@ -2177,14 +2190,14 @@ static enum fyai_event_action mcp_channel_drain(const struct fyai_event *ev)
 	struct fy_generic_builder *gb;
 	fy_generic record;
 
-	mcp->channel.drain = NULL;
+	mcp->channel_drain = NULL;
 	gb = fyai_transient_get(mcp_owner(mcp)->transient);
-	while (gb && mcp->channel.queued && mcp->ev.credits) {
-		record = mcp_channel_pop(&mcp->channel, gb);
+	while (gb && mcp_channel_queued(mcp->channel) && mcp->ev.credits) {
+		record = mcp_channel_pop(mcp->channel, gb);
 		if (fy_is_valid(record))
 			fyai_evcore_receive(&mcp->ev, gb, record);
 		else
-			mcp->channel.lost++;
+			mcp_channel_lose(mcp->channel);
 	}
 	return FYAIEA_CONTINUE;
 }
@@ -2194,22 +2207,22 @@ static void mcp_channel_drain_later(struct fyai_mcp_ctx *mcp)
 {
 	struct fyai_event_loop *el;
 
-	if (!mcp->channel.queued || !mcp->ev.credits || mcp->channel.drain)
+	if (!mcp_channel_queued(mcp->channel) || !mcp->ev.credits || mcp->channel_drain)
 		return;
 	el = fyai_loop_get(mcp_owner(mcp)->loop);
 	if (el)
-		if (fyai_event_add_timer(el, 0, 0, mcp_channel_drain, mcp, &mcp->channel.drain))
+		if (fyai_event_add_timer(el, 0, 0, mcp_channel_drain, mcp, &mcp->channel_drain))
 			fyai_diag_type(mcp_owner(mcp)->diag, FYAIET_WARNING,
 				       "MCP: could not serve the waiting channel messages");
 }
 
 static void mcp_channel_close(struct fyai_mcp_ctx *mcp)
 {
-	if (mcp->channel.drain) {
-		fyai_event_source_remove(mcp->channel.drain);
-		mcp->channel.drain = NULL;
+	if (mcp->channel_drain) {
+		fyai_event_source_remove(mcp->channel_drain);
+		mcp->channel_drain = NULL;
 	}
-	mcp_channel_release(&mcp->channel);
+	mcp_channel_release(mcp->channel);
 }
 
 /* notifications/claude/channel. */
@@ -2222,13 +2235,16 @@ static void mcp_channel_message(struct fyai_mcp_ctx *mcp, fy_generic params)
 	int rc;
 
 	/* Not asked for: the server is a tool server, and no more. */
-	if (!gb || !mcp_channel_active(&mcp->channel)) {
-		mcp->channel.lost++;
+	/* A message of a server with no channel is counted as lost. */
+	if (!mcp->channel)
+		mcp->channel = mcp_channel_create();
+	if (!gb || !mcp_channel_active(mcp->channel)) {
+		mcp_channel_lose(mcp->channel);
 		return;
 	}
-	record = mcp_channel_record(&mcp->channel, gb, params, &cut);
+	record = mcp_channel_record(mcp->channel, gb, params, &cut);
 	if (fy_is_invalid(record)) {
-		mcp->channel.lost++;
+		mcp_channel_lose(mcp->channel);
 		fyai_diag_type(mc->diag, FYAIET_WARNING,
 			       "MCP server '%s' sent a channel message with no "
 			       "text content", mcp->name);
@@ -2239,13 +2255,13 @@ static void mcp_channel_message(struct fyai_mcp_ctx *mcp, fy_generic params)
 			       "MCP server '%s': a channel message was cut at "
 			       "%d bytes", mcp->name, MCP_CHANNEL_CONTENT_MAX);
 	/* Those that wait go first. */
-	if (!mcp->channel.queued && mcp->ev.credits) {
+	if (!mcp_channel_queued(mcp->channel) && mcp->ev.credits) {
 		fyai_evcore_receive(&mcp->ev, gb, record);
 		return;
 	}
-	rc = mcp_channel_push(&mcp->channel, gb, record);
+	rc = mcp_channel_push(mcp->channel, gb, record);
 	if (rc) {
-		mcp->channel.lost++;
+		mcp_channel_lose(mcp->channel);
 		fyai_diag_type(mc->diag, FYAIET_WARNING,
 			       "MCP server '%s': a channel message was lost: "
 			       "%s", mcp->name, rc > 0 ?
@@ -2262,7 +2278,7 @@ static void mcp_events_negotiated(struct fyai_mcp_ctx *mcp)
 	mcp->events_supported = false;
 	mcp->ev.listed = false;
 	mcp->ev.kinds = fy_map_empty;
-	if (mcp->events_wanted && !mcp_channel_configured(&mcp->channel))
+	if (mcp->events_wanted && !mcp_channel_configured(mcp->channel))
 		fyai_diag_type(mcp_owner(mcp)->diag, FYAIET_WARNING,
 			       "MCP server '%s' is configured for events, but "
 			       "it speaks only the legacy protocol; the Events "
@@ -3706,7 +3722,7 @@ static fy_generic mcp_serve(struct jsonrpc_conn *conn, const char *method,
 	if (gb && !strcmp(method, "elicitation/create") && fy_is_valid(id))
 		return mcp_elicit_create(mcp, params, id, gb, NULL, NULL, NULL);
 	/* A channel has no events/ methods, whatever it sends. */
-	if (mcp->events_supported && !mcp_channel_active(&mcp->channel) &&
+	if (mcp->events_supported && !mcp_channel_active(mcp->channel) &&
 	    !strcmp(method, "notifications/events/list_changed")) {
 		mcp_events_relist(mcp);
 		return fy_invalid;
@@ -5543,7 +5559,7 @@ static void mcp_keep_instructions(struct fyai_mcp_ctx *mcp, fy_generic result)
 
 	mcp->instructions = NULL;
 	/* The server describes its <channel> tag: say where that is here. */
-	if (mcp_channel_active(&mcp->channel) &&
+	if (mcp_channel_active(mcp->channel) &&
 	    fyai_buf_appendf(&b,
 		    "A message of the channel `%s` reaches you as an event "
 		    "`%s/channel`. Its data is {content, meta}; the members of "
@@ -5591,10 +5607,10 @@ static void mcp_startup_after(struct mcp_startup *su, bool events_done)
 {
 	struct fyai_mcp_ctx *mcp = su->mcp;
 
-	if (mcp_channel_active(&mcp->channel))
+	if (mcp_channel_active(mcp->channel))
 		mcp_actions_apply(mcp);
 	if (!events_done && mcp->events_supported &&
-	    !mcp_channel_active(&mcp->channel))
+	    !mcp_channel_active(mcp->channel))
 		mcp_startup_enter(su, MCP_SU_EVENTS);
 	else if (mcp->skills_supported)
 		mcp_startup_enter(su, MCP_SU_SKILLS);
@@ -6465,7 +6481,7 @@ static int mcp_create_server(struct fyai_mcp *mc, const char *server_name,
 			 "MCP server '%s' has an invalid event route",
 			 server_name);
 	/* A channel that names no sender cannot say whom it speaks for. */
-	if (mcp_channel_configured(&mcp->channel) &&
+	if (mcp_channel_configured(mcp->channel) &&
 	    fy_is_invalid(fy_get(mcp->channel_config, "principal",
 				 fy_invalid)) &&
 	    fy_is_invalid(fy_get(config, "trust", fy_invalid)))
@@ -6562,6 +6578,7 @@ err_out:
 	mcp_oauth_secret_free(&mcp->oauth_refresh_token);
 	mcp_oauth_secret_free(&mcp->oauth_bearer);
 	mcp_oauth_keys_free(mcp);
+	mcp_channel_destroy(mcp->channel);
 	free(mcp);
 	return -1;
 }
@@ -6726,11 +6743,11 @@ fy_generic fyai_mcp_status_data(struct fyai_mcp *mc,
 			"tools", (long long)(
 				fy_is_valid(mcp->tools) ?
 				fy_len(mcp->tools) : 0),
-			"channel", mcp->channel.state == MCP_CHAN_ACTIVE ?
+			"channel", mcp_channel_state_get(mcp->channel) == MCP_CHAN_ACTIVE ?
 				fy_value(gb, "on") :
-				mcp->channel.state == MCP_CHAN_OFFERED ?
+				mcp_channel_state_get(mcp->channel) == MCP_CHAN_OFFERED ?
 				fy_value(gb, "not enabled") :
-				mcp->channel.state == MCP_CHAN_WANTED ?
+				mcp_channel_state_get(mcp->channel) == MCP_CHAN_WANTED ?
 				fy_value(gb, "not offered") : fy_null,
 			"expires", expires_in ?
 				fy_stringf(gb, "%llds", expires_in) : fy_null,
@@ -6792,11 +6809,11 @@ fy_generic fyai_mcp_sources_rows(struct fyai_mcp *mc,
 			"superseded", (long long)mcp->ev.superseded,
 			"paused", (long long)mcp->ev.paused,
 			"expired", (long long)mcp->ev.expired,
-			"waiting", mcp->channel.queued ?
-				fy_value(gb, (long long)mcp->channel.queued) :
+			"waiting", mcp_channel_queued(mcp->channel) ?
+				fy_value(gb, (long long)mcp_channel_queued(mcp->channel)) :
 				fy_null,
-			"lost", mcp->channel.lost ?
-				fy_value(gb, (long long)mcp->channel.lost) :
+			"lost", mcp_channel_lost(mcp->channel) ?
+				fy_value(gb, (long long)mcp_channel_lost(mcp->channel)) :
 				fy_null,
 			"decided", (long long)mcp->ev.decided,
 			"deciding", (long long)mcp_decisions_count(mcp),
@@ -7244,6 +7261,7 @@ int fyai_mcp_add_tunnel(struct fyai_mcp *mc, const char *name,
 		fyai_diag_type(mc->diag, FYAIET_ERROR, "MCP server '%s' could not create connection",
 			   name);
 		jsonrpc_conn_destroy(mcp->conn);
+		mcp_channel_destroy(mcp->channel);
 		free(mcp);
 		goto err;
 	}
@@ -8822,6 +8840,7 @@ void fyai_mcp_stop_finish(struct fyai_mcp *mc)
 		mcp_oauth_secret_free(&mcp->oauth_refresh_token);
 		mcp_oauth_secret_free(&mcp->oauth_bearer);
 		mcp_oauth_keys_free(mcp);
+		mcp_channel_destroy(mcp->channel);
 		free(mcp);
 	}
 	mc->conns = NULL;
@@ -9135,6 +9154,7 @@ int fyai_mcp_attach(struct fyai_mcp *mc, const char *name,
 		*whyp = "the source cannot be set up (see the configuration of "
 			"its route)";
 		jsonrpc_conn_destroy(mcp->conn);
+		mcp_channel_destroy(mcp->channel);
 		free(mcp);
 		return -1;
 	}
