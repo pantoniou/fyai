@@ -23,6 +23,7 @@
 #include "fyai_branch.h"
 #include "fyai_decider.h"
 #include "fyai_evcore.h"
+#include "fyai_json.h"
 #include "fyai_inbox.h"
 #include "fyai_schema.h"
 #include "fyai_waitq.h"
@@ -48,18 +49,6 @@ static const char *ev_name(const struct fyai_evcore *core)
 }
 
 /* Validate a kind name or event ID: non-empty, <= @max, alnum or in @extra. */
-bool fyai_evcore_word_valid(const char *s, size_t max, const char *extra)
-{
-	size_t i;
-
-	if (!s || !*s || strlen(s) > max)
-		return false;
-	for (i = 0; s[i]; i++)
-		if (!isalnum((unsigned char)s[i]) && !strchr(extra, s[i]))
-			return false;
-	return true;
-}
-
 bool fyai_evcore_seen(const struct fyai_evcore *core, const char *id)
 {
 	unsigned int i;
@@ -407,7 +396,7 @@ static const char *evcore_principal(struct fyai_evcore *core,
 	*trustp = core->trust ? core->trust : "known";
 	if (!fy_is_string(ptr))
 		return NULL;
-	v = fyai_evcore_pointer(data, fy_castp(&ptr, ""));
+	v = fyai_json_pointer(data, fy_castp(&ptr, ""));
 	*trustp = "anyone";
 	if (fy_is_invalid(v) || fy_is_null(v))
 		return "?";
@@ -453,47 +442,6 @@ static enum fyai_evcore_verdict evcore_route(struct fyai_evcore *core,
 		       FYAI_EVCORE_DROP : FYAI_EVCORE_WAKE;
 	}
 	return FYAI_EVCORE_WAKE;
-}
-
-/* Resolve RFC 6901 JSON Pointer @ptr in @doc; return fy_invalid if absent. */
-fy_generic fyai_evcore_pointer(fy_generic doc, const char *ptr)
-{
-	char token[256];
-	const char *p = ptr;
-	size_t n;
-	char *end;
-	long idx;
-
-	if (!*p)
-		return doc;
-	while (*p == '/') {
-		p++;
-		for (n = 0; *p && *p != '/'; p++) {
-			if (n + 1 >= sizeof(token))
-				return fy_invalid;
-			if (p[0] == '~' && (p[1] == '0' || p[1] == '1')) {
-				token[n++] = p[1] == '0' ? '~' : '/';
-				p++;
-			} else {
-				token[n++] = *p;
-			}
-		}
-		token[n] = '\0';
-		if (fy_is_mapping(doc)) {
-			doc = fy_get(doc, (const char *)token, fy_invalid);
-		} else if (fy_is_sequence(doc)) {
-			idx = strtol(token, &end, 10);
-			if (!*token || *end || idx < 0 ||
-			    (size_t)idx >= fy_len(doc))
-				return fy_invalid;
-			doc = fy_get_at(doc, (size_t)idx, fy_invalid);
-		} else {
-			return fy_invalid;
-		}
-		if (fy_is_invalid(doc))
-			return fy_invalid;
-	}
-	return *p ? fy_invalid : doc;
 }
 
 /* Store event data in the records ring if @kind defines bound actions. */
@@ -875,7 +823,7 @@ static int evcore_conversation_branch(struct fy_generic_builder *gb,
 		     fy_castp(&prefix, "conv") : "conv");
 	fy_foreach(ptr, ptrs) {
 		where = fy_is_string(ptr) ? fy_castp(&ptr, "") : "";
-		v = fyai_evcore_pointer(data, where);
+		v = fyai_json_pointer(data, where);
 		text = fy_is_string(v) ? fy_castp(&v, "") :
 		       fy_is_int(v) ? emit_json_string(gb, v) : NULL;
 		if (!text || !*text) {
@@ -981,7 +929,7 @@ void fyai_evcore_receive(struct fyai_evcore *core,
 		problem = "an event before fyai listed the kinds";
 	else if (!fy_is_mapping(kind))
 		problem = fy_sprintfa("unknown kind '%.64s'", kind_name);
-	else if (!fyai_evcore_word_valid(id, FYAI_EVCORE_ID_MAX, "-_.:/@+="))
+	else if (!fyai_word_valid(id, FYAI_EVCORE_ID_MAX, "-_.:/@+="))
 		problem = "the id is missing, too long, or has a character "
 			  "outside letters, digits and \"-_.:/@+=\"";
 	else if (fy_is_invalid(data))

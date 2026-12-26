@@ -209,11 +209,6 @@ void fyai_evcore_init(struct fyai_evcore *core,
 /* Free resources owned by @core before tearing down the source. */
 void fyai_evcore_release(struct fyai_evcore *core);
 
-/* Validate a kind name or event ID: non-empty, <= @max, alnum or in @extra. */
-bool fyai_evcore_word_valid(const char *s, size_t max, const char *extra);
-/* Resolve RFC 6901 JSON Pointer @ptr in @doc; return fy_invalid if absent. */
-fy_generic fyai_evcore_pointer(fy_generic doc, const char *ptr);
-
 bool fyai_evcore_seen(const struct fyai_evcore *core, const char *id);
 void fyai_evcore_remember(struct fyai_evcore *core, const char *id);
 /*

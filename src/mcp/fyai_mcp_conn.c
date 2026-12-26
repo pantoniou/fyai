@@ -498,7 +498,7 @@ void mcp_startup_collect(struct fyai_mcp_ctx *mcp, fy_generic result)
 
 /*
  * Events of the Events extension (SEP-3415): the server declares it in
- * server/discover. The event core takes them; the stream of each type is
+ * server/discover. The host takes them; the stream of each type is
  * started when the types are listed.
  */
 static void mcp_events_std_negotiated(struct fyai_mcp_ctx *mcp,
@@ -524,10 +524,9 @@ static void mcp_events_std_negotiated(struct fyai_mcp_ctx *mcp,
 	mcp->delivery = fy_is_mapping(delivery);
 	mcp->events_supported = true;
 	/* An attached source has one cursor, which the attach answers with. */
-	mcp->ev.per_kind = !mcp->attached;
-	mcp->ev.listed = false;
-	mcp->ev.kinds = fy_map_empty;
-	mcp->ev.credits = fyai_evcore_window(&mcp->ev);
+	mcp_feed(mcp)->set_per_kind(mcp->feed, !mcp->attached);
+	mcp_feed(mcp)->set_kinds(mcp->feed, fy_map_empty, false);
+	mcp_feed(mcp)->refill(mcp->feed);
 }
 
 /* The newest modern version of @versions that fyai speaks, kept; or NULL. */
@@ -872,8 +871,8 @@ static void mcp_startup_req_done(struct jsonrpc_request *req, void *userdata)
 			mcp_startup_after(su, false);
 		break;
 	case MCP_SU_EVENTS:
-		mcp->ev.kinds = mcp_events_collect(mcp, mcp->ev.kinds,
-						      result);
+		mcp_feed(mcp)->set_kinds(mcp->feed, mcp_events_collect(mcp,
+				mcp_kinds(mcp), result), false);
 		cursor = fy_get(result, "nextCursor", "");
 		free(su->cursor);
 		su->cursor = *cursor ? strdup(cursor) : NULL;
@@ -881,7 +880,7 @@ static void mcp_startup_req_done(struct jsonrpc_request *req, void *userdata)
 			mcp_startup_enter(su, MCP_SU_EVENTS);
 			break;
 		}
-		mcp->ev.listed = true;
+		mcp_feed(mcp)->set_kinds(mcp->feed, mcp_kinds(mcp), true);
 		mcp_actions_apply(mcp);
 		mcp_events_subscribe(mcp);
 		mcp_startup_after(su, true);
@@ -1263,7 +1262,8 @@ static enum fyai_event_action mcp_source_restart(const struct fyai_event *ev)
 	mcp_ev_streams_release(mcp);
 	/* An event that waits for its decision is sent again after the
 	 * cursor; the ids that were seen drop what was taken already. */
-	mcp_decisions_release(mcp);
+	if (mcp->feed)
+		mcp_feed(mcp)->drop_waiting(mcp->feed);
 	mcp_elicit_release(mcp);
 	jsonrpc_conn_destroy(mcp->conn);
 	mcp->conn = NULL;
@@ -1284,7 +1284,7 @@ static enum fyai_event_action mcp_source_restart(const struct fyai_event *ev)
 	mcp->restarts++;
 	mcp->state = MCP_SRV_CONNECTING;
 	mcp->events_supported = false;
-	mcp->ev.listed = false;
+	mcp_feed(mcp)->set_kinds(mcp->feed, mcp_kinds(mcp), false);
 	/* The tools come again with the startup; until then a call fails. */
 	mcp->tools = fy_seq_empty;
 	mcp->tools_raw = fy_invalid;

@@ -134,7 +134,7 @@ static enum fyai_event_action mcp_attach_grace_over(const struct fyai_event *ev)
 	if (!mcp->detached)
 		return FYAIEA_CONTINUE;
 	mcp->detached = false;
-	fyai_evcore_release(&mcp->ev);
+	mcp_feed(mcp)->release(mcp->feed);
 	mcp_sources_publish(mcp_owner(mcp));
 	return FYAIEA_CONTINUE;
 }
@@ -146,28 +146,8 @@ static enum fyai_event_action mcp_attach_grace_over(const struct fyai_event *ev)
 static void mcp_attach_inherit(struct fyai_mcp_ctx *mcp,
 			       struct fyai_mcp_ctx *old)
 {
-	unsigned int i;
 
-	free(mcp->ev.cursor);
-	mcp->ev.cursor = old->ev.cursor;
-	old->ev.cursor = NULL;
-	mcp->ev.kcursors = old->ev.kcursors;
-	old->ev.kcursors = NULL;
-	for (i = 0; i < FYAI_EVCORE_SEEN; i++) {
-		mcp->ev.seen[i] = old->ev.seen[i];
-		old->ev.seen[i] = NULL;
-	}
-	mcp->ev.seen_next = old->ev.seen_next;
-	mcp->ev.received = old->ev.received;
-	mcp->ev.delivered = old->ev.delivered;
-	mcp->ev.rejected = old->ev.rejected;
-	mcp->ev.resent = old->ev.resent;
-	mcp->ev.dropped = old->ev.dropped;
-	mcp->ev.expired = old->ev.expired;
-	mcp->ev.decided = old->ev.decided;
-	free(mcp->ev.last);
-	mcp->ev.last = old->ev.last;
-	old->ev.last = NULL;
+	mcp_feed(mcp)->inherit(mcp->feed, old->feed);
 	if (old->grace_timer) {
 		fyai_event_source_remove(old->grace_timer);
 		old->grace_timer = NULL;
@@ -256,7 +236,11 @@ int fyai_mcp_attach(struct fyai_mcp *mc, const char *name,
 		return -1;
 	}
 	mcp->owner = mc;
-	fyai_evcore_init(&mcp->ev, &mcp_ev_ops, mc);
+	if (mcp_feed_open(mcp)) {
+		*whyp = "out of memory";
+		free(mcp);
+		return -1;
+	}
 	mcp_ctx_init_generics(mcp);
 	mcp->state = MCP_SRV_CONNECTING;
 	mcp->pid = -1;
@@ -266,7 +250,6 @@ int fyai_mcp_attach(struct fyai_mcp *mc, const char *name,
 	mcp->auth_mode = MCP_AUTH_BEARER;
 	mcp->attached = true;
 	mcp->events_wanted = true;
-	mcp->ev.kinds = fy_map_empty;
 	mcp->name = fy_gb_intern_string(mc->cfg->gb, name);
 	mcp->protocol_version = fy_gb_intern_string(mc->cfg->gb,
 					mc->cfg->mcp_protocol_version);
@@ -280,8 +263,8 @@ int fyai_mcp_attach(struct fyai_mcp *mc, const char *name,
 	mcp->heartbeat_s = heartbeat < 1 ? MCP_ATTACH_HEARTBEAT : heartbeat;
 	mcp->lost = lost;
 	mcp->lost_data = userdata;
-	if (mcp->name && mcp->protocol_version && !fyai_evcore_policy(&mcp->ev,
-								      config))
+	if (mcp->name && mcp->protocol_version &&
+	    !mcp_feed(mcp)->policy(mcp->feed, config))
 		mcp->conn = jsonrpc_conn_tunnel(fyai_jsonrpc_cfg(fyai_mcp_state_ctx(mc)),
 				mcp->timeout, mcp->name, "mcp", send, userdata);
 	if (!mcp->conn || jsonrpc_conn_serve(mcp->conn, mcp_serve, mcp)) {
@@ -289,6 +272,7 @@ int fyai_mcp_attach(struct fyai_mcp *mc, const char *name,
 			"its route)";
 		jsonrpc_conn_destroy(mcp->conn);
 		mcp_channel_destroy(mcp->channel);
+		mcp_feed(mcp)->destroy(mcp->feed);
 		free(mcp);
 		return -1;
 	}
@@ -297,7 +281,7 @@ int fyai_mcp_attach(struct fyai_mcp *mc, const char *name,
 	if (old)
 		mcp_attach_inherit(mcp, old);
 	else
-		mcp->ev.cursor = fyai_inbox_cursor(fyai_mcp_state_ctx(mc), name);
+		mcp_feed(mcp)->load_cursor(mcp->feed, name);
 	tail = &mc->conns;
 	while (*tail)
 		tail = &(*tail)->next;
@@ -311,7 +295,9 @@ char *fyai_mcp_attach_cursor(struct fyai_mcp *mc, const char *name)
 {
 	struct fyai_mcp_ctx *mcp = mc ? mcp_find_server(mc, name) : NULL;
 
-	return mcp && mcp->ev.cursor ? strdup(mcp->ev.cursor) : NULL;
+	const char *cursor = mcp ? mcp_feed(mcp)->cursor(mcp->feed) : NULL;
+
+	return cursor ? strdup(cursor) : NULL;
 }
 
 /* Start the MCP handshake (initialize, then kind discovery) for @name. */
@@ -358,6 +344,6 @@ void fyai_mcp_detach(struct fyai_mcp *mc, const char *name)
 				 mcp_attach_grace_over, mcp,
 				 &mcp->grace_timer)) {
 		mcp->detached = false;
-		fyai_evcore_release(&mcp->ev);
+		mcp_feed(mcp)->release(mcp->feed);
 	}
 }

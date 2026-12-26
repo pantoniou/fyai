@@ -33,19 +33,16 @@
 #include "fyai_media.h"
 #include "fyai_display.h"
 #include "fyai_event.h"
-#include "fyai_evcore.h"
-#include "fyai_inbox.h"
 #include "fyai_jsonrpc.h"
 #include "fyai_log.h"
 #include "fyai_app.h"
 #include "fyai_mcp_oauth.h"
 #include "fyai_mcp_host_ops.h"
+#include "fyai_mcp_state.h"
 #include "fyai_oauth.h"
 #include "fyai_render.h"
 #include "fyai_sandbox.h"
 #include "fyai_schema.h"
-#include "fyai_decider.h"
-#include "fyai_selfjob.h"
 #include "fyai_branch.h"
 #include "fyai_secret.h"
 #include "fyai_skill.h"
@@ -73,7 +70,6 @@
 
 struct mcp_startup;
 struct mcp_oauth_discovery;
-struct mcp_decision;
 
 struct mcp_elicit;
 struct mcp_ev_stream;
@@ -206,8 +202,8 @@ struct fyai_mcp_ctx {
 	long long restart_ms;
 	long long up_since;
 	unsigned int restarts;
-	/* Event core state: kinds, credits, trust, and routing. */
-	struct fyai_evcore ev;
+	/* The kinds, credits, trust and routes: the host keeps them. */
+	struct fyai_mcp_feed *feed;
 	struct jsonrpc_request *event_relist;
 	bool events_dirty;		/* changed again during the relist */
 	/* The tool list again, after notifications/tools/list_changed. */
@@ -228,8 +224,6 @@ struct fyai_mcp_ctx {
 	 * kind actions.
 	 */
 	fy_generic tools_raw;
-	/* The events that wait for a decision of their route, or its time. */
-	struct mcp_decision *decisions;
 	enum mcp_server_state state;
 	enum mcp_transport transport;
 	enum mcp_auth_mode auth_mode;
@@ -361,25 +355,6 @@ struct mcp_ev_stream {
 	unsigned int backoff_ms;
 	struct fyai_event_source *silence;	/* no message for 3 heartbeats */
 	struct fyai_event_source *timer;	/* the restart, or the next poll */
-};
-
-/*
- * An event that waits for the decision of its route: a `fyai decide` child
- * runs the decider of the rule on the record. Then the decision drops the
- * event, defers it, replies with the bound reply action of its kind, or
- * wakes the model with the decision beside the data. A decision that fails
- * wakes, so a broken decider loses no event.
- */
-struct mcp_decision {
-	struct mcp_decision *next;
-	struct fyai_mcp_ctx *mcp;
-	struct fyai_selfjob *job;
-	struct fyai_event_source *timer;	/* a deferred event */
-	struct fyai_mcp_call_request *call;	/* a reply in flight */
-	char *decider;
-	char *record;				/* JSON */
-	char *cursor;
-	char *line;				/* the decision, for the model */
 };
 
 /* A form that a server asked and the user has not answered yet. */
@@ -627,8 +602,6 @@ fy_generic mcp_action_args(struct fyai_mcp_ctx *mcp,
 				  const char **idp, char **whyp);
 void mcp_event_answered(struct fyai_mcp *mc, const char *server,
 			       const char *id);
-void mcp_decisions_release(struct fyai_mcp_ctx *mcp);
-extern const struct fyai_evcore_ops mcp_ev_ops;
 
 /* fyai_mcp_host.c */
 fy_generic mcp_roots(struct fyai_mcp_ctx *mcp,
@@ -658,5 +631,19 @@ static inline struct fyai_mcp *mcp_owner(const struct fyai_mcp_ctx *mcp)
 {
 	return mcp->owner;
 }
+
+/* The feed of a server is of the host of its component. */
+static inline const struct fyai_mcp_feed_ops *
+mcp_feed(const struct fyai_mcp_ctx *mcp)
+{
+	return mcp->owner->host->feed;
+}
+
+static inline fy_generic mcp_kinds(const struct fyai_mcp_ctx *mcp)
+{
+	return mcp_feed(mcp)->kinds(mcp->feed);
+}
+
+int mcp_feed_open(struct fyai_mcp_ctx *mcp);
 
 #endif

@@ -15,13 +15,14 @@
 #include <libfyaml/libfyaml-generic.h>
 
 #include "fyai_ask.h"
+#include "fyai_mcp_feed.h"
 #include "fyai_mcp_oauth.h"
 
 struct fyai_mcp;
 
 /*
  * The operations of section 5.6 of doc/library-split-sdd.md, for
- * authorization, elicitation and the start of a stdio server. The client keeps
+ * authorization, elicitation, events and the start of a stdio server. The client keeps
  * the protocol; the host keeps the credentials, reaches the user and confines
  * what it starts. @data is that of fyai_mcp_set_host().
  */
@@ -80,9 +81,13 @@ struct fyai_mcp_host {
 	 */
 	int (*child_prepare)(void *data, int in_fd, int out_fd, const char *cwd,
 			     bool confine);
+
+	/* The events of the servers. */
+	const struct fyai_mcp_feed_ops *feed;
 };
 
 /* The host of fyai; its data is the context. */
+extern const struct fyai_mcp_feed_ops fyai_mcp_feed_fyai;
 extern const struct fyai_mcp_host fyai_mcp_host_fyai;
 
 /* @host and @data must outlive the client. */

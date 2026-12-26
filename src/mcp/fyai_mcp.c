@@ -203,7 +203,9 @@ static int mcp_create_server(struct fyai_mcp *mc, const char *server_name,
 	fyai_diag_check(mc->diag, mcp, err_out,
 			 "MCP server '%s' could not allocate context", server_name);
 	mcp->owner = mc;
-	fyai_evcore_init(&mcp->ev, &mcp_ev_ops, mc);
+	fyai_diag_check(mc->diag, !mcp_feed_open(mcp), err_out,
+			"MCP server '%s' could not keep its events",
+			server_name);
 	mcp_ctx_init_generics(mcp);
 	mcp->state = MCP_SRV_CONNECTING;
 	mcp->pid = -1;
@@ -248,20 +250,17 @@ static int mcp_create_server(struct fyai_mcp *mc, const char *server_name,
 	mcp->timeout = fy_get(config, "timeout", mc->cfg->mcp_timeout);
 	if (mcp->timeout <= 0)
 		mcp->timeout = mc->cfg->mcp_timeout;
-	/* Not the all-zero word: that is an empty sequence. */
-	mcp->ev.kinds = fy_map_empty;
 	mcp->events_wanted = fy_get(config, "events", false);
 	mcp_channel_configure(mcp, config);
 	mcp->outcomes_wanted = fy_get(config, "event_outcomes", true);
-	window = fy_get(config, "event_window", (long long)FYAI_EVCORE_CREDITS);
-	mcp->ev.window = window < 2 ? FYAI_EVCORE_CREDITS : (unsigned int)window;
-	mcp->ev.credits = mcp->ev.window;
+	window = fy_get(config, "event_window", 0LL);
+	mcp_feed(mcp)->set_window(mcp->feed, window);
 	mcp->event_policy = fy_gb_internalize(mc->cfg->gb,
 		fy_get(config, "event_policy", fy_map_empty));
 	hb = fy_get(config, "heartbeat", 0LL);
 	mcp->heartbeat_s = hb > 0 ? hb : 0;
 	mcp->by_model = fy_get(config, "_fyai_by_model", false);
-	rc = fyai_evcore_policy(&mcp->ev, config);
+	rc = mcp_feed(mcp)->policy(mcp->feed, config);
 	fyai_diag_check(mc->diag, !rc, err_out,
 			 "MCP server '%s' has an invalid event route",
 			 server_name);
@@ -270,7 +269,7 @@ static int mcp_create_server(struct fyai_mcp *mc, const char *server_name,
 	    fy_is_invalid(fy_get(mcp->channel_config, "principal",
 				 fy_invalid)) &&
 	    fy_is_invalid(fy_get(config, "trust", fy_invalid)))
-		mcp->ev.trust = "anyone";
+		mcp_feed(mcp)->distrust(mcp->feed);
 
 	if (mcp->transport == MCP_TRANSPORT_HTTP)
 		mcp->curl = curl_easy_init();
@@ -364,6 +363,7 @@ err_out:
 	mcp_oauth_secret_free(&mcp->oauth_bearer);
 	mcp_oauth_keys_free(mcp);
 	mcp_channel_destroy(mcp->channel);
+	mcp_feed(mcp)->destroy(mcp->feed);
 	free(mcp);
 	return -1;
 }
@@ -562,51 +562,42 @@ static const char *mcp_source_state(const struct fyai_mcp_ctx *mcp)
 	return "up";
 }
 
-static unsigned int mcp_decisions_count(const struct fyai_mcp_ctx *mcp)
-{
-	const struct mcp_decision *d;
-	unsigned int n = 0;
-
-	for (d = mcp->decisions; d; d = d->next)
-		n++;
-	return n;
-}
-
 fy_generic fyai_mcp_sources_rows(struct fyai_mcp *mc,
 				 struct fy_generic_builder *gb)
 {
+	struct fyai_mcp_feed_stats st;
 	struct fyai_mcp_ctx *mcp;
-	fy_generic rows = fy_seq_empty;
+	fy_generic rows = fy_seq_empty, kinds;
 
 	for (mcp = mc ? mc->conns : NULL; mcp; mcp = mcp->next) {
 		if (!mcp->events_wanted || (mcp->removed && !mcp->detached))
 			continue;
+		mcp_feed(mcp)->stats(mcp->feed, &st);
+		kinds = mcp_kinds(mcp);
 		rows = fy_append(gb, rows, fy_null_filtered_mapping(gb,
 			"name", mcp->name,
 			"state", mcp_source_state(mcp),
 			"by", mcp->by_model ? fy_value(gb, "model") : fy_null,
-			"credits", (long long)mcp->ev.credits,
-			"received", (long long)mcp->ev.received,
-			"delivered", (long long)mcp->ev.delivered,
-			"rejected", (long long)mcp->ev.rejected,
-			"resent", (long long)mcp->ev.resent,
-			"dropped", (long long)mcp->ev.dropped,
-			"superseded", (long long)mcp->ev.superseded,
-			"paused", (long long)mcp->ev.paused,
-			"expired", (long long)mcp->ev.expired,
+			"credits", (long long)st.credits,
+			"received", (long long)st.received,
+			"delivered", (long long)st.delivered,
+			"rejected", (long long)st.rejected,
+			"resent", (long long)st.resent,
+			"dropped", (long long)st.dropped,
+			"superseded", (long long)st.superseded,
+			"paused", (long long)st.paused,
+			"expired", (long long)st.expired,
 			"waiting", mcp_channel_queued(mcp->channel) ?
 				fy_value(gb, (long long)mcp_channel_queued(mcp->channel)) :
 				fy_null,
 			"lost", mcp_channel_lost(mcp->channel) ?
 				fy_value(gb, (long long)mcp_channel_lost(mcp->channel)) :
 				fy_null,
-			"decided", (long long)mcp->ev.decided,
-			"deciding", (long long)mcp_decisions_count(mcp),
-			"kinds", (long long)(fy_is_mapping(mcp->ev.kinds) ?
-					     fy_len(mcp->ev.kinds) : 0),
-			"last", mcp->ev.last ?
-				fy_value(gb, (const char *)mcp->ev.last) :
-				fy_null));
+			"decided", (long long)st.decided,
+			"deciding", (long long)st.deciding,
+			"kinds", (long long)(fy_is_mapping(kinds) ?
+					     fy_len(kinds) : 0),
+			"last", st.last ? fy_value(gb, st.last) : fy_null));
 	}
 	return rows;
 }
@@ -632,6 +623,7 @@ bool fyai_mcp_source_up(struct fyai_mcp *mc, const char *name)
 fy_generic fyai_mcp_live_rows(struct fyai_mcp *mc,
 			      struct fy_generic_builder *gb, bool sources)
 {
+	struct fyai_mcp_feed_stats st;
 	struct fyai_mcp_ctx *mcp;
 	fy_generic rows = fy_seq_empty;
 	const char *state, *mark, *title, *last;
@@ -657,11 +649,11 @@ fy_generic fyai_mcp_live_rows(struct fyai_mcp *mc,
 		} else if (mcp->events_wanted && sources) {
 			/* A source that is up shows only when asked. */
 			mark = "ok";
+			mcp_feed(mcp)->stats(mcp->feed, &st);
 			last = fy_sprintfa("%lu in, %lu done, %lu rejected%s%s",
-				mcp->ev.received, mcp->ev.delivered,
-				mcp->ev.rejected,
-				mcp->ev.last ? " \u00b7 " : "",
-				mcp->ev.last ? mcp->ev.last : "");
+				st.received, st.delivered, st.rejected,
+				st.last ? " \u00b7 " : "",
+				st.last ? st.last : "");
 		} else {
 			continue;
 		}
@@ -918,33 +910,11 @@ int fyai_mcp_event_inject(struct fyai_mcp *mc, const char *name,
 {
 	struct fyai_mcp_ctx *mcp = mcp_find_server(mc, name);
 	struct fy_generic_builder *gb = fyai_transient_get(mc->transient);
-	unsigned long rejected;
-	char made[48];
-	int rc;
 
-	fyai_diag_check(mc->diag, mcp && mcp->ev.listed, err,
+	fyai_diag_check(mc->diag, mcp && mcp_feed(mcp)->listed(mcp->feed), err,
 			 "mcp: '%s' is no event source that runs", name);
 	fyai_diag_check(mc->diag, gb, err, "mcp: cannot make the event");
-	if (!id) {
-		snprintf(made, sizeof(made), "manual-%lu-%ld",
-			 mcp->ev.received + mcp->ev.rejected + 1,
-			 (long)time(NULL));
-		id = made;
-	}
-	fyai_diag_check(mc->diag, !fyai_evcore_seen(&mcp->ev, id), err,
-			 "mcp: '%s' has an event '%s' already", name, id);
-	rc = fyai_evcore_manual_add(&mcp->ev, id);
-	fyai_diag_check(mc->diag, rc != -1, err,
-			 "mcp: %d events that you made wait already",
-			 FYAI_EVCORE_MANUAL);
-	fyai_diag_check(mc->diag, !rc, err, "mcp: cannot keep the event");
-	rejected = mcp->ev.rejected;
-	fyai_evcore_receive(&mcp->ev, gb, fy_mapping(gb, "kind", kind, "id", id,
-					      "data", data));
-	fyai_diag_check(mc->diag, mcp->ev.rejected == rejected, err,
-			 "mcp: the event was rejected");
-	*idp = fy_gb_intern_string(gb, id);
-	return 0;
+	return mcp_feed(mcp)->inject(mcp->feed, gb, kind, id, data, idp);
 err:
 	return -1;
 }
@@ -1024,7 +994,14 @@ int fyai_mcp_add_tunnel(struct fyai_mcp *mc, const char *name,
 	fyai_diag_check(mc->diag, mcp, err,
 			 "MCP server '%s' could not allocate context", name);
 	mcp->owner = mc;
-	fyai_evcore_init(&mcp->ev, &mcp_ev_ops, mc);
+	if (mcp_feed_open(mcp)) {
+		fyai_diag_type(mc->diag, FYAIET_ERROR,
+			       "MCP server '%s' could not keep its events",
+			       name);
+		mcp_feed(mcp)->destroy(mcp->feed);
+		free(mcp);
+		goto err;
+	}
 	mcp_ctx_init_generics(mcp);
 	mcp->state = MCP_SRV_CONNECTING;
 	mcp->pid = -1;
@@ -1047,6 +1024,7 @@ int fyai_mcp_add_tunnel(struct fyai_mcp *mc, const char *name,
 			   name);
 		jsonrpc_conn_destroy(mcp->conn);
 		mcp_channel_destroy(mcp->channel);
+		mcp_feed(mcp)->destroy(mcp->feed);
 		free(mcp);
 		goto err;
 	}
@@ -1318,6 +1296,7 @@ void fyai_mcp_stop_finish(struct fyai_mcp *mc)
 		mcp_oauth_secret_free(&mcp->oauth_bearer);
 		mcp_oauth_keys_free(mcp);
 		mcp_channel_destroy(mcp->channel);
+		mcp_feed(mcp)->destroy(mcp->feed);
 		free(mcp);
 	}
 	mc->conns = NULL;
@@ -1340,6 +1319,15 @@ void fyai_mcp_cleanup(struct fyai_mcp *mc)
 			return;
 	}
 	fyai_mcp_stop_finish(mc);
+}
+
+/* Give @mcp the events that the host keeps for it. */
+int mcp_feed_open(struct fyai_mcp_ctx *mcp)
+{
+	struct fyai_mcp *mc = mcp_owner(mcp);
+
+	mcp->feed = mcp_feed(mcp)->create(mc->host_data, mc, mcp);
+	return mcp->feed ? 0 : -1;
 }
 
 void fyai_mcp_set_host(struct fyai_mcp *mcp, const struct fyai_mcp_host *host,

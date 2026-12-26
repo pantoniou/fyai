@@ -10,6 +10,9 @@
 #include "config.h"
 #endif
 
+#include <ctype.h>
+#include <stdlib.h>
+#include <string.h>
 
 #include "fyai_json.h"
 
@@ -83,4 +86,57 @@ const char *emit_request_body(struct fy_generic_builder *gb, fy_generic request)
 		return NULL;
 
 	return fy_gb_intern_string(gb, body);
+}
+
+bool fyai_word_valid(const char *s, size_t max, const char *extra)
+{
+	size_t i;
+
+	if (!s || !*s || strlen(s) > max)
+		return false;
+	for (i = 0; s[i]; i++)
+		if (!isalnum((unsigned char)s[i]) && !strchr(extra, s[i]))
+			return false;
+	return true;
+}
+
+/* Resolve RFC 6901 JSON Pointer @ptr in @doc; return fy_invalid if absent. */
+fy_generic fyai_json_pointer(fy_generic doc, const char *ptr)
+{
+	char token[256];
+	const char *p = ptr;
+	size_t n;
+	char *end;
+	long idx;
+
+	if (!*p)
+		return doc;
+	while (*p == '/') {
+		p++;
+		for (n = 0; *p && *p != '/'; p++) {
+			if (n + 1 >= sizeof(token))
+				return fy_invalid;
+			if (p[0] == '~' && (p[1] == '0' || p[1] == '1')) {
+				token[n++] = p[1] == '0' ? '~' : '/';
+				p++;
+			} else {
+				token[n++] = *p;
+			}
+		}
+		token[n] = '\0';
+		if (fy_is_mapping(doc)) {
+			doc = fy_get(doc, (const char *)token, fy_invalid);
+		} else if (fy_is_sequence(doc)) {
+			idx = strtol(token, &end, 10);
+			if (!*token || *end || idx < 0 ||
+			    (size_t)idx >= fy_len(doc))
+				return fy_invalid;
+			doc = fy_get_at(doc, (size_t)idx, fy_invalid);
+		} else {
+			return fy_invalid;
+		}
+		if (fy_is_invalid(doc))
+			return fy_invalid;
+	}
+	return *p ? fy_invalid : doc;
 }

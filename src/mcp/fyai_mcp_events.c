@@ -9,17 +9,15 @@
 
 #include "fyai_mcp_priv.h"
 
-/* How long a decision of a route may take, by default, in seconds. */
-#define MCP_DECIDE_TIMEOUT	120
-/* The longest that a deferred event waits, in seconds. */
-#define MCP_DEFER_MAX		(24 * 3600)
+/* The most bytes of the name of an event kind. */
+#define MCP_EV_KIND_MAX		64
 /*
  * The window of in-flight events at fyai. A full window pauses the streams of
  * the server; they start again from the stored cursor when places are free,
  * so no event is lost or rejected for it.
  */
 /* Places that must be free before the streams start again. */
-#define MCP_EVWIN_RESUME(mcp)	(fyai_evcore_window(&(mcp)->ev) / 2)
+#define MCP_EVWIN_RESUME(mcp)	(mcp_feed(mcp)->window((mcp)->feed) / 2)
 #define MCP_EV_HEARTBEAT_MS	30000LL
 #define MCP_EV_BACKOFF_FIRST	500u
 #define MCP_EV_BACKOFF_MAX	30000u
@@ -107,7 +105,7 @@ static void mcp_ev_deliver(struct fyai_mcp_ctx *mcp, fy_generic params)
 			MCP_META_DECISION, fy_invalid)))
 		rec = fy_assoc(gb, rec, "decision", fy_get(meta,
 			MCP_META_DECISION));
-	fyai_evcore_receive(&mcp->ev, gb, rec);
+	mcp_feed(mcp)->receive(mcp->feed, gb, rec);
 }
 
 /* A server that is up and wanted: a stream that ended may start again. */
@@ -275,9 +273,8 @@ static void mcp_ev_stream_done(struct jsonrpc_request *req, void *userdata)
 }
 
 /* The window is full: stop the streams; the event at hand comes again. */
-static bool mcp_ev_window_full(struct fyai_evcore *core)
+bool fyai_mcp_server_full(struct fyai_mcp_ctx *mcp)
 {
-	struct fyai_mcp_ctx *mcp = container_of(core, struct fyai_mcp_ctx, ev);
 	struct mcp_ev_stream *st;
 
 	/* A channel holds its messages itself, before the core sees them. */
@@ -285,7 +282,7 @@ static bool mcp_ev_window_full(struct fyai_evcore *core)
 		return false;
 	if (mcp->ev_window == MCP_EVWIN_OPEN) {
 		mcp->ev_window = MCP_EVWIN_PAUSED;
-		mcp->ev.paused++;
+		mcp_feed(mcp)->paused(mcp->feed);
 		fyai_diag_tracef("event", "the window of '%s' is full: its "
 				 "streams pause", mcp->name);
 	}
@@ -311,7 +308,7 @@ static void mcp_ev_window_reopen(struct fyai_mcp_ctx *mcp)
 
 	mcp_channel_drain_later(mcp);
 	if (mcp->ev_window != MCP_EVWIN_PAUSED ||
-	    mcp->ev.credits < MCP_EVWIN_RESUME(mcp))
+	    mcp_feed(mcp)->credits(mcp->feed) < MCP_EVWIN_RESUME(mcp))
 		return;
 	mcp->ev_window = MCP_EVWIN_OPEN;
 	for (st = mcp->ev_streams; st; st = st->next) {
@@ -329,7 +326,7 @@ static void mcp_ev_stream_start(struct mcp_ev_stream *st)
 	struct fyai_mcp *mc = mcp_owner(mcp);
 	struct fy_generic_builder *gb = fyai_transient_get(mc->transient);
 	fy_generic params;
-	const char *cur = fyai_evcore_cursor_get(&mcp->ev, st->name);
+	const char *cur = mcp_feed(mcp)->kind_cursor(mcp->feed, st->name);
 
 	if (!gb || st->req)
 		return;
@@ -394,14 +391,14 @@ static void mcp_ev_poll_start(struct mcp_ev_stream *st)
 	struct fyai_mcp *mc = mcp_owner(mcp);
 	struct fy_generic_builder *gb = fyai_transient_get(mc->transient);
 	const char *cur = st->poll_cursor ? st->poll_cursor :
-			  fyai_evcore_cursor_get(&mcp->ev, st->name);
+			  mcp_feed(mcp)->kind_cursor(mcp->feed, st->name);
 	fy_generic params;
 
 	if (!gb || st->req)
 		return;
 	params = fy_mapping(gb, "name", st->name, "arguments", fy_map_empty,
 			    "cursor", cur ? fy_value(gb, cur) : fy_null,
-			    "maxEvents", (long long)fyai_evcore_window(&mcp->ev));
+			    "maxEvents", (long long)mcp_feed(mcp)->window(mcp->feed));
 	params = mcp_request_params(mcp, gb, params);
 	st->req = jsonrpc_request_submit(mcp->conn, "events/poll", params,
 		jsonrpc_conn_next_id(mcp->conn), false, mcp_ev_poll_done, st);
@@ -440,25 +437,25 @@ void mcp_events_subscribe(struct fyai_mcp_ctx *mcp)
 	struct fyai_mcp *mc = mcp_owner(mcp);
 	struct fy_generic_builder *gb = fyai_transient_get(mc->transient);
 	struct mcp_ev_stream *st, *next;
-	fy_generic key, kind;
+	fy_generic key, kind, kinds;
 	const char *kname;
 	bool poll;
 	char *name;
 
 	if (!gb)
 		return;
-	if (!mcp->ev.cursor && mcp->name)
-		mcp->ev.cursor = fyai_inbox_cursor(
-			fyai_mcp_state_ctx(mc), mcp->name);
+	if (!mcp_feed(mcp)->cursor(mcp->feed) && mcp->name)
+		mcp_feed(mcp)->load_cursor(mcp->feed, mcp->name);
+	kinds = mcp_kinds(mcp);
 	for (st = mcp->ev_streams; st; st = next) {
 		next = st->next;
-		kind = fy_get(mcp->ev.kinds, st->name, fy_invalid);
+		kind = fy_get(kinds, st->name, fy_invalid);
 		if (!st->removed &&
 		    (fy_is_invalid(kind) ||
 		     !mcp_ev_kind_wanted(gb, kind, &poll) || poll != st->poll))
 			mcp_ev_stream_remove(st);
 	}
-	fy_foreach_key_value(key, kind, mcp->ev.kinds) {
+	fy_foreach_key_value(key, kind, kinds) {
 		if (!mcp_ev_kind_wanted(gb, kind, &poll))
 			continue;
 		kname = fy_castp(&key, "");
@@ -676,9 +673,9 @@ void mcp_channel_negotiated(struct fyai_mcp_ctx *mcp, fy_generic result)
 	kind = mcp_channel_kind(mc->arena->gb, mcp->channel_config,
 			fy_get(mcp->event_policy, MCP_CHANNEL_KIND,
 			       fy_invalid));
-	mcp->ev.kinds = fy_mapping(mc->arena->gb, MCP_CHANNEL_KIND, kind);
-	mcp->ev.listed = true;
-	mcp->ev.credits = fyai_evcore_window(&mcp->ev);
+	mcp_feed(mcp)->set_kinds(mcp->feed,
+			fy_mapping(mc->arena->gb, MCP_CHANNEL_KIND, kind), true);
+	mcp_feed(mcp)->refill(mcp->feed);
 	mcp->events_supported = true;
 	mcp_channel_set_epoch(mcp->channel,
 			      (long long)time(NULL) * 1000000 + mcp->pid);
@@ -694,10 +691,11 @@ static enum fyai_event_action mcp_channel_drain(const struct fyai_event *ev)
 
 	mcp->channel_drain = NULL;
 	gb = fyai_transient_get(mcp_owner(mcp)->transient);
-	while (gb && mcp_channel_queued(mcp->channel) && mcp->ev.credits) {
+	while (gb && mcp_channel_queued(mcp->channel) &&
+	       mcp_feed(mcp)->credits(mcp->feed)) {
 		record = mcp_channel_pop(mcp->channel, gb);
 		if (fy_is_valid(record))
-			fyai_evcore_receive(&mcp->ev, gb, record);
+			mcp_feed(mcp)->receive(mcp->feed, gb, record);
 		else
 			mcp_channel_lose(mcp->channel);
 	}
@@ -709,7 +707,8 @@ static void mcp_channel_drain_later(struct fyai_mcp_ctx *mcp)
 {
 	struct fyai_event_loop *el;
 
-	if (!mcp_channel_queued(mcp->channel) || !mcp->ev.credits || mcp->channel_drain)
+	if (!mcp_channel_queued(mcp->channel) ||
+	    !mcp_feed(mcp)->credits(mcp->feed) || mcp->channel_drain)
 		return;
 	el = fyai_loop_get(mcp_owner(mcp)->loop);
 	if (el)
@@ -757,8 +756,9 @@ void mcp_channel_message(struct fyai_mcp_ctx *mcp, fy_generic params)
 			       "MCP server '%s': a channel message was cut at "
 			       "%d bytes", mcp->name, MCP_CHANNEL_CONTENT_MAX);
 	/* Those that wait go first. */
-	if (!mcp_channel_queued(mcp->channel) && mcp->ev.credits) {
-		fyai_evcore_receive(&mcp->ev, gb, record);
+	if (!mcp_channel_queued(mcp->channel) &&
+	    mcp_feed(mcp)->credits(mcp->feed)) {
+		mcp_feed(mcp)->receive(mcp->feed, gb, record);
 		return;
 	}
 	rc = mcp_channel_push(mcp->channel, gb, record);
@@ -778,8 +778,7 @@ void mcp_channel_message(struct fyai_mcp_ctx *mcp, fy_generic params)
 void mcp_events_negotiated(struct fyai_mcp_ctx *mcp)
 {
 	mcp->events_supported = false;
-	mcp->ev.listed = false;
-	mcp->ev.kinds = fy_map_empty;
+	mcp_feed(mcp)->set_kinds(mcp->feed, fy_map_empty, false);
 	if (mcp->events_wanted && !mcp_channel_configured(mcp->channel))
 		fyai_diag_type(mcp_owner(mcp)->diag, FYAIET_WARNING,
 			       "MCP server '%s' is configured for events, but "
@@ -832,7 +831,7 @@ fy_generic mcp_events_collect(struct fyai_mcp_ctx *mcp,
 		name = fy_is_string(gname) ? fy_castp(&gname, "") : "";
 		kind = mcp_event_type_kind(mc, kind, mcp->event_policy);
 		schema = fy_get(kind, "schema", fy_invalid);
-		if (!fyai_evcore_word_valid(name, FYAI_EVCORE_KIND_MAX,
+		if (!fyai_word_valid(name, MCP_EV_KIND_MAX,
 					    "-_.") ||
 		    !(fy_is_mapping(schema) || fy_is_bool(schema))) {
 			fyai_diag_type(mc->diag, FYAIET_WARNING,
@@ -871,7 +870,8 @@ static void mcp_events_relist_done(struct jsonrpc_request *req,
 	if (more)
 		return;
 	if (ok) {
-		mcp->ev.kinds = mcp->event_relist_kinds;
+		mcp_feed(mcp)->set_kinds(mcp->feed, mcp->event_relist_kinds,
+					 true);
 		/* The actions and the subscriptions follow the kinds. */
 		mcp_actions_apply(mcp);
 		mcp_events_subscribe(mcp);
@@ -906,7 +906,7 @@ static bool mcp_events_relist_submit(struct fyai_mcp_ctx *mcp,
 /* The server changed its kinds: list them again, from the first page. */
 void mcp_events_relist(struct fyai_mcp_ctx *mcp)
 {
-	if (!mcp->ev.listed)
+	if (!mcp_feed(mcp)->listed(mcp->feed))
 		return;
 	/* The pages in flight can be of the list before this change. */
 	mcp->events_dirty = mcp->event_relist != NULL;
@@ -938,9 +938,11 @@ void mcp_events_release_keep(struct fyai_mcp_ctx *mcp, bool keep)
 	mcp_ev_streams_release(mcp);
 	mcp_channel_close(mcp);
 	/* An event that waits for its decision is sent again next time. */
-	mcp_decisions_release(mcp);
-	if (!keep)
-		fyai_evcore_release(&mcp->ev);
+	if (mcp->feed) {
+		mcp_feed(mcp)->drop_waiting(mcp->feed);
+		if (!keep)
+			mcp_feed(mcp)->release(mcp->feed);
+	}
 }
 
 void mcp_events_release(struct fyai_mcp_ctx *mcp)
@@ -981,11 +983,11 @@ static fy_generic mcp_action_bind(fy_generic kind, const char *tool)
 /* Whether a kind of @mcp binds @tool. */
 bool mcp_action_bound(struct fyai_mcp_ctx *mcp, const char *tool)
 {
-	fy_generic name, kind;
+	fy_generic name, kind, kinds = mcp_kinds(mcp);
 
-	if (!mcp->ev.listed || !fy_is_mapping(mcp->ev.kinds))
+	if (!mcp_feed(mcp)->listed(mcp->feed) || !fy_is_mapping(kinds))
 		return false;
-	fy_foreach_key_value(name, kind, mcp->ev.kinds)
+	fy_foreach_key_value(name, kind, kinds)
 		if (fy_is_valid(mcp_action_bind(kind, tool)))
 			return true;
 	return false;
@@ -1002,13 +1004,13 @@ void mcp_actions_apply(struct fyai_mcp_ctx *mcp)
 	struct fy_generic_builder *gb = mc->arena->gb;
 	fy_generic tool, schema, props, required, kname, kind, bind, arg, ptr;
 	fy_generic out = fy_seq_empty, kept, item, dflt, fn, entry, actions;
-	fy_generic gname, gdesc, full;
+	fy_generic gname, gdesc, full, all = mcp_kinds(mcp);
 	const char *name, *desc, *kinds;
 	bool bound;
 
-	if (!fy_is_sequence(mcp->tools_raw) || !fy_is_mapping(mcp->ev.kinds))
+	if (!fy_is_sequence(mcp->tools_raw) || !fy_is_mapping(all))
 		return;
-	fy_foreach_key_value(kname, kind, mcp->ev.kinds) {
+	fy_foreach_key_value(kname, kind, all) {
 		actions = fy_get(kind, "actions", fy_invalid);
 		if (fy_is_invalid(actions))
 			continue;
@@ -1048,7 +1050,7 @@ void mcp_actions_apply(struct fyai_mcp_ctx *mcp)
 		if (*name && mcp_action_bound(mcp, name) && fy_is_mapping(schema)) {
 			props = fy_get(schema, "properties", fy_map_empty);
 			required = fy_get(schema, "required", fy_seq_empty);
-			fy_foreach_key_value(kname, kind, mcp->ev.kinds) {
+			fy_foreach_key_value(kname, kind, all) {
 				bind = mcp_action_bind(kind, name);
 				if (fy_is_invalid(bind))
 					continue;
@@ -1100,10 +1102,10 @@ void mcp_actions_apply(struct fyai_mcp_ctx *mcp)
 
 
 /* How to answer the event: its actions, the names the model calls. */
-static void mcp_event_answer_line(struct fyai_mcp_ctx *mcp, FILE *mf,
-				  const char *kind, const char *id)
+void fyai_mcp_server_answer_line(struct fyai_mcp_ctx *mcp, FILE *mf,
+				 const char *kind, const char *id)
 {
-	fy_generic actions = fy_get(fy_get(mcp->ev.kinds, kind, fy_invalid),
+	fy_generic actions = fy_get(fy_get(mcp_kinds(mcp), kind, fy_invalid),
 				    "actions", fy_invalid), tool, v;
 	const char *sep = "";
 
@@ -1143,29 +1145,29 @@ fy_generic mcp_action_args(struct fyai_mcp_ctx *mcp,
 				  const char *tool, fy_generic args,
 				  const char **idp, char **whyp)
 {
-	struct fyai_evrecord *r, *found = NULL;
+	struct fyai_mcp_record r, found = { 0 };
+	fy_generic kinds = mcp_kinds(mcp);
 	fy_generic named = fy_get(args, "event", fy_invalid), bind, data, v;
 	fy_generic key, ptr, out = fy_map_empty;
 	const char *open = NULL;
 	unsigned int i, count = 0;
 
-	for (i = 0; i < FYAI_EVCORE_RECORDS; i++) {
-		r = &mcp->ev.records[i];
-		if (!r->id || fy_is_invalid(mcp_action_bind(fy_get(
-				mcp->ev.kinds, r->kind, fy_invalid), tool)))
+	for (i = 0; mcp_feed(mcp)->record(mcp->feed, i, &r); i++) {
+		if (!r.id || fy_is_invalid(mcp_action_bind(fy_get(kinds,
+				r.kind, fy_invalid), tool)))
 			continue;
 		if (fy_is_string(named)) {
-			if (!strcmp(r->id, fy_castp(&named, "")))
+			if (!strcmp(r.id, fy_castp(&named, "")))
 				found = r;
 			continue;
 		}
-		if (r->answered)
+		if (r.answered)
 			continue;
 		found = r;
 		count++;
-		open = open ? fy_sprintfa("%s, %s", open, r->id) : r->id;
+		open = open ? fy_sprintfa("%s, %s", open, r.id) : r.id;
 	}
-	if (fy_is_string(named) && !found) {
+	if (fy_is_string(named) && !found.id) {
 		*whyp = mcp_strf("tool error: no event '%s' of %s that "
 				 "%s answers is known", fy_castp(&named, ""),
 				 mcp->name, tool);
@@ -1178,24 +1180,23 @@ fy_generic mcp_action_args(struct fyai_mcp_ctx *mcp,
 				 "open; name one with event", tool);
 		return fy_invalid;
 	}
-	data = parse_json_string(gb, found->data);
-	bind = mcp_action_bind(fy_get(mcp->ev.kinds, found->kind,
-				      fy_invalid), tool);
+	data = parse_json_string(gb, found.data);
+	bind = mcp_action_bind(fy_get(kinds, found.kind, fy_invalid), tool);
 	fy_foreach_key_value(key, v, args)
 		if (!fy_equal(key, "event"))
 			out = fy_assoc(gb, out, key, v);
 	fy_foreach_key_value(key, ptr, bind) {
 		v = fy_is_string(ptr) ?
-		    fyai_evcore_pointer(data, fy_castp(&ptr, "")) : fy_invalid;
+		    fyai_json_pointer(data, fy_castp(&ptr, "")) : fy_invalid;
 		if (fy_is_invalid(v)) {
 			*whyp = mcp_strf("tool error: the event '%s' has no "
-					 "value for %s", found->id,
+					 "value for %s", found.id,
 					 fy_castp(&key, "?"));
 			return fy_invalid;
 		}
 		out = fy_assoc(gb, out, key, v);
 	}
-	*idp = found->id;
+	*idp = found.id;
 	return out;
 }
 
@@ -1206,319 +1207,45 @@ void mcp_event_answered(struct fyai_mcp *mc, const char *server,
 	struct fyai_mcp_ctx *mcp = mcp_find_server(mc, server);
 
 	if (mcp)
-		fyai_evcore_answered(&mcp->ev, id);
+		mcp_feed(mcp)->answered(mcp->feed, id);
 }
 
-static void mcp_decision_unlink(struct mcp_decision *d)
-{
-	struct mcp_decision **link = &d->mcp->decisions;
+/* What the host asks of a server, for its feed. */
 
-	while (*link && *link != d)
-		link = &(*link)->next;
-	if (*link)
-		*link = d->next;
+const char *fyai_mcp_server_name(const struct fyai_mcp_ctx *mcp)
+{
+	return mcp->name;
 }
 
-static void mcp_decision_free(struct mcp_decision *d)
+struct fyai_mcp_feed *fyai_mcp_server_feed(struct fyai_mcp *mc,
+					   const char *name)
 {
-	if (d->job)
-		fyai_selfjob_cancel(d->job);
-	if (d->timer)
-		fyai_event_source_remove(d->timer);
-	if (d->call) {
-		fyai_mcp_call_cancel(d->call);
-		fyai_mcp_call_destroy(d->call);
-	}
-	free(d->decider);
-	free(d->record);
-	free(d->cursor);
-	free(d->line);
-	free(d);
-}
-
-void mcp_decisions_release(struct fyai_mcp_ctx *mcp)
-{
-	struct mcp_decision *d;
-
-	while ((d = mcp->decisions)) {
-		mcp->decisions = d->next;
-		mcp_decision_free(d);
-	}
-}
-
-/* The event goes to the model now, with the decision when there is one. */
-static void mcp_decision_wake(struct mcp_decision *d)
-{
-	struct fyai_mcp *mc = mcp_owner(d->mcp);
-	struct fy_generic_builder *gb = fyai_transient_get(mc->transient);
-	fy_generic record = gb ? parse_json_string(gb, d->record) : fy_invalid;
-
-	if (fy_is_mapping(record))
-		fyai_evcore_deliver(&d->mcp->ev, gb, record, d->cursor, d->line);
-	else
-		fyai_diag_type(mc->diag, FYAIET_WARNING, "an event of MCP "
-			       "server '%s' was lost; the server sends it again",
-			       d->mcp->name);
-	mcp_decision_unlink(d);
-	mcp_decision_free(d);
-}
-
-/*
- * The event was handled without the model: it is acknowledged with the
- * credit it held, and without a cursor, as a drop of a rule is.
- */
-static void mcp_decision_handled(struct mcp_decision *d, const char *how)
-{
-	struct fyai_mcp_ctx *mcp = d->mcp;
-	struct fyai_mcp *mc = mcp_owner(mcp);
-	struct fy_generic_builder *gb = fyai_transient_get(mc->transient);
-	fy_generic record = gb ? parse_json_string(gb, d->record) : fy_invalid;
-	fy_generic id = fy_get(record, "id", fy_invalid);
-
-	fyai_evcore_credit(&mcp->ev);
-	if (!strcmp(how, "dropped"))
-		mcp->ev.dropped++;
-	if (gb && fy_is_string(id) && mcp->conn && !jsonrpc_conn_closed(mcp->conn))
-		fyai_evcore_tell_handled(&mcp->ev, gb, fy_castp(&id, ""), how);
-	fyai_diag_tracef("event", "%s '%s' of '%s' by the decider '%s'", how,
-			 fy_castp(&id, "?"), mcp->name, d->decider);
-	mcp_sources_publish(mc);
-	mcp_decision_unlink(d);
-	mcp_decision_free(d);
-}
-
-static enum fyai_event_action mcp_decision_due(const struct fyai_event *ev)
-{
-	struct mcp_decision *d = ev->userdata;
-
-	d->timer = NULL;		/* a one-shot timer retires itself */
-	mcp_decision_wake(d);
-	return FYAIEA_CONTINUE;
-}
-
-/* The call of the reply action is over; it is freed off its own stack. */
-static void mcp_decision_reply_reap(void *data)
-{
-	struct mcp_decision *d = data;
-	bool ok = false;
-
-	(void)fyai_mcp_call_collect(d->call, &ok);
-	fyai_mcp_call_destroy(d->call);
-	d->call = NULL;
-	if (ok) {
-		mcp_decision_handled(d, "answered");
-		return;
-	}
-	/* The reply failed: the model sees the event, and what was meant. */
-	mcp_decision_wake(d);
-}
-
-static void mcp_decision_reply_done(struct fyai_mcp_call_request *request,
-				    void *userdata)
-{
-	struct mcp_decision *d = userdata;
-	struct fyai_mcp *mc = mcp_owner(d->mcp);
-
-	(void)request;
-	if (fyai_event_defer(fyai_loop_get(mc->loop), mcp_decision_reply_reap, d))
-		fyai_diag_type(mc->diag, FYAIET_WARNING, "the reply of a "
-			       "decision of '%s' was not collected", d->mcp->name);
-}
-
-/* Answer with the bound reply action of the kind, if it has one. */
-static bool mcp_decision_reply(struct mcp_decision *d,
-			       struct fy_generic_builder *gb,
-			       fy_generic record, fy_generic args)
-{
-	struct fyai_mcp_ctx *mcp = d->mcp;
-	struct fyai_mcp *mc = mcp_owner(mcp);
-	fy_generic kind = fy_get(record, "kind", fy_invalid);
-	fy_generic id = fy_get(record, "id", fy_invalid);
-
-	if (fy_is_invalid(mcp_action_bind(fy_get(mcp->ev.kinds,
-			fy_castp(&kind, ""), fy_invalid), "reply")))
-		return false;
-	d->call = fyai_mcp_call_submit(mc,
-		fy_sprintfa(MCP_PREFIX "%s__reply", mcp->name),
-		fy_assoc(gb, args, "event", id), mcp_decision_reply_done, d);
-	return d->call != NULL;
-}
-
-/* The child gave its decision: carry it out. */
-static void mcp_decision_done(void *data, int status, const char *out)
-{
-	struct mcp_decision *d = data;
-	struct fyai_mcp *mc = mcp_owner(d->mcp);
-	struct fy_generic_builder *gb = fyai_transient_get(mc->transient);
-	struct fyai_event_loop *el = fyai_loop_get(mc->loop);
-	fy_generic answer, choice, args, record, secs;
-	const char *name, *json;
-	long long seconds;
-
-	d->job = NULL;			/* the job frees itself after this */
-	answer = gb && status == 0 ? parse_json_string(gb, out) : fy_invalid;
-	choice = fy_get(answer, "decision", fy_invalid);
-	if (!fy_is_string(choice)) {
-		fyai_diag_type(mc->diag, FYAIET_WARNING, "MCP server '%s': the "
-			       "decider '%s' gave no decision (%s); the event "
-			       "wakes the model", d->mcp->name, d->decider,
-			       status < 0 ? "it took too long" :
-			       fy_is_string(fy_get(answer, "error", fy_invalid)) ?
-			       fy_get(answer, "error", "failed") : "it failed");
-		d->line = strdup(fy_sprintfa("The decider %s gave no decision.",
-					      d->decider));
-		mcp_decision_wake(d);
-		return;
-	}
-	d->mcp->ev.decided++;
-	name = fy_castp(&choice, "");
-	args = fy_get(answer, "arguments", fy_map_empty);
-	json = emit_json_string(gb, args);
-	d->line = strdup(fy_sprintfa("The decider %s chose %s: %s", d->decider,
-				      name, json ? json : "{}"));
-	if (!strcmp(name, "drop")) {
-		mcp_decision_handled(d, "dropped");
-		return;
-	}
-	record = parse_json_string(gb, d->record);
-	if (!strcmp(name, "reply") && fy_is_mapping(record) &&
-	    mcp_decision_reply(d, gb, record, args))
-		return;
-	if (!strcmp(name, "defer")) {
-		secs = fy_get(args, "seconds", fy_invalid);
-		seconds = fy_generic_is_int(secs) ? fy_cast(secs, 0LL) : 0;
-		if (seconds < 0)
-			seconds = 0;
-		if (seconds > MCP_DEFER_MAX)
-			seconds = MCP_DEFER_MAX;
-		if (seconds && el &&
-		    !fyai_event_add_timer(el, seconds * 1000, 0,
-					  mcp_decision_due, d, &d->timer))
-			return;
-	}
-	mcp_decision_wake(d);
-}
-
-/* Start the decider of @rule on @record; the event waits for it. */
-static void mcp_decision_start(struct fyai_mcp_ctx *mcp,
-			       struct fy_generic_builder *gb, fy_generic rule,
-			       fy_generic record, const char *cursor)
-{
-	struct fyai_mcp *mc = mcp_owner(mcp);
-	struct fyai_ctx *ctx = fyai_mcp_state_ctx(mc);
-	fy_generic decider = fy_get(rule, "decide", fy_invalid);
-	long long timeout = fy_get(rule, "timeout", (long long)MCP_DECIDE_TIMEOUT);
-	const char *json, *spec, *why = NULL;
-	struct mcp_decision *d;
-	fy_generic resolved;
-
-	/*
-	 * The child is given what this session resolved, the decider and where
-	 * its requests go: the settings of this invocation are not stored.
-	 */
-	resolved = fyai_decider_get(mc->cfg, gb, fy_castp(&decider, ""), &why);
-	spec = fy_is_mapping(resolved) ? emit_json_string(gb, resolved) : NULL;
-	d = calloc(1, sizeof(*d));
-	json = emit_json_string(gb, record);
-	if (!d || !json || !spec)
-		goto lost;
-	d->mcp = mcp;
-	d->decider = strdup(fy_castp(&decider, ""));
-	d->record = strdup(json);
-	d->cursor = cursor && *cursor ? strdup(cursor) : NULL;
-	if (!d->decider || !d->record || (cursor && *cursor && !d->cursor))
-		goto lost;
-	d->next = mcp->decisions;
-	mcp->decisions = d;
-	d->job = fyai_selfjob_decide_start(ctx, spec, d->record, fy_seq_empty,
-					   timeout > 0 ? timeout * 1000 : 0,
-					   mcp_decision_done, d);
-	if (!d->job) {
-		fyai_diag_type(mc->diag, FYAIET_WARNING, "MCP server '%s': the "
-			       "decider '%s' could not start; the event wakes "
-			       "the model", mcp->name, d->decider);
-		mcp_decision_wake(d);
-	}
-	return;
-lost:
-	if (d) {
-		free(d->decider);
-		free(d->record);
-		free(d->cursor);
-		free(d);
-	}
-	/* The credit returns; the event comes again when the server resends. */
-	fyai_evcore_credit(&mcp->ev);
-	fyai_diag_type(mc->diag, FYAIET_WARNING, "an event of MCP server '%s' "
-		       "could not be decided%s%s", mcp->name, why ? ": " : "",
-		       why ? why : "");
-}
-
-
-
-/*
- * Event core transport over MCP: incoming events arrive as server
- * notifications, and acknowledgements go back as client notifications.
- */
-static struct fyai_mcp_ctx *mcp_of_core(const struct fyai_evcore *core)
-{
-	return container_of(core, struct fyai_mcp_ctx, ev);
-}
-
-static const char *mcp_ev_name(const struct fyai_evcore *core)
-{
-	return mcp_of_core(core)->name;
-}
-
-static struct fyai_ctx *mcp_ev_ctx(struct fyai_evcore *core)
-{
-	return fyai_mcp_state_ctx(mcp_owner(mcp_of_core(core)));
-}
-
-static struct fy_generic_builder *mcp_ev_transient(struct fyai_evcore *core)
-{
-	return fyai_transient_get(mcp_owner(mcp_of_core(core))->transient);
-}
-
-static struct fy_generic_builder *mcp_ev_arena(struct fyai_evcore *core)
-{
-	return mcp_owner(mcp_of_core(core))->arena->gb;
-}
-
-static struct fyai_diag *mcp_ev_diag(struct fyai_evcore *core)
-{
-	return mcp_owner(mcp_of_core(core))->diag;
-}
-
-static struct fyai_cfg *mcp_ev_cfg(struct fyai_evcore *core)
-{
-	return mcp_owner(mcp_of_core(core))->cfg;
-}
-
-/* Find the event core for @name (active or in detached grace period). */
-static struct fyai_evcore *mcp_ev_find(void *owner, const char *name)
-{
-	struct fyai_mcp_ctx *mcp = mcp_find_server(owner, name);
+	struct fyai_mcp_ctx *mcp = mcp_find_server(mc, name);
 
 	/* Late acknowledgements still apply during the detached grace period. */
 	if (!mcp)
-		mcp = mcp_find_detached(owner, name);
+		mcp = mcp_find_detached(mc, name);
 	if (mcp && mcp->detached)
-		return &mcp->ev;
+		return mcp->feed;
 	if (!mcp || !mcp->events_supported || !mcp->conn ||
 	    jsonrpc_conn_closed(mcp->conn))
 		return NULL;
-	return &mcp->ev;
+	return mcp->feed;
+}
+
+bool fyai_mcp_server_connected(const struct fyai_mcp_ctx *mcp)
+{
+	return mcp->conn && !jsonrpc_conn_closed(mcp->conn);
 }
 
 /*
  * Tell a source that has the delivery extension what became of an event.
  * Others are told nothing; the cursor is the authority.
  */
-static void mcp_delivery_outcome(struct fyai_mcp_ctx *mcp,
-				 struct fy_generic_builder *gb, const char *id,
-				 const char *outcome, const char *cursor,
-				 const char *branch, const char *reason)
+void fyai_mcp_server_outcome(struct fyai_mcp_ctx *mcp,
+			     struct fy_generic_builder *gb, const char *id,
+			     const char *outcome, const char *cursor,
+			     const char *branch, const char *reason)
 {
 	fy_generic params;
 
@@ -1534,103 +1261,31 @@ static void mcp_delivery_outcome(struct fyai_mcp_ctx *mcp,
 	(void)jsonrpc_notify(mcp->conn, MCP_NOTIFY_OUTCOME, params);
 }
 
-static void mcp_ev_ack(struct fyai_evcore *core, struct fy_generic_builder *gb,
-		       const char *id, const char *cursor, const char *branch,
-		       bool published)
+void fyai_mcp_server_rejected(struct fyai_mcp_ctx *mcp,
+			      struct fy_generic_builder *gb, const char *id,
+			      fy_generic problems)
 {
-	/* The cursor is stored, not sent; the source may be told the outcome. */
-	mcp_delivery_outcome(mcp_of_core(core), gb, id, published ?
-			     "published" : "dropped", cursor, branch, NULL);
-	mcp_ev_window_reopen(mcp_of_core(core));
-}
-
-static void mcp_ev_reject(struct fyai_evcore *core,
-			  struct fy_generic_builder *gb, fy_generic params,
-			  fy_generic problems)
-{
-	struct fyai_mcp_ctx *mcp = mcp_of_core(core);
-	fy_generic id = fy_get(params, "id", fy_null);
-
-	if (!mcp->delivery || mcp->detached || !fy_is_string(id))
+	if (!mcp->delivery || mcp->detached || !id)
 		return;
 	(void)jsonrpc_notify(mcp->conn, MCP_NOTIFY_OUTCOME, fy_mapping(gb,
 		"eventId", id, "outcome", "rejected", "problems", problems));
 }
 
-static void mcp_ev_handled(struct fyai_evcore *core,
-			   struct fy_generic_builder *gb, const char *id,
-			   long long credits, const char *how)
+void fyai_mcp_server_room(struct fyai_mcp_ctx *mcp)
 {
-	bool expired = !strcmp(how, "expired");
-	bool superseded = !strcmp(how, "superseded");
-
-	(void)credits;
-	mcp_delivery_outcome(mcp_of_core(core), gb, id,
-			     expired || superseded ? "dropped" : how, NULL,
-			     NULL, expired ? "expired" :
-			     superseded ? "superseded" : NULL);
-	mcp_ev_window_reopen(mcp_of_core(core));
+	mcp_ev_window_reopen(mcp);
 }
 
-static void mcp_ev_duplicate(struct fyai_evcore *core,
-			     struct fy_generic_builder *gb, const char *id)
+void fyai_mcp_server_changed(struct fyai_mcp *mc)
 {
-	mcp_delivery_outcome(mcp_of_core(core), gb, id, "duplicate", NULL, NULL,
-			     NULL);
+	mcp_sources_publish(mc);
 }
 
-static void mcp_ev_publish(struct fyai_evcore *core)
+char *fyai_mcp_server_action_tool(struct fyai_mcp_ctx *mcp, const char *kind,
+				  const char *action)
 {
-	mcp_sources_publish(mcp_owner(mcp_of_core(core)));
+	if (fy_is_invalid(mcp_action_bind(fy_get(mcp_kinds(mcp), kind,
+						 fy_invalid), action)))
+		return NULL;
+	return mcp_strf(MCP_PREFIX "%s__%s", mcp->name, action);
 }
-
-static bool mcp_ev_has_conv(struct fyai_evcore *core)
-{
-	return mcp_owner(mcp_of_core(core))->conv_sink != NULL;
-}
-
-static int mcp_ev_conv_sink(struct fyai_evcore *core, const char *id,
-			    const char *branch, const char *from, char *text,
-			    void (*ack)(void *, bool), void *ackdata,
-			    const struct fyai_event_age *age)
-{
-	struct fyai_mcp *mc = mcp_owner(mcp_of_core(core));
-
-	return mc->conv_sink(mc->conv_sink_data, mcp_of_core(core)->name, id,
-			     branch, from, text, ack, ackdata, age);
-}
-
-static void mcp_ev_decide(struct fyai_evcore *core,
-			  struct fy_generic_builder *gb, fy_generic rule,
-			  fy_generic record, const char *cursor)
-{
-	mcp_decision_start(mcp_of_core(core), gb, rule, record, cursor);
-}
-
-static void mcp_ev_answer_line(struct fyai_evcore *core, FILE *mf,
-			       const char *kind, const char *id)
-{
-	mcp_event_answer_line(mcp_of_core(core), mf, kind, id);
-}
-
-const struct fyai_evcore_ops mcp_ev_ops = {
-	.resends = true,
-	.noun = "MCP server",
-	.name = mcp_ev_name,
-	.session = mcp_ev_ctx,
-	.transient = mcp_ev_transient,
-	.arena = mcp_ev_arena,
-	.diag = mcp_ev_diag,
-	.cfg = mcp_ev_cfg,
-	.find = mcp_ev_find,
-	.ack = mcp_ev_ack,
-	.reject = mcp_ev_reject,
-	.handled = mcp_ev_handled,
-	.duplicate = mcp_ev_duplicate,
-	.overflow = mcp_ev_window_full,
-	.publish = mcp_ev_publish,
-	.has_conv = mcp_ev_has_conv,
-	.conv_sink = mcp_ev_conv_sink,
-	.decide = mcp_ev_decide,
-	.answer_line = mcp_ev_answer_line,
-};

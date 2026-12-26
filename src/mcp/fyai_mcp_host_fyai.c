@@ -224,4 +224,5 @@ const struct fyai_mcp_host fyai_mcp_host_fyai = {
 	.ask_close = host_ask_close,
 	.open_browser = host_open_browser,
 	.child_prepare = host_child_prepare,
+	.feed = &fyai_mcp_feed_fyai,
 };
