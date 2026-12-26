@@ -33,6 +33,12 @@ void fyai_loop_destroy(struct fyai_loop *loop);
 void fyai_loop_init(struct fyai_loop *loop, struct fyai_diag *diag);
 
 /*
+ * Recycle destroyed loops and sources, or free them. The default is to
+ * recycle, but not in a build with the address sanitizer.
+ */
+void fyai_loop_set_pool(struct fyai_loop *loop, bool on);
+
+/*
  * Release what stands on the loop: the interrupt handlers, the application
  * loop, the pools and the dump handler, and drop the hook. The dump output
  * stays open, because a crash report and a late dump still write to it.

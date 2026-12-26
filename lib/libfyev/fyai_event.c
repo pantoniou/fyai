@@ -72,13 +72,7 @@ void fyai_event_elapsed_format(char *buf, size_t size, fyai_event_ms_t since_ms)
 
 static bool fyai_event_pool_disabled(const struct fyai_loop *loop)
 {
-	const char *env;
-
-	(void)loop;
-	env = getenv("FYAI_EVENT_NO_POOL");
-	if (env)
-		return *env && strcmp(env, "0");
-	return FYAI_EVENT_POOL_OFF_DEFAULT;
+	return loop->pool_off;
 }
 
 bool fyai_event_pool_enabled(const struct fyai_loop *loop)
@@ -525,6 +519,12 @@ void fyai_loop_init(struct fyai_loop *loop, struct fyai_diag *diag)
 	loop->dump_fd = -1;
 	loop->interrupt_wake_fd = -1;
 	loop->dump_out_fd = -1;
+	loop->pool_off = FYAI_EVENT_POOL_OFF_DEFAULT;
+}
+
+void fyai_loop_set_pool(struct fyai_loop *loop, bool on)
+{
+	loop->pool_off = !on;
 }
 
 void fyai_loop_release(struct fyai_loop *loop)

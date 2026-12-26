@@ -39,7 +39,8 @@ struct fyai_loop {
 
 	/* The one application loop, made on first use. */
 	struct fyai_event_loop *el;
-	/* Recycled loops and sources; FYAI_EVENT_NO_POOL turns them off. */
+	/* Recycled loops and sources, and the option that turns them off. */
+	bool pool_off;
 	struct fyai_event_loop *event_loop_pool;
 	struct fyai_event_source *event_source_pool;
 	/* The signals of the invocation and the mask that they stand on. */

@@ -13,6 +13,7 @@
 #include "config.h"
 #endif
 
+#include <stdlib.h>
 #include <string.h>
 
 #include "fyai_app.h"
@@ -261,6 +262,8 @@ void fyai_screen_init(struct fyai_screen *screen, struct fyai_loop *loop,
 
 int fyai_app_init(struct fyai_app *app)
 {
+	const char *env;
+
 	memset(app, 0, sizeof(*app));
 	app->diag = fyai_diag_create();
 	if (!app->diag)
@@ -272,6 +275,9 @@ int fyai_app_init(struct fyai_app *app)
 		app->diag = NULL;
 		return -1;
 	}
+	env = getenv("FYAI_EVENT_NO_POOL");
+	if (env)
+		fyai_loop_set_pool(app->loop, !*env || !strcmp(env, "0"));
 	app->pump = fyai_curl_pump_create(app->loop, app->diag);
 	if (!app->pump) {
 		fyai_loop_destroy(app->loop);
