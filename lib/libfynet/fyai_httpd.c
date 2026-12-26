@@ -240,7 +240,7 @@ struct fyai_httpd_conn {
 	/* Facts about the request in hand, not phases of the connection. */
 	bool keep;		/* the request in hand leaves the connection open */
 	bool continue_sent;	/* 100 Continue went for the request in hand */
-	struct fyai_buf in;	/* the request: its head, then its body */
+	struct fyai_buf_queue in;	/* the request: its head, then its body */
 	struct fyai_buf_queue out;		/* bytes to the client */
 	struct fyai_ws ws;
 	char peer[64];
@@ -317,7 +317,7 @@ void fyai_httpd_kill(struct fyai_httpd_conn *c)
 static void httpd_free(struct fyai_httpd_conn *c)
 {
 	fyai_netio_close(&c->io);
-	fyai_buf_free(&c->in);
+	fyai_buf_queue_free(&c->in);
 	fyai_buf_queue_free(&c->out);
 	fyai_ws_release(&c->ws);
 	free(c);
@@ -443,7 +443,7 @@ void fyai_httpd_conn_done(struct fyai_httpd_conn *c, bool close)
 	fyai_diag_check(diag, !rc, err_kill, "cannot start the request timer");
 	httpd_interest(c);
 	/* The next request can have come with the last one. */
-	if (fyai_buf_pending(&c->in))
+	if (fyai_buf_queue_len(&c->in))
 		httpd_request(c);
 	return;
 err_kill:
@@ -535,7 +535,7 @@ int fyai_httpd_ws_accept(struct fyai_httpd_conn *c, const struct fyai_http_reque
 	fyai_httpd_conn_hold(c);
 	fyai_ws_init(&c->ws, true, c->h->opts.max_message);
 	c->state = HTTPD_CONN_UPGRADED;
-	fyai_buf_free(&c->in);
+	fyai_buf_queue_free(&c->in);
 	httpd_interest(c);
 	return 0;
 }
@@ -682,8 +682,9 @@ static void httpd_request(struct fyai_httpd_conn *c)
 	int status, rc = 1;
 
 	memset(&req, 0, sizeof(req));
-	base = c->in.data + c->in.off;
-	pending = fyai_buf_pending(&c->in);
+	pending = fyai_buf_queue_len(&c->in);
+	/* The head and the body are read in one piece. */
+	base = fyai_buf_queue_pullup(&c->in, pending);
 	mark = memmem(base, pending, "\r\n\r\n", 4);
 	if (!mark) {
 		if (pending >= FYAI_HTTP_HEAD_MAX) {
@@ -755,7 +756,7 @@ static void httpd_request(struct fyai_httpd_conn *c)
 	c->state = HTTPD_CONN_DISPATCHED;
 	c->keep = h->opts.keepalive && !req.http10 && !http_wants_close(&req);
 	/* The handler can finish the request, and read the next, in this call. */
-	fyai_buf_consume(&c->in, end + used);
+	fyai_buf_queue_consume(&c->in, end + used);
 	h->ops.request(h->ops.data, c, &req);
 out:
 	fyai_http_request_release(&req);
@@ -792,13 +793,13 @@ static void httpd_read(struct fyai_httpd_conn *c)
 			goto err_kill;
 		got = (size_t)n;
 		if (c->state != HTTPD_CONN_UPGRADED) {
-			rc = fyai_buf_append_data(&c->in, chunk, got);
+			rc = fyai_buf_queue_append(&c->in, chunk, got);
 			fyai_diag_check(diag, !rc, err_kill,
 					 "cannot hold %zu bytes of a request", got);
 			if (c->state == HTTPD_CONN_DISPATCHED) {
 				/* A client may send its next request before the answer. */
 				if (!c->h->opts.keepalive ||
-				    fyai_buf_pending(&c->in) > FYAI_HTTP_HEAD_MAX +
+				    fyai_buf_queue_len(&c->in) > FYAI_HTTP_HEAD_MAX +
 				    2 * c->h->opts.max_body + 4096)
 					fyai_httpd_respond(c, c->h->opts.keepalive ? 413 : 400,
 							   "bytes after the head", NULL, NULL, 0);
