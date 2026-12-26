@@ -1295,6 +1295,12 @@ helpers moved to `libfyev` (`fyai_pidfd*.c`). A frame of another wire version is
 refused, and a transport refuses a control channel of another version. Start-up,
 configuration and the verb stay in fyai.
 
+The client in fyai (section 9.6) is divided into files by part, with no change
+of behaviour: the code moved as it was, and `fyai_mcp_priv.h` declares what the
+parts share. This is not yet the division that a library needs. The parts
+still use the structure of a server as one, and the context and configuration
+of fyai. The host operations of section 5.6 are not made.
+
 **Deferred: a library for the Markdown UI** (`libfymdui`). It is wanted, and
 it is set aside until the other libraries are done. It is not in section 3.
 

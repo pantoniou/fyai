@@ -290,6 +290,12 @@ This document gives the owner of each source file and of each shared component. 
   keys, extension identifiers and error codes.
 - `lib/libfymcp/fyai_mcp_server.c`: the server side of MCP; every MCP server of
   fyai is written on it.
+- `src/mcp/fyai_mcp.c`: the MCP client: its servers, their lifetime and what
+  they report. Its parts share `fyai_mcp_priv.h`: `fyai_mcp_conn.c`
+  (transports, revisions, startup), `_catalog.c` (tools and resources),
+  `_authz.c` (OAuth), `_events.c` (event sources, subscriptions, channels),
+  `_host.c` (roots and elicitation), `_call.c` (calls and tasks) and
+  `_source.c` (sources that the model starts or that attach).
 - `src/mcp/fyai_mcp_elicit.c`: elicitation forms as questions, and the answers
   as their content.
 - `lib/libfyauth/fyai_mcp_oauth_urls.c`: the well-known URLs of OAuth discovery.
