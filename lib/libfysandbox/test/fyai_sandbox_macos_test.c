@@ -10,8 +10,11 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include "fyai_sandbox.h"
+#include "fyai_test_registry.h"
 
-int main(void)
+FYAI_TEST_ENTRY(sandbox, seatbelt, sandbox_seatbelt_test)
+
+int sandbox_seatbelt_test(void)
 {
 	char root[] = "/private/tmp/fyai-seatbelt-XXXXXX";
 	char outside[] = "/private/tmp/fyai-outside-XXXXXX";
