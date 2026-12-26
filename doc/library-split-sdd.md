@@ -1162,6 +1162,8 @@ Open:
 
 ## 12. Progress
 
+The notes on the test suites are in `library-split-tests.md`.
+
 The first pass moves each component into `lib/libfyX/` and hides the structures
 of its objects. It does not make a library: there is no CMake project, public
 include directory or export list, and `fyai` and `fyai_test` compile the
