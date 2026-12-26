@@ -110,7 +110,7 @@ struct req {
 
 	/* A request of a program profile, of the program backend. */
 	void *program;
-	struct fyai_buf program_out;	/* reply bytes not yet sent */
+	struct fyai_buf_queue program_out;	/* reply bytes not yet sent */
 	bool program_ended;
 	enum fyai_transport_program_end program_end;
 	long program_status;
@@ -336,7 +336,7 @@ static void req_free(struct req *rq)
 	if (rq->program)
 		rq->chan->srv->cfg.program->destroy(rq->chan->srv->cfg.program_userdata,
 						    rq->program);
-	fyai_buf_free(&rq->program_out);
+	fyai_buf_queue_free(&rq->program_out);
 	free(rq->program_error);
 	if (rq->xfer)
 		fyai_curl_transfer_destroy(rq->xfer);
@@ -907,6 +907,7 @@ static void req_program_pump(struct req *rq)
 		.tag = rq->profile->tag, .model = rq->profile->model,
 	};
 	struct fy_generic_builder *gb;
+	const void *data;
 	const char *json;
 	size_t n;
 	int rc;
@@ -943,16 +944,15 @@ static void req_program_pump(struct req *rq)
 		rq->seq++;
 		rq->started = true;
 	}
-	while (fyai_buf_pending(&rq->program_out)) {
-		n = fyai_buf_pending(&rq->program_out);
+	while (fyai_buf_queue_len(&rq->program_out)) {
+		data = fyai_buf_queue_peek(&rq->program_out, &n);
 		if (n > FYAI_TRANSPORT_MAX_PAYLOAD)
 			n = FYAI_TRANSPORT_MAX_PAYLOAD;
 		if (n > rq->credit)
 			n = rq->credit;
 		if (!n)
 			return;		/* CREDIT resumes it */
-		rc = req_send(rq, FYAI_TK_RESP_BODY, rq->seq,
-			      rq->program_out.data + rq->program_out.off, n);
+		rc = req_send(rq, FYAI_TK_RESP_BODY, rq->seq, data, n);
 		if (rc == -EAGAIN) {
 			chan_want_write(rq->chan, true);
 			return;
@@ -963,7 +963,7 @@ static void req_program_pump(struct req *rq)
 		}
 		rq->seq++;
 		rq->credit -= n;
-		fyai_buf_consume(&rq->program_out, n);
+		fyai_buf_queue_consume(&rq->program_out, n);
 	}
 	if (!rq->program_ended)
 		return;
@@ -985,8 +985,8 @@ static size_t req_program_body(const void *data, size_t len, void *ud)
 	struct req *rq = ud;
 
 	if (rq->cancelled || rq->finished ||
-	    fyai_buf_pending(&rq->program_out) + len > REQ_PROGRAM_BUFFER_MAX ||
-	    fyai_buf_append_data(&rq->program_out, data, len))
+	    fyai_buf_queue_len(&rq->program_out) + len > REQ_PROGRAM_BUFFER_MAX ||
+	    fyai_buf_queue_append(&rq->program_out, data, len))
 		return 0;
 	req_program_pump(rq);
 	return len;
