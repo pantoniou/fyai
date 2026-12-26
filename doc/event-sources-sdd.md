@@ -87,7 +87,7 @@ a third-party server needs no fyai field.
 Reasons:
 
 - The MCP client already spawns, sandboxes, restarts and tears down stdio
-  servers, speaks HTTP, and does OAuth (`src/mcp/fyai_mcp.c`).
+  servers, speaks HTTP, and does OAuth (`lib/libfymcp/fyai_mcp.c`).
 - A source needs actions (post a reply, add a reaction). Those are MCP tools.
   One process, one config entry, one handshake.
 - The extension is standard. A source written for fyai works in other

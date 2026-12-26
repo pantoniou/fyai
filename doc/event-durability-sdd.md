@@ -569,7 +569,7 @@ source that restarted inside one session did).
 | the staged cursors | `src/store/fyai_branch_state.h` (`cursor_adv`) |
 | lane of a source that sends again, cursor with the fence, notes | `src/events/fyai_evcore.c`, `src/loop/fyai_waitq.[ch]` |
 | stage, apply, read, `fyai_inbox_note_cursor()` | `src/events/fyai_inbox.[ch]` |
-| attach and `initialize` read the cursor, the file code removed | `src/mcp/fyai_mcp.c` |
+| attach and `initialize` read the cursor, the file code removed | `lib/libfymcp/fyai_mcp.c` |
 | `inbox list --cursors` | `src/store/fyai_storage.c`, `src/cmd/fyai_cmd_inbox.c`, `data/commands.yaml` |
 
 **Differences from the first plan.**

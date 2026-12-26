@@ -50,7 +50,7 @@ This document gives the owner of each source file and of each shared component. 
 - `src/transport/fyai_transport_state.h`: `struct fyai_transport_state`, the client of the
   credential transport and its control channel. `ctx->transport` points at the
   one in the app.
-- `src/mcp/fyai_mcp_state.h`: `struct fyai_mcp`, the connections to the MCP servers
+- `lib/libfymcp/fyai_mcp_state.h`: `struct fyai_mcp`, the connections to the MCP servers
   and their tool catalogue. `ctx->mcp` points at the one in the app.
 - `src/loop/fyai_waitq.h`, `src/tools/fyai_askq.h`: `struct fyai_waitq` (named waits, the
   waiters that hold a call, the event queue) and `struct fyai_askq` (the
@@ -253,7 +253,7 @@ This document gives the owner of each source file and of each shared component. 
   headers for each send and holds back a 401 that a renewal can answer.
 - `lib/libfyauth/fyai_jose.c`, `lib/libfyauth/fyai_dpop.c`: the keys and signed tokens of
   an OAuth client, and DPoP proofs.
-- `src/mcp/fyai_mcp_grant.c`: the form bodies of the grants that use no browser.
+- `lib/libfymcp/fyai_mcp_grant.c`: the form bodies of the grants that use no browser.
 - `src/auth/fyai_mcp_oauth.c`: the refresh request of an MCP OAuth server.
 - `lib/libfyrpc/fyai_jsonrpc.c`: JSON-RPC over standard I/O and HTTP, and the image
   mode of two fyai ends (`doc/remote-sessions-sdd.md`, section 5.2.1).
@@ -290,7 +290,8 @@ This document gives the owner of each source file and of each shared component. 
   keys, extension identifiers and error codes.
 - `lib/libfymcp/fyai_mcp_server.c`: the server side of MCP; every MCP server of
   fyai is written on it.
-- `src/mcp/fyai_mcp.c`: the MCP client: its servers, their lifetime and what
+- `lib/libfymcp/fyai_mcp.h`: the interface of the MCP client.
+- `lib/libfymcp/fyai_mcp.c`: the MCP client: its servers, their lifetime and what
   they report. Its parts share `fyai_mcp_priv.h`: `fyai_mcp_conn.c`
   (transports, revisions, startup), `_catalog.c` (tools and resources),
   `_authz.c` (OAuth), `_events.c` (event sources, subscriptions, channels),
@@ -302,7 +303,7 @@ This document gives the owner of each source file and of each shared component. 
   with the decisions of the routes.
 - `src/mcp/fyai_mcp_tools.c`: the tools of fyai for its MCP servers and
   sources: `tool_search`, `mcp_resource` and `source_start`.
-- `src/mcp/fyai_mcp_elicit.c`: elicitation forms as questions, and the answers
+- `lib/libfymcp/fyai_mcp_elicit.c`: elicitation forms as questions, and the answers
   as their content.
 - `lib/libfyauth/fyai_mcp_oauth_urls.c`: the well-known URLs of OAuth discovery.
 - `lib/libfymcp/fyai_mcp_channel.c`: the kind, records and backlog of a Claude Code

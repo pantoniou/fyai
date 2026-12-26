@@ -1329,7 +1329,13 @@ The settings are `struct fyai_mcp_options`, which the client asks the host
 for each time it needs one: the builders, the HTTP pump and the values of the
 configuration. `struct fyai_mcp` has the loop, the transient builder, the
 diagnostics and the host. The conversation sink is a member of the context.
-The client can now move into `libfymcp`.
+The client is in `lib/libfymcp`, with `fyai_mcp.h` as its public header. It
+stands on `libfyauth`, `libfyschema`, `libfyrpc`, `libfynet`, `libfyev`,
+`libfydiag`, `libfyutil` and `libfybuf`, and the dependency test holds that.
+The types that it shares with fyai moved down: those of a set of questions to
+`fyai_ask_types.h`, those of a token refresh to
+`lib/libfyauth/fyai_mcp_oauth_spec.h`. The program of a line source and the
+environment are host operations.
 
 **Deferred: a library for the Markdown UI** (`libfymdui`). It is wanted, and
 it is set aside until the other libraries are done. It is not in section 3.
@@ -1377,15 +1383,11 @@ them, and the event core does not move. The hooks are done (section 12.1).
 
 In this order:
 
-1. **MCP client, the rest of the ties.** The configuration, the builders, the
-   context and the UI of fyai that the connection, the catalogue, the calls,
-   the sources and authorization still use. Then `libfymcp` can take the
-   client (section 9.6).
-2. **Left in the moved components** (section 12.2).
-3. **Frames:** for each library its project, its own tests, a reference, an
+1. **Left in the moved components** (section 12.2).
+2. **Frames:** for each library its project, its own tests, a reference, an
    example and the names (section 9.3, common steps;
    `library-split-tests.md`).
-4. **Track W and phase 5:** the wrapper, one source of the pins, and publish
+3. **Track W and phase 5:** the wrapper, one source of the pins, and publish
    (sections 9.1 and 9.7).
 
 Deferred: `libfymdui` (section 12.1). Also open: the written reference of the

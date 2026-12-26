@@ -824,7 +824,7 @@ When each outcome is sent:
   per connection ("NAME sends without credit").
 - `events/poll` takes no credits; `maxEvents` already bounds it.
 
-Implementation: `mcp_delivery_outcome()` in `src/mcp/fyai_mcp.c`
+Implementation: `mcp_delivery_outcome()` in `lib/libfymcp/fyai_mcp.c`
 implements the `ack`, `reject`, `handled` and `expired` hooks of the core,
 and `struct mcp_events_sub` gains `unsigned int credits` and
 `bool delivery`.
@@ -889,7 +889,7 @@ mcp:
 
 ## 11. Authorization (2026-07-28)
 
-`src/mcp/fyai_mcp.c` (`mcp_oauth_*`) and `src/auth/fyai_mcp_oauth.c`.
+`lib/libfymcp/fyai_mcp.c` (`mcp_oauth_*`) and `src/auth/fyai_mcp_oauth.c`.
 
 ### 11.1 Discovery order
 

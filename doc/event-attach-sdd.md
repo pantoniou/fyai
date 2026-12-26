@@ -48,7 +48,7 @@ event source of the root session. What differs from the design below:
   the transport `tunnel` (`jsonrpc_conn_tunnel`, as the `sdk` servers of
   `--mcp-config`) with events on: `fyai_mcp_attach`,
   `fyai_mcp_attach_begin`, `fyai_mcp_attach_receive`, `fyai_mcp_detach` in
-  `src/mcp/fyai_mcp.c`. The startup (`initialize`, tools, `events/list`),
+  `lib/libfymcp/fyai_mcp.c`. The startup (`initialize`, tools, `events/list`),
   `list_changed`, `ping`, the live view, `/mcp` and the tools that a source's
   kinds bind are the ones of a source that fyai starts. The owner answers the
   attach first and then begins the startup, so the generator hears
