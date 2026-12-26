@@ -51,6 +51,7 @@ FYAI_TEST_ENTRY(httpd, lists_the_headers, httpd_headers)
 FYAI_TEST_ENTRY(wsc, echoes_a_message, wsc_echo)
 FYAI_TEST_ENTRY(wsc, reports_a_refusal_and_a_refused_connect, wsc_failures)
 FYAI_TEST_ENTRY(wsc, checks_the_pin_over_tls, wsc_tls)
+FYAI_TEST_ENTRY(wsc, writes_to_a_tls_server_that_does_not_read, wsc_tls_stall)
 FYAI_TEST_ENTRY(httpd, reads_a_body_and_keeps_the_connection, httpd_body)
 FYAI_TEST_ENTRY(httpd, limits_a_body, httpd_body_limits)
 FYAI_TEST_ENTRY(httpd, answers_expect_continue, httpd_expect_continue)
@@ -186,6 +187,8 @@ struct server {
 	struct fyai_httpd *h;
 	char bound[64];
 	int closed;
+	bool sink;		/* count the messages and do not answer */
+	size_t got;		/* the bytes of the counted messages */
 	char log[256];
 };
 
@@ -223,9 +226,13 @@ static void srv_request(void *data, struct fyai_httpd_conn *c,
 static void srv_message(void *data, struct fyai_httpd_conn *c,
 			const struct fyai_ws_message *msg)
 {
+	struct server *s = data;
 	char *text;
 
-	(void)data;
+	if (s->sink) {
+		s->got += msg->size;
+		return;
+	}
 	text = malloc(msg->size + 6);
 	FYAI_TCHECK(text);
 	memcpy(text, "echo:", 5);
@@ -744,6 +751,88 @@ static void test_wsc_tls(struct fynet_test *ft)
 
 /* ---- the WebSocket -------------------------------------------------------- */
 
+/* More than the socket buffers of both ends hold. */
+#define STALL_CHUNK	32768u
+#define STALL_CHUNKS	1024u
+
+static void stall_open_cb(void *data, struct fyai_wsc *c)
+{
+	struct wsc_run *run = data;
+
+	(void)c;
+	run->opened = true;
+}
+
+static void test_wsc_tls_stall(struct fynet_test *ft)
+{
+	struct server s;
+	struct wsc_run run = { 0 };
+	struct fyai_wsc_opts opts = { .ws = { .path = "/ws", .max_message = 1u << 16,
+		.bearer = "tok" }, .max_output = 64u << 20 };
+	struct fyai_wsc_ops ops = { .open = stall_open_cb, .closed = wsc_closed_cb,
+		.data = &run };
+	struct fyai_event_loop *el;
+	struct fyai_wsc *c;
+	char dir[] = "/tmp/fyai-wsc-XXXXXX", path[PATH_MAX], fp[FYAI_TLS_FP_SIZE];
+	const char *port;
+	static const char chunk[STALL_CHUNK];
+	SSL_CTX *tls;
+	unsigned int i;
+
+	FYAI_TCHECK(mkdtemp(dir));
+	fyai_test_path(path, sizeof(path), "%s/server.pem", dir);
+	FYAI_TCHECK(!fyai_tls_generate(ft->diag, path, NULL));
+	tls = fyai_tls_server_ctx(ft->diag, path, path, NULL, NULL, fp);
+	FYAI_TCHECK(tls);
+	srv_start_full(ft, &s, 0, false, false, tls);
+	s.sink = true;
+
+	/* The client has its own loop, so the server reads only when stepped. */
+	el = fyai_event_loop_create(ft->loop);
+	FYAI_TCHECK(el);
+	opts.loop = el;
+	opts.ws.pin = fp;
+	port = strrchr(s.bound, ':') + 1;
+	opts.ws.url.tls = true;
+	snprintf(opts.ws.url.host, sizeof(opts.ws.url.host), "127.0.0.1");
+	snprintf(opts.ws.url.port, sizeof(opts.ws.url.port), "%s", port);
+	snprintf(opts.ws.url.authority, sizeof(opts.ws.url.authority),
+		 "127.0.0.1:%s", port);
+	c = fyai_wsc_open(ft->diag, &opts, &ops);
+	FYAI_TCHECK(c);
+	for (i = 0; i < TEST_STEPS && !run.opened && !run.closed; i++) {
+		fyai_event_loop_step(s.el, 10);
+		fyai_event_loop_step(el, 10);
+	}
+	FYAI_TCHECK(run.opened);
+
+	/* The queue grows, and moves, while a write waits. */
+	for (i = 0; i < STALL_CHUNKS && !run.closed; i++)
+		FYAI_TCHECK(!fyai_wsc_send(c, FYAI_WS_BINARY, chunk, sizeof(chunk)));
+	for (i = 0; i < 100u * TEST_STEPS && !run.closed &&
+	     s.got < (size_t)STALL_CHUNKS * STALL_CHUNK; i++) {
+		fyai_event_loop_step(s.el, 1);
+		fyai_event_loop_step(el, 1);
+	}
+	FYAI_TCHECK(!run.closed);
+	FYAI_TCHECK(s.got == (size_t)STALL_CHUNKS * STALL_CHUNK);
+
+	fyai_wsc_close(c, 1000);
+	for (i = 0; i < TEST_STEPS && !run.closed; i++) {
+		fyai_event_loop_step(s.el, 10);
+		fyai_event_loop_step(el, 10);
+	}
+	FYAI_TCHECK(run.closed);
+	/* The client frees itself at a turn of its loop. */
+	fyai_event_loop_step(el, 0);
+
+	fyai_event_loop_destroy(el);
+	srv_stop(&s);
+	SSL_CTX_free(tls);
+	unlink(path);
+	rmdir(dir);
+}
+
 struct client_run {
 	struct fynet_test *ft;
 	char port[16];
@@ -867,6 +956,11 @@ int wsc_tls(void)
 int httpd_headers(void)
 {
 	return httpd_run(test_headers);
+}
+
+int wsc_tls_stall(void)
+{
+	return httpd_run(test_wsc_tls_stall);
 }
 
 int httpd_body(void)
