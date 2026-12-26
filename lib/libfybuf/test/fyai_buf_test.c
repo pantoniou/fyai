@@ -17,6 +17,7 @@ FYAI_TEST_ENTRY(buf, extend_counts_the_bytes, buf_extend)
 FYAI_TEST_ENTRY(buf, a_queue_is_consumed_from_the_front, buf_queue)
 FYAI_TEST_ENTRY(buf, a_queue_that_is_never_empty_stays_small, buf_queue_bounded)
 FYAI_TEST_ENTRY(buf, trim_stops_at_the_front, buf_trim)
+FYAI_TEST_ENTRY(buf, clear_keeps_the_memory, buf_clear)
 
 int buf_append(void)
 {
@@ -100,6 +101,26 @@ int buf_trim(void)
 	fyai_buf_consume(&b, 1);
 	fyai_buf_trim(&b);
 	FYAI_TCHECK(fyai_buf_pending(&b) == 1);
+	fyai_buf_free(&b);
+	return 0;
+}
+
+int buf_clear(void)
+{
+	struct fyai_buf b = { 0 };
+	const char *data;
+	size_t cap;
+
+	/* An empty buffer can be cleared. */
+	fyai_buf_clear(&b);
+	FYAI_TCHECK(!b.data);
+
+	FYAI_TCHECK(!fyai_buf_append(&b, "abc"));
+	data = b.data;
+	cap = b.cap;
+	fyai_buf_clear(&b);
+	FYAI_TCHECK(!fyai_buf_pending(&b) && !*b.data);
+	FYAI_TCHECK(b.data == data && b.cap == cap);
 	fyai_buf_free(&b);
 	return 0;
 }
