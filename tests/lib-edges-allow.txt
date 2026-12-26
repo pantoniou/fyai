@@ -1,7 +1,5 @@
 # The edges that break tests/lib-groups.txt today. This list only
 # gets shorter (tests/lib-edges.py).
-include src/mcp/fyai_mcp_channel.c utils.h
-include src/mcp/fyai_mcp_server.c fyai_mcp_proto.h
 include src/sandbox/fyai_fsview.c fyai.h
 include src/sandbox/fyai_fsview_linux.c fyai.h
 include src/sandbox/fyai_fsview_macos.c fyai.h
