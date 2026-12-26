@@ -7,6 +7,9 @@
 
 #include <libfyaml/libfyaml-generic.h>
 
+#include "fyai_mem.h"
+#include "fyai_secret_store.h"
+
 struct fyai_ctx;
 
 enum fyai_secret_command {
@@ -21,17 +24,9 @@ struct fyai_secret_args {
 	bool stdin_value;
 };
 
-enum fyai_secret_result {
-	FYAI_SECRET_OK = 0,
-	FYAI_SECRET_NOT_FOUND = 1,
-	FYAI_SECRET_UNSUPPORTED = 2,
-};
-
 int fyai_secret_kernel_get(const char *name, char **value, size_t *len);
 int fyai_secret_kernel_set(const char *name, const void *value, size_t len);
 int fyai_secret_kernel_delete(const char *name);
-void fyai_secret_clear(void *value, size_t len);
-void fyai_secret_clear_and_free(char **value, size_t *len);
 /*
  * The secret backend with no @name, or whether @name is present, absent, or
  * unavailable, built in @gb. Never the value.

@@ -15,7 +15,6 @@
 #include <string.h>
 #include <libsecret/secret.h>
 
-#include "fyai_secret.h"
 #include "fyai_secret_store.h"
 
 /* The schema is named by the service and holds the account as its one attribute. */

@@ -3421,7 +3421,7 @@ static fy_generic mcp_url_result(struct fy_generic_builder *gb, const char *url,
 	if (replies[0].selected & 2u)
 		return fy_mapping(gb, "action", "decline");
 	if (open)
-		fyai_oauth_open_browser(url);
+		fyai_oauth_open_browser(fyai_host_open_url_program(), url);
 	return fy_mapping(gb, "action", "accept");
 }
 
@@ -4367,7 +4367,7 @@ static int mcp_oauth_receiver_start(struct mcp_oauth_discovery *od)
 	el = fyai_loop_get(mcp_owner(od->mcp)->loop);
 	if (!el)
 		return -1;
-	rc = fyai_oauth_flow_start(fyai_mcp_state_ctx(mcp_owner(od->mcp)), el, &params,
+	rc = fyai_oauth_flow_start(fyai_ctx_diag(fyai_mcp_state_ctx(mcp_owner(od->mcp))), el, &params,
 				   mcp_oauth_authorize_done, od, &od->flow);
 	if (rc)
 		return -1;
@@ -4454,7 +4454,7 @@ static int mcp_oauth_authorize_start(struct mcp_oauth_discovery *od)
 	fyai_print_login_url(fyai_mcp_state_ctx(mcp_owner(od->mcp)),
 			     lead ? lead : "Authorize the MCP server:",
 			     "open the authorization page", od->url);
-	fyai_oauth_open_browser(od->url);
+	fyai_oauth_open_browser(fyai_host_open_url_program(), od->url);
 	free(od->url);
 	od->url = NULL;
 	od->state = MCP_OD_AUTHORIZE;

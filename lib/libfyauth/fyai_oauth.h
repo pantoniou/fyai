@@ -11,14 +11,12 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-#include <curl/curl.h>
-
 #include "fyai_event.h"
 
 /* The parts of an authorization-code + PKCE login that do not depend on who
  * the provider is. */
 
-struct fyai_ctx;
+struct fyai_diag;
 
 /* PKCE (RFC 7636) parameters plus the CSRF state, all base64url without
  * padding. */
@@ -57,8 +55,11 @@ struct fyai_oauth_params {
 	fyai_event_ms_t timeout_ms;	/* <= 0 for no timeout */
 };
 
-/* Arm the loopback receiver on @el and return immediately. */
-int fyai_oauth_flow_start(struct fyai_ctx *ctx, struct fyai_event_loop *el,
+/*
+ * Arm the loopback receiver on @el and return immediately. @diag takes the
+ * errors and can be NULL.
+ */
+int fyai_oauth_flow_start(struct fyai_diag *diag, struct fyai_event_loop *el,
 			  const struct fyai_oauth_params *params,
 			  fyai_oauth_done_cb cb, void *user,
 			  struct fyai_oauth_flow **flowp);
@@ -83,10 +84,13 @@ void fyai_oauth_flow_finish(struct fyai_oauth_flow *f, bool ok);
 
 void fyai_oauth_flow_destroy(struct fyai_oauth_flow *f);
 
-/* Hand @url to the desktop browser; best effort, failure is not fatal. */
-void fyai_oauth_open_browser(const char *url);
+/*
+ * Hand @url to @program, which opens it in the browser of the user. Best
+ * effort: a failure is not fatal.
+ */
+void fyai_oauth_open_browser(const char *program, const char *url);
 
 /* Percent-decoded value of @key in the query string of an HTTP request line. */
-char *fyai_oauth_query_value(CURL *curl, const char *request, const char *key);
+char *fyai_oauth_query_value(const char *request, const char *key);
 
 #endif

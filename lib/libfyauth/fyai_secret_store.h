@@ -4,6 +4,12 @@
 
 #include <stddef.h>
 
+enum fyai_secret_result {
+	FYAI_SECRET_OK = 0,
+	FYAI_SECRET_NOT_FOUND = 1,
+	FYAI_SECRET_UNSUPPORTED = 2,
+};
+
 /*
  * A store of small secrets that the system keeps for this user: a value for
  * each (service, account) pair. A store lives in one file and exports one

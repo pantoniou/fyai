@@ -23,6 +23,7 @@
 #include <unistd.h>
 #include <openssl/rand.h>
 
+#include "fyai_host.h"
 #include "fyai_sink.h"
 #include "fyai.h"
 #include "fyai_event.h"
@@ -801,7 +802,7 @@ static int auth_validate_tokens(struct fyai_cred *cred,
 	fy_generic claims;
 
 	gb = auth_builder(cred);
-	claims = fyai_auth_verify_id_token(scratch, c->id_token, jwks,
+	claims = fyai_auth_verify_id_token(scratch, c->id_token, jwks, FYAI_AUTH_ISSUER,
 					 c->client_id, nonce, c->subject, time(NULL));
 	if (fy_is_invalid(claims)) {
 		fyai_diag_type(cred->diag, FYAIET_ERROR, "OpenAI ID token validation failed");
@@ -1074,7 +1075,7 @@ struct fyai_auth_login_request *fyai_auth_login_submit(struct fyai_cred *cred,
 	params.nports = ARRAY_SIZE(ports);
 	params.state = request->pkce.state;
 	params.timeout_ms = AUTH_CALLBACK_TIMEOUT_MS;
-	rc = fyai_oauth_flow_start(fyai_cred_ctx(cred), fyai_loop_get(cred->loop), &params,
+	rc = fyai_oauth_flow_start(fyai_ctx_diag(fyai_cred_ctx(cred)), fyai_loop_get(cred->loop), &params,
 			fyai_auth_login_browser_ready, request, &request->flow);
 	if (rc)
 		goto failed;
@@ -1105,7 +1106,7 @@ struct fyai_auth_login_request *fyai_auth_login_submit(struct fyai_cred *cred,
 	else
 		fyai_print_login_url(fyai_cred_ctx(cred), "Open this link to sign in:", "Continue with ChatGPT", url);
 	if (!no_browser)
-		fyai_oauth_open_browser(url);
+		fyai_oauth_open_browser(fyai_host_open_url_program(), url);
 	return request;
 failed:
 	fyai_auth_login_destroy(request);

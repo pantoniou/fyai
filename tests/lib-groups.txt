@@ -15,8 +15,8 @@ group schema	util buf
 group net	ev diag util buf
 group rpc	net ev diag util buf
 group sandbox	ev diag util buf
-# Components that are still under src/.
 group auth	net ev diag util buf
+# Components that are still under src/.
 group mcpserver	rpc net ev diag util buf
 group view	sandbox ev diag util buf
 group broker	net ev diag util buf
@@ -30,9 +30,8 @@ files schema	lib/libfyschema/*
 files net	lib/libfynet/*
 files rpc	lib/libfyrpc/*
 files sandbox	lib/libfysandbox/*
+files auth	lib/libfyauth/*
 
-files auth	src/auth/fyai_jose.* src/auth/fyai_dpop.* src/auth/fyai_oauth.*
-files auth	src/auth/fyai_secret* src/mcp/fyai_mcp_oauth_urls.*
 files mcpserver	src/mcp/fyai_mcp_server.* src/mcp/fyai_mcp_channel.*
 files view	src/sandbox/fyai_fsview* src/sandbox/fyai_view*
 files view	src/store/fyai_cas* src/store/fyai_manifest.*

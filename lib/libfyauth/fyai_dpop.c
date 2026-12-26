@@ -17,10 +17,10 @@
 
 #include <openssl/sha.h>
 
-#include "fyai_auth_util.h"
+#include "fyai_base64.h"
 #include "fyai_dpop.h"
 #include "fyai_jose.h"
-#include "utils.h"
+#include "fyai_json.h"
 
 char *fyai_dpop_proof(EVP_PKEY *key, const char *method, const char *url,
 		      const char *token, const char *nonce)

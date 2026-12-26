@@ -66,6 +66,7 @@ project(fyai
 # The sources live in one directory for each component. Every directory is
 # on the include path, so a header keeps the name that it always had.
 set(FYAI_SRC_DIRS
+    ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfyauth
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfybuf
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfydiag
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfyev
@@ -655,10 +656,10 @@ set(FYAI_SOURCES
     src/mcp/fyai_mcp_elicit.c
     src/mcp/fyai_mcp_skills.c
     src/auth/fyai_mcp_oauth.c
-    src/auth/fyai_jose.c
-    src/auth/fyai_dpop.c
+    lib/libfyauth/fyai_jose.c
+    lib/libfyauth/fyai_dpop.c
     src/mcp/fyai_mcp_grant.c
-    src/mcp/fyai_mcp_oauth_urls.c
+    lib/libfyauth/fyai_mcp_oauth_urls.c
     src/mcp/fyai_mcp_import.c
     lib/libfyrpc/fyai_jsonrpc.c
     src/tools/fyai_patch.c
@@ -725,6 +726,7 @@ set(FYAI_SOURCES
     lib/libfyutil/fyai_utf8.c
     lib/libfyutil/fyai_json.c
     lib/libfyutil/fyai_base64.c
+    lib/libfyutil/fyai_mem.c
     lib/libfyutil/fyai_random.c
     src/core/utils.c
     src/core/fyai_app.c
@@ -761,14 +763,15 @@ set(FYAI_SOURCES
     src/auth/fyai_sub_claude.c
     src/auth/fyai_sub_go.c
     src/auth/fyai_cred.c
-    src/auth/fyai_oauth.c
+    lib/libfyauth/fyai_oauth.c
+    lib/libfyauth/fyai_idtoken.c
     src/auth/fyai_auth_util.c
     src/auth/fyai_secret.c
-    src/auth/fyai_secret_store.c
-    src/auth/fyai_secret_keyctl.c
-    src/auth/fyai_secret_keychain.c
-    src/auth/fyai_secret_libsecret.c
-    src/auth/fyai_secret_none.c
+    lib/libfyauth/fyai_secret_store.c
+    lib/libfyauth/fyai_secret_keyctl.c
+    lib/libfyauth/fyai_secret_keychain.c
+    lib/libfyauth/fyai_secret_libsecret.c
+    lib/libfyauth/fyai_secret_none.c
     src/core/fyai_redact.c
     src/cmd/fyai_cmd.c
     src/cmd/fyai_cmd_auth.c

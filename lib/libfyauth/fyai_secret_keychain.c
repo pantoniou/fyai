@@ -14,7 +14,6 @@
 #include <CoreFoundation/CoreFoundation.h>
 #include <Security/Security.h>
 
-#include "fyai_secret.h"
 #include "fyai_secret_store.h"
 
 static CFDictionaryRef secret_query(const char *service, const char *name)

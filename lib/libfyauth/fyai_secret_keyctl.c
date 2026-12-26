@@ -11,7 +11,6 @@
 #include <errno.h>
 #include <stdlib.h>
 
-#include "fyai_secret.h"
 #include "fyai_secret_store.h"
 
 #if defined(__linux__) && __has_include(<linux/keyctl.h>)

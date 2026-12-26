@@ -24,16 +24,15 @@
 #include <openssl/rand.h>
 #include <openssl/sha.h>
 
-#include <libfyaml/libfyaml-util.h>
+#include <curl/curl.h>
 
-#include "fyai_host.h"
-#include "fyai.h"
-#include "fyai_auth_util.h"
+#include "libfydiag.h"
+#include "fyai_base64.h"
 #include "fyai_event.h"
 #include "fyai_httpd.h"
 #include "fyai_oauth.h"
 
-char *fyai_oauth_query_value(CURL *curl, const char *request, const char *key)
+char *fyai_oauth_query_value(const char *request, const char *key)
 {
 	const char *q, *end, *p;
 	size_t klen;
@@ -73,7 +72,7 @@ char *fyai_oauth_query_value(CURL *curl, const char *request, const char *key)
 		end = amp;
 
 	/* decode */
-	decoded = curl_easy_unescape(curl, v, (size_t)(end - v), &n);
+	decoded = curl_easy_unescape(NULL, v, (size_t)(end - v), &n);
 	if (!decoded)
 		return NULL;
 
@@ -125,11 +124,10 @@ void fyai_oauth_pkce_cleanup(struct fyai_oauth_pkce *p)
 	memset(p, 0, sizeof(*p));
 }
 
-void fyai_oauth_open_browser(const char *url)
+void fyai_oauth_open_browser(const char *program, const char *url)
 {
 	extern char **environ;
 	pid_t pid;
-	const char *program = fyai_host_open_url_program();
 	char *const argv[] = { (char *)program, (char *)url, NULL };
 
 	/* Deliberately not reaped: the helper detaches immediately and the
@@ -145,7 +143,6 @@ void fyai_oauth_open_browser(const char *url)
 #define OAUTH_CB_HEAD_MS	10000
 
 struct fyai_oauth_flow {
-	struct fyai_ctx *ctx;
 	struct fyai_event_loop *el;		/* borrowed */
 	struct fyai_httpd *httpd;
 	struct fyai_event_source *timer_src;
@@ -166,12 +163,6 @@ struct fyai_oauth_flow {
 	fyai_oauth_done_cb done_cb;
 	void *done_user;
 };
-
-/* The context that this object stands on. */
-static inline struct fyai_ctx *fyai_oauth_flow_ctx(const struct fyai_oauth_flow *o)
-{
-	return o->ctx;
-}
 
 static const char oauth_body_ok[] = "Login complete. You may close this window.\n";
 static const char oauth_body_bad[] = "Login failed.\n";
@@ -218,21 +209,21 @@ void fyai_oauth_flow_redirect(struct fyai_oauth_flow *f, const char *request)
 
 	if (f->settled)
 		return;
-	got_state = fyai_oauth_query_value(fyai_oauth_flow_ctx(f)->link->curl, request, "state");
+	got_state = fyai_oauth_query_value(request, "state");
 	if (!got_state || strcmp(got_state, f->expect_state)) {
 		free(got_state);
 		oauth_settle(f, FYAI_OAUTH_BAD_STATE);
 		return;
 	}
 	free(got_state);
-	f->error = fyai_oauth_query_value(fyai_oauth_flow_ctx(f)->link->curl, request, "error");
+	f->error = fyai_oauth_query_value(request, "error");
 	if (f->error) {
 		oauth_settle(f, FYAI_OAUTH_FAILED);
 		return;
 	}
-	f->code = fyai_oauth_query_value(fyai_oauth_flow_ctx(f)->link->curl, request, "code");
-	f->iss = fyai_oauth_query_value(fyai_oauth_flow_ctx(f)->link->curl, request, "iss");
-	f->client_id = fyai_oauth_query_value(fyai_oauth_flow_ctx(f)->link->curl, request, "client_id");
+	f->code = fyai_oauth_query_value(request, "code");
+	f->iss = fyai_oauth_query_value(request, "iss");
+	f->client_id = fyai_oauth_query_value(request, "client_id");
 	oauth_settle(f, f->code && *f->code ?
 		     FYAI_OAUTH_GOT_CODE : FYAI_OAUTH_FAILED);
 }
@@ -292,7 +283,7 @@ static enum fyai_event_action oauth_on_timeout(const struct fyai_event *ev)
 }
 
 /* Bind the first free port. */
-static int oauth_listen(struct fyai_ctx *ctx, const unsigned short *ports,
+static int oauth_listen(struct fyai_diag *diag, const unsigned short *ports,
 			size_t nports, unsigned short *portp)
 {
 	struct sockaddr_in sa;
@@ -344,11 +335,12 @@ static int oauth_listen(struct fyai_ctx *ctx, const unsigned short *ports,
 	if (fd >= 0)
 		close(fd);
 
-	fyai_error(ctx, "could not bind a loopback port for the OAuth redirect");
+	fyai_diag_type(diag, FYAIET_ERROR,
+		       "could not bind a loopback port for the OAuth redirect");
 	return -1;
 }
 
-int fyai_oauth_flow_start(struct fyai_ctx *ctx, struct fyai_event_loop *el,
+int fyai_oauth_flow_start(struct fyai_diag *diag, struct fyai_event_loop *el,
 			  const struct fyai_oauth_params *params,
 			  fyai_oauth_done_cb cb, void *user,
 			  struct fyai_oauth_flow **flowp)
@@ -367,13 +359,12 @@ int fyai_oauth_flow_start(struct fyai_ctx *ctx, struct fyai_event_loop *el,
 	};
 	int rc, fd;
 
-	if (!ctx || !el || !params || !flowp)
+	if (!el || !params || !flowp)
 		return -1;
 
 	f = calloc(1, sizeof(*f));
-	fyai_error_check(ctx, f, err_out, "out of memory arming the OAuth redirect");
+	fyai_diag_check(diag, f, err_out, "out of memory arming the OAuth redirect");
 
-	f->ctx = ctx;
 	f->el = el;
 	f->state = FYAI_OAUTH_LISTENING;
 	f->path = params->path;
@@ -382,11 +373,11 @@ int fyai_oauth_flow_start(struct fyai_ctx *ctx, struct fyai_event_loop *el,
 	f->done_user = user;
 	ops.data = f;
 	opts.loop = el;
-	f->httpd = fyai_httpd_new(fyai_ctx_diag(ctx), &opts, &ops);
+	f->httpd = fyai_httpd_new(diag, &opts, &ops);
 	if (!f->httpd)
 		goto err_out;
 
-	fd = oauth_listen(ctx, params->ports, params->nports, &f->port);
+	fd = oauth_listen(diag, params->ports, params->nports, &f->port);
 	if (fd < 0)
 		goto err_out;
 	rc = fyai_httpd_adopt(f->httpd, fd, NULL);

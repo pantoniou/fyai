@@ -5,7 +5,6 @@
  *
  * SPDX-License-Identifier: MIT
  */
-#include "fyai_secret.h"
 #include "fyai_secret_store.h"
 
 static int none_get(const char *service, const char *account, char **value, size_t *len)

@@ -19,7 +19,7 @@
 #include <openssl/pem.h>
 #include <openssl/rand.h>
 
-#include "fyai_auth_util.h"
+#include "fyai_base64.h"
 #include "fyai_jose.h"
 
 /* The bytes of one coordinate, and of one half of a signature, of P-256. */
