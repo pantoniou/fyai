@@ -9,6 +9,7 @@
 #include "fyai_diag.h"
 #include "fyai_arena.h"
 #include "fyai_link.h"
+#include "fyai_mcp_host_ops.h"
 #include "fyai_curl.h"
 #include "fyai_loop_priv.h"
 #include "fyai_transient.h"
@@ -131,6 +132,7 @@ static inline struct fyai_mcp *fyai_test_mcp_of(struct fyai_ctx *ctx)
 			return NULL;
 		fyai_mcp_state_init(ctx->mcp, ctx->loop, ctx->cred, ctx->transient, ctx->cfg,
 			    ctx->arena, ctx->link, fyai_cfg_diag(ctx->cfg));
+		fyai_mcp_set_host(ctx->mcp, &fyai_mcp_host_fyai, ctx);
 	}
 	return ctx->mcp;
 }
