@@ -193,14 +193,13 @@ void fyai_event_prepare(struct fyai_event *ev, struct fyai_event_source *src,
 
 
 /*
- * The loop whose handlers are installed. A signal handler has no argument,
- * so it finds its loop through this one pointer, which is the only mutable
- * state in the process that the handlers read. Everything else they use is in
- * the loop component.
+ * The loop that claimed the signals. A signal handler has no argument, so it
+ * finds its loop through this one pointer, which is the only mutable state in
+ * the process that the handlers read. Everything else they use is in the loop
+ * component.
  */
 struct fyai_loop *fyai_event_signal_owner(void);
-void fyai_event_signal_owner_set(struct fyai_loop *loop);
-/* Drop the owner when @loop has no handler installed any more. */
-void fyai_event_signal_owner_release(struct fyai_loop *loop);
+/* Give the signals up when @loop owns them. */
+void fyai_event_signal_owner_drop(struct fyai_loop *loop);
 
 #endif

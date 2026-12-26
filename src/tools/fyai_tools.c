@@ -2792,6 +2792,7 @@ void fyai_ctx_fork_disown(struct fyai_ctx *ctx)
 	fyai_loop_reset_interrupt(ctx->loop);
 	/* The child owns neither the loop nor the dump of its parent. */
 	fyai_loop_abandon(ctx->loop);
+	(void)fyai_loop_claim_signals(ctx->loop);
 	ctx->acp_rpc = NULL;			/* its connection to a client */
 }
 

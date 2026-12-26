@@ -191,6 +191,11 @@ static int fyai_signals_open(struct fyai_ctx *ctx)
 	int fd;
 	int rc;
 
+	/* The release of an earlier run gave the claim up. */
+	rc = fyai_loop_claim_signals(loop);
+	if (rc)
+		return -1;
+
 	rc = fyai_loop_open_signals(loop, signals, ARRAY_SIZE(signals),
 				    fyai_signal_cb, ctx);
 	if (rc)

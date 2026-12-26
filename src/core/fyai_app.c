@@ -278,6 +278,15 @@ int fyai_app_init(struct fyai_app *app)
 	env = getenv("FYAI_EVENT_NO_POOL");
 	if (env)
 		fyai_loop_set_pool(app->loop, !*env || !strcmp(env, "0"));
+	/* The loop of the application owns the signals of the process. */
+	if (fyai_loop_claim_signals(app->loop)) {
+		fyai_diag_drain(app->diag);
+		fyai_loop_destroy(app->loop);
+		app->loop = NULL;
+		fyai_diag_destroy(app->diag);
+		app->diag = NULL;
+		return -1;
+	}
 	app->pump = fyai_curl_pump_create(app->loop, app->diag);
 	if (!app->pump) {
 		fyai_loop_destroy(app->loop);
@@ -514,6 +523,8 @@ void fyai_ctx_loop_abandon(struct fyai_ctx *ctx)
 	if (ctx->link)
 		fyai_curl_pump_abandon(ctx->link->pump);
 	fyai_loop_abandon(ctx->loop);
+	/* The child keeps the signals in its own process. */
+	(void)fyai_loop_claim_signals(ctx->loop);
 }
 
 void fyai_link_init(struct fyai_link *link, struct fyai_loop *loop,

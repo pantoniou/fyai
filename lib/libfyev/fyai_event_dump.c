@@ -400,12 +400,13 @@ int fyai_event_dump_open(struct fyai_loop *loop, int signo, int fd)
 
 	if (!loop || signo <= 0 || signo >= NSIG || fd < 0)
 		return -1;
+	fyai_loop_error_check(loop, fyai_event_signal_owner() == loop, err_out,
+			      "the dump handler needs a claim of the signals");
 
 	loop->dump_out_fd = fd;
 	loop->dump_crlf = dump_needs_crlf(fd);
 	loop->dump_busy = 0;
 	loop->dump_armed = true;
-	fyai_event_signal_owner_set(loop);
 
 	memset(&sa, 0, sizeof(sa));
 	sa.sa_handler = fyai_event_dump_handler;
@@ -421,7 +422,7 @@ int fyai_event_dump_open(struct fyai_loop *loop, int signo, int fd)
 
 err_disarm:
 	loop->dump_armed = false;
-	fyai_event_signal_owner_release(loop);
+err_out:
 	return -1;
 }
 
@@ -431,5 +432,4 @@ void fyai_event_dump_close(struct fyai_loop *loop)
 		return;
 	loop->dump_armed = false;
 	loop->dump_out_fd = -1;
-	fyai_event_signal_owner_release(loop);
 }

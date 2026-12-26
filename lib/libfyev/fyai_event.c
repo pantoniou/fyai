@@ -294,6 +294,7 @@ void fyai_loop_abandon(struct fyai_loop *loop)
 		return;
 	/* The child has no handler for the dump of the loop of its parent. */
 	fyai_event_dump_close(loop);
+	fyai_event_signal_owner_drop(loop);
 	for (i = 0; i < ARRAY_SIZE(loop->signal_src); i++)
 		loop->signal_src[i] = NULL;
 	/* The parent closes its diagnostic copy. */
@@ -380,6 +381,7 @@ void fyai_loop_release(struct fyai_loop *loop)
 	fyai_event_pool_drain(loop);
 	/* A signal after this point must not walk what was just freed. */
 	fyai_event_dump_close(loop);
+	fyai_event_signal_owner_drop(loop);
 	loop->on_interrupt = NULL;
 	loop->on_interrupt_data = NULL;
 }
@@ -903,6 +905,9 @@ int fyai_event_add_signal(struct fyai_event_loop *el, int signo,
 		return -1;
 	fyai_event_error_check(el, signo > 0 && signo < NSIG, err_out,
 			 "invalid signal %d", signo);
+	fyai_event_error_check(el, fyai_event_signal_owner() == el->owner,
+			       err_out,
+			       "signal %d needs a claim of the signals", signo);
 
 	if (fyai_event_source_add(el, FYAIEK_SIGNAL, cb, userdata, &src))
 		goto err_out;

@@ -21,32 +21,41 @@
 
 /*
  * SIGINT starts the watchdog. SIGALRM restores the default signal actions.
- * A handler has no argument, so the loop that owns the handlers is the one
+ * A handler has no argument, so the loop that owns the signals is the one
  * mutable variable of the process that they read. The state that they act on
  * is in that loop, and they compose nothing but plain actions on the stack.
+ * Loops on other threads claim it, so the changes are atomic.
  */
 static struct fyai_loop *volatile fyai_signal_owner;
 
 struct fyai_loop *fyai_event_signal_owner(void)
 {
-	return fyai_signal_owner;
+	return __atomic_load_n(&fyai_signal_owner, __ATOMIC_ACQUIRE);
 }
 
-void fyai_event_signal_owner_set(struct fyai_loop *loop)
+int fyai_loop_claim_signals(struct fyai_loop *loop)
 {
-	fyai_signal_owner = loop;
+	if (!loop)
+		return -1;
+	fyai_loop_error_check(loop,
+			      __sync_bool_compare_and_swap(&fyai_signal_owner,
+							   NULL, loop) ||
+			      fyai_event_signal_owner() == loop, err_out,
+			      "another event loop owns the signals");
+	return 0;
+
+err_out:
+	return -1;
 }
 
-void fyai_event_signal_owner_release(struct fyai_loop *loop)
+void fyai_event_signal_owner_drop(struct fyai_loop *loop)
 {
-	if (fyai_signal_owner == loop && !loop->interrupt_installed &&
-	    !loop->dump_armed)
-		fyai_signal_owner = NULL;
+	(void)__sync_bool_compare_and_swap(&fyai_signal_owner, loop, NULL);
 }
 
 static void fyai_interrupt_handler(int signo)
 {
-	struct fyai_loop *loop = fyai_signal_owner;
+	struct fyai_loop *loop = fyai_event_signal_owner();
 	int saved_errno = errno;
 
 	(void)signo;
@@ -62,7 +71,7 @@ static void fyai_interrupt_handler(int signo)
 
 static void fyai_interrupt_watchdog(int signo)
 {
-	struct fyai_loop *loop = fyai_signal_owner;
+	struct fyai_loop *loop = fyai_event_signal_owner();
 	struct sigaction dfl = { .sa_handler = SIG_DFL };
 	sigset_t terminating;
 	int saved_errno = errno;
@@ -112,6 +121,8 @@ int fyai_event_interrupt_open(struct fyai_loop *loop, unsigned int watchdog_ms)
 
 	if (!loop)
 		return -1;
+	fyai_loop_error_check(loop, fyai_event_signal_owner() == loop, err_out,
+			      "the interrupt handler needs a claim of the signals");
 
 	memset(&sa, 0, sizeof(sa));
 	sa.sa_handler = fyai_interrupt_handler;
@@ -131,7 +142,6 @@ int fyai_event_interrupt_open(struct fyai_loop *loop, unsigned int watchdog_ms)
 	if (rc)
 		return -1;
 
-	fyai_signal_owner = loop;
 	loop->interrupt_escalated = 0;
 
 	rc = sigaction(SIGINT, &sa, &loop->interrupt_prev_int);
@@ -150,7 +160,6 @@ int fyai_event_interrupt_open(struct fyai_loop *loop, unsigned int watchdog_ms)
 err_restore_int:
 	(void)sigaction(SIGINT, &loop->interrupt_prev_int, NULL);
 err_out:
-	fyai_event_signal_owner_release(loop);
 	return -1;
 }
 
@@ -160,7 +169,8 @@ void fyai_event_interrupt_close(struct fyai_loop *loop)
 	struct itimerval off;
 
 	/* The handlers are the ones of the loop that installed them. */
-	if (!loop || !loop->interrupt_installed || fyai_signal_owner != loop)
+	if (!loop || !loop->interrupt_installed ||
+	    fyai_event_signal_owner() != loop)
 		return;
 	memset(&off, 0, sizeof(off));
 	(void)setitimer(ITIMER_REAL, &off, NULL);
@@ -168,13 +178,12 @@ void fyai_event_interrupt_close(struct fyai_loop *loop)
 	(void)sigaction(SIGALRM, &loop->interrupt_prev_alrm, NULL);
 	loop->interrupt_installed = false;
 	loop->interrupt_escalated = 0;
-	fyai_event_signal_owner_release(loop);
 }
 
 /* Return true after the watchdog restores the default signal actions. */
 bool fyai_event_interrupt_escalated(void)
 {
-	struct fyai_loop *loop = fyai_signal_owner;
+	struct fyai_loop *loop = fyai_event_signal_owner();
 
 	return loop && loop->interrupt_escalated != 0;
 }

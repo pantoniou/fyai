@@ -40,9 +40,20 @@ void fyai_loop_init(struct fyai_loop *loop, struct fyai_diag *diag);
 void fyai_loop_set_pool(struct fyai_loop *loop, bool on);
 
 /*
+ * Take the signals of the process. One loop component owns them: only its
+ * loops take signal sources, and only it installs the interrupt and dump
+ * handlers. The application chooses it. Returns 0, also when @loop owns them
+ * already, or -1 when another component owns them.
+ *
+ * fyai_loop_release() and fyai_loop_abandon() give the signals up.
+ */
+int fyai_loop_claim_signals(struct fyai_loop *loop);
+
+/*
  * Release what stands on the loop: the interrupt handlers, the application
- * loop, the pools and the dump handler, and drop the hook. The dump output
- * stays open, because a crash report and a late dump still write to it.
+ * loop, the pools, the dump handler and the claim of the signals, and drop
+ * the hook. The dump output stays open, because a crash report and a late
+ * dump still write to it.
  * Call it when every borrower has dropped its sources.
  */
 void fyai_loop_release(struct fyai_loop *loop);
@@ -59,8 +70,10 @@ struct fyai_event_loop *fyai_loop_get(struct fyai_loop *loop);
 /*
  * Forget what a forked child inherited and does not own: the application
  * loop, which is not destroyed, the sources of the signals of the parent, its
- * copy of the dump output and the dump handler. The child builds its own loop
- * on first use. Safe to call again.
+ * copy of the dump output, the dump handler and the claim of the signals. The
+ * child builds its own loop on first use. A child that uses signals claims
+ * them again; the interrupt handlers that it inherited do nothing until then.
+ * Safe to call again.
  */
 void fyai_loop_abandon(struct fyai_loop *loop);
 
