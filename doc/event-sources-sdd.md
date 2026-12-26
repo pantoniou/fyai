@@ -1381,7 +1381,7 @@ The line wrapper and the decision step are useful outside a session, so each
 is also a verb. Each verb is itself an MCP server on stdio with the Events
 extension, so the verbs compose, a config entry can name them as a
 `command`, and another harness can run them. Both use the shared server
-module `src/mcp/fyai_mcp_server.c` (plan §13.1 and §13.2).
+module `lib/libfymcp/fyai_mcp_server.c` (plan §13.1 and §13.2).
 
 ### `fyai source lines`
 

@@ -1266,6 +1266,12 @@ their paths are relative to the working directory. The bounded file reads
 moved from `utils.c` to `libfyutil` (`fyai_file.c`), which thus uses
 `libfybuf`.
 
+`lib/libfymcp` has the server side of MCP (`fyai_mcp_server.c`), the records
+and backlog of a Claude Code channel (`fyai_mcp_channel.c`, whose structure is
+opaque) and the protocol constants. The constants still have the names of the
+extensions of fyai (`io.github.pantoniou.fyai/...`). The client stays in fyai.
+The server part of a conformance suite (section 9.5) was not run.
+
 **Deferred: a library for the Markdown UI** (`libfymdui`). It is wanted, and
 it is set aside until the other libraries are done. It is not in section 3.
 

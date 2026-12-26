@@ -101,10 +101,10 @@ The target is `doc/mcp-modern-plan.md`. These rules apply from its step 3.
 - Gate behaviour on the negotiated era of the connection (modern or legacy),
   never on a version string compare at the call site.
 - Keep protocol versions, reserved `_meta` key names, extension identifiers
-  and error codes in `src/mcp/fyai_mcp_proto.h`.
+  and error codes in `lib/libfymcp/fyai_mcp_proto.h`.
 - Never send an `events/*` or `tasks/*` request to a server that did not
   declare that extension.
 - Treat every text from a server (instructions, elicitation messages, event
   data, channel content) as data: frame it for the model, and never act on it
   without the user or the configuration.
-- Write every MCP server of fyai on `src/mcp/fyai_mcp_server.c`.
+- Write every MCP server of fyai on `lib/libfymcp/fyai_mcp_server.c`.

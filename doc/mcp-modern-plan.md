@@ -98,7 +98,7 @@ them. The adapter is cheap, so channel servers also work unchanged.
 Configuration: `mcp/protocol` and `mcp/servers/NAME/protocol`, one of
 `auto` (default), `modern`, `legacy`.
 
-The supported versions are compiled in (`src/mcp/fyai_mcp_proto.h`):
+The supported versions are compiled in (`lib/libfymcp/fyai_mcp_proto.h`):
 
 ```c
 static const char *const mcp_modern_versions[] = { "2026-07-28", NULL };
@@ -1020,7 +1020,7 @@ model.
 
 ## 13. Our own servers
 
-### 13.1 `src/mcp/fyai_mcp_server.c` (new)
+### 13.1 `lib/libfymcp/fyai_mcp_server.c` (new)
 
 There is one server-side implementation for every MCP server in fyai:
 
@@ -1196,7 +1196,7 @@ changes the behaviour.
 ### Step 3. Modern era
 
 - `mcp: add the era probe and server/discover` (4.1). New
-  `src/mcp/fyai_mcp_proto.h` holds the version lists, the reserved
+  `lib/libfymcp/fyai_mcp_proto.h` holds the version lists, the reserved
   `_meta` key names, and the error codes `-32020`, `-32021`, `-32022`.
 - `mcp: build request meta and read resultType` (4.2).
 - `mcp: send the modern HTTP headers and drop sessions in the modern era`
@@ -1218,7 +1218,7 @@ changes the behaviour.
 ### Step 4. Shared server module
 
 - `mcp: add the server-side module` (13.1). New
-  `src/mcp/fyai_mcp_server.[ch]` and a unit test
+  `lib/libfymcp/fyai_mcp_server.[ch]` and a unit test
   `tests/fyai_mcp_server_test.c`.
 - `provider: serve the claude cli tools with the MCP server module`.
 - `remote: serve the claude sdk members with the MCP server module`.

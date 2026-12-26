@@ -69,7 +69,7 @@ a test process of one case, but a leak check would report it.
 | `auth_cancel`, `cred`, `mcp_oauth`, `xfer_login` | stay | | policy of fyai |
 | `cmdline` | `libfycmd` | ready | new, over a definitions document of its own |
 | `cmd`, `complete_remote` | stay | | they test the definitions and providers of fyai; general parser cases can move to `cmdline` |
-| `mcp_server` | `libfymcp` | ready | |
+| `mcp_server` | `libfymcp` | ready | the channel records have no unit test |
 | `mcp_elicit` | stays | | questions of fyai |
 | `cas`, `ignore`, `manifest`, `project`, `view_fs`, `view_native`, `native_capture`, `wire` | `libfyview` | ready | `project` and `view_native` need scratch helpers |
 | `transport`, `transport_ctl` | `libfybroker` | ready | |
