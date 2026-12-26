@@ -1383,8 +1383,8 @@ leaves it in fyai.
 - **libfyrpc:** the example program of section 9.4.
 - **libfynet:** N0 (write modes of the TLS client). `fyai_net.c` and
   the curl pump need libcurl with no option to omit it.
-- **All:** the project frame, tests of their own, references, examples
-  and the rename.
+- **All:** the project frame, references, examples and the rename. Each has
+  tests of its own (`library-split-tests.md`).
 
 ### 12.3 Next
 
