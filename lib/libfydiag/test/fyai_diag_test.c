@@ -325,6 +325,22 @@ static void test_take_generic(struct diag_test *t, struct fyai_diag *diag)
 		   "config: warning: [main/agent:greeter] child warning\n");
 	free(out);
 
+	/* A sender of an earlier version gives the number of the domain. */
+	list = fy_sequence(
+		fy_mapping("type", (long long)FYAIET_WARNING, "module", 2LL,
+			   "msg", "old sender"),
+		fy_mapping("type", (long long)FYAIET_WARNING, "module", "http",
+			   "msg", "new sender"),
+		fy_mapping("type", (long long)FYAIET_WARNING, "module", "",
+			   "msg", "no domain"));
+	fyai_diag_adopt(diag, list, NULL, NULL, NULL);
+	out = drain_to_string(diag);
+	expect_str(t, "adopt reads both forms of the domain", out,
+		   "auth: warning: old sender\n"
+		   "http: warning: new sender\n"
+		   "warning: no domain\n");
+	free(out);
+
 	fy_generic_builder_destroy(gb);
 }
 
