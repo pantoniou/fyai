@@ -1309,8 +1309,16 @@ authorization code still reads the configuration and the builders of fyai.
 The table also has elicitation (who can be asked, the answers of `--answer`,
 the form, the browser) and the preparation of the child of a stdio server,
 which confines a command that the model gave. Roots use nothing of fyai. The
-client does not do sampling. The events are not behind operations: they stand
-on the event core of fyai, and need their own division.
+client does not do sampling.
+
+Events are behind operations too (`struct fyai_mcp_feed_ops`,
+`fyai_mcp_feed.h`). The client keeps the protocol: streams, polls, channels,
+the listing of kinds, bound actions and outcomes. The host keeps a feed for
+each server: what was seen, the cursors, the window, the routes, the decider
+and the conversations. fyai implements it on its event core in
+`fyai_mcp_feed_fyai.c`. The sink of conversation routes is still a member of
+`struct fyai_mcp`. The name check and the JSON Pointer of the event core are
+now in `libfyutil`.
 
 **Deferred: a library for the Markdown UI** (`libfymdui`). It is wanted, and
 it is set aside until the other libraries are done. It is not in section 3.
@@ -1354,22 +1362,19 @@ leaves it in fyai.
 ### 12.3 Next
 
 Decided: the events of MCP stay in fyai for now. The client gets hooks for
-them, and the event core does not move.
+them, and the event core does not move. The hooks are done (section 12.1).
 
 In this order:
 
-1. **MCP client, events.** Put `fyai_mcp_events.c` behind hooks: what arrives
-   from a server goes to the host, and the host keeps the event core, the
-   routes, the decider and the conversations.
-2. **MCP client, the rest of the ties.** The configuration, the builders, the
+1. **MCP client, the rest of the ties.** The configuration, the builders, the
    context and the UI of fyai that the connection, the catalogue, the calls,
    the sources and authorization still use. Then `libfymcp` can take the
    client (section 9.6).
-3. **Left in the moved components** (section 12.2).
-4. **Frames:** for each library its project, its own tests, a reference, an
+2. **Left in the moved components** (section 12.2).
+3. **Frames:** for each library its project, its own tests, a reference, an
    example and the names (section 9.3, common steps;
    `library-split-tests.md`).
-5. **Track W and phase 5:** the wrapper, one source of the pins, and publish
+4. **Track W and phase 5:** the wrapper, one source of the pins, and publish
    (sections 9.1 and 9.7).
 
 Deferred: `libfymdui` (section 12.1). Also open: the written reference of the
