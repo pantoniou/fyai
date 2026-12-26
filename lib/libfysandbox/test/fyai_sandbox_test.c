@@ -12,11 +12,11 @@
 #ifdef __linux__
 int sandbox_path_visible(void)
 {
-	static const struct fyai_sandbox_path allow[] = {
+	const struct fyai_sandbox_path allow[] = {
 		{ .path = "/home/u/.cargo/bin", .mode = FYAI_SB_RO },
 	};
-	static const char *const deny[] = { "/home/u/proj/secret" };
-	static const char *const hide[] = { "/home/u/proj/.fyai" };
+	const char *const deny[] = { "/home/u/proj/secret" };
+	const char *const hide[] = { "/home/u/proj/.fyai" };
 	struct fyai_sandbox_spec spec = {
 		.hide = hide, .hide_n = 1,
 		.project_root = "/home/u/proj",

@@ -13,13 +13,11 @@
 #include <string.h>
 #include <unistd.h>
 
-#include "fyai.h"
-#include "fyai_diag.h"
+#include "libfydiag.h"
 
 #include "fyai_test_registry.h"
 #include "fyai_test_scratch.h"
 #include "fyai_test.h"
-#include "fyai_test_diag.h"
 
 FYAI_TEST_ENTRY(diag, format, diag_format)
 FYAI_TEST_ENTRY(diag, order, diag_order)
@@ -40,9 +38,10 @@ FYAI_TEST_ENTRY(diag, record, diag_record)
 #define DIAG_THREADS	8
 #define DIAG_PER_THREAD	250
 
-static struct fyai_cfg test_cfg;
-static struct fyai_ctx test_ctx;
-static int failures;
+/* The state of one test run. */
+struct diag_test {
+	int failures;
+};
 
 /* Drain into a temporary file and hand back its contents. */
 static char *drain_to_string(struct fyai_diag *diag)
@@ -72,42 +71,44 @@ static char *drain_to_string(struct fyai_diag *diag)
 	return buf;
 }
 
-static void expect_str(const char *what, const char *got, const char *want)
+static void expect_str(struct diag_test *t, const char *what, const char *got,
+		       const char *want)
 {
 	if (!strcmp(got, want))
 		return;
 	fprintf(stderr, "FAIL %s\n  got:  %s\n  want: %s\n", what, got, want);
-	failures++;
+	t->failures++;
 }
 
-static void expect_true(const char *what, bool got)
+static void expect_true(struct diag_test *t, const char *what, bool got)
 {
 	if (got)
 		return;
 	fprintf(stderr, "FAIL %s\n", what);
-	failures++;
+	t->failures++;
 }
 
-static void expect_eq(const char *what, long long got, long long want)
+static void expect_eq(struct diag_test *t, const char *what, long long got,
+		      long long want)
 {
 	if (got == want)
 		return;
 	fprintf(stderr, "FAIL %s: got %lld, want %lld\n", what, got, want);
-	failures++;
+	t->failures++;
 }
 
 /* An error is bare, matching what the subsystems printed by hand; every lower
  * severity is labelled. */
-static void test_format(struct fyai_diag *diag)
+static void test_format(struct diag_test *t, struct fyai_diag *diag)
 {
 	char *out;
 
-	fyai_error(&test_ctx, "auth must be auto, api-key, or chatgpt");
-	fyai_warning(&test_ctx, "could not persist to config");
-	fyai_notice(&test_ctx, "the built-in shell tool is not enabled");
+	fyai_diag_type(diag, FYAIET_ERROR, "auth must be auto, api-key, or chatgpt");
+	fyai_diag_type(diag, FYAIET_WARNING, "could not persist to config");
+	fyai_diag_type(diag, FYAIET_NOTICE, "the built-in shell tool is not enabled");
 
 	out = drain_to_string(diag);
-	expect_str("severity labelling",
+	expect_str(t, "severity labelling",
 		   out,
 		   "config: auth must be auto, api-key, or chatgpt\n"
 		   "config: warning: could not persist to config\n"
@@ -116,17 +117,17 @@ static void test_format(struct fyai_diag *diag)
 }
 
 /* Collection preserves the order in which diagnostics were raised. */
-static void test_order(struct fyai_diag *diag)
+static void test_order(struct diag_test *t, struct fyai_diag *diag)
 {
 	char *out;
 	int i;
 
 	/* Warnings: errors after the first are demoted, see test_demote(). */
 	for (i = 0; i < 3; i++)
-		fyai_warning(&test_ctx, "message %d", i);
+		fyai_diag_type(diag, FYAIET_WARNING, "message %d", i);
 
 	out = drain_to_string(diag);
-	expect_str("raise order",
+	expect_str(t, "raise order",
 		   out,
 		   "config: warning: message 0\n"
 		   "config: warning: message 1\n"
@@ -138,40 +139,40 @@ static void test_order(struct fyai_diag *diag)
  * Only the first error is the cause; the ones raised behind it as the callers
  * unwind become debug detail, so a generic "X failed" cannot bury the reason.
  */
-static void test_demote(struct fyai_diag *diag)
+static void test_demote(struct diag_test *t, struct fyai_diag *diag)
 {
 	char *out;
 
-	fyai_error(&test_ctx, "the real reason");
-	fyai_error(&test_ctx, "status failed");
-	fyai_error(&test_ctx, "fyai execution failed");
+	fyai_diag_type(diag, FYAIET_ERROR, "the real reason");
+	fyai_diag_type(diag, FYAIET_ERROR, "status failed");
+	fyai_diag_type(diag, FYAIET_ERROR, "fyai execution failed");
 
 	if (fyai_diag_got_error(diag) != true) {
 		fprintf(stderr, "FAIL: got_error() false after an error\n");
-		failures++;
+		t->failures++;
 	}
 
 	out = drain_to_string(diag);
-	expect_str("errors while unwinding are demoted",
+	expect_str(t, "errors while unwinding are demoted",
 		   out, "config: the real reason\n");
 	free(out);
 
 	/* Draining cleared the state, so the next failure is a cause again. */
 	if (fyai_diag_got_error(diag) != false) {
 		fprintf(stderr, "FAIL: got_error() true after a drain\n");
-		failures++;
+		t->failures++;
 	}
-	fyai_error(&test_ctx, "a new cause");
+	fyai_diag_type(diag, FYAIET_ERROR, "a new cause");
 	out = drain_to_string(diag);
-	expect_str("a drain rearms the cause", out, "config: a new cause\n");
+	expect_str(t, "a drain rearms the cause", out, "config: a new cause\n");
 	free(out);
 
 	/* Unmasked, the unwind chain is there for whoever is debugging. */
 	fyai_diag_enable(diag, FYAIET_DEBUG, true);
-	fyai_error(&test_ctx, "the real reason");
-	fyai_error(&test_ctx, "status failed");
+	fyai_diag_type(diag, FYAIET_ERROR, "the real reason");
+	fyai_diag_type(diag, FYAIET_ERROR, "status failed");
 	out = drain_to_string(diag);
-	expect_str("the unwind chain under debug",
+	expect_str(t, "the unwind chain under debug",
 		   out,
 		   "config: the real reason\n"
 		   "config: debug: status failed\n");
@@ -181,48 +182,48 @@ static void test_demote(struct fyai_diag *diag)
 
 /* A recovered caller drops its complaints, so a later failure reports as the
  * cause rather than being demoted behind a handled one. */
-static void test_reset(struct fyai_diag *diag)
+static void test_reset(struct diag_test *t, struct fyai_diag *diag)
 {
 	char *out;
 
-	fyai_error(&test_ctx, "keyring unavailable");
+	fyai_diag_type(diag, FYAIET_ERROR, "keyring unavailable");
 	fyai_diag_reset(diag);
 
 	out = drain_to_string(diag);
-	expect_str("reset discards without reporting", out, "");
+	expect_str(t, "reset discards without reporting", out, "");
 	free(out);
 
-	fyai_error(&test_ctx, "the next cause");
+	fyai_diag_type(diag, FYAIET_ERROR, "the next cause");
 	out = drain_to_string(diag);
-	expect_str("reset rearms the cause", out, "config: the next cause\n");
+	expect_str(t, "reset rearms the cause", out, "config: the next cause\n");
 	free(out);
 }
 
 /* Debug is masked off until the configuration asks for it. */
-static void test_mask(struct fyai_diag *diag)
+static void test_mask(struct diag_test *t, struct fyai_diag *diag)
 {
 	char *out;
 
-	fyai_debug(&test_ctx, "invisible");
+	fyai_diag_type(diag, FYAIET_DEBUG, "invisible");
 	out = drain_to_string(diag);
-	expect_str("debug masked off by default", out, "");
+	expect_str(t, "debug masked off by default", out, "");
 	free(out);
 
 	fyai_diag_enable(diag, FYAIET_DEBUG, true);
-	fyai_debug(&test_ctx, "visible");
+	fyai_diag_type(diag, FYAIET_DEBUG, "visible");
 	out = drain_to_string(diag);
-	expect_str("debug once unmasked", out, "config: debug: visible\n");
+	expect_str(t, "debug once unmasked", out, "config: debug: visible\n");
 	free(out);
 	fyai_diag_enable(diag, FYAIET_DEBUG, false);
 }
 
 /* The origin rides along on every diagnostic but only surfaces on request. */
-static void test_source(struct fyai_diag *diag)
+static void test_source(struct diag_test *t, struct fyai_diag *diag)
 {
 	char *out;
 
 	fyai_diag_set_source(diag, true);
-	fyai_error(&test_ctx, "with origin");
+	fyai_diag_type(diag, FYAIET_ERROR, "with origin");
 	out = drain_to_string(diag);
 	fyai_diag_set_source(diag, false);
 
@@ -230,45 +231,45 @@ static void test_source(struct fyai_diag *diag)
 	    !strstr(out, "fyai_diag_test.c:") ||
 	    !strstr(out, "test_source()")) {
 		fprintf(stderr, "FAIL source origin: got %s", out);
-		failures++;
+		t->failures++;
 	}
 	free(out);
 }
 
 /* A drain leaves the sink empty rather than repeating itself. */
-static void test_drain_clears(struct fyai_diag *diag)
+static void test_drain_clears(struct diag_test *t, struct fyai_diag *diag)
 {
 	char *out;
 
-	fyai_error(&test_ctx, "once");
+	fyai_diag_type(diag, FYAIET_ERROR, "once");
 	free(drain_to_string(diag));
 
 	out = drain_to_string(diag);
-	expect_str("drain clears the sink", out, "");
+	expect_str(t, "drain clears the sink", out, "");
 	free(out);
 }
 
 /* Quoting the cause into a result must not take it from the sink: the same
  * reason still has to reach whoever reports it. */
-static void test_diag_string(struct fyai_diag *diag)
+static void test_diag_string(struct diag_test *t, struct fyai_diag *diag)
 {
 	char *out;
 
-	fyai_error(&test_ctx, "protocol failure");
+	fyai_diag_type(diag, FYAIET_ERROR, "protocol failure");
 	out = fyai_diag_string(diag);
-	expect_str("string preserves the cause", out,
+	expect_str(t, "string preserves the cause", out,
 		   "config: protocol failure\n");
 	free(out);
 	if (!fyai_diag_got_error(diag)) {
 		fprintf(stderr, "FAIL string consumed the sink\n");
-		failures++;
+		t->failures++;
 	}
 	free(drain_to_string(diag));
 }
 
 /* A child hands its collected diagnostics over; the sink it took them from is
  * left empty, so nothing is reported twice. */
-static void test_take_generic(struct fyai_diag *diag)
+static void test_take_generic(struct diag_test *t, struct fyai_diag *diag)
 {
 	struct fy_generic_builder_cfg gb_cfg;
 	struct fy_generic_builder *gb;
@@ -280,21 +281,21 @@ static void test_take_generic(struct fyai_diag *diag)
 	gb = fy_generic_builder_create(&gb_cfg);
 	if (!gb) {
 		fprintf(stderr, "FAIL take generic: no builder\n");
-		failures++;
+		t->failures++;
 		return;
 	}
 
-	fyai_error(&test_ctx, "the model refused the request");
+	fyai_diag_type(diag, FYAIET_ERROR, "the model refused the request");
 	list = fyai_diag_take_generic(diag, gb);
 	if (fy_len(list) != 1 || fyai_diag_got_error(diag)) {
 		fprintf(stderr, "FAIL take generic did not claim the sink\n");
-		failures++;
+		t->failures++;
 	}
 
 	/* The adopting process marks what it received with the child's path. */
 	fyai_diag_adopt(diag, list, "main/agent:greeter");
 	out = drain_to_string(diag);
-	expect_str("adopt marks the origin", out,
+	expect_str(t, "adopt marks the origin", out,
 		   "config: [main/agent:greeter] the model refused the "
 		   "request\n");
 	free(out);
@@ -304,17 +305,17 @@ static void test_take_generic(struct fyai_diag *diag)
 	list = fyai_diag_take_generic(diag, gb);
 	fyai_diag_adopt(diag, list, "main/agent:outer");
 	out = drain_to_string(diag);
-	expect_str("adopt keeps the innermost origin", out,
+	expect_str(t, "adopt keeps the innermost origin", out,
 		   "config: [main/agent:greeter] the model refused the "
 		   "request\n");
 	free(out);
 
-	fyai_notice(&test_ctx, "endpoint feature unavailable");
-	fyai_warning(&test_ctx, "child warning");
+	fyai_diag_type(diag, FYAIET_NOTICE, "endpoint feature unavailable");
+	fyai_diag_type(diag, FYAIET_WARNING, "child warning");
 	list = fyai_diag_take_generic(diag, gb);
 	fyai_diag_adopt_agent(diag, list, "main/agent:greeter");
 	out = drain_to_string(diag);
-	expect_str("agent notices stay in the user session", out,
+	expect_str(t, "agent notices stay in the user session", out,
 		   "config: warning: [main/agent:greeter] child warning\n");
 	free(out);
 
@@ -322,7 +323,7 @@ static void test_take_generic(struct fyai_diag *diag)
 }
 
 /* Verify that the trace records a diagnostic before a filter changes it. */
-static void test_trace(struct fyai_diag *diag)
+static void test_trace(struct diag_test *t, struct fyai_diag *diag)
 {
 	const char *path;
 	char *text;
@@ -332,7 +333,7 @@ static void test_trace(struct fyai_diag *diag)
 	path = fyai_test_scratch_file("trace-test", NULL);
 	if (!path) {
 		fprintf(stderr, "FAIL trace: no temporary file\n");
-		failures++;
+		t->failures++;
 		return;
 	}
 
@@ -340,21 +341,21 @@ static void test_trace(struct fyai_diag *diag)
 	fyai_diag_trace_reopen();
 	if (!fyai_diag_trace_path()) {
 		fprintf(stderr, "FAIL trace: the log did not open\n");
-		failures++;
+		t->failures++;
 		goto out;
 	}
 
 	fyai_diag_trace_tag("main/agent:greeter");
-	fyai_error(&test_ctx, "the model refused the request");
+	fyai_diag_type(diag, FYAIET_ERROR, "the model refused the request");
 	/* Demoted to debug by the sink; the trace keeps it as an error. */
-	fyai_error(&test_ctx, "the caller gave up");
+	fyai_diag_type(diag, FYAIET_ERROR, "the caller gave up");
 	fyai_diag_tracef("reap", "pid %d", 1234);
 	fyai_diag_trace_tag("");
 
 	fp = fopen(path, "r");
 	if (!fp) {
 		fprintf(stderr, "FAIL trace: cannot read the log back\n");
-		failures++;
+		t->failures++;
 		goto out;
 	}
 	fseek(fp, 0, SEEK_END);
@@ -363,20 +364,20 @@ static void test_trace(struct fyai_diag *diag)
 	text = calloc(1, (size_t)size + 1);
 	if (!text || (size && fread(text, 1, (size_t)size, fp) != (size_t)size)) {
 		fprintf(stderr, "FAIL trace: short read\n");
-		failures++;
+		t->failures++;
 		free(text);
 		fclose(fp);
 		goto out;
 	}
 	fclose(fp);
 
-	expect_true("trace names the process",
+	expect_true(t, "trace names the process",
 		    strstr(text, "[main/agent:greeter]") != NULL);
-	expect_true("trace keeps the cause",
+	expect_true(t, "trace keeps the cause",
 		    strstr(text, "the model refused the request") != NULL);
-	expect_true("trace keeps a demoted error at its severity",
+	expect_true(t, "trace keeps a demoted error at its severity",
 		    strstr(text, "the caller gave up") != NULL);
-	expect_true("trace records an event",
+	expect_true(t, "trace records an event",
 		    strstr(text, "reap: pid 1234") != NULL);
 	free(text);
 out:
@@ -386,14 +387,21 @@ out:
 	fyai_diag_reset(diag);
 }
 
+/* The sink that a worker raises into, and the number of the worker. */
+struct raise_arg {
+	struct fyai_diag *diag;
+	int id;
+};
+
 static void *raise_worker(void *arg)
 {
+	const struct raise_arg *ra = arg;
 	int i;
 
 	/* Warnings, so every raise is collected: errors would be demoted behind
 	 * the first one and there would be nothing to count. */
 	for (i = 0; i < DIAG_PER_THREAD; i++)
-		fyai_warning(&test_ctx, "thread %d message %d", *(int *)arg, i);
+		fyai_diag_type(ra->diag, FYAIET_WARNING, "thread %d message %d", ra->id, i);
 	return NULL;
 }
 
@@ -402,17 +410,18 @@ static void *raise_worker(void *arg)
  * read-modify-write, so a plain store silently drops diagnostics whenever two
  * threads raise at once. Count the drained lines - every raise must survive.
  */
-static void test_concurrent_raise(struct fyai_diag *diag)
+static void test_concurrent_raise(struct diag_test *t, struct fyai_diag *diag)
 {
 	pthread_t th[DIAG_THREADS];
-	int id[DIAG_THREADS];
+	struct raise_arg ra[DIAG_THREADS];
 	size_t lines;
 	char *out, *p;
 	int i;
 
 	for (i = 0; i < DIAG_THREADS; i++) {
-		id[i] = i;
-		if (pthread_create(&th[i], NULL, raise_worker, &id[i])) {
+		ra[i].diag = diag;
+		ra[i].id = i;
+		if (pthread_create(&th[i], NULL, raise_worker, &ra[i])) {
 			fprintf(stderr, "pthread_create failed\n");
 			exit(1);
 		}
@@ -423,7 +432,7 @@ static void test_concurrent_raise(struct fyai_diag *diag)
 	out = drain_to_string(diag);
 	for (lines = 0, p = out; (p = strchr(p, '\n')); p++)
 		lines++;
-	expect_eq("no diagnostic lost under contention",
+	expect_eq(t, "no diagnostic lost under contention",
 		  (long long)lines, (long long)DIAG_THREADS * DIAG_PER_THREAD);
 	free(out);
 }
@@ -432,23 +441,23 @@ static void test_concurrent_raise(struct fyai_diag *diag)
  * Each drain resets the builder, so a long run of them must not accumulate.
  * Left un-reset this loop would retain every message ever raised.
  */
-static void test_reset_reclaims(struct fyai_diag *diag)
+static void test_reset_reclaims(struct diag_test *t, struct fyai_diag *diag)
 {
 	char *out;
 	int i;
 
 	for (i = 0; i < 10000; i++) {
-		fyai_warning(&test_ctx, "message %d", i);
+		fyai_diag_type(diag, FYAIET_WARNING, "message %d", i);
 		out = drain_to_string(diag);
 		if (!*out) {
 			fprintf(stderr, "FAIL reset: drain %d empty\n", i);
-			failures++;
+			t->failures++;
 			free(out);
 			return;
 		}
 		free(out);
 	}
-	expect_eq("survived repeated drain/reset", 0, 0);
+	expect_eq(t, "survived repeated drain/reset", 0, 0);
 }
 
 /* A sink-less caller still reports; this is the path everything running before
@@ -461,53 +470,44 @@ static void test_no_sink(void)
 
 /* Run one test with an isolated diagnostic sink. */
 
-static int diag_run(void (*testfn)(struct fyai_diag *diag))
+static int diag_run(void (*testfn)(struct diag_test *t, struct fyai_diag *diag))
 {
+	struct diag_test t = { 0 };
 	struct fyai_diag *diag;
 
-	failures = 0;
-
-	memset(&test_cfg, 0, sizeof(test_cfg));
-	memset(&test_ctx, 0, sizeof(test_ctx));
-	test_ctx.cfg = &test_cfg;
-
-	if (fyai_test_diag_setup(&test_cfg)) {
+	diag = fyai_diag_create();
+	if (!diag) {
 		fprintf(stderr, "fyai_diag_create() failed\n");
 		return 1;
 	}
-	diag = fyai_ctx_diag(&test_ctx);
-	if (diag != test_cfg.diag) {
-		fprintf(stderr, "FAIL: fyai_ctx_diag() did not resolve\n");
-		return 1;
-	}
 
-	testfn(diag);
+	testfn(&t, diag);
 
-	fyai_test_diag_cleanup(&test_cfg);
-	return failures ? 1 : 0;
+	fyai_diag_destroy(diag);
+	return t.failures ? 1 : 0;
 }
 
 /* A bare drain leaves out the module, and records the highest severity. */
-static void test_bare(struct fyai_diag *diag)
+static void test_bare(struct diag_test *t, struct fyai_diag *diag)
 {
 	char *out;
 
 	fyai_diag_set_bare(true);
 	(void)fyai_diag_take_drained_max();
-	fyai_notice(&test_ctx, "native web search is disabled");
-	fyai_warning(&test_ctx, "could not persist to config");
+	fyai_diag_type(diag, FYAIET_NOTICE, "native web search is disabled");
+	fyai_diag_type(diag, FYAIET_WARNING, "could not persist to config");
 	out = drain_to_string(diag);
-	expect_str("bare drain", out,
+	expect_str(t, "bare drain", out,
 		   "note: native web search is disabled\n"
 		   "warning: could not persist to config\n");
 	free(out);
 	fyai_diag_set_bare(false);
-	expect_eq("highest severity", fyai_diag_take_drained_max(),
+	expect_eq(t, "highest severity", fyai_diag_take_drained_max(),
 		  FYAIET_WARNING);
 
-	fyai_notice(&test_ctx, "again");
+	fyai_diag_type(diag, FYAIET_NOTICE, "again");
 	out = drain_to_string(diag);
-	expect_str("module returns", out, "config: note: again\n");
+	expect_str(t, "module returns", out, "config: note: again\n");
 	free(out);
 }
 
@@ -573,9 +573,8 @@ int diag_take_generic(void)
 
 int diag_no_sink(void)
 {
-	failures = 0;
 	test_no_sink();
-	return failures ? 1 : 0;
+	return 0;
 }
 
 int diag_trace(void)

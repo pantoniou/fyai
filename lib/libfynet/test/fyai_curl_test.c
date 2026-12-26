@@ -16,13 +16,14 @@
 #include <poll.h>
 #include <unistd.h>
 
-#include "fyai.h"
 #include "fyai_curl.h"
 #include "fyai_event.h"
 #include "fyai_test.h"
 
+#include "libfydiag.h"
+#include "fyai_loop.h"
 #include "fyai_test_registry.h"
-#include "fyai_test_diag.h"
+#include "fynet_test.h"
 
 FYAI_TEST_ENTRY(curl, completion_is_deferred, curl_completion_is_deferred)
 FYAI_TEST_ENTRY(curl, cancel_is_deferred, curl_cancel_is_deferred)
@@ -49,16 +50,6 @@ struct write_reenter {
 	struct fyai_event_loop *el;
 	bool pumped;
 };
-
-static struct fyai_cfg test_cfg;
-static struct fyai_loop test_loop = { .dump_fd = -1 };
-static struct fyai_ctx test_ctx = { .cfg = &test_cfg, .loop = &test_loop };
-
-/* The connection component is held by the context; set up before any test runs. */
-static void __attribute__((constructor)) test_link_setup(void)
-{
-	fyai_test_attach(&test_ctx);
-}
 
 static size_t discard_data(void *ptr, size_t size, size_t nmemb,
 			   void *userdata)
@@ -172,7 +163,7 @@ static void server_child(int listener, int ready_fd, int release_fd)
 	_exit(0);
 }
 
-static void test_completion_is_deferred(void)
+static void test_completion_is_deferred(struct fynet_test *ft)
 {
 	struct fyai_curl_transfer *transfer;
 	struct fyai_event_loop *el;
@@ -182,12 +173,12 @@ static void test_completion_is_deferred(void)
 
 	memset(&completion, 0, sizeof(completion));
 	easy = easy_create("file:///etc/hosts");
-	transfer = fyai_curl_submit(test_ctx.link->pump, easy, transfer_complete,
+	transfer = fyai_curl_submit(ft->pump, easy, transfer_complete,
 				    &completion);
 	FYAI_TCHECK(transfer);
 	FYAI_TCHECK(!completion.done);
 
-	el = fyai_ctx_loop(&test_ctx);
+	el = fyai_loop_get(ft->loop);
 	FYAI_TCHECK(el);
 	rc = fyai_event_loop_run_until(el, &completion.done, TEST_BOUND_MS);
 	FYAI_TCHECK(!rc);
@@ -199,7 +190,7 @@ static void test_completion_is_deferred(void)
 	printf("ok - curl completion is deferred\n");
 }
 
-static void test_cancel_is_deferred(void)
+static void test_cancel_is_deferred(struct fynet_test *ft)
 {
 	struct fyai_curl_transfer *transfer;
 	struct fyai_event_loop *el;
@@ -209,7 +200,7 @@ static void test_cancel_is_deferred(void)
 
 	memset(&completion, 0, sizeof(completion));
 	easy = easy_create("http://127.0.0.1:1/");
-	transfer = fyai_curl_submit(test_ctx.link->pump, easy, transfer_complete,
+	transfer = fyai_curl_submit(ft->pump, easy, transfer_complete,
 				    &completion);
 	FYAI_TCHECK(transfer);
 
@@ -217,7 +208,7 @@ static void test_cancel_is_deferred(void)
 	FYAI_TCHECK(fyai_curl_done(transfer));
 	FYAI_TCHECK(!completion.done);
 
-	el = fyai_ctx_loop(&test_ctx);
+	el = fyai_loop_get(ft->loop);
 	FYAI_TCHECK(el);
 	rc = fyai_event_loop_run_until(el, &completion.done, TEST_BOUND_MS);
 	FYAI_TCHECK(!rc);
@@ -230,7 +221,7 @@ static void test_cancel_is_deferred(void)
 	printf("ok - curl cancellation is deferred\n");
 }
 
-static void test_cancel_from_write_callback(void)
+static void test_cancel_from_write_callback(struct fynet_test *ft)
 {
 	struct fyai_curl_transfer *transfer;
 	struct fyai_event_loop *el;
@@ -246,12 +237,12 @@ static void test_cancel_from_write_callback(void)
 				     cancel_from_write) == CURLE_OK);
 	FYAI_TCHECK(curl_easy_setopt(easy, CURLOPT_WRITEDATA, &cancel) ==
 		    CURLE_OK);
-	transfer = fyai_curl_submit(test_ctx.link->pump, easy, transfer_complete,
+	transfer = fyai_curl_submit(ft->pump, easy, transfer_complete,
 				    &completion);
 	FYAI_TCHECK(transfer);
 	cancel.transfer = transfer;
 
-	el = fyai_ctx_loop(&test_ctx);
+	el = fyai_loop_get(ft->loop);
 	FYAI_TCHECK(el);
 	rc = fyai_event_loop_run_until(el, &completion.done, TEST_BOUND_MS);
 	FYAI_TCHECK(!rc);
@@ -265,7 +256,7 @@ static void test_cancel_from_write_callback(void)
 	printf("ok - curl cancellation from write callback\n");
 }
 
-static void test_simultaneous_transfers(void)
+static void test_simultaneous_transfers(struct fynet_test *ft)
 {
 	struct fyai_curl_transfer *first;
 	struct fyai_curl_transfer *second;
@@ -318,7 +309,7 @@ static void test_simultaneous_transfers(void)
 		 (unsigned int)ntohs(addr.sin_port));
 	easy_a = easy_create(url);
 	easy_b = easy_create(url);
-	reenter.el = fyai_ctx_loop(&test_ctx);
+	reenter.el = fyai_loop_get(ft->loop);
 	FYAI_TCHECK(reenter.el);
 	FYAI_TCHECK(curl_easy_setopt(easy_a, CURLOPT_WRITEFUNCTION,
 				     reenter_from_write) == CURLE_OK);
@@ -328,8 +319,8 @@ static void test_simultaneous_transfers(void)
 		    CURLE_OK);
 	FYAI_TCHECK(curl_easy_setopt(easy_b, CURLOPT_FRESH_CONNECT, 1L) ==
 		    CURLE_OK);
-	first = fyai_curl_submit(test_ctx.link->pump, easy_a, transfer_complete, &a);
-	second = fyai_curl_submit(test_ctx.link->pump, easy_b, transfer_complete, &b);
+	first = fyai_curl_submit(ft->pump, easy_a, transfer_complete, &a);
+	second = fyai_curl_submit(ft->pump, easy_b, transfer_complete, &b);
 	FYAI_TCHECK(first);
 	FYAI_TCHECK(second);
 	FYAI_TCHECK(!a.done && !b.done);
@@ -368,14 +359,18 @@ static void test_simultaneous_transfers(void)
 }
 
 /* Run one test with an isolated curl context. */
-static int curl_run(void (*testfn)(void))
+static int curl_run(void (*testfn)(struct fynet_test *ft))
 {
+	struct fynet_test ft;
+
 	FYAI_TCHECK(curl_global_init(CURL_GLOBAL_DEFAULT) == CURLE_OK);
+	fynet_test_setup(&ft);
+	ft.pump = fyai_curl_pump_create(ft.loop, ft.diag);
+	FYAI_TCHECK(ft.pump);
 
-	testfn();
+	testfn(&ft);
 
-	fyai_curl_pump_release(test_ctx.link->pump);
-	fyai_loop_release(fyai_test_loop_of(&test_ctx));
+	fynet_test_teardown(&ft);
 	curl_global_cleanup();
 	return 0;
 }

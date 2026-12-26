@@ -19,23 +19,26 @@ FYAI_TEST_ENTRY(diff, many_edits, diff_many_edits)
 FYAI_TEST_ENTRY(diff, stat, diff_stat)
 FYAI_TEST_ENTRY(diff, stat_unified, diff_stat_unified)
 
-static int failures;
+/* The state of one test run. */
+struct diff_test {
+	int failures;
+};
 
-static void expect_diff(const char *what, const char *a, const char *b,
-			const char *want)
+static void expect_diff(struct diff_test *t, const char *what, const char *a,
+			const char *b, const char *want)
 {
 	char *out;
 
 	if (fyai_diff_unified(a, strlen(a), b, strlen(b), "a", "b", 1,
 			      &out)) {
 		fprintf(stderr, "FAIL: %s: no diff\n", what);
-		failures++;
+		t->failures++;
 		return;
 	}
 	if (strcmp(out, want)) {
 		fprintf(stderr, "FAIL: %s:\n--- want\n%s--- got\n%s", what,
 			want, out);
-		failures++;
+		t->failures++;
 	}
 	free(out);
 }
@@ -43,24 +46,25 @@ static void expect_diff(const char *what, const char *a, const char *b,
 /* The expected texts are what GNU diff -U1 writes for the same input. */
 int diff_unified(void)
 {
-	failures = 0;
-	expect_diff("equal", "x\ny\n", "x\ny\n", "");
-	expect_diff("empty", "", "", "");
-	expect_diff("change",
+	struct diff_test test = { 0 }, *t = &test;
+
+	expect_diff(t, "equal", "x\ny\n", "x\ny\n", "");
+	expect_diff(t, "empty", "", "", "");
+	expect_diff(t, "change",
 		    "1\n2\n3\n4\n5\n", "1\n2\nthree\n4\n5\n",
 		    "--- a\n+++ b\n@@ -2,3 +2,3 @@\n 2\n-3\n+three\n 4\n");
-	expect_diff("insert at start", "b\nc\n", "a\nb\nc\n",
+	expect_diff(t, "insert at start", "b\nc\n", "a\nb\nc\n",
 		    "--- a\n+++ b\n@@ -1 +1,2 @@\n+a\n b\n");
-	expect_diff("from empty", "", "a\n",
+	expect_diff(t, "from empty", "", "a\n",
 		    "--- a\n+++ b\n@@ -0,0 +1 @@\n+a\n");
-	expect_diff("no line feed", "a\nb", "a\nb\n",
+	expect_diff(t, "no line feed", "a\nb", "a\nb\n",
 		    "--- a\n+++ b\n@@ -1,2 +1,2 @@\n a\n-b\n"
 		    "\\ No newline at end of file\n+b\n");
 	/* Two changes further apart than twice the context are two hunks. */
-	expect_diff("two hunks", "1\n2\n3\n4\n5\n6\n", "x\n2\n3\n4\n5\ny\n",
+	expect_diff(t, "two hunks", "1\n2\n3\n4\n5\n6\n", "x\n2\n3\n4\n5\ny\n",
 		    "--- a\n+++ b\n@@ -1,2 +1,2 @@\n-1\n+x\n 2\n"
 		    "@@ -5,2 +5,2 @@\n 5\n-6\n+y\n");
-	return failures ? 1 : 0;
+	return t->failures ? 1 : 0;
 }
 
 /*

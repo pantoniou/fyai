@@ -28,13 +28,13 @@
 
 #include <curl/curl.h>
 
-#include "fyai.h"
 #include "fyai_event.h"
 #include "fyai_oauth.h"
 #include "fyai_test.h"
 
+#include "libfydiag.h"
+#include "fyai_loop.h"
 #include "fyai_test_registry.h"
-#include "fyai_test_diag.h"
 
 FYAI_TEST_ENTRY(oauth, plain_redirect, oauth_plain_redirect)
 FYAI_TEST_ENTRY(oauth, favicon_does_not_fail_login, oauth_favicon_does_not_fail_login)
@@ -55,9 +55,16 @@ FYAI_TEST_ENTRY(oauth, declined_redirect, oauth_declined_redirect)
 #define TEST_STATE	"s3cr3t-state"
 #define TEST_PATH	"/auth/callback"
 
-static struct fyai_cfg test_cfg;
-static struct fyai_loop test_loop = { .dump_fd = -1 };
-static struct fyai_ctx test_ctx;
+/* The state of one test run. */
+struct oauth_ctx {
+	struct fyai_diag *diag;
+	struct fyai_loop *loop;
+	/* what the completion callback saw */
+	int done_calls;
+	enum fyai_oauth_state done_state;
+	/* timer expirations */
+	int tick_count;
+};
 
 /* Port 0: let the kernel pick, so the tests never collide with a real login
  * on 1455 or with each other under a parallel ctest. */
@@ -88,6 +95,7 @@ struct client {
 	char resp[512];
 	size_t resplen;
 	bool closed;
+	char status[128];
 };
 
 static int client_connect(struct fyai_event_loop *el, struct client *c,
@@ -188,9 +196,8 @@ static void client_close(struct client *c)
 	c->fd = -1;
 }
 
-static const char *resp_status(const struct client *c)
+static const char *resp_status(struct client *c)
 {
-	static char line[128];
 	const char *eol;
 	size_t n;
 
@@ -198,11 +205,11 @@ static const char *resp_status(const struct client *c)
 	if (!eol)
 		return c->resplen ? "(partial)" : "(none)";
 	n = (size_t)(eol - c->resp);
-	if (n >= sizeof(line))
-		n = sizeof(line) - 1;
-	memcpy(line, c->resp, n);
-	line[n] = '\0';
-	return line;
+	if (n >= sizeof(c->status))
+		n = sizeof(c->status) - 1;
+	memcpy(c->status, c->resp, n);
+	c->status[n] = '\0';
+	return c->status;
 }
 
 static char *redirect_request(const char *code, const char *state)
@@ -227,7 +234,7 @@ static void run_until_settled(struct fyai_event_loop *el,
 		fyai_event_loop_step(el, 50);
 }
 
-static void test_plain_redirect(void)
+static void test_plain_redirect(struct oauth_ctx *ctx)
 {
 	struct fyai_oauth_params p = test_params(TEST_BOUND_MS);
 	struct fyai_event_loop *el;
@@ -236,9 +243,9 @@ static void test_plain_redirect(void)
 	char *req;
 	int rc;
 
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(ctx->loop);
 	FYAI_TCHECK(el);
-	rc = fyai_oauth_flow_start(fyai_ctx_diag(&test_ctx), el, &p, NULL, NULL, &f);
+	rc = fyai_oauth_flow_start(ctx->diag, el, &p, NULL, NULL, &f);
 	FYAI_TCHECK(!rc);
 	FYAI_TCHECK(fyai_oauth_flow_state(f) == FYAI_OAUTH_LISTENING);
 	FYAI_TCHECK(fyai_oauth_flow_port(f) != 0);
@@ -263,7 +270,7 @@ static void test_plain_redirect(void)
 }
 
 /* A favicon fetch must not fail the login. */
-static void test_favicon_does_not_fail_login(void)
+static void test_favicon_does_not_fail_login(struct oauth_ctx *ctx)
 {
 	struct fyai_oauth_params p = test_params(TEST_BOUND_MS);
 	struct fyai_event_loop *el;
@@ -273,9 +280,9 @@ static void test_favicon_does_not_fail_login(void)
 	fyai_event_ms_t end;
 	int rc;
 
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(ctx->loop);
 	FYAI_TCHECK(el);
-	rc = fyai_oauth_flow_start(fyai_ctx_diag(&test_ctx), el, &p, NULL, NULL, &f);
+	rc = fyai_oauth_flow_start(ctx->diag, el, &p, NULL, NULL, &f);
 	FYAI_TCHECK(!rc);
 
 	client_connect(el, &fav, fyai_oauth_flow_port(f),
@@ -307,7 +314,7 @@ static void test_favicon_does_not_fail_login(void)
 }
 
 /* A connection that opens and sends nothing must not stall the receiver. */
-static void test_silent_preconnect(void)
+static void test_silent_preconnect(struct oauth_ctx *ctx)
 {
 	struct fyai_oauth_params p = test_params(TEST_BOUND_MS);
 	struct fyai_event_loop *el;
@@ -316,9 +323,9 @@ static void test_silent_preconnect(void)
 	char *req;
 	int rc;
 
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(ctx->loop);
 	FYAI_TCHECK(el);
-	rc = fyai_oauth_flow_start(fyai_ctx_diag(&test_ctx), el, &p, NULL, NULL, &f);
+	rc = fyai_oauth_flow_start(ctx->diag, el, &p, NULL, NULL, &f);
 	FYAI_TCHECK(!rc);
 
 	/* opens, never speaks */
@@ -342,7 +349,7 @@ static void test_silent_preconnect(void)
 }
 
 /* A request line split across segments must be reassembled. */
-static void test_split_request(void)
+static void test_split_request(struct oauth_ctx *ctx)
 {
 	struct fyai_oauth_params p = test_params(TEST_BOUND_MS);
 	struct fyai_event_loop *el;
@@ -351,9 +358,9 @@ static void test_split_request(void)
 	char *req;
 	int rc;
 
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(ctx->loop);
 	FYAI_TCHECK(el);
-	rc = fyai_oauth_flow_start(fyai_ctx_diag(&test_ctx), el, &p, NULL, NULL, &f);
+	rc = fyai_oauth_flow_start(ctx->diag, el, &p, NULL, NULL, &f);
 	FYAI_TCHECK(!rc);
 
 	req = redirect_request("SPLITCODE", TEST_STATE);
@@ -371,7 +378,7 @@ static void test_split_request(void)
 	printf("  split request line: ok\n");
 }
 
-static void test_bad_state_rejected(void)
+static void test_bad_state_rejected(struct oauth_ctx *ctx)
 {
 	struct fyai_oauth_params p = test_params(TEST_BOUND_MS);
 	struct fyai_event_loop *el;
@@ -380,9 +387,9 @@ static void test_bad_state_rejected(void)
 	char *req;
 	int rc;
 
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(ctx->loop);
 	FYAI_TCHECK(el);
-	rc = fyai_oauth_flow_start(fyai_ctx_diag(&test_ctx), el, &p, NULL, NULL, &f);
+	rc = fyai_oauth_flow_start(ctx->diag, el, &p, NULL, NULL, &f);
 	FYAI_TCHECK(!rc);
 
 	req = redirect_request("EVILCODE", "not-the-state");
@@ -400,16 +407,16 @@ static void test_bad_state_rejected(void)
 	printf("  wrong state rejected: ok\n");
 }
 
-static void test_timeout(void)
+static void test_timeout(struct oauth_ctx *ctx)
 {
 	struct fyai_oauth_params p = test_params(120);
 	struct fyai_event_loop *el;
 	struct fyai_oauth_flow *f = NULL;
 	int rc;
 
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(ctx->loop);
 	FYAI_TCHECK(el);
-	rc = fyai_oauth_flow_start(fyai_ctx_diag(&test_ctx), el, &p, NULL, NULL, &f);
+	rc = fyai_oauth_flow_start(ctx->diag, el, &p, NULL, NULL, &f);
 	FYAI_TCHECK(!rc);
 
 	run_until_settled(el, f);
@@ -423,17 +430,15 @@ static void test_timeout(void)
 }
 
 /* The completion callback fires exactly once, on settling. */
-static int done_calls;
-static enum fyai_oauth_state done_state;
-
 static void on_done(struct fyai_oauth_flow *f, void *user)
 {
-	(void)user;
-	done_calls++;
-	done_state = fyai_oauth_flow_state(f);
+	struct oauth_ctx *ctx = user;
+
+	ctx->done_calls++;
+	ctx->done_state = fyai_oauth_flow_state(f);
 }
 
-static void test_completion_callback(void)
+static void test_completion_callback(struct oauth_ctx *ctx)
 {
 	struct fyai_oauth_params p = test_params(TEST_BOUND_MS);
 	struct fyai_event_loop *el;
@@ -442,22 +447,21 @@ static void test_completion_callback(void)
 	char *req;
 	int rc;
 
-	done_calls = 0;
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(ctx->loop);
 	FYAI_TCHECK(el);
-	rc = fyai_oauth_flow_start(fyai_ctx_diag(&test_ctx), el, &p, on_done, NULL, &f);
+	rc = fyai_oauth_flow_start(ctx->diag, el, &p, on_done, ctx, &f);
 	FYAI_TCHECK(!rc);
 
 	req = redirect_request("CBCODE", TEST_STATE);
 	client_connect(el, &c, fyai_oauth_flow_port(f), req, 1, NULL);
 	run_until_settled(el, f);
 
-	FYAI_TCHECK(done_calls == 1);
-	FYAI_TCHECK(done_state == FYAI_OAUTH_GOT_CODE);
+	FYAI_TCHECK(ctx->done_calls == 1);
+	FYAI_TCHECK(ctx->done_state == FYAI_OAUTH_GOT_CODE);
 
 	/* extra loop turns must not re-fire it */
 	fyai_event_loop_step(el, 20);
-	FYAI_TCHECK(done_calls == 1);
+	FYAI_TCHECK(ctx->done_calls == 1);
 
 	free(req);
 	client_close(&c);
@@ -468,16 +472,15 @@ static void test_completion_callback(void)
 
 /* The point of the state machine: a flow armed on a loop must not stop that
  * loop doing other work. */
-static int tick_count;
-
 static enum fyai_event_action on_tick(const struct fyai_event *ev)
 {
-	(void)ev;
-	tick_count++;
+	struct oauth_ctx *ctx = ev->userdata;
+
+	ctx->tick_count++;
 	return FYAIEA_CONTINUE;
 }
 
-static void test_shares_the_loop(void)
+static void test_shares_the_loop(struct oauth_ctx *ctx)
 {
 	struct fyai_oauth_params p = test_params(TEST_BOUND_MS);
 	struct fyai_event_loop *el;
@@ -487,18 +490,17 @@ static void test_shares_the_loop(void)
 	char *req;
 	int rc;
 
-	tick_count = 0;
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(ctx->loop);
 	FYAI_TCHECK(el);
 
-	rc = fyai_event_add_timer(el, 10, 10, on_tick, NULL, &tick);
+	rc = fyai_event_add_timer(el, 10, 10, on_tick, ctx, &tick);
 	FYAI_TCHECK(!rc);
 
-	rc = fyai_oauth_flow_start(fyai_ctx_diag(&test_ctx), el, &p, NULL, NULL, &f);
+	rc = fyai_oauth_flow_start(ctx->diag, el, &p, NULL, NULL, &f);
 	FYAI_TCHECK(!rc);
 
 	/* the login is outstanding; the loop keeps serving the timer */
-	while (tick_count < 3)
+	while (ctx->tick_count < 3)
 		fyai_event_loop_step(el, 50);
 	FYAI_TCHECK(fyai_oauth_flow_state(f) == FYAI_OAUTH_LISTENING);
 
@@ -507,7 +509,7 @@ static void test_shares_the_loop(void)
 	run_until_settled(el, f);
 
 	FYAI_TCHECK(fyai_oauth_flow_state(f) == FYAI_OAUTH_GOT_CODE);
-	FYAI_TCHECK(tick_count >= 3);
+	FYAI_TCHECK(ctx->tick_count >= 3);
 
 	free(req);
 	client_close(&c);
@@ -518,7 +520,7 @@ static void test_shares_the_loop(void)
 }
 
 /* More connections than slots: the receiver sheds the excess and still works. */
-static void test_connection_flood(void)
+static void test_connection_flood(struct oauth_ctx *ctx)
 {
 	struct fyai_oauth_params p = test_params(TEST_BOUND_MS);
 	struct fyai_event_loop *el;
@@ -529,9 +531,9 @@ static void test_connection_flood(void)
 	size_t i;
 	int rc;
 
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(ctx->loop);
 	FYAI_TCHECK(el);
-	rc = fyai_oauth_flow_start(fyai_ctx_diag(&test_ctx), el, &p, NULL, NULL, &f);
+	rc = fyai_oauth_flow_start(ctx->diag, el, &p, NULL, NULL, &f);
 	FYAI_TCHECK(!rc);
 
 	for (i = 0; i < 16; i++)
@@ -561,7 +563,7 @@ static void test_connection_flood(void)
 }
 
 /* Destroying a flow that never settled must release the port. */
-static void test_destroy_while_listening(void)
+static void test_destroy_while_listening(struct oauth_ctx *ctx)
 {
 	struct fyai_oauth_params p = test_params(TEST_BOUND_MS);
 	struct fyai_event_loop *el;
@@ -569,9 +571,9 @@ static void test_destroy_while_listening(void)
 	unsigned short port;
 	int rc;
 
-	el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	el = fyai_event_loop_create(ctx->loop);
 	FYAI_TCHECK(el);
-	rc = fyai_oauth_flow_start(fyai_ctx_diag(&test_ctx), el, &p, NULL, NULL, &f);
+	rc = fyai_oauth_flow_start(ctx->diag, el, &p, NULL, NULL, &f);
 	FYAI_TCHECK(!rc);
 	port = fyai_oauth_flow_port(f);
 	FYAI_TCHECK(port);
@@ -580,7 +582,7 @@ static void test_destroy_while_listening(void)
 
 	/* the same port binds again immediately */
 	p.ports = &port;
-	rc = fyai_oauth_flow_start(fyai_ctx_diag(&test_ctx), el, &p, NULL, NULL, &f);
+	rc = fyai_oauth_flow_start(ctx->diag, el, &p, NULL, NULL, &f);
 	FYAI_TCHECK(!rc);
 	FYAI_TCHECK(fyai_oauth_flow_port(f) == port);
 
@@ -589,10 +591,12 @@ static void test_destroy_while_listening(void)
 	printf("  destroy while listening releases the port: ok\n");
 }
 
-static void test_pkce(void)
+static void test_pkce(struct oauth_ctx *ctx)
 {
 	struct fyai_oauth_pkce a, b;
 	int rc;
+
+	(void)ctx;
 
 	rc = fyai_oauth_pkce_generate(&a);
 	FYAI_TCHECK(!rc);
@@ -619,15 +623,19 @@ static void test_pkce(void)
 	printf("  pkce generation: ok\n");
 }
 
-static void test_query_value(void)
+static void test_query_value(struct oauth_ctx *ctx)
 {
 	char *v;
 
-	v = fyai_oauth_query_value("GET /cb?code=abc&state=xyz HTTP/1.1", "code");
+	(void)ctx;
+
+	v = fyai_oauth_query_value("GET /cb?code=abc&state=xyz HTTP/1.1",
+				   "code");
 	FYAI_TCHECK(v && !strcmp(v, "abc"));
 	free(v);
 
-	v = fyai_oauth_query_value("GET /cb?code=abc&state=xyz HTTP/1.1", "state");
+	v = fyai_oauth_query_value("GET /cb?code=abc&state=xyz HTTP/1.1",
+				   "state");
 	FYAI_TCHECK(v && !strcmp(v, "xyz"));
 	free(v);
 
@@ -650,14 +658,14 @@ static void test_query_value(void)
 }
 
 /* Run one test with an isolated OAuth context. */
-static void test_registration_redirect(void)
+static void test_registration_redirect(struct oauth_ctx *ctx)
 {
 	struct fyai_oauth_params p = test_params(TEST_BOUND_MS);
-	struct fyai_event_loop *el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	struct fyai_event_loop *el = fyai_event_loop_create(ctx->loop);
 	struct fyai_oauth_flow *f = NULL;
 	int rc;
 
-	rc = fyai_oauth_flow_start(fyai_ctx_diag(&test_ctx), el, &p, NULL, NULL, &f);
+	rc = fyai_oauth_flow_start(ctx->diag, el, &p, NULL, NULL, &f);
 	FYAI_TCHECK(!rc);
 	fyai_oauth_flow_redirect(f, "GET /auth/callback?state=" TEST_STATE
 		"&code=registration&client_id=oaiapp_test HTTP/1.1\r\n");
@@ -667,14 +675,14 @@ static void test_registration_redirect(void)
 	fyai_event_loop_destroy(el);
 }
 
-static void test_declined_redirect(void)
+static void test_declined_redirect(struct oauth_ctx *ctx)
 {
 	struct fyai_oauth_params p = test_params(TEST_BOUND_MS);
-	struct fyai_event_loop *el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	struct fyai_event_loop *el = fyai_event_loop_create(ctx->loop);
 	struct fyai_oauth_flow *f = NULL;
 	int rc;
 
-	rc = fyai_oauth_flow_start(fyai_ctx_diag(&test_ctx), el, &p, NULL, NULL, &f);
+	rc = fyai_oauth_flow_start(ctx->diag, el, &p, NULL, NULL, &f);
 	FYAI_TCHECK(!rc);
 	fyai_oauth_flow_redirect(f, "GET /auth/callback?state=" TEST_STATE
 		"&error=access_denied&code=ignored HTTP/1.1\r\n");
@@ -685,27 +693,21 @@ static void test_declined_redirect(void)
 	fyai_event_loop_destroy(el);
 }
 
-static int oauth_run(void (*testfn)(void))
+static int oauth_run(void (*testfn)(struct oauth_ctx *ctx))
 {
-	int rc;
+	struct oauth_ctx ctx;
 
-	memset(&test_cfg, 0, sizeof(test_cfg));
-	memset(&test_ctx, 0, sizeof(test_ctx));
-	test_ctx.cfg = &test_cfg;
-	test_ctx.loop = &test_loop;
-	fyai_test_loop_of(&test_ctx);
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
-
+	memset(&ctx, 0, sizeof(ctx));
+	ctx.diag = fyai_diag_create();
+	ctx.loop = fyai_loop_create(ctx.diag);
+	FYAI_TCHECK(ctx.diag && ctx.loop);
 	curl_global_init(CURL_GLOBAL_DEFAULT);
-	test_ctx.link->curl = curl_easy_init();
-	FYAI_TCHECK(test_ctx.link->curl);
 
-	testfn();
+	testfn(&ctx);
 
-	curl_easy_cleanup(test_ctx.link->curl);
 	curl_global_cleanup();
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	fyai_loop_destroy(ctx.loop);
+	fyai_diag_destroy(ctx.diag);
 	return 0;
 }
 

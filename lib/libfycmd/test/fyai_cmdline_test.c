@@ -57,7 +57,7 @@ static fy_generic load(struct fy_generic_builder **gbp)
 
 int cmdline_parse(void)
 {
-	static const char *const words[] = { "box", "open", "-t", "3", "red" };
+	const char *const words[] = { "box", "open", "-t", "3", "red" };
 	struct fyai_cmd_parsed parsed;
 	struct fy_generic_builder *gb;
 	fy_generic reg = load(&gb);
@@ -130,7 +130,7 @@ static void box_names(void *user, struct fyai_cmd_completion *c,
 
 int cmdline_completion(void)
 {
-	static const struct fyai_cmd_complete_ops ops = { .kind = box_names };
+	const struct fyai_cmd_complete_ops ops = { .kind = box_names };
 	struct fy_generic_builder *gb;
 	fy_generic reg = load(&gb);
 	struct seen s = { "" };

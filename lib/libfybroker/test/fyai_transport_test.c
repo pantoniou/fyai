@@ -267,22 +267,26 @@ int transport_accepts_registered_sender(void)
 
 int transport_reassembles_fragments(void)
 {
-	static char big[3 * FYAI_TRANSPORT_MAX_PAYLOAD + 123];
+	const size_t big_size = 3 * FYAI_TRANSPORT_MAX_PAYLOAD + 123;
+	char *big;
 	struct fixture fx;
 	struct fyai_transport_msg msg;
 	struct fyai_transport_hdr h;
 
 	if (fixture_open(&fx, getpid(), 7))
 		return 0;
-	memset(big, 'x', sizeof(big));
-	big[sizeof(big) - 1] = 'y';
+	big = malloc(big_size);
+	FYAI_TCHECK(big);
+	memset(big, 'x', big_size);
+	big[big_size - 1] = 'y';
 	FYAI_TCHECK(!fyai_transport_send_message(fx.agent, FYAI_TK_REQUEST, 7, 4,
-						 big, sizeof(big)));
+						 big, big_size));
 	FYAI_TCHECK(fyai_transport_recv(fx.reg, fx.chan, &msg) == FYAI_TV_MORE);
 	FYAI_TCHECK(fyai_transport_recv(fx.reg, fx.chan, &msg) == FYAI_TV_MORE);
 	FYAI_TCHECK(fyai_transport_recv(fx.reg, fx.chan, &msg) == FYAI_TV_MORE);
 	FYAI_TCHECK(fyai_transport_recv(fx.reg, fx.chan, &msg) == FYAI_TV_OK);
-	FYAI_TCHECK(msg.len == sizeof(big) && !memcmp(msg.payload, big, sizeof(big)));
+	FYAI_TCHECK(msg.len == big_size && !memcmp(msg.payload, big, big_size));
+	free(big);
 
 	/* A fragment out of order is a protocol error and resets the message. */
 	h = (struct fyai_transport_hdr) {

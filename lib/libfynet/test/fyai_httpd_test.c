@@ -29,7 +29,6 @@
 
 #include <curl/curl.h>
 
-#include "fyai.h"
 #include "fyai_event.h"
 #include "fyai_httpd.h"
 #include "fyai_net.h"
@@ -37,8 +36,10 @@
 #include "fyai_test.h"
 #include "fyai_ws_client.h"
 
+#include "libfydiag.h"
+#include "fyai_loop.h"
 #include "fyai_test_registry.h"
-#include "fyai_test_diag.h"
+#include "fynet_test.h"
 
 FYAI_TEST_ENTRY(net, url_parse, net_url_parse)
 FYAI_TEST_ENTRY(httpd, parse_a_request, httpd_parse)
@@ -58,69 +59,56 @@ FYAI_TEST_ENTRY(httpd, ends_on_close_and_http10, httpd_close_and_http10)
 /* A step of the loop in which nothing happens ends a wait that cannot end. */
 #define TEST_STEPS	400
 
-static struct fyai_cfg test_cfg;
-static struct fyai_loop test_loop = { .dump_fd = -1 };
-static struct fyai_ctx test_ctx;
-
-static int httpd_run(void (*testfn)(void))
+static int httpd_run(void (*testfn)(struct fynet_test *ft))
 {
+	struct fynet_test ft;
 	sigset_t pipe_mask;
-	int rc;
 
 	/* The program keeps SIGPIPE blocked; a write to a client that left is an error. */
 	sigemptyset(&pipe_mask);
 	sigaddset(&pipe_mask, SIGPIPE);
 	pthread_sigmask(SIG_BLOCK, &pipe_mask, NULL);
 
-	memset(&test_cfg, 0, sizeof(test_cfg));
-	memset(&test_ctx, 0, sizeof(test_ctx));
-	test_ctx.cfg = &test_cfg;
-	test_ctx.loop = &test_loop;
-	fyai_test_loop_of(&test_ctx);
-	rc = fyai_test_diag_setup(&test_cfg);
-	FYAI_TCHECK(!rc);
+	fynet_test_setup(&ft);
 	curl_global_init(CURL_GLOBAL_DEFAULT);
-	test_ctx.link->curl = curl_easy_init();
-	FYAI_TCHECK(test_ctx.link->curl);
 
-	testfn();
+	testfn(&ft);
 
-	curl_easy_cleanup(test_ctx.link->curl);
 	curl_global_cleanup();
-	fyai_event_pool_drain(fyai_test_loop_of(&test_ctx));
+	fynet_test_teardown(&ft);
 	return 0;
 }
 
 /* ---- net ------------------------------------------------------------------ */
 
-static void test_url_parse(void)
+static void test_url_parse(struct fynet_test *ft)
 {
 	struct fyai_net_url u;
 
-	FYAI_TCHECK(!fyai_net_url_parse(fyai_ctx_diag(&test_ctx), "http://example.org", &u));
+	FYAI_TCHECK(!fyai_net_url_parse(ft->diag, "http://example.org", &u));
 	FYAI_TCHECK(!u.tls && !strcmp(u.host, "example.org") && !strcmp(u.port, "80"));
 	FYAI_TCHECK(!strcmp(u.authority, "example.org"));
 
-	FYAI_TCHECK(!fyai_net_url_parse(fyai_ctx_diag(&test_ctx), "https://example.org/a/b?c", &u));
+	FYAI_TCHECK(!fyai_net_url_parse(ft->diag, "https://example.org/a/b?c", &u));
 	FYAI_TCHECK(u.tls && !strcmp(u.port, "443") && !strcmp(u.authority, "example.org"));
 
-	FYAI_TCHECK(!fyai_net_url_parse(fyai_ctx_diag(&test_ctx), "http://127.0.0.1:8080/x", &u));
+	FYAI_TCHECK(!fyai_net_url_parse(ft->diag, "http://127.0.0.1:8080/x", &u));
 	FYAI_TCHECK(!strcmp(u.host, "127.0.0.1") && !strcmp(u.port, "8080"));
 	FYAI_TCHECK(!strcmp(u.authority, "127.0.0.1:8080"));
 
 	/* The socket takes an address with no brackets; the Host header keeps them. */
-	FYAI_TCHECK(!fyai_net_url_parse(fyai_ctx_diag(&test_ctx), "http://[::1]:9/", &u));
+	FYAI_TCHECK(!fyai_net_url_parse(ft->diag, "http://[::1]:9/", &u));
 	FYAI_TCHECK(!strcmp(u.host, "::1") && !strcmp(u.port, "9"));
 	FYAI_TCHECK(!strcmp(u.authority, "[::1]:9"));
-	FYAI_TCHECK(!fyai_net_url_parse(fyai_ctx_diag(&test_ctx), "https://[::1]", &u));
+	FYAI_TCHECK(!fyai_net_url_parse(ft->diag, "https://[::1]", &u));
 	FYAI_TCHECK(!strcmp(u.host, "::1") && !strcmp(u.port, "443"));
 
-	FYAI_TCHECK(fyai_net_url_parse(fyai_ctx_diag(&test_ctx), "ftp://example.org/", &u));
-	FYAI_TCHECK(fyai_net_url_parse(fyai_ctx_diag(&test_ctx), "example.org", &u));
-	FYAI_TCHECK(fyai_net_url_parse(fyai_ctx_diag(&test_ctx), "http://", &u));
-	FYAI_TCHECK(fyai_net_url_parse(fyai_ctx_diag(&test_ctx), "http://example.org:port/", &u));
-	FYAI_TCHECK(fyai_net_url_parse(fyai_ctx_diag(&test_ctx), "http://user:secret@example.org/", &u));
-	fyai_diag_reset(test_cfg.diag);
+	FYAI_TCHECK(fyai_net_url_parse(ft->diag, "ftp://example.org/", &u));
+	FYAI_TCHECK(fyai_net_url_parse(ft->diag, "example.org", &u));
+	FYAI_TCHECK(fyai_net_url_parse(ft->diag, "http://", &u));
+	FYAI_TCHECK(fyai_net_url_parse(ft->diag, "http://example.org:port/", &u));
+	FYAI_TCHECK(fyai_net_url_parse(ft->diag, "http://user:secret@example.org/", &u));
+	fyai_diag_reset(ft->diag);
 }
 
 /* ---- the request head ---------------------------------------------------- */
@@ -130,11 +118,12 @@ static int parse_text(const char *text, struct fyai_http_request *req)
 	return fyai_http_parse(text, strlen(text), 0, req);
 }
 
-static void test_parse(void)
+static void test_parse(struct fynet_test *ft)
 {
 	struct fyai_http_request req;
 	int rc;
 
+	(void)ft;
 	rc = parse_text("GET /a?b=c HTTP/1.1\r\nHost: h:1\r\nOrigin: http://h:1\r\n"
 			"Authorization: Bearer tok\r\nUpgrade: websocket\r\n"
 			"Connection: keep-alive, Upgrade\r\nSec-WebSocket-Version: 13\r\n"
@@ -163,13 +152,14 @@ static void test_parse(void)
 			       &req) == 400);
 }
 
-static void test_headers(void)
+static void test_headers(struct fynet_test *ft)
 {
 	struct fyai_http_request req;
 	const char *head = "POST /p HTTP/1.1\r\nHost: h\r\nX-One: 1\r\n"
 			   "x-two:  2 \r\nConnection: keep-alive\r\n"
 			   "Connection: close\r\n\r\n";
 
+	(void)ft;
 	FYAI_TCHECK(!fyai_http_parse(head, strlen(head), 0, &req));
 	FYAI_TCHECK(req.nheaders == 5 && !req.http10);
 	FYAI_TCHECK(!strcmp(fyai_http_header(&req, "x-one"), "1"));
@@ -260,8 +250,9 @@ static void srv_log(void *data, const char *line)
 	snprintf(s->log, sizeof(s->log), "%s", line);
 }
 
-static void srv_start_full(struct server *s, size_t max_body, bool keepalive,
-			   bool http10, SSL_CTX *tls)
+static void srv_start_full(struct fynet_test *ft, struct server *s,
+			   size_t max_body, bool keepalive, bool http10,
+			   SSL_CTX *tls)
 {
 	struct fyai_httpd_opts opts = { .max_conns = 8, .max_message = 1u << 16,
 		.max_output = 1u << 20, .head_ms = 60000, .max_body = max_body,
@@ -270,23 +261,23 @@ static void srv_start_full(struct server *s, size_t max_body, bool keepalive,
 		.closed = srv_closed, .log = srv_log, .data = s };
 
 	memset(s, 0, sizeof(*s));
-	s->el = fyai_event_loop_create(fyai_test_loop_of(&test_ctx));
+	s->el = fyai_event_loop_create(ft->loop);
 	FYAI_TCHECK(s->el);
 	opts.loop = s->el;
-	s->h = fyai_httpd_new(fyai_ctx_diag(&test_ctx), &opts, &ops);
+	s->h = fyai_httpd_new(ft->diag, &opts, &ops);
 	FYAI_TCHECK(s->h);
 	FYAI_TCHECK(!fyai_httpd_listen(s->h, "127.0.0.1:0", tls, s->bound, sizeof(s->bound)));
 }
 
-static void srv_start_with(struct server *s, size_t max_body, bool keepalive,
-			   bool http10)
+static void srv_start_with(struct fynet_test *ft, struct server *s,
+			   size_t max_body, bool keepalive, bool http10)
 {
-	srv_start_full(s, max_body, keepalive, http10, NULL);
+	srv_start_full(ft, s, max_body, keepalive, http10, NULL);
 }
 
-static void srv_start(struct server *s)
+static void srv_start(struct fynet_test *ft, struct server *s)
 {
-	srv_start_with(s, 0, false, false);
+	srv_start_with(ft, s, 0, false, false);
 }
 
 static void srv_stop(struct server *s)
@@ -362,13 +353,13 @@ static size_t raw_read_all(int fd, char *out, size_t size)
 	return n;
 }
 
-static void test_respond(void)
+static void test_respond(struct fynet_test *ft)
 {
 	struct server s;
 	char text[512];
 	int fd;
 
-	srv_start(&s);
+	srv_start(ft, &s);
 	fd = raw_connect(&s);
 	raw_send_text(fd, "GET /ok HTTP/1.1\r\nHost: h\r\n\r\n");
 	srv_wait_closed(&s, 1);
@@ -390,13 +381,13 @@ static void test_respond(void)
 	srv_stop(&s);
 }
 
-static void test_long_head(void)
+static void test_long_head(struct fynet_test *ft)
 {
 	struct server s;
 	char text[512], filler[FYAI_HTTP_HEAD_MAX + 64];
 	int fd;
 
-	srv_start(&s);
+	srv_start(ft, &s);
 	fd = raw_connect(&s);
 	memset(filler, 'a', sizeof(filler));
 	raw_send(fd, "GET / HTTP/1.1\r\nX: ", 19);
@@ -408,13 +399,13 @@ static void test_long_head(void)
 	srv_stop(&s);
 }
 
-static void test_not_http(void)
+static void test_not_http(struct fynet_test *ft)
 {
 	struct server s;
 	char text[512];
 	int fd;
 
-	srv_start(&s);
+	srv_start(ft, &s);
 	fd = raw_connect(&s);
 	raw_send_text(fd, "HELLO\r\n\r\n");
 	srv_wait_closed(&s, 1);
@@ -458,13 +449,13 @@ static const char *srv_read_until(struct server *s, int fd, char *out, size_t si
 	return out;
 }
 
-static void test_body(void)
+static void test_body(struct fynet_test *ft)
 {
 	struct server s;
 	char text[1024] = "";
 	int fd;
 
-	srv_start_with(&s, 64, true, false);
+	srv_start_with(ft, &s, 64, true, false);
 	fd = raw_connect(&s);
 
 	/* A body that comes in two parts, then a second request on the same
@@ -499,13 +490,13 @@ static void test_body(void)
 	srv_stop(&s);
 }
 
-static void test_body_limits(void)
+static void test_body_limits(struct fynet_test *ft)
 {
 	struct server s;
 	char text[512] = "";
 	int fd;
 
-	srv_start_with(&s, 8, true, false);
+	srv_start_with(ft, &s, 8, true, false);
 
 	/* A body that is too long is refused before it is read. */
 	fd = raw_connect(&s);
@@ -536,7 +527,7 @@ static void test_body_limits(void)
 	srv_stop(&s);
 
 	/* A server that takes no body refuses the bytes of one. */
-	srv_start_with(&s, 0, true, false);
+	srv_start_with(ft, &s, 0, true, false);
 	text[0] = '\0';
 	fd = raw_connect(&s);
 	raw_send_text(fd, "POST /echo HTTP/1.1\r\nHost: h\r\nContent-Length: 1\r\n\r\nx");
@@ -547,13 +538,13 @@ static void test_body_limits(void)
 	srv_stop(&s);
 }
 
-static void test_expect_continue(void)
+static void test_expect_continue(struct fynet_test *ft)
 {
 	struct server s;
 	char text[512] = "";
 	int fd;
 
-	srv_start_with(&s, 64, true, false);
+	srv_start_with(ft, &s, 64, true, false);
 	fd = raw_connect(&s);
 	raw_send_text(fd, "POST /echo HTTP/1.1\r\nHost: h\r\nExpect: 100-continue\r\n"
 			  "Content-Length: 4\r\n\r\n");
@@ -567,14 +558,14 @@ static void test_expect_continue(void)
 	srv_stop(&s);
 }
 
-static void test_close_and_http10(void)
+static void test_close_and_http10(struct fynet_test *ft)
 {
 	struct server s;
 	char text[512] = "";
 	int fd;
 
 	/* Connection: close ends the connection after the answer. */
-	srv_start_with(&s, 64, true, true);
+	srv_start_with(ft, &s, 64, true, true);
 	fd = raw_connect(&s);
 	raw_send_text(fd, "POST /echo HTTP/1.1\r\nHost: h\r\nConnection: close\r\n"
 			  "Content-Length: 2\r\n\r\nhi");
@@ -594,7 +585,7 @@ static void test_close_and_http10(void)
 	srv_stop(&s);
 
 	/* A server without keepalive ends the connection after each answer. */
-	srv_start_with(&s, 64, false, false);
+	srv_start_with(ft, &s, 64, false, false);
 	text[0] = '\0';
 	fd = raw_connect(&s);
 	raw_send_text(fd, "POST /echo HTTP/1.1\r\nHost: h\r\nContent-Length: 2\r\n\r\nyo");
@@ -645,8 +636,8 @@ static void wsc_closed_cb(void *data, struct fyai_wsc *c, bool opened)
 }
 
 /* Connect to the server @s at @path, and step the loop until the client ends. */
-static void wsc_go(struct server *s, struct wsc_run *run, const char *path,
-		   bool tls, const char *pin)
+static void wsc_go(struct fynet_test *ft, struct server *s, struct wsc_run *run,
+		   const char *path, bool tls, const char *pin)
 {
 	struct fyai_wsc_opts opts = { .ws = { .path = path, .max_message = 1u << 16,
 		.bearer = "tok", .pin = pin }, .loop = s->el, .max_output = 1u << 20 };
@@ -661,7 +652,7 @@ static void wsc_go(struct server *s, struct wsc_run *run, const char *path,
 	snprintf(opts.ws.url.host, sizeof(opts.ws.url.host), "127.0.0.1");
 	snprintf(opts.ws.url.port, sizeof(opts.ws.url.port), "%s", port);
 	snprintf(opts.ws.url.authority, sizeof(opts.ws.url.authority), "127.0.0.1:%s", port);
-	c = fyai_wsc_open(fyai_ctx_diag(&test_ctx), &opts, &ops);
+	c = fyai_wsc_open(ft->diag, &opts, &ops);
 	FYAI_TCHECK(c);
 	for (i = 0; i < TEST_STEPS && !run->closed; i++)
 		fyai_event_loop_step(s->el, 50);
@@ -669,52 +660,52 @@ static void wsc_go(struct server *s, struct wsc_run *run, const char *path,
 }
 
 /* True when the diagnostics hold @text; they are cleared. */
-static bool diag_has(const char *text)
+static bool diag_has(struct fynet_test *ft, const char *text)
 {
-	char *why = fyai_diag_string(test_cfg.diag);
+	char *why = fyai_diag_string(ft->diag);
 	bool has = why && strstr(why, text);
 
 	free(why);
-	fyai_diag_reset(test_cfg.diag);
+	fyai_diag_reset(ft->diag);
 	return has;
 }
 
-static void test_wsc_echo(void)
+static void test_wsc_echo(struct fynet_test *ft)
 {
 	struct server s;
 	struct wsc_run run;
 
-	srv_start(&s);
-	wsc_go(&s, &run, "/ws", false, NULL);
+	srv_start(ft, &s);
+	wsc_go(ft, &s, &run, "/ws", false, NULL);
 	FYAI_TCHECK(run.opened && run.was_opened);
 	FYAI_TCHECK(!strcmp(run.reply, "echo:hello"));
 	srv_wait_closed(&s, 1);
 	srv_stop(&s);
 }
 
-static void test_wsc_failures(void)
+static void test_wsc_failures(struct fynet_test *ft)
 {
 	struct server s;
 	struct wsc_run run;
 
 	/* A path that does not upgrade is an answer, and the client says why. */
-	srv_start(&s);
-	wsc_go(&s, &run, "/nowhere", false, NULL);
+	srv_start(ft, &s);
+	wsc_go(ft, &s, &run, "/nowhere", false, NULL);
 	FYAI_TCHECK(!run.opened && !run.was_opened);
-	FYAI_TCHECK(diag_has("did not upgrade"));
+	FYAI_TCHECK(diag_has(ft, "did not upgrade"));
 	srv_wait_closed(&s, 1);
 	srv_stop(&s);
 
 	/* A port that nobody listens on: the connect is refused. */
-	srv_start(&s);
+	srv_start(ft, &s);
 	fyai_httpd_stop(s.h, NULL);
-	wsc_go(&s, &run, "/ws", false, NULL);
+	wsc_go(ft, &s, &run, "/ws", false, NULL);
 	FYAI_TCHECK(!run.opened && !run.was_opened);
-	FYAI_TCHECK(diag_has("cannot connect"));
+	FYAI_TCHECK(diag_has(ft, "cannot connect"));
 	srv_stop(&s);
 }
 
-static void test_wsc_tls(void)
+static void test_wsc_tls(struct fynet_test *ft)
 {
 	struct server s;
 	struct wsc_run run;
@@ -724,26 +715,26 @@ static void test_wsc_tls(void)
 
 	FYAI_TCHECK(mkdtemp(dir));
 	fyai_test_path(path, sizeof(path), "%s/server.pem", dir);
-	FYAI_TCHECK(!fyai_tls_generate(fyai_ctx_diag(&test_ctx), path, NULL));
-	tls = fyai_tls_server_ctx(fyai_ctx_diag(&test_ctx), path, path, NULL, NULL, fp);
+	FYAI_TCHECK(!fyai_tls_generate(ft->diag, path, NULL));
+	tls = fyai_tls_server_ctx(ft->diag, path, path, NULL, NULL, fp);
 	FYAI_TCHECK(tls);
-	srv_start_full(&s, 0, false, false, tls);
+	srv_start_full(ft, &s, 0, false, false, tls);
 
 	/* The pin of its key opens the connection. */
-	wsc_go(&s, &run, "/ws", true, fp);
+	wsc_go(ft, &s, &run, "/ws", true, fp);
 	FYAI_TCHECK(run.opened && run.was_opened);
 	FYAI_TCHECK(!strcmp(run.reply, "echo:hello"));
 
 	/* Another pin refuses it, before the token is sent. */
 	snprintf(wrong, sizeof(wrong), "sha256:%064d", 0);
-	wsc_go(&s, &run, "/ws", true, wrong);
+	wsc_go(ft, &s, &run, "/ws", true, wrong);
 	FYAI_TCHECK(!run.opened && !run.was_opened);
-	FYAI_TCHECK(diag_has("not the pinned"));
+	FYAI_TCHECK(diag_has(ft, "not the pinned"));
 
 	/* A self-signed certificate is not trusted without a pin. */
-	wsc_go(&s, &run, "/ws", true, NULL);
+	wsc_go(ft, &s, &run, "/ws", true, NULL);
 	FYAI_TCHECK(!run.opened);
-	FYAI_TCHECK(diag_has("not trusted"));
+	FYAI_TCHECK(diag_has(ft, "not trusted"));
 
 	srv_stop(&s);
 	SSL_CTX_free(tls);
@@ -754,6 +745,7 @@ static void test_wsc_tls(void)
 /* ---- the WebSocket -------------------------------------------------------- */
 
 struct client_run {
+	struct fynet_test *ft;
 	char port[16];
 	const char *path;
 	atomic_int done;
@@ -775,7 +767,7 @@ static void *ws_thread(void *arg)
 	snprintf(opts.url.host, sizeof(opts.url.host), "127.0.0.1");
 	snprintf(opts.url.port, sizeof(opts.url.port), "%s", run->port);
 	snprintf(opts.url.authority, sizeof(opts.url.authority), "127.0.0.1:%s", run->port);
-	c = fyai_ws_client_open(fyai_ctx_diag(&test_ctx), &opts);
+	c = fyai_ws_client_open(run->ft->diag, &opts);
 	if (!c)
 		goto out;
 	if (fyai_ws_client_send(c, FYAI_WS_TEXT, "hello", 5))
@@ -807,12 +799,14 @@ out:
 	return NULL;
 }
 
-static void run_client(struct server *s, struct client_run *run, const char *path)
+static void run_client(struct fynet_test *ft, struct server *s,
+		       struct client_run *run, const char *path)
 {
 	pthread_t th;
 	int i;
 
 	memset(run, 0, sizeof(*run));
+	run->ft = ft;
 	run->path = path;
 	snprintf(run->port, sizeof(run->port), "%s", strrchr(s->bound, ':') + 1);
 	FYAI_TCHECK(!pthread_create(&th, NULL, ws_thread, run));
@@ -822,27 +816,27 @@ static void run_client(struct server *s, struct client_run *run, const char *pat
 	FYAI_TCHECK(!pthread_join(th, NULL));
 }
 
-static void test_websocket(void)
+static void test_websocket(struct fynet_test *ft)
 {
 	struct server s;
 	struct client_run run;
 	char *why;
 
-	srv_start(&s);
-	run_client(&s, &run, "/ws");
+	srv_start(ft, &s);
+	run_client(ft, &s, &run, "/ws");
 	FYAI_TCHECK(!run.rc);
 	FYAI_TCHECK(!strcmp(run.reply, "echo:hello"));
 	srv_wait_closed(&s, 1);
 
 	/* A path that does not upgrade is an answer, and the client says why. */
-	run_client(&s, &run, "/nowhere");
+	run_client(ft, &s, &run, "/nowhere");
 	FYAI_TCHECK(run.rc);
-	why = fyai_diag_string(test_cfg.diag);
+	why = fyai_diag_string(ft->diag);
 	FYAI_TCHECK(why && strstr(why, "did not upgrade"));
 	free(why);
 	srv_wait_closed(&s, 2);
 	srv_stop(&s);
-	fyai_diag_reset(test_cfg.diag);
+	fyai_diag_reset(ft->diag);
 }
 
 int net_url_parse(void)

@@ -247,11 +247,12 @@ int transport_ctl_passes_descriptor(void)
 
 int transport_ctl_refuses_bad_datagrams(void)
 {
-	static const char *const bad[] = {
+	const char *const bad[] = {
 		"not json", "[1,2]", "{}", "{\"op\":5}", "{\"op\":\"\"}", "\"op\"",
 	};
 	struct fy_generic_builder *gb = new_gb();
-	static char big[FYAI_CTL_MAX + 100];
+	const size_t big_size = FYAI_CTL_MAX + 100;
+	char *big;
 	int sv[2], fd = -1;
 	fy_generic m;
 	size_t i;
@@ -263,8 +264,11 @@ int transport_ctl_refuses_bad_datagrams(void)
 	}
 
 	/* A datagram that does not fit the limit is refused whole. */
-	memset(big, 'a', sizeof(big) - 1);
+	big = calloc(1, big_size);
+	FYAI_TCHECK(big);
+	memset(big, 'a', big_size - 1);
 	FYAI_TCHECK(fyai_ctl_send(sv[0], fy_mapping(gb, "op", "x", "pad", big), -1, 0) == -EMSGSIZE);
+	free(big);
 	close(sv[0]);
 	close(sv[1]);
 	fy_generic_builder_destroy(gb);

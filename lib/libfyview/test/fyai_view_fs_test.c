@@ -26,13 +26,16 @@ FYAI_TEST_ENTRY(view_fs, replace, view_fs_replace)
 FYAI_TEST_ENTRY(view_fs, refusals, view_fs_refusals)
 FYAI_TEST_ENTRY(view_fs, remove, view_fs_remove)
 
-static int failures;
+/* The state of one test run. */
+struct view_fs_test {
+	int failures;
+};
 
 #define CHECK(cond)                                                                   \
 	do {                                                                          \
 		if (!(cond)) {                                                        \
 			fprintf(stderr, "FAIL: %s:%d: %s\n", __FILE__, __LINE__, #cond); \
-			failures++;                                                   \
+			t->failures++;                                                   \
 		}                                                                     \
 	} while (0)
 
@@ -76,13 +79,13 @@ struct tree {
 	int source, destination;
 };
 
-static void put(int root, const char *path, const char *text, mode_t mode)
+static void put(struct view_fs_test *t, int root, const char *path, const char *text, mode_t mode)
 {
 	int fd = openat(root, path, O_WRONLY | O_CREAT | O_TRUNC, mode);
 
 	if (fd < 0 || write(fd, text, strlen(text)) < 0 || fchmod(fd, mode)) {
 		fprintf(stderr, "FAIL: cannot write %s: %s\n", path, strerror(errno));
-		failures++;
+		t->failures++;
 	}
 	if (fd >= 0)
 		close(fd);
@@ -128,7 +131,7 @@ static void tree_close(struct tree *tree)
 	rmdir(tree->base);
 }
 
-static void expect_text(int root, const char *path, const char *want)
+static void expect_text(struct view_fs_test *t, int root, const char *path, const char *want)
 {
 	char buffer[256] = "";
 	int fd = openat(root, path, O_RDONLY | O_NOFOLLOW);
@@ -138,15 +141,15 @@ static void expect_text(int root, const char *path, const char *want)
 		close(fd);
 	if (n < 0 || strcmp(buffer, want)) {
 		fprintf(stderr, "FAIL: %s holds '%s', want '%s'\n", path, n < 0 ? "(unreadable)" : buffer, want);
-		failures++;
+		t->failures++;
 	}
 }
 
 int view_fs_paths(void)
 {
+	struct view_fs_test test = { 0 }, *t = &test;
 	char out[PATH_MAX];
 
-	failures = 0;
 	CHECK(fyai_view_fs_path("a/b", out, sizeof(out)) && !strcmp(out, "a/b"));
 	CHECK(fyai_view_fs_path("./a//b/", out, sizeof(out)) && !strcmp(out, "a/b"));
 	CHECK(fyai_view_fs_path("././a", out, sizeof(out)) && !strcmp(out, "a"));
@@ -159,11 +162,12 @@ int view_fs_paths(void)
 	CHECK(!fyai_view_fs_path("a/.git/config", out, sizeof(out)));
 	CHECK(!fyai_view_fs_path(".fyai/arena", out, sizeof(out)));
 	CHECK(fyai_view_fs_path(".gitignore", out, sizeof(out)));
-	return failures ? 1 : 0;
+	return t->failures ? 1 : 0;
 }
 
 int view_fs_round_trip(void)
 {
+	struct view_fs_test test = { 0 }, *t = &test;
 	struct tree tree;
 	struct stream stream = { 0 };
 	const char *const paths[] = { "a", "empty" };
@@ -171,17 +175,16 @@ int view_fs_round_trip(void)
 	char error[PATH_MAX], target[64] = "";
 	struct stat st;
 
-	failures = 0;
 	if (tree_open(&tree))
 		return 1;
 	mkdirat(tree.source, "a", 0755);
 	mkdirat(tree.source, "a/b", 0755);
 	mkdirat(tree.source, "a/.git", 0755);
 	mkdirat(tree.source, "empty", 0755);
-	put(tree.source, "a/b/c.txt", "content\n", 0644);
-	put(tree.source, "a/run.sh", "#!/bin/sh\n", 0755);
-	put(tree.source, "a/.git/config", "secret", 0644);
-	put(tree.source, "a/empty-file", "", 0600);
+	put(t, tree.source, "a/b/c.txt", "content\n", 0644);
+	put(t, tree.source, "a/run.sh", "#!/bin/sh\n", 0755);
+	put(t, tree.source, "a/.git/config", "secret", 0644);
+	put(t, tree.source, "a/empty-file", "", 0600);
 	CHECK(!symlinkat("b/c.txt", tree.source, "a/link"));
 
 	/* A walk with no output checks the paths and writes nothing. */
@@ -191,8 +194,8 @@ int view_fs_round_trip(void)
 	CHECK(!fyai_view_fs_unpack(tree.destination, stream_fill, &stream, error, sizeof(error)));
 
 	/* The stream renames the paths, makes the parents, and keeps the types and the modes. */
-	expect_text(tree.destination, "x/b/c.txt", "content\n");
-	expect_text(tree.destination, "x/empty-file", "");
+	expect_text(t, tree.destination, "x/b/c.txt", "content\n");
+	expect_text(t, tree.destination, "x/empty-file", "");
 	CHECK(!fstatat(tree.destination, "x/run.sh", &st, 0) && (st.st_mode & 0777) == 0755);
 	CHECK(!fstatat(tree.destination, "x/empty-file", &st, 0) && (st.st_mode & 0777) == 0600);
 	CHECK(readlinkat(tree.destination, "x/link", target, sizeof(target) - 1) == 7 &&
@@ -204,49 +207,50 @@ int view_fs_round_trip(void)
 	CHECK(fstatat(tree.destination, ".fyai-cp-0", &st, 0));
 	free(stream.data);
 	tree_close(&tree);
-	return failures ? 1 : 0;
+	return t->failures ? 1 : 0;
 }
 
 int view_fs_replace(void)
 {
+	struct view_fs_test test = { 0 }, *t = &test;
 	struct tree tree;
 	struct stream stream = { 0 };
 	const char *const paths[] = { "d", "f" };
 	char error[PATH_MAX];
 	struct stat st;
 
-	failures = 0;
 	if (tree_open(&tree))
 		return 1;
 	/* The source has a directory d and a file f; the destination has them the other way. */
 	mkdirat(tree.source, "d", 0755);
-	put(tree.source, "d/new", "new", 0644);
-	put(tree.source, "f", "from the source", 0644);
-	put(tree.destination, "d", "was a file", 0644);
+	put(t, tree.source, "d/new", "new", 0644);
+	put(t, tree.source, "f", "from the source", 0644);
+	put(t, tree.destination, "d", "was a file", 0644);
 	mkdirat(tree.destination, "f", 0755);
-	put(tree.destination, "f/old", "old", 0644);
+	put(t, tree.destination, "f/old", "old", 0644);
 	CHECK(!fyai_view_fs_pack(tree.source, paths, NULL, 2, stream_emit, &stream, error, sizeof(error)));
 	CHECK(!fyai_view_fs_unpack(tree.destination, stream_fill, &stream, error, sizeof(error)));
-	expect_text(tree.destination, "d/new", "new");
-	expect_text(tree.destination, "f", "from the source");
+	expect_text(t, tree.destination, "d/new", "new");
+	expect_text(t, tree.destination, "f", "from the source");
 	free(stream.data);
 
 	/* A directory that exists keeps what the stream does not name. */
 	memset(&stream, 0, sizeof(stream));
-	put(tree.destination, "d/other", "kept", 0644);
-	put(tree.source, "d/new", "newer", 0644);
+	put(t, tree.destination, "d/other", "kept", 0644);
+	put(t, tree.source, "d/new", "newer", 0644);
 	CHECK(!fyai_view_fs_pack(tree.source, paths, NULL, 1, stream_emit, &stream, error, sizeof(error)));
 	CHECK(!fyai_view_fs_unpack(tree.destination, stream_fill, &stream, error, sizeof(error)));
-	expect_text(tree.destination, "d/new", "newer");
-	expect_text(tree.destination, "d/other", "kept");
+	expect_text(t, tree.destination, "d/new", "newer");
+	expect_text(t, tree.destination, "d/other", "kept");
 	CHECK(!fstatat(tree.destination, "d", &st, 0) && S_ISDIR(st.st_mode));
 	free(stream.data);
 	tree_close(&tree);
-	return failures ? 1 : 0;
+	return t->failures ? 1 : 0;
 }
 
 int view_fs_refusals(void)
 {
+	struct view_fs_test test = { 0 }, *t = &test;
 	struct tree tree;
 	struct stream stream = { 0 };
 	const char *const missing[] = { "nothing" };
@@ -257,10 +261,9 @@ int view_fs_refusals(void)
 	struct stat st;
 	int rc;
 
-	failures = 0;
 	if (tree_open(&tree))
 		return 1;
-	put(tree.source, "f", "data", 0644);
+	put(t, tree.source, "f", "data", 0644);
 
 	/* A path that is absent fails the walk, with the path in the error. */
 	rc = fyai_view_fs_pack(tree.source, missing, NULL, 1, NULL, NULL, error, sizeof(error));
@@ -278,7 +281,7 @@ int view_fs_refusals(void)
 	/* A FIFO found below a directory root is left out; it does not fail the walk. */
 	CHECK(!mkdirat(tree.source, "dir", 0755));
 	CHECK(!mkfifoat(tree.source, "dir/pipe", 0600));
-	put(tree.source, "dir/kept", "data", 0644);
+	put(t, tree.source, "dir/kept", "data", 0644);
 	{
 		const char *const dir[] = { "dir" };
 
@@ -314,11 +317,12 @@ int view_fs_refusals(void)
 	CHECK(rc && errno == EPIPE);
 	free(stream.data);
 	tree_close(&tree);
-	return failures ? 1 : 0;
+	return t->failures ? 1 : 0;
 }
 
 int view_fs_remove(void)
 {
+	struct view_fs_test test = { 0 }, *t = &test;
 	struct tree tree;
 	const char *const tree_paths[] = { "t" };
 	const char *const both[] = { "gone", "t" };
@@ -326,13 +330,12 @@ int view_fs_remove(void)
 	struct stat st;
 	int rc;
 
-	failures = 0;
 	if (tree_open(&tree))
 		return 1;
 	mkdirat(tree.source, "t", 0755);
 	mkdirat(tree.source, "t/u", 0755);
-	put(tree.source, "t/u/f", "x", 0644);
-	put(tree.source, "t/g", "x", 0644);
+	put(t, tree.source, "t/u/f", "x", 0644);
+	put(t, tree.source, "t/g", "x", 0644);
 	CHECK(!symlinkat("u", tree.source, "t/l"));
 	CHECK(!fyai_view_fs_remove(tree.source, tree_paths, 1, false, error, sizeof(error)));
 	CHECK(fstatat(tree.source, "t", &st, AT_SYMLINK_NOFOLLOW) && errno == ENOENT);
@@ -344,5 +347,5 @@ int view_fs_remove(void)
 	CHECK(!fyai_view_fs_remove(tree.source, both, 2, true, error, sizeof(error)));
 	CHECK(fstatat(tree.source, "t", &st, AT_SYMLINK_NOFOLLOW) && errno == ENOENT);
 	tree_close(&tree);
-	return failures ? 1 : 0;
+	return t->failures ? 1 : 0;
 }

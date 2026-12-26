@@ -46,10 +46,16 @@ static fy_generic srv_call(void *data, struct fy_generic_builder *gb,
 	return fy_mapping(gb, "content", content);
 }
 
-static const struct fyai_mcp_server_ops srv_ops = {
-	.tools_list = srv_tools,
-	.tools_call = srv_call,
-};
+/* The server copies the operations. */
+static struct fyai_mcp_server *create_server(const char *instructions)
+{
+	const struct fyai_mcp_server_ops ops = {
+		.tools_list = srv_tools,
+		.tools_call = srv_call,
+	};
+
+	return fyai_mcp_server_create("fyai", "1", instructions, &ops, NULL);
+}
 
 static struct fy_generic_builder *new_gb(void)
 {
@@ -83,7 +89,7 @@ int mcp_server_legacy(void)
 	fy_generic r;
 
 	FYAI_TCHECK(gb);
-	srv = fyai_mcp_server_create("fyai", "1", "be kind", &srv_ops, NULL);
+	srv = create_server("be kind");
 	FYAI_TCHECK(srv);
 
 	r = fyai_mcp_server_handle(srv, gb, request(gb, 1, "initialize",
@@ -133,7 +139,7 @@ int mcp_server_modern(void)
 	fy_generic r, err;
 
 	FYAI_TCHECK(gb);
-	srv = fyai_mcp_server_create("fyai", "1", NULL, &srv_ops, NULL);
+	srv = create_server(NULL);
 	FYAI_TCHECK(srv);
 
 	/* server/discover needs no meta. */
@@ -181,7 +187,7 @@ int mcp_server_deferred(void)
 	fy_generic r;
 
 	FYAI_TCHECK(gb);
-	srv = fyai_mcp_server_create("fyai", "1", NULL, &srv_ops, NULL);
+	srv = create_server(NULL);
 	FYAI_TCHECK(srv);
 
 	/* A deferred call has no answer yet; the caller builds it later. */

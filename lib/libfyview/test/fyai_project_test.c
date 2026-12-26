@@ -180,7 +180,7 @@ int project_directory_ancestors(void)
 
 int project_directory_validation(void)
 {
-	static const char *const bad_names[] = { "", ".", "..", "a/b", ".fyai" };
+	const char *const bad_names[] = { "", ".", "..", "a/b", ".fyai" };
 	struct fy_generic_builder *gb;
 	struct fyai_project_metadata meta = { .mode = 0755 };
 	struct fyai_project_entry entries[2];
@@ -814,7 +814,7 @@ int project_strerror(void)
 int project_table_lookup(void)
 {
 	/* Short keys are stored inside the generic word; a prefix sorts first. */
-	static const char *const keys[] = { "b", "ab", "a", "zz", "", "abc", "m",
+	const char *const keys[] = { "b", "ab", "a", "zz", "", "abc", "m",
 					    "6e756c6c", "6e756c6c2f", "6e756c" };
 	struct fy_generic_builder *gb;
 	fy_generic pairs[2 * (sizeof(keys) / sizeof(keys[0]))], table, *value;
