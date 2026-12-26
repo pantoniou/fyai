@@ -65,7 +65,7 @@ struct remote_client {
 	struct fyai_event_source *src;
 	bool eof;			/* the server ended the client */
 	struct fyai_buf_queue to_sock;	/* lines to the server */
-	struct fyai_buf lines;	/* a line from the server that is not whole */
+	struct fyai_buf_queue lines;	/* a line from the server that is not whole */
 };
 
 static void remote_log(void *data, const char *line)
@@ -113,18 +113,19 @@ static void client_interest(struct remote_client *cl)
 /* Lines of the server are frames to the client. */
 static int client_lines(struct remote_client *cl)
 {
-	struct fyai_buf *b = &cl->lines;
-	char *nl;
-	size_t len;
+	struct fyai_buf_queue *q = &cl->lines;
+	const char *line;
+	ssize_t len;
 
-	while (fyai_buf_pending(b) &&
-	       (nl = memchr(b->data + b->off, '\n', fyai_buf_pending(b)))) {
-		len = (size_t)(nl - (b->data + b->off));
-		if (len && fyai_httpd_ws_send(cl->conn, FYAI_WS_TEXT, b->data + b->off, len))
+	while ((len = fyai_buf_queue_find(q, 0, '\n')) >= 0) {
+		line = fyai_buf_queue_pullup(q, (size_t)len + 1);
+		if (!line)
 			return -1;
-		fyai_buf_consume(b, len + 1);
+		if (len && fyai_httpd_ws_send(cl->conn, FYAI_WS_TEXT, line, (size_t)len))
+			return -1;
+		fyai_buf_queue_consume(q, (size_t)len + 1);
 	}
-	return fyai_buf_pending(b) > HTTP_FRAME_MAX ? -1 : 0;
+	return fyai_buf_queue_len(q) > HTTP_FRAME_MAX ? -1 : 0;
 }
 
 static enum fyai_event_action client_sock_cb(const struct fyai_event *ev)
@@ -157,7 +158,7 @@ static enum fyai_event_action client_sock_cb(const struct fyai_event *ev)
 				fyai_httpd_ws_close(conn, 1000);
 				break;
 			}
-			if (fyai_buf_append_data(&cl->lines, chunk, (size_t)n) || client_lines(cl)) {
+			if (fyai_buf_queue_append(&cl->lines, chunk, (size_t)n) || client_lines(cl)) {
 				fyai_httpd_kill(conn);
 				return FYAIEA_CONTINUE;
 			}
@@ -173,7 +174,7 @@ static void client_free(struct remote_client *cl)
 	cl->src = NULL;
 	fyai_netio_close(&cl->sock);
 	fyai_buf_queue_free(&cl->to_sock);
-	fyai_buf_free(&cl->lines);
+	fyai_buf_queue_free(&cl->lines);
 	free(cl);
 }
 
