@@ -1220,7 +1220,9 @@ are a `struct fyai_orphans`; `fyai_scope` and `fyai_scope_stop()` stay in fyai,
 as do the profiles. The confinement still rewrites `PATH` and `TMPDIR` of the
 child, so three `getenv` lines are in `tests/lib-edges-allow.txt`. The Linux
 suite passes, and ASAN reports no error on the sandbox, scope, view and shell
-cases.
+cases. On macOS it builds, and the only tests that fail
+also fail without these changes: `mcp_http_cancel`, `mcp_http_progress`,
+`mcp_http_resume` and `nightly_mcp_sse_flood`, run one at a time.
 
 ### 12.2 Left in the moved components
 
@@ -1240,5 +1242,4 @@ cases.
 
 ### 12.3 Next
 
-Next are the parts of phase 3 (section 9.5). Track W is not started. The macOS backends, including the change of the random source,
-are not built.
+Next are the parts of phase 3 (section 9.5). Track W is not started.
