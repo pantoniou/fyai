@@ -2,15 +2,19 @@
 
 Companion of `library-split-sdd.md`. It records how the tests are built now,
 what stops a test from moving with its library, and where each test goes.
-Measured at `dd5e7b1d` of the branch `devel` (after `libfyauth`), from the undefined
-symbols of each test object against the groups of `tests/lib-groups.txt`.
+The table of section 3 lists what is left.
 
 ## 1. How the tests are built now
 
-- **Unit tests** (`tests/fyai_*_test.c`) link into one binary, `fyai_test`,
-  with every source of fyai. CMake finds the `FYAI_TEST_ENTRY(suite, name,
-  function)` lines and generates the registry. A test is
-  `fyai/unit/<suite>/<name>`.
+- **Library tests** (`lib/libfyX/test/*.c`) link into one program for each
+  library, `fyX_test`, with that library and the libraries that
+  `tests/lib-groups.txt` lets it use. A test is `libfyX/<suite>/<name>`, with
+  the label `libfyX`. `cmake/unit-tests.cmake` makes the programs. A tie to
+  another part of the tree fails the build.
+- **Unit tests of fyai** (`tests/fyai_*_test.c`) link into `fyai_test`, with
+  every source of fyai. A test is `fyai/unit/<suite>/<name>`.
+  Each test source has one `FYAI_TEST_ENTRY(suite, name, function)` line for
+  each test.
 - **Functional cases** (`tests/cases/*.sh`) drive the real `fyai` binary with
   `tests/harness.sh` and the mock server. They test the program and stay with
   fyai.
@@ -23,59 +27,31 @@ symbols of each test object against the groups of `tests/lib-groups.txt`.
 Run all with `cmake --build build --target parallel-test -j12`. ASAN uses
 `build-asan`.
 
-## 2. What stops a test from moving
+## 2. Rules for a library test
 
-1. **One binary.** A library needs a test program of its own that links only
-   the library and the libraries below it. The registry generator has to become
-   a function that each library project can call, or move to a shared file.
-2. **`fyai_test_diag.h`.** It gives a test a fake `struct fyai_ctx` with the
-   components of fyai. A test of a library must not use it. Most need only a
-   diagnostics object and a loop.
-3. **`fyai_auth_mock.h`.** A mock server and a `struct fyai_app`. The server
-   part is general (event loop and HTTP server); the application part is not.
-4. **Shared helpers.** `fyai_test.h` (assertions) and `fyai_test_scratch.[ch]`
-   (scratch directories) have no tie to fyai. Each library needs both, so they
-   need one home, for example `libfyutil/test/`.
-5. **Generics flag.** A library test program needs `fyai_bool.h` forced into
-   each file, as fyai has (`library-split-sdd.md`, section 4, rule 9).
+1. It includes headers of its library and of the libraries below it only.
+2. It has no mutable static data. The run function holds a context for the
+   test and passes it to each function; a callback gets it as its data.
+3. It makes the real objects that it needs (diagnostics, loop, curl pump,
+   builder) and releases them.
 
-The harness also never frees the components that it makes. That is correct for
-a test process of one case, but a leak check would report it.
+The shared harness is still in `tests/`: `fyai_test.h`,
+`fyai_test_registry.[ch]`, `fyai_test_scratch.[ch]` and `fyai_test_main.c`.
+The registry and the scratch records are static data there. A library that
+leaves the tree needs a copy of the harness, or one home for it.
 
-## 3. Where each unit test goes
+## 3. Unit tests still in `tests/`
 
-"Ready" means that the test takes no symbol of fyai, apart from the harness.
+| Test | Library | What is left |
+| ---- | ------- | ------------ |
+| `jose` | `libfyauth` | divide: the grant form cases use `fyai_mcp_grant` |
+| `auth` | divide | ID token cases to `libfyauth`, base64 cases to `libfyutil` |
+| `event` | `libfyev` | divide: the fenced-stream cases are of the markdown code |
+| `utils` | `libfyutil`, `libfyev` | the functions are still in `core/utils.c` (P0.3) |
+| `transport_cfg`, `transport_client`, `transport_server` | `libfybroker` | configuration and fake context of fyai; `transport_mock.c` moves with them |
+| `macos/sandbox` | `libfysandbox` | a program of its own, not yet under the library |
 
-| Test | Library | State | What is left |
-| ---- | ------- | ----- | ------------ |
-| `buf` | `libfybuf` | ready | |
-| `diff` | `libfydiff` | ready | |
-| `patch` | `libfydiff` | nearly | scratch directory helpers |
-| `read` | `libfyutil` | nearly | scratch directory helpers; include `fyai_file.h` in place of `utils.h` |
-| `diag` | `libfydiag` | nearly | `fyai_ctx_diag()` through the fake context |
-| `event` | `libfyev` | partly | the fenced-stream cases are of the markdown code; `fyai_ctx_loop_abandon()` |
-| `event_wait` | stays | | the wait queue and input events of fyai |
-| `utils` | `libfyutil`, `libfyev` | divide | the functions are still in `core/utils.c` (P0.3 is not done) |
-| `schema` | `libfyschema` | ready | one case makes an arena |
-| `curl`, `httpd` | `libfynet` | nearly | replace the fake context with a loop and a sink |
-| `ws` | `libfynet` | ready | |
-| `jsonrpc` | `libfyrpc` | nearly | `fyai_jsonrpc_cfg()` and `fyai_host_peer_uid()` |
-| `sandbox`, `macos/sandbox` | `libfysandbox` | ready | the denial cases are functional cases; section 4 |
-| `scope` | stays | | the scope of an exchange is of fyai |
-| `oauth` | `libfyauth` | nearly | replace the fake context; it needs a loop and a sink |
-| `jose` | `libfyauth` | divide | the grant form cases use `fyai_mcp_grant` |
-| `mcp_oauth_urls` | `libfyauth` | ready | |
-| `auth` | divide | | ID token cases to `libfyauth`, base64 cases to `libfyutil`, the rest stays |
-| `auth_cancel`, `cred`, `mcp_oauth`, `xfer_login` | stay | | policy of fyai |
-| `cmdline` | `libfycmd` | ready | new, over a definitions document of its own |
-| `cmd`, `complete_remote` | stay | | they test the definitions and providers of fyai; general parser cases can move to `cmdline` |
-| `mcp_server` | `libfymcp` | ready | the channel records have no unit test |
-| `mcp_elicit` | stays | | questions of fyai |
-| `cas`, `ignore`, `manifest`, `project`, `view_fs`, `view_native`, `native_capture`, `wire` | `libfyview` | ready | `project` and `view_native` need scratch helpers |
-| `transport`, `transport_ctl` | `libfybroker` | ready | |
-| `transport_cfg`, `transport_client`, `transport_server` | `libfybroker` | partly | configuration and fake context of fyai; `transport_mock.c` moves with them |
-
-All other unit tests are of fyai and stay.
+All other unit tests in `tests/` are of fyai.
 
 ## 4. Coverage that a library needs and does not have
 

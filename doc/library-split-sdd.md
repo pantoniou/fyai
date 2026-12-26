@@ -1341,6 +1341,12 @@ At `945f3901`, the Linux ASAN suite passes (1638 tests, a few skipped) and the
 musl static build succeeds. The musl build needed one include in
 `libfysandbox`, which was made after the ASAN run. Fil-C was not built.
 
+Each library now has its own test program in `lib/libfyX/test`
+(`cmake/unit-tests.cmake`); what is left in `tests/` is in
+`library-split-tests.md`, section 3. `libfybuf`, `libfyutil` and the other
+libraries are CMake targets for their tests only: `fyai` still compiles the
+sources itself.
+
 **Deferred: a library for the Markdown UI** (`libfymdui`). It is wanted, and
 it is set aside until the other libraries are done. It is not in section 3.
 
