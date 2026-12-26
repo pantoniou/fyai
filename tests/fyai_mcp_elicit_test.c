@@ -9,6 +9,7 @@
 
 #include <libfyaml.h>
 
+#include "fyai_ask.h"
 #include "fyai_buf.h"
 #include "fyai.h"
 #include "fyai_mcp_elicit.h"
