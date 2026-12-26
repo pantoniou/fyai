@@ -150,6 +150,22 @@ runs. The cause was not looked at.
 It failed once in a parallel run of the suite. 10 serial runs and 20 parallel
 runs then passed. The cause was not looked at.
 
+### 11. `ui_tool_diff_live` failed one time
+
+`tests/cases/ui_tool_diff_live.sh`, in the work tree of the `libfycmd` move.
+
+It failed once in a parallel run of the suite. 30 parallel repeats then passed.
+The cause was not looked at.
+
+### 12. Completion does not see `--no-NAME`
+
+`lib/libfycmd/fyai_cmdcomplete.c`, `complete_args()`. Found by reading the code;
+it was not run.
+
+The parser takes `--no-NAME` for a boolean with `x-fyai-negate`. The scan of
+completion matches only `--NAME`, so after `--no-NAME` it still offers
+`--NAME`.
+
 ## Fixed
 
 None yet.

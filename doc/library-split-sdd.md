@@ -1234,6 +1234,31 @@ credentials and the subscriptions stay in fyai. `fyai_secret_clear()` is in
 `libfyutil`. The Linux suite passes, but for one intermittent case
 (`potential-bugs.md`, entry 10), and ASAN reports no error on the auth cases.
 
+`lib/libfycmd` has the definitions, the parser, the usage line, slash lines and
+the completion engine. Slash lines and completion share the walk and the
+argument table of the parser, so they moved together. The registry is an
+argument of each call, and errors go to a diagnostics object. fyai gives the
+completion kinds through `struct fyai_cmd_complete_ops`; the remote cache and
+the worker query are in those providers. `tests/fyai_cmdline_test.c` uses the
+library with a definitions document of its own.
+
+What stays in fyai, and why:
+
+- The handler table, dispatch and presentation. They use the context and the
+  sink.
+- The help pages and the reference. They add the skills of the branch. Moving
+  them is the next step of this library.
+- `fyai_cmd_session_local()`: which slash lines a remote client runs itself is
+  a rule of fyai.
+- Skills that run as `/NAME`.
+
+Open:
+
+- The keywords are still `x-fyai-*` (decision 3).
+- The completion engine scans the words of a command line by itself, apart
+  from the parser. One scanner for both would keep them in step.
+- The meta schema and the check of the registry stay in fyai.
+
 ### 12.2 Left in the moved components
 
 - **libfydiag:** D2 (process-wide drain settings), D3 (domain string), D4

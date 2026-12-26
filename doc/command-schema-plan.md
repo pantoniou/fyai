@@ -429,11 +429,13 @@ refs), `checkout` (a surface difference), `model` (catalogue completion),
 
 ## Source layout
 
-- `src/cmd/fyai_cmd.c`, `src/cmd/fyai_cmd.h`: registry, parser, dispatch, and the
+- `lib/libfycmd`: definitions, parser, usage line, slash lines and the
+  completion engine.
+- `src/cmd/fyai_cmd.c`, `src/cmd/fyai_cmd.h`: the registry, dispatch, and the
   handler table.
-- `src/cmd/fyai_cmd_complete.c`: completion engine, kinds, and the
+- `src/cmd/fyai_cmd_complete.c`: the completion kinds, and the
   `completion` and `__complete` verbs.
-- `src/cmd/fyai_cmd_help.c`: help, usage, manual page, and reference rendering.
+- `src/cmd/fyai_cmd_help.c`: help, manual page, and reference rendering.
 - `src/fyai_cmd_<group>.c`: handlers, one file for each group as they move
   out of `commands.c` and `fyai_session.c`.
 - `data/command.schema.yaml`: meta schema of a definition.

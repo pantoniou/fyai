@@ -6,13 +6,18 @@ This document gives the owner of each source file and of each shared component. 
 - `src/cmd/commands.h`: what an invocation runs, and the argument structures
   that backends read.
 - `data/commands.yaml`: the definition of every verb and slash command.
-- `src/cmd/fyai_cmd.c`: the command registry, parser, dispatch, and presentation.
+- `lib/libfycmd`: the definitions (`fyai_cmddef.c`), the parser
+  (`fyai_cmdparse.c`), the usage line, slash lines (`fyai_cmdline.c`) and the
+  completion engine (`fyai_cmdcomplete.c`). `fyai_cmdline.h` is its interface.
+- `src/cmd/fyai_cmd.c`: the embedded registry, the handler table, dispatch and
+  presentation.
 - `src/core/fyai_image.h`, `tools/fyai_mkimage.c`: the prebuilt images of the
   command definitions and the catalogue (`doc/embedded-images.md`). Load an
   embedded document that is large with `fyai_image_load()` and keep the parse
   of its text as the fallback.
-- `src/cmd/fyai_cmd_complete.c`, `src/cmd/fyai_cmd_help.c`: completion and help from
-  the definitions.
+- `src/cmd/fyai_cmd_complete.c`: the completion providers of fyai, which the
+  engine calls, and the shell scripts. `src/cmd/fyai_cmd_help.c`: help from the
+  definitions.
 - `src/cmd/fyai_cmd_*.c`: the handlers of the commands, one file for each group.
 - `src/core/fyai_app.c`: `struct fyai_app`, the root that owns the components that
   the whole program shares, in dependency order (`doc/context-components.md`).

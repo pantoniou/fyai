@@ -64,7 +64,8 @@ a test process of one case, but a leak check would report it.
 | `mcp_oauth_urls` | `libfyauth` | ready | |
 | `auth` | divide | | ID token cases to `libfyauth`, base64 cases to `libfyutil`, the rest stays |
 | `auth_cancel`, `cred`, `mcp_oauth`, `xfer_login` | stay | | policy of fyai |
-| `cmd`, `complete_remote` | divide | | `libfycmd` gets cases of its own over a small example table; these stay |
+| `cmdline` | `libfycmd` | ready | new, over a definitions document of its own |
+| `cmd`, `complete_remote` | stay | | they test the definitions and providers of fyai; general parser cases can move to `cmdline` |
 | `mcp_server` | `libfymcp` | ready | |
 | `mcp_elicit` | stays | | questions of fyai |
 | `cas`, `ignore`, `manifest`, `project`, `view_fs`, `view_native`, `native_capture`, `wire` | `libfyview` | ready | `project` and `view_native` need scratch helpers |
@@ -82,12 +83,12 @@ that leaves the tree needs its own test for each of these.
 | ------- | ------------------------ |
 | `libfysandbox` | denial of the file system and of the network, the cover, the orphan sweep (`sandbox_*` cases) |
 | `libfyauth` | the secret stores (no unit test calls a backend without fyai), discovery over HTTP |
-| `libfycmd` | parsing of slash lines, help and completion on the screen |
+| `libfycmd` | most parser rules (groups, rest and array arguments, negation), completion of options and groups, help |
 | `libfymcp` | the server over a real channel |
 
 ## 5. Known intermittent and failing cases
 
-See `potential-bugs.md` for the intermittent cases on Linux (entries 7 to 10).
+See `potential-bugs.md` for the intermittent cases on Linux (entries 7 to 11).
 On macOS, `mcp_http_cancel`, `mcp_http_progress`, `mcp_http_resume` and
 `nightly_mcp_sse_flood` fail with and without the split, and parallel runs of
 the UI cases are noisy. Run a failed case alone before you blame a change, and
