@@ -26,29 +26,27 @@ enum fyai_error_type {
 };
 
 /*
- * The subsystem a diagnostic belongs to; drained as the message prefix, so
- * FYAIEM_CONFIG prints "config: ...". Formalizes the prefix each subsystem
- * used to hand-write into every format string.
+ * The domain of a diagnostic is the subsystem that it belongs to; drained as
+ * the message prefix, so FYAIEM_CONFIG prints "config: ...". It is a string
+ * with the life of the program, a literal; NULL is no domain. A record holds
+ * its own copy. These are the domains of fyai.
  */
-enum fyai_error_module {
-	FYAIEM_UNKNOWN,
-	FYAIEM_CONFIG,
-	FYAIEM_AUTH,
-	FYAIEM_CATALOG,
-	FYAIEM_STORAGE,
-	FYAIEM_SESSION,
-	FYAIEM_TOOLS,
-	FYAIEM_STREAM,
-	FYAIEM_DISPLAY,
-	FYAIEM_SECRET,
-	FYAIEM_INIT,
-	FYAIEM_LOG,
-	FYAIEM_EVENT,
-	FYAIEM_SKILL,
-	FYAIEM_MEDIA,
-	FYAIEM_REMOTE,
-	FYAIEM_COUNT,
-};
+#define FYAIEM_UNKNOWN	NULL
+#define FYAIEM_CONFIG	"config"
+#define FYAIEM_AUTH	"auth"
+#define FYAIEM_CATALOG	"catalog"
+#define FYAIEM_STORAGE	"storage"
+#define FYAIEM_SESSION	"session"
+#define FYAIEM_TOOLS	"tools"
+#define FYAIEM_STREAM	"stream"
+#define FYAIEM_DISPLAY	"display"
+#define FYAIEM_SECRET	"secret"
+#define FYAIEM_INIT	"init"
+#define FYAIEM_LOG	"logging"
+#define FYAIEM_EVENT	"event"
+#define FYAIEM_SKILL	"skill"
+#define FYAIEM_MEDIA	"media"
+#define FYAIEM_REMOTE	"remote"
 
 /*
  * A diagnostic sink. It is opaque: make it with fyai_diag_create() and release
@@ -168,7 +166,7 @@ void fyai_diag_reset(struct fyai_diag *diag);
  * and clears the state, so the next failure is a cause again.
  */
 void fyai_diagf(struct fyai_diag *diag, enum fyai_error_type type,
-		enum fyai_error_module module, const char *file, int line,
+		const char *domain, const char *file, int line,
 		const char *func, const char *fmt, ...)
 	FY_FORMAT(printf, 7, 8);
 

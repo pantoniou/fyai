@@ -70,25 +70,35 @@ static const char *const diag_type_names[FYAIET_COUNT] = {
 	[FYAIET_ERROR]		= NULL,
 };
 
-/* The message prefix; FYAIEM_UNKNOWN stays unprefixed. */
-static const char *const diag_module_names[FYAIEM_COUNT] = {
-	[FYAIEM_UNKNOWN]	= NULL,
-	[FYAIEM_CONFIG]		= "config",
-	[FYAIEM_AUTH]		= "auth",
-	[FYAIEM_CATALOG]	= "catalog",
-	[FYAIEM_STORAGE]	= "storage",
-	[FYAIEM_SESSION]	= "session",
-	[FYAIEM_TOOLS]		= "tools",
-	[FYAIEM_STREAM]		= "stream",
-	[FYAIEM_DISPLAY]	= "display",
-	[FYAIEM_SECRET]		= "secret",
-	[FYAIEM_INIT]		= "init",
-	[FYAIEM_LOG]		= "logging",
-	[FYAIEM_EVENT]		= "event",
-	[FYAIEM_SKILL]		= "skill",
-	[FYAIEM_MEDIA]		= "media",
-	[FYAIEM_REMOTE]		= "remote",
+/*
+ * A record of an earlier version holds its domain as a number, the index into
+ * this list. Remove it at the next change of the protocol.
+ */
+static const char *const diag_old_modules[] = {
+	NULL, "config", "auth", "catalog", "storage", "session", "tools",
+	"stream", "display", "secret", "init", "logging", "event", "skill",
+	"media", "remote",
 };
+
+/*
+ * The domain in @module, the field of a record, or NULL for none. The result
+ * can point into @module.
+ */
+static const char *diag_domain(const fy_generic *module)
+{
+	const char *domain;
+	long long n;
+
+	if (fy_is_string(*module)) {
+		domain = fy_castp(module, "");
+		return *domain ? domain : NULL;
+	}
+	n = fy_cast(*module, 0LL);
+	if (n < 0 || n >= (long long)(sizeof(diag_old_modules) /
+				      sizeof(diag_old_modules[0])))
+		return NULL;
+	return diag_old_modules[n];
+}
 
 /* Per-process state for the append-only, unbuffered trace log. */
 static int trace_fd = -1;
@@ -227,11 +237,10 @@ void fyai_diag_tracef(const char *kind, const char *fmt, ...)
 }
 
 /* Record one raise, whatever the sink then does with it. */
-static void trace_diag(enum fyai_error_type type, enum fyai_error_module module,
+static void trace_diag(enum fyai_error_type type, const char *domain,
 		       const char *msg, const char *file, int line,
 		       const char *func)
 {
-	const char *modname;
 	char *head, *body;
 
 	if (trace_tap && type >= FYAIET_WARNING)
@@ -239,11 +248,9 @@ static void trace_diag(enum fyai_error_type type, enum fyai_error_module module,
 			  msg, trace_tap_user);
 	if (trace_fd < 0 || type < trace_level)
 		return;
-	modname = (unsigned int)module < FYAIEM_COUNT ?
-			diag_module_names[module] : NULL;
 	head = fy_sprintfa("%s %s: ",
 			    diag_type_names[type] ? diag_type_names[type] : "error",
-			    modname ? modname : "-");
+			    domain ? domain : "-");
 	body = fy_sprintfa("%s (%s:%d %s)", msg, file ? file : "-", line,
 			    func ? func : "-");
 	trace_write(head, body);
@@ -391,21 +398,19 @@ void fyai_diag_destroy(struct fyai_diag *diag)
 }
 
 /* Format one diagnostic onto @fp, in the shape the subsystems used to print by
- * hand: "<module>: [<severity>: ]<message>". */
+ * hand: "<domain>: [<severity>: ]<message>". */
 static void diag_emit(FILE *fp, bool source, bool module_prefix,
 		      enum fyai_error_type type,
-		      enum fyai_error_module module, const char *msg,
+		      const char *domain, const char *msg,
 		      const char *file, int line, const char *func)
 {
-	const char *modname, *typename;
+	const char *typename;
 
-	modname = (unsigned int)module < FYAIEM_COUNT ?
-			diag_module_names[module] : NULL;
 	typename = (unsigned int)type < FYAIET_COUNT ?
 			diag_type_names[type] : NULL;
 
-	if (modname && module_prefix)
-		fprintf(fp, "%s: ", modname);
+	if (domain && module_prefix)
+		fprintf(fp, "%s: ", domain);
 	if (typename)
 		fprintf(fp, "%s: ", typename);
 	fprintf(fp, "%s\n", msg);
@@ -452,7 +457,7 @@ void fyai_diag_reset(struct fyai_diag *diag)
 }
 
 void fyai_diagf(struct fyai_diag *diag, enum fyai_error_type type,
-		enum fyai_error_module module, const char *file, int line,
+		const char *domain, const char *file, int line,
 		const char *func, const char *fmt, ...)
 {
 	fy_generic item, old, new;
@@ -466,7 +471,7 @@ void fyai_diagf(struct fyai_diag *diag, enum fyai_error_type type,
 	va_end(ap);
 
 	/* Record the severity before a filter changes it. */
-	trace_diag(type, module, msg, file, line, func);
+	trace_diag(type, domain, msg, file, line, func);
 
 	/*
 	 * The first error is the cause; the errors behind it are the callers
@@ -489,7 +494,7 @@ void fyai_diagf(struct fyai_diag *diag, enum fyai_error_type type,
 	if (!diag || !diag->gb || !diag->collect) {
 		diag_emit(diag ? diag->fp : stderr,
 			  diag ? diag->source : false,
-			  !(diag && diag->bare), type, module, msg, file,
+			  !(diag && diag->bare), type, domain, msg, file,
 			  line, func);
 		return;
 	}
@@ -500,7 +505,7 @@ void fyai_diagf(struct fyai_diag *diag, enum fyai_error_type type,
 	 */
 	item = fy_mapping(diag->gb,
 			  "type", (long long)type,
-			  "module", (long long)module,
+			  "module", domain ? domain : "",
 			  "msg", msg,
 			  "file", file ? file : "",
 			  "line", (long long)line,
@@ -529,7 +534,7 @@ void fyai_diagf(struct fyai_diag *diag, enum fyai_error_type type,
 static void diag_emit_item(FILE *fp, bool source, bool module_prefix,
 			   fy_generic item)
 {
-	fy_generic msg, file, func;
+	fy_generic module, msg, file, func;
 
 	msg = fy_get(item, "msg", fy_invalid);
 	if (fy_is_invalid(msg))
@@ -538,9 +543,10 @@ static void diag_emit_item(FILE *fp, bool source, bool module_prefix,
 	 * short string lives inline in the generic word. */
 	file = fy_get(item, "file", fy_invalid);
 	func = fy_get(item, "func", fy_invalid);
+	module = fy_get(item, "module", fy_invalid);
 	diag_emit(fp, source, module_prefix,
 		  (enum fyai_error_type)fy_get(item, "type", 0LL),
-		  (enum fyai_error_module)fy_get(item, "module", 0LL),
+		  diag_domain(&module),
 		  fy_castp(&msg, ""), fy_castp(&file, ""),
 		  (int)fy_get(item, "line", 0LL), fy_castp(&func, ""));
 }
@@ -616,7 +622,8 @@ char *fyai_diag_string(struct fyai_diag *diag)
 fy_generic fyai_diag_take_generic(struct fyai_diag *diag,
 				  struct fy_generic_builder *gb)
 {
-	fy_generic item, msg, file, func, list, out;
+	fy_generic item, module, msg, file, func, list, out;
+	const char *domain;
 
 	if (!diag || !diag->gb || !gb)
 		return fy_invalid;
@@ -630,10 +637,12 @@ fy_generic fyai_diag_take_generic(struct fyai_diag *diag,
 			continue;
 		file = fy_get(item, "file", fy_invalid);
 		func = fy_get(item, "func", fy_invalid);
+		module = fy_get(item, "module", fy_invalid);
+		domain = diag_domain(&module);
 		/* Copy each item before the builder is reset. */
 		out = fy_append(gb, out, fy_gb_mapping(gb,
 				"type", fy_get(item, "type", 0LL),
-				"module", fy_get(item, "module", 0LL),
+				"module", domain ? domain : "",
 				"msg", fy_castp(&msg, ""),
 				"file", fy_castp(&file, ""),
 				"line", fy_get(item, "line", 0LL),
@@ -648,7 +657,7 @@ fy_generic fyai_diag_take_generic(struct fyai_diag *diag,
 void fyai_diag_adopt(struct fyai_diag *diag, fy_generic list,
 		     const char *origin, fyai_diag_filter_fn filter, void *user)
 {
-	fy_generic item, msg, file, func;
+	fy_generic item, module, msg, file, func;
 	const char *text, *open, *mark, *close;
 
 	fy_foreach(item, list) {
@@ -659,6 +668,7 @@ void fyai_diag_adopt(struct fyai_diag *diag, fy_generic list,
 			continue;
 		file = fy_get(item, "file", fy_invalid);
 		func = fy_get(item, "func", fy_invalid);
+		module = fy_get(item, "module", fy_invalid);
 		text = fy_castp(&msg, "");
 		/* Keep a marker from a child delegation. */
 		open = mark = close = "";
@@ -667,10 +677,10 @@ void fyai_diag_adopt(struct fyai_diag *diag, fy_generic list,
 			mark = origin;
 			close = "] ";
 		}
-		/* Keep the recorded severity, module, and source. */
+		/* Keep the recorded severity, domain, and source. */
 		fyai_diagf(diag,
 			   (enum fyai_error_type)fy_get(item, "type", 0LL),
-			   (enum fyai_error_module)fy_get(item, "module", 0LL),
+			   diag_domain(&module),
 			   fy_castp(&file, ""), (int)fy_get(item, "line", 0LL),
 			   fy_castp(&func, ""), "%s%s%s%s",
 			   open, mark, close, text);
