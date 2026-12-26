@@ -8,6 +8,7 @@
 #define FYAI_MODULE FYAIEM_TOOLS
 
 #include "fyai_mcp_priv.h"
+#include "fyai_utf8.h"
 
 static void mcp_stdio_stop(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp);
 
@@ -91,7 +92,7 @@ static fy_generic mcp_lines_config(struct fyai_mcp *mc, const char *name,
 	char exe[PATH_MAX];
 	ssize_t n;
 
-	n = fyai_host_executable(exe, sizeof(exe));
+	n = mc->host->executable(mc->host_data, exe, sizeof(exe));
 	fyai_diag_check(mc->diag, n > 0 && (size_t)n < sizeof(exe), err,
 			 "line source '%s': cannot name the fyai executable",
 			 name);

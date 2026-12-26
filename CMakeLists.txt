@@ -656,25 +656,26 @@ set(FYAI_SOURCES
     src/front/fyai_transcript_view.c
     src/events/fyai_evcore.c
     src/events/fyai_inbox.c
-    src/mcp/fyai_mcp.c
-    src/mcp/fyai_mcp_conn.c
-    src/mcp/fyai_mcp_catalog.c
-    src/mcp/fyai_mcp_authz.c
-    src/mcp/fyai_mcp_events.c
-    src/mcp/fyai_mcp_host.c
+    lib/libfymcp/fyai_mcp.c
+    lib/libfymcp/fyai_mcp_conn.c
+    lib/libfymcp/fyai_mcp_catalog.c
+    lib/libfymcp/fyai_mcp_authz.c
+    lib/libfymcp/fyai_mcp_events.c
+    lib/libfymcp/fyai_mcp_host.c
     src/mcp/fyai_mcp_host_fyai.c
     src/mcp/fyai_mcp_feed_fyai.c
-    src/mcp/fyai_mcp_call.c
-    src/mcp/fyai_mcp_source.c
+    lib/libfymcp/fyai_mcp_call.c
+    lib/libfymcp/fyai_mcp_source.c
     src/mcp/fyai_mcp_tools.c
     lib/libfymcp/fyai_mcp_server.c
     lib/libfymcp/fyai_mcp_channel.c
-    src/mcp/fyai_mcp_elicit.c
+    lib/libfymcp/fyai_mcp_elicit.c
     src/mcp/fyai_mcp_skills.c
     src/auth/fyai_mcp_oauth.c
+    lib/libfyauth/fyai_mcp_oauth_spec.c
     lib/libfyauth/fyai_jose.c
     lib/libfyauth/fyai_dpop.c
-    src/mcp/fyai_mcp_grant.c
+    lib/libfymcp/fyai_mcp_grant.c
     lib/libfyauth/fyai_mcp_oauth_urls.c
     src/mcp/fyai_mcp_import.c
     lib/libfyrpc/fyai_jsonrpc.c

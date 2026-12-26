@@ -10,14 +10,15 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <sys/types.h>
 
 #include <libfyaml.h>
 #include <libfyaml/libfyaml-generic.h>
 
-#include "fyai_ask.h"
+#include "fyai_ask_types.h"
 #include "fyai_jsonrpc.h"
 #include "fyai_mcp_feed.h"
-#include "fyai_mcp_oauth.h"
+#include "fyai_mcp_oauth_spec.h"
 
 struct fyai_curl_pump;
 struct fyai_mcp;
@@ -131,6 +132,11 @@ struct fyai_mcp_host {
 	fy_generic (*skills_collect)(void *data, struct fy_generic_builder *gb,
 				     const char *server, fy_generic list,
 				     fy_generic skills);
+
+	/* The value of the variable @name, or NULL; it stays with the host. */
+	const char *(*env)(void *data, const char *name);
+	/* The path of the program that runs a line source, as readlink(2). */
+	ssize_t (*executable)(void *data, char *buf, size_t size);
 
 	/* The events of the servers. */
 	const struct fyai_mcp_feed_ops *feed;

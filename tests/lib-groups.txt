@@ -18,8 +18,7 @@ group diff	diag util buf
 group rpc	net ev diag util buf
 group sandbox	ev diag util buf
 group auth	net ev diag util buf
-# Components that are still under src/.
-group mcp	rpc net ev diag util buf
+group mcp	auth schema rpc net ev diag util buf
 group view	sandbox ev diag util buf
 group broker	net ev diag util buf
 group app	diff cmd util buf diag ev schema net rpc sandbox auth mcp view broker

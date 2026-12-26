@@ -11,7 +11,7 @@
 
 #include "fyai_mcp_elicit.h"
 #include "fyai_schema.h"
-#include "utils.h"
+#include "fyai_utf8.h"
 
 #define ELICIT_OPT_UNSET	"unset"
 #define ELICIT_OPT_DEFAULT	"default"

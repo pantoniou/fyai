@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "fyai_mcp_oauth.h"
 #include "fyai.h"
 #include "fyai_ask.h"
 #include "fyai_ui.h"
@@ -356,7 +357,21 @@ static fy_generic host_skills_collect(void *data, struct fy_generic_builder *gb,
 	return fyai_mcp_skills_collect(data, gb, server, list, skills);
 }
 
+static const char *host_env(void *data, const char *name)
+{
+	(void)data;
+	return getenv(name);
+}
+
+static ssize_t host_executable(void *data, char *buf, size_t size)
+{
+	(void)data;
+	return fyai_host_executable(buf, size);
+}
+
 const struct fyai_mcp_host fyai_mcp_host_fyai = {
+	.env = host_env,
+	.executable = host_executable,
 	.options = host_options,
 	.rpc_cfg = host_rpc_cfg,
 	.log = host_log,

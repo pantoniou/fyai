@@ -14,9 +14,12 @@
 
 #include <curl/curl.h>
 
+#include <libfyaml.h>
+#include <libfyaml/libfyaml-generic.h>
+
 #include "fyai_jose.h"
+#include "fyai_json.h"
 #include "fyai_mcp_grant.h"
-#include "utils.h"
 
 #define GRANT_ASSERTION_LIFETIME	60
 #define GRANT_ASSERTION_TYPE \

@@ -169,7 +169,7 @@ mcp_tool_output(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp,
 				fy_foreach(t, old)
 					output = fy_append(gb, output,
 						fy_mapping(gb, "type",
-							   FYAI_MEDIA_PART_TEXT,
+							   FYAI_MCP_PART_TEXT,
 							   "text", t));
 				parts = true;
 			}
@@ -180,7 +180,7 @@ mcp_tool_output(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp,
 		text = mcp_item_text(gb, item);
 		if (text && *text)
 			output = fy_append(gb, output, parts ?
-				fy_mapping(gb, "type", FYAI_MEDIA_PART_TEXT,
+				fy_mapping(gb, "type", FYAI_MCP_PART_TEXT,
 					   "text", text) : fy_value(gb, text));
 	}
 	if (!fy_len(output) && fy_is_valid(structured)) {

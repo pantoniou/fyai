@@ -133,7 +133,7 @@ const char *mcp_server_auth_token(struct fyai_mcp *mc,
 	fyai_diag_check(mc->diag, !strcmp(type, "env"), err_out,
 			 "MCP auth_token has unsupported secret type '%s'", type);
 	value = fy_get(ref, "value", "");
-	token = *value ? getenv(value) : NULL;
+	token = *value ? mc->host->env(mc->host_data, value) : NULL;
 	fyai_diag_check(mc->diag, token && *token, err_out,
 			 "MCP auth_token environment variable '%s' is unset", value);
 	return token;

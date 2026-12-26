@@ -86,21 +86,6 @@ static char *dup_or_empty(const char *s)
 	return strdup(s ? s : "");
 }
 
-const char *fyai_mcp_oauth_client_auth_name(enum fyai_mcp_oauth_client_auth auth)
-{
-	switch (auth) {
-	case FYAI_MCP_CLIENT_POST:
-		return "client_secret_post";
-	case FYAI_MCP_CLIENT_BASIC:
-		return "client_secret_basic";
-	case FYAI_MCP_CLIENT_KEY:
-		return "private_key_jwt";
-	case FYAI_MCP_CLIENT_NONE:
-		break;
-	}
-	return "none";
-}
-
 static void refresh_free(struct fyai_mcp_oauth_refresh *r)
 {
 	if (r->transfer)

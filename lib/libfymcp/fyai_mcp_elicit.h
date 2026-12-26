@@ -14,8 +14,10 @@
 
 #include <stddef.h>
 
-#include "fyai.h"
-#include "fyai_ask.h"
+#include <libfyaml.h>
+#include <libfyaml/libfyaml-generic.h>
+
+#include "fyai_ask_types.h"
 
 /*
  * Make the normalized questions of @schema, one for each property. The first
