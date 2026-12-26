@@ -157,7 +157,7 @@ Same pattern as `fyai_provider_test.c`. Cases:
 
 - Add `lib/libfyschema/fyai_schema.c` to `fyai` target.
 - Add `fyai_schema_test` executable (sources: `tests/fyai_schema_test.c`,
-  `lib/libfyschema/fyai_schema.c`, `src/sandbox/fyai_sandbox.c`, `src/core/utils.c`; same link libs).
+  `lib/libfyschema/fyai_schema.c`, `lib/libfysandbox/fyai_sandbox.c`, `src/core/utils.c`; same link libs).
 - `add_test(NAME fyai/schema_validate COMMAND fyai_schema_test)`.
 
 ## Out of scope

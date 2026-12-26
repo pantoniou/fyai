@@ -175,7 +175,7 @@ This document gives the owner of each source file and of each shared component. 
   views share (`fyai_ns_linux.c`, `fyai_ns_none.c`).
   The view commands (`src/cmd/fyai_cmd_fsview.c`) use its pipe, socket, boot id,
   sync, prepare and confine members and test no platform.
-- `src/sandbox/fyai_ns.h`: the namespaces and mounts that the sandbox and the
+- `lib/libfysandbox/fyai_ns.h`: the namespaces and mounts that the sandbox and the
   views share (`fyai_ns_linux.c`, `fyai_ns_none.c`).
 - `src/store/fyai_project_capture.c`: the portable part of the project capture. Its
   file system primitives are in a backend
@@ -185,18 +185,18 @@ This document gives the owner of each source file and of each shared component. 
   primitives (sync, kernel copy, clone) are in a backend
   (`src/store/fyai_cas_backend.h`): `src/store/fyai_cas_linux.c`, `src/store/fyai_cas_macos.c`
   and `src/store/fyai_cas_none.c`.
-- `src/sandbox/fyai_sandbox.c`: the portable part of tool confinement and the dispatch
-  to the backend of the platform (`src/sandbox/fyai_sandbox_backend.h`).
-  `src/sandbox/fyai_sandbox_linux.c` is Landlock and the seccomp UDP filter,
-  `src/sandbox/fyai_sandbox_macos.c` is Seatbelt, and `src/sandbox/fyai_sandbox_none.c`
+- `lib/libfysandbox/fyai_sandbox.c`: the portable part of tool confinement and the dispatch
+  to the backend of the platform (`lib/libfysandbox/fyai_sandbox_backend.h`).
+  `lib/libfysandbox/fyai_sandbox_linux.c` is Landlock and the seccomp UDP filter,
+  `lib/libfysandbox/fyai_sandbox_macos.c` is Seatbelt, and `lib/libfysandbox/fyai_sandbox_none.c`
   confines nothing. Put platform code in a backend, not in the core.
 - `src/host/fyai_host.c`: the portable part of the operating system primitives
   (descriptors, processes, peer identity, entropy, browser launch) and the
   dispatch to the backend of the platform (`src/host/fyai_host_backend.h`).
   `src/host/fyai_host_linux.c`, `src/host/fyai_host_macos.c` and `src/host/fyai_host_none.c`
   hold the platform code. Test a capability (`fyai_host_memfd_available()`),
-  never the name of a platform. `src/sandbox/fyai_orphan_linux.c` and
-  `src/sandbox/fyai_cover_linux.c` are the Linux code of the scope and the cover; the
+  never the name of a platform. `lib/libfysandbox/fyai_orphan_linux.c` and
+  `lib/libfysandbox/fyai_cover_linux.c` are the Linux code of the scope and the cover; the
   `_none.c` files hold their stubs.
 - `src/provider/fyai_grammar.c`: the dispatch to the provider API grammars
   (`src/provider/fyai_grammar.h`). `src/provider/fyai_grammar_responses.c`,

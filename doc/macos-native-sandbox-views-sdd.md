@@ -32,10 +32,10 @@ simulator, signing operation, or graphical application is supported.
 
 ## 2. Existing implementation and change boundary
 
-`src/sandbox/fyai_sandbox.c` holds the portable part of the sandbox and calls the
+`lib/libfysandbox/fyai_sandbox.c` holds the portable part of the sandbox and calls the
 backend of the platform through `struct fyai_sandbox_backend`
-(`src/sandbox/fyai_sandbox_backend.h`). `src/sandbox/fyai_sandbox_linux.c` implements Landlock,
-`src/sandbox/fyai_sandbox_macos.c` implements Seatbelt, and `src/sandbox/fyai_sandbox_none.c`
+(`lib/libfysandbox/fyai_sandbox_backend.h`). `lib/libfysandbox/fyai_sandbox_linux.c` implements Landlock,
+`lib/libfysandbox/fyai_sandbox_macos.c` implements Seatbelt, and `lib/libfysandbox/fyai_sandbox_none.c`
 confines nothing. The interfaces expose Landlock ABI and network capabilities.
 These ABI values cannot describe Seatbelt capabilities.
 
@@ -371,7 +371,7 @@ one.
 
 ### 8.1 Implemented native sandbox
 
-`src/sandbox/fyai_sandbox_macos.c` is the macOS sandbox backend. It uses `sandbox_init` in the tool child before exec. This replaces the
+`lib/libfysandbox/fyai_sandbox_macos.c` is the macOS sandbox backend. It uses `sandbox_init` in the tool child before exec. This replaces the
 proposed sandbox-exec wrapper for the first implementation: the existing
 confinement API applies to the current process and does not own its eventual
 argument vector. No second launch path is needed. Both interfaces use the

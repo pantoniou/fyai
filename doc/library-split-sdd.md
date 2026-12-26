@@ -1213,6 +1213,15 @@ P0.10 is done, still under `src/sandbox`: the namespace and mount functions
 are `fyai_ns_*` (`fyai_ns.h`), with `fyai_ns_linux.c` and `fyai_ns_none.c`. One
 `_none` file serves macOS and other systems.
 
+The sandbox is in `lib/libfysandbox`: confinement, namespaces, cover and
+orphan tracking. `struct fyai_cover` is opaque, and the caller names the
+variables that carry a holder into a child. The processes that a scope keeps
+are a `struct fyai_orphans`; `fyai_scope` and `fyai_scope_stop()` stay in fyai,
+as do the profiles. The confinement still rewrites `PATH` and `TMPDIR` of the
+child, so three `getenv` lines are in `tests/lib-edges-allow.txt`. The Linux
+suite passes, and ASAN reports no error on the sandbox, scope, view and shell
+cases.
+
 ### 12.2 Left in the moved components
 
 - **libfydiag:** D2 (process-wide drain settings), D3 (domain string), D4
