@@ -200,6 +200,12 @@ This document gives the owner of each source file and of each shared component. 
   `lib/libfysandbox/fyai_sandbox_linux.c` is Landlock and the seccomp UDP filter,
   `lib/libfysandbox/fyai_sandbox_macos.c` is Seatbelt, and `lib/libfysandbox/fyai_sandbox_none.c`
   confines nothing. Put platform code in a backend, not in the core.
+- `lib/libfybroker/`: the credential transport: frames and admission
+  (`fyai_transport.c`), messages, the control channel, the client, the server
+  and the redactor. `fyai_transport_os*.c` has what it asks of the kernel about
+  a sender. `src/transport/fyai_transport_host.c` registers the programs and the
+  logs of fyai with the server.
+- `lib/libfyev/fyai_pidfd*.c`: process identity by pidfd.
 - `src/host/fyai_host.c`: the portable part of the operating system primitives
   (descriptors, processes, peer identity, entropy, browser launch) and the
   dispatch to the backend of the platform (`src/host/fyai_host_backend.h`).
@@ -219,7 +225,7 @@ This document gives the owner of each source file and of each shared component. 
   `src/provider/fyai_claude_cli.c`, which runs the CLI for each exchange and
   serves the tools of fyai to it (`doc/claude-code-backend.md`). An agent
   hosts the session, or, under credential isolation, the transport does
-  (`src/transport/fyai_transport_server.c`).
+  (`lib/libfybroker/fyai_transport_server.c`).
 - `src/provider/fyai_access.c`: the access policies that the catalogue can name,
   and the conversation ID header of each.
 - `src/provider/fyai_provider_error.c`: decodes and classifies provider error

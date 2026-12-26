@@ -55,7 +55,7 @@ replace a profile used by the root or change the root's grant.
 Evidence: [control dispatch](../src/transport/fyai_transport_verb.c#L496-L553),
 [`op_grant()`](../src/transport/fyai_transport_verb.c#L464-L476),
 [`op_profiles()`](../src/transport/fyai_transport_verb.c#L478-L494), and
-[profile merge replacement](../src/transport/fyai_transport.c#L493-L521).
+[profile merge replacement](../lib/libfybroker/fyai_transport.c#L493-L521).
 
 **Suggested fix:** Associate each secondary control connection with its
 registered execution. Restrict admissions and grant changes to that

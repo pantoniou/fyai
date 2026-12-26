@@ -1284,6 +1284,17 @@ says that the caller must do it. The view runtime and its collection
 (`fyai_view_gc.c`) stay in fyai, because they follow branches and turns.
 A written reference for the blob and manifest formats is not done.
 
+`lib/libfybroker` has the frames and admission, the messages, the control
+channel, the client, the server and the redactor. The server takes a loop, a
+diagnostics object and the transfers. fyai registers the Claude Code and Codex
+programs as the backend of program profiles, and the transport and wire logs
+as a tap (`src/transport/fyai_transport_host.c`). A profile carries the name of
+its conversation header as data. The checks of the cgroup and the namespaces of
+a sender are private to the broker (`fyai_transport_os*.c`), and the pidfd
+helpers moved to `libfyev` (`fyai_pidfd*.c`). A frame of another wire version is
+refused, and a transport refuses a control channel of another version. Start-up,
+configuration and the verb stay in fyai.
+
 **Deferred: a library for the Markdown UI** (`libfymdui`). It is wanted, and
 it is set aside until the other libraries are done. It is not in section 3.
 
