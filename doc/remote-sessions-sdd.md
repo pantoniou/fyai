@@ -88,7 +88,7 @@ It has no external endpoint.
 
 Before P1, fyai had no listener for a client. The two loopback listeners were the mock
 provider (`src/provider/fyai_mock.c`) and the OAuth redirect catcher
-(`oauth_listen`, `src/auth/fyai_oauth.c:417`). Each `AF_UNIX` socket was an
+(`oauth_listen`, `lib/libfyauth/fyai_oauth.c`). Each `AF_UNIX` socket was an
 anonymous pair inside one invocation. A second process could not learn that a
 session ran; it sees only what the session publishes to the arena.
 `doc/events.md` lists the same gaps: no WebSocket source and no event feed of a

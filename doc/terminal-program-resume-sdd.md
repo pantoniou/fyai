@@ -99,9 +99,9 @@ The same code serves an unsplit session, where one process is both.
 
 ### 3.2 SHA-256
 
-The mac is a plain hash, so no HMAC, but fyai has no standalone SHA-256 in `src/` (only OpenSSL's `EVP_sha256` inside `src/auth/fyai_auth_util.c`). Options:
+The mac is a plain hash, so no HMAC, but fyai has no standalone SHA-256 in `src/` (only OpenSSL's `EVP_sha256` inside `lib/libfyauth/fyai_idtoken.c`). Options:
 
-**Decision:** link OpenSSL in the frontend and use `EVP_Digest` with `EVP_sha256()`. No vendored implementation. The build must make the frontend target link OpenSSL (it is already used by `src/auth/fyai_auth_util.c`); check the macOS build too. The token is secret material, so the hash input buffer is wiped afterwards (`OPENSSL_cleanse`).
+**Decision:** link OpenSSL in the frontend and use `EVP_Digest` with `EVP_sha256()`. No vendored implementation. The build must make the frontend target link OpenSSL (it is already used by `lib/libfyauth/fyai_idtoken.c`); check the macOS build too. The token is secret material, so the hash input buffer is wiped afterwards (`OPENSSL_cleanse`).
 
 ### 3.3 Who reports (process model)
 

@@ -1224,6 +1224,14 @@ cases. On macOS it builds, and the only tests that fail
 also fail without these changes: `mcp_http_cancel`, `mcp_http_progress`,
 `mcp_http_resume` and `nightly_mcp_sse_flood`, run one at a time.
 
+`lib/libfyauth` has JOSE, DPoP, the OAuth browser flow, the URLs of discovery,
+the verification of an ID token and the secret stores. The flow takes a
+diagnostics object and no curl handle, and the caller gives the browser program
+and the issuer. The `secret` command and its service name, the state files, the
+credentials and the subscriptions stay in fyai. `fyai_secret_clear()` is in
+`libfyutil`. The Linux suite passes, but for one intermittent case
+(`potential-bugs.md`, entry 10), and ASAN reports no error on the auth cases.
+
 ### 12.2 Left in the moved components
 
 - **libfydiag:** D2 (process-wide drain settings), D3 (domain string), D4

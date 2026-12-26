@@ -143,6 +143,13 @@ It failed 4 times in 600 runs. The cause was not looked at.
 To see it: run the case many times, 24 at a time. It failed 2 times in 400
 runs. The cause was not looked at.
 
+### 10. `split_worker_asked` failed one time
+
+`tests/cases/split_worker_asked.sh`, `949bf020`.
+
+It failed once in a parallel run of the suite. 10 serial runs and 20 parallel
+runs then passed. The cause was not looked at.
+
 ## Fixed
 
 None yet.

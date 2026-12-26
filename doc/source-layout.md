@@ -215,7 +215,7 @@ This document gives the owner of each source file and of each shared component. 
 - `src/provider/fyai_provider_error.c`: decodes and classifies provider error
   replies, and writes the diagnostic for each class.
 - `src/auth/fyai_secret.c`: the `secret` verb and the machine-local secrets.
-  `src/auth/fyai_secret_store.h` is the interface of the stores: the kernel keyring
+  `lib/libfyauth/fyai_secret_store.h` is the interface of the stores: the kernel keyring
   (`fyai_secret_keyctl.c`), the macOS keychain (`fyai_secret_keychain.c`), the
   Secret Service (`fyai_secret_libsecret.c`) and none. The login uses
   `fyai_secret_store_keyring()`.
@@ -225,7 +225,8 @@ This document gives the owner of each source file and of each shared component. 
   CLI (`fyai_sub_claude.c`) and OpenCode Go (`fyai_sub_go.c`); see
   `doc/subscription-backends.md`. `src/provider/fyai_codex_cli.c` asks
   `codex app-server` for the ChatGPT limits.
-- `src/auth/fyai_oauth.c`: provider-independent OAuth browser flow.
+- `lib/libfyauth/fyai_oauth.c`: provider-independent OAuth browser flow.
+- `lib/libfyauth/fyai_idtoken.c`: verification of an ID token.
 - `src/auth/fyai_cred.c`: the credential sources (`env:`, `secret:`, `mem:`,
   `oauth:chatgpt`) and the one refresh of the login for each process: waiters,
   `prepare` before a request, `reject` after a 401 and the scheduled refresh
@@ -234,7 +235,7 @@ This document gives the owner of each source file and of each shared component. 
 - `src/provider/fyai_xfer.c`: a model request over curl, the transport or the
   Claude Code CLI (`fyai_claude_cli.c`). It builds the
   headers for each send and holds back a 401 that a renewal can answer.
-- `src/auth/fyai_jose.c`, `src/auth/fyai_dpop.c`: the keys and signed tokens of
+- `lib/libfyauth/fyai_jose.c`, `lib/libfyauth/fyai_dpop.c`: the keys and signed tokens of
   an OAuth client, and DPoP proofs.
 - `src/mcp/fyai_mcp_grant.c`: the form bodies of the grants that use no browser.
 - `src/auth/fyai_mcp_oauth.c`: the refresh request of an MCP OAuth server.
@@ -275,7 +276,7 @@ This document gives the owner of each source file and of each shared component. 
   fyai is written on it.
 - `src/mcp/fyai_mcp_elicit.c`: elicitation forms as questions, and the answers
   as their content.
-- `src/mcp/fyai_mcp_oauth_urls.c`: the well-known URLs of OAuth discovery.
+- `lib/libfyauth/fyai_mcp_oauth_urls.c`: the well-known URLs of OAuth discovery.
 - `src/mcp/fyai_mcp_channel.c`: the kind, records and backlog of a Claude Code
   channel server.
 - `src/mcp/fyai_mcp_skills.c`: the skills of MCP servers: their catalogue,
