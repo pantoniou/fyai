@@ -10,7 +10,6 @@
 #include "fyai_mcp_priv.h"
 
 /* The most bytes of a secret that a file holds: a key or a token. */
-#define MCP_SECRET_FILE_MAX	(64 * 1024)
 
 static void mcp_oauth_refresh_schedule(struct fyai_mcp_ctx *mcp);
 static void mcp_oauth_save_then(struct mcp_oauth_discovery *od,
@@ -51,10 +50,10 @@ void mcp_oauth_refresh_release(struct fyai_mcp_ctx *mcp)
 {
 	if (!mcp->oauth_refresh)
 		return;
-	fyai_mcp_oauth_refresh_cancel(mcp->oauth_refresh);
+	mcp_owner(mcp)->host->refresh_cancel(mcp->oauth_refresh);
 	/* The callback of a cancel does not clear what the owner holds. */
 	if (mcp->oauth_refresh) {
-		fyai_mcp_oauth_refresh_destroy(mcp->oauth_refresh);
+		mcp_owner(mcp)->host->refresh_destroy(mcp->oauth_refresh);
 		mcp->oauth_refresh = NULL;
 		mcp->oauth_refresh_su = NULL;
 	}
@@ -167,76 +166,10 @@ err_out:
 }
 
 /* The text of @path without its last newlines, allocated, or NULL. */
-static char *mcp_secret_file(const char *path)
+/* The host resolves an indirection; the client never reads a store of secrets. */
+static char *mcp_secret_resolve(struct fyai_mcp *mc, fy_generic ref)
 {
-	char *text;
-	size_t len;
-	FILE *f;
-
-	f = fopen(path, "re");
-	if (!f)
-		return NULL;
-	text = malloc(MCP_SECRET_FILE_MAX + 1);
-	len = text ? fread(text, 1, MCP_SECRET_FILE_MAX, f) : 0;
-	if (!text || ferror(f) || !feof(f) || !len) {
-		free(text);
-		text = NULL;
-	} else {
-		while (len && (text[len - 1] == '\n' || text[len - 1] == '\r'))
-			len--;
-		text[len] = '\0';
-	}
-	fclose(f);
-	return text;
-}
-
-static char *mcp_oauth_secret(struct fyai_mcp *mc, fy_generic ref)
-{
-	const char *type;
-	const char *name;
-	const char *value;
-	char *stored;
-	char *secret;
-	size_t secret_len;
-	int rc;
-
-	fyai_diag_check(mc->diag, fy_is_mapping(ref), err_out,
-			 "MCP OAuth client secret must be an indirection");
-	type = fy_get(ref, "type", "");
-	name = fy_get(ref, "value", "");
-	fyai_diag_check(mc->diag, *name, err_out,
-			 "MCP OAuth client secret has no name");
-	if (!strcmp(type, "file")) {
-		secret = mcp_secret_file(name);
-		fyai_diag_check(mc->diag, secret, err_out,
-				 "could not read the MCP OAuth secret file "
-				 "'%s'", name);
-		return secret;
-	}
-	if (!strcmp(type, "env")) {
-		value = getenv(name);
-		fyai_diag_check(mc->diag, value && *value, err_out,
-				 "MCP OAuth client secret environment "
-				 "variable '%s' is unset", name);
-		return strdup(value);
-	}
-	fyai_diag_check(mc->diag, !strcmp(type, "secret"), err_out,
-			 "MCP OAuth client secret has unsupported type '%s'",
-			 type);
-	stored = strdup(fy_sprintfa("fyai:%s", name));
-	fyai_diag_check(mc->diag, stored, err_out,
-			 "could not build MCP OAuth secret name");
-	secret = NULL;
-	secret_len = 0;
-	rc = fyai_secret_kernel_get(stored, &secret, &secret_len);
-	free(stored);
-	fyai_diag_check(mc->diag, rc == FYAI_SECRET_OK && secret && *secret,
-			 err_out,
-			 "MCP OAuth client secret '%s' is unavailable", name);
-	return secret;
-
-err_out:
-	return NULL;
+	return mc->host->secret(mc->host_data, ref);
 }
 
 /* The `grant` of the auth settings and what it takes. 0, or -1. */
@@ -385,14 +318,14 @@ redirect_done:
 	secret_ref = fy_get(client, "secret", fy_invalid);
 	if (!fy_is_invalid(secret_ref)) {
 		mcp->oauth_client_secret =
-			mcp_oauth_secret(mc, secret_ref);
+			mcp_secret_resolve(mc, secret_ref);
 		fyai_diag_check(mc->diag, mcp->oauth_client_secret, err_out,
 				 "could not resolve MCP OAuth client secret");
 	}
 	method = fy_get(client, "token_endpoint_auth_method", "");
 	secret_ref = fy_get(client, "private_key", fy_invalid);
 	if (fy_is_valid(secret_ref)) {
-		pem = mcp_oauth_secret(mc, secret_ref);
+		pem = mcp_secret_resolve(mc, secret_ref);
 		mcp->oauth_client_key = pem ? fyai_jose_key_load(pem) : NULL;
 		mcp_oauth_secret_free(&pem);
 		fyai_diag_check(mc->diag, mcp->oauth_client_key &&
@@ -668,7 +601,7 @@ static int mcp_oauth_store_load(struct fyai_mcp_ctx *mcp)
 	name = mcp_oauth_store_name(mcp);
 	if (!name)
 		return -1;
-	text = fyai_auth_store_read(fyai_mcp_state_ctx(mcp_owner(mcp)), name);
+	text = mcp_owner(mcp)->host->record_load(mcp_owner(mcp)->host_data, name);
 	free(name);
 	if (!text)
 		return 0;
@@ -741,7 +674,6 @@ static int mcp_oauth_store_save(struct fyai_mcp_ctx *mcp)
 	fy_generic doc;
 	const char *json;
 	char *name;
-	int lockfd;
 	char *pem;
 	int rc;
 
@@ -770,19 +702,12 @@ static int mcp_oauth_store_save(struct fyai_mcp_ctx *mcp)
 	mcp_oauth_secret_free(&pem);
 	if (!json)
 		return -1;
-	lockfd = fyai_auth_store_lock(fyai_mcp_state_ctx(mcp_owner(mcp)), true);
-	if (lockfd == -2)
-		return -2;
-	if (lockfd < 0)
-		return -1;
 	name = mcp_oauth_store_name(mcp);
-	if (!name) {
-		fyai_auth_store_unlock(lockfd);
+	if (!name)
 		return -1;
-	}
-	rc = fyai_auth_store_write(fyai_mcp_state_ctx(mcp_owner(mcp)), name, json);
+	rc = mcp_owner(mcp)->host->record_save(mcp_owner(mcp)->host_data, name,
+					       json);
 	free(name);
-	fyai_auth_store_unlock(lockfd);
 	return rc;
 }
 
@@ -1053,7 +978,7 @@ static int mcp_oauth_receiver_start(struct mcp_oauth_discovery *od)
 	el = fyai_loop_get(mcp_owner(od->mcp)->loop);
 	if (!el)
 		return -1;
-	rc = fyai_oauth_flow_start(fyai_ctx_diag(fyai_mcp_state_ctx(mcp_owner(od->mcp))), el, &params,
+	rc = fyai_oauth_flow_start(mcp_owner(od->mcp)->diag, el, &params,
 				   mcp_oauth_authorize_done, od, &od->flow);
 	if (rc)
 		return -1;
@@ -1070,7 +995,6 @@ static int mcp_oauth_receiver_start(struct mcp_oauth_discovery *od)
 
 static int mcp_oauth_authorize_start(struct mcp_oauth_discovery *od)
 {
-	const char *lead;
 	char *encoded_redirect;
 	char *encoded_client;
 	char *encoded_scopes;
@@ -1136,11 +1060,8 @@ static int mcp_oauth_authorize_start(struct mcp_oauth_discovery *od)
 	curl_free(encoded_resource);
 	if (!od->url)
 		return -1;
-	lead = fy_sprintfa("Authorize MCP server '%s':", od->mcp->name);
-	fyai_print_login_url(fyai_mcp_state_ctx(mcp_owner(od->mcp)),
-			     lead ? lead : "Authorize the MCP server:",
-			     "open the authorization page", od->url);
-	fyai_oauth_open_browser(fyai_host_open_url_program(), od->url);
+	mcp_owner(od->mcp)->host->open_url(mcp_owner(od->mcp)->host_data,
+					   od->mcp->name, od->url);
 	free(od->url);
 	od->url = NULL;
 	od->state = MCP_OD_AUTHORIZE;
@@ -1180,14 +1101,14 @@ static void mcp_oauth_refresh_done(struct fyai_mcp_oauth_refresh *request,
 	mcp->oauth_refresh = NULL;
 	mcp->oauth_refresh_su = NULL;
 	if (res->outcome == FYAI_MCP_OAUTH_FAILED) {
-		fyai_mcp_oauth_refresh_destroy(request);
+		mcp_owner(mcp)->host->refresh_destroy(request);
 		mcp_oauth_refresh_fail(mcp, su, res->message ? res->message : "failed");
 		return;
 	}
 	access = strdup(res->access_token);
 	refresh = res->refresh_token && *res->refresh_token ?
 		strdup(res->refresh_token) : NULL;
-	fyai_mcp_oauth_refresh_destroy(request);
+	mcp_owner(mcp)->host->refresh_destroy(request);
 	if (!access || (res->refresh_token && *res->refresh_token && !refresh)) {
 		mcp_oauth_secret_free(&access);
 		mcp_oauth_secret_free(&refresh);
@@ -1251,8 +1172,8 @@ static int mcp_oauth_refresh_start(struct fyai_mcp_ctx *mcp,
 	spec.auth = mcp_token_client_auth(mcp->oauth_token_auth_method);
 	spec.timeout = mcp->timeout;
 	mcp->oauth_refresh_su = su;
-	mcp->oauth_refresh = fyai_mcp_oauth_refresh_submit(fyai_mcp_state_ctx(mcp_owner(mcp)), &spec,
-			mcp_oauth_refresh_done, mcp);
+	mcp->oauth_refresh = mcp_owner(mcp)->host->refresh_submit(
+			mcp_owner(mcp)->host_data, &spec, mcp_oauth_refresh_done, mcp);
 	/* The request holds its own copies. */
 	mcp_oauth_secret_free(&client_pem);
 	mcp_oauth_secret_free(&dpop_pem);
@@ -1930,9 +1851,9 @@ static int mcp_oauth_exchange_start(struct mcp_oauth_discovery *od)
 	char *token, *secret = NULL;
 	int rc = -1;
 
-	token = mcp_oauth_secret(mc, mcp->oauth_idp_token_ref);
+	token = mcp_secret_resolve(mc, mcp->oauth_idp_token_ref);
 	if (fy_is_mapping(mcp->oauth_idp_secret_ref))
-		secret = mcp_oauth_secret(mc, mcp->oauth_idp_secret_ref);
+		secret = mcp_secret_resolve(mc, mcp->oauth_idp_secret_ref);
 	if (!token ||
 	    (fy_is_mapping(mcp->oauth_idp_secret_ref) && !secret) ||
 	    fyai_mcp_form_add(&b, "grant_type", FYAI_GRANT_TOKEN_EXCHANGE) ||
@@ -1966,7 +1887,7 @@ static int mcp_oauth_grant_start(struct mcp_oauth_discovery *od)
 	case MCP_GRANT_ENTERPRISE:
 		return mcp_oauth_exchange_start(od);
 	case MCP_GRANT_JWT_BEARER:
-		assertion = mcp_oauth_secret(mcp_owner(od->mcp),
+		assertion = mcp_secret_resolve(mcp_owner(od->mcp),
 					     od->mcp->oauth_assertion_ref);
 		if (!assertion)
 			return -1;

@@ -39,6 +39,7 @@
 #include "fyai_log.h"
 #include "fyai_app.h"
 #include "fyai_mcp_oauth.h"
+#include "fyai_mcp_host_ops.h"
 #include "fyai_oauth.h"
 #include "fyai_render.h"
 #include "fyai_sandbox.h"

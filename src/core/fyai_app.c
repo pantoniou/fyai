@@ -16,6 +16,7 @@
 #include <string.h>
 
 #include "fyai_app.h"
+#include "fyai_mcp_host_ops.h"
 #include "fyai_jsonrpc.h"
 #include "fyai_resume_report.h"
 #include "fyai_claude_cli.h"
@@ -293,6 +294,7 @@ int fyai_app_init(struct fyai_app *app)
 	fyai_transport_state_init(&app->transport, app->loop, &app->cred, &app->cfg, app->diag);
 	fyai_mcp_state_init(&app->mcp, app->loop, &app->cred, &app->transient,
 			    &app->cfg, &app->arena, &app->link, app->diag);
+	fyai_mcp_set_host(&app->mcp, &fyai_mcp_host_fyai, &app->ctx);
 	fyai_waitq_init(&app->waitq, app->loop, app->diag);
 	fyai_askq_init(&app->askq, app->diag, &app->waitq, &app->cfg);
 	fyai_fleet_watch_init(&app->fleet, app->loop, &app->waitq);

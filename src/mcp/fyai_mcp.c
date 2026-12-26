@@ -429,7 +429,7 @@ static void mcp_oauth_operation_cancel(struct fyai_mcp_ctx *mcp)
 		return;
 	/* A login or logout supersedes a refresh: its answer is not wanted. */
 	if (mcp->oauth_refresh) {
-		fyai_mcp_oauth_refresh_abort(mcp->oauth_refresh);
+		mcp_owner(mcp)->host->refresh_abort(mcp->oauth_refresh);
 		mcp->oauth_refresh = NULL;
 		mcp->oauth_refresh_su = NULL;
 	}
@@ -1340,6 +1340,13 @@ void fyai_mcp_cleanup(struct fyai_mcp *mc)
 			return;
 	}
 	fyai_mcp_stop_finish(mc);
+}
+
+void fyai_mcp_set_host(struct fyai_mcp *mcp, const struct fyai_mcp_host *host,
+		       void *data)
+{
+	mcp->host = host;
+	mcp->host_data = data;
 }
 
 void fyai_mcp_state_init(struct fyai_mcp *mcp, struct fyai_loop *loop,

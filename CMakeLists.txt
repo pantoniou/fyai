@@ -662,6 +662,7 @@ set(FYAI_SOURCES
     src/mcp/fyai_mcp_authz.c
     src/mcp/fyai_mcp_events.c
     src/mcp/fyai_mcp_host.c
+    src/mcp/fyai_mcp_host_fyai.c
     src/mcp/fyai_mcp_call.c
     src/mcp/fyai_mcp_source.c
     lib/libfymcp/fyai_mcp_server.c

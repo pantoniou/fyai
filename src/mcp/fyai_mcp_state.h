@@ -19,6 +19,7 @@ struct fyai_diag;
 struct fyai_event_age;
 struct fyai_link;
 struct fyai_loop;
+struct fyai_mcp_host;
 struct fyai_mcp_ctx;
 struct fyai_transient;
 
@@ -57,6 +58,9 @@ struct fyai_mcp {
 	struct fyai_arena *arena;
 	struct fyai_link *link;
 	struct fyai_diag *diag;
+	/* What the host does for the client; see fyai_mcp_host_ops.h. */
+	const struct fyai_mcp_host *host;
+	void *host_data;
 
 	struct fyai_mcp_ctx *conns;	/* the connections, newest first */
 	fy_generic tools;
