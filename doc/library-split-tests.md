@@ -49,6 +49,9 @@ a test process of one case, but a leak check would report it.
 | Test | Library | State | What is left |
 | ---- | ------- | ----- | ------------ |
 | `buf` | `libfybuf` | ready | |
+| `diff` | `libfydiff` | ready | |
+| `patch` | `libfydiff` | nearly | scratch directory helpers |
+| `read` | `libfyutil` | nearly | scratch directory helpers; include `fyai_file.h` in place of `utils.h` |
 | `diag` | `libfydiag` | nearly | `fyai_ctx_diag()` through the fake context |
 | `event` | `libfyev` | partly | the fenced-stream cases are of the markdown code; `fyai_ctx_loop_abandon()` |
 | `event_wait` | stays | | the wait queue and input events of fyai |

@@ -6,6 +6,8 @@ This document gives the owner of each source file and of each shared component. 
 - `src/cmd/commands.h`: what an invocation runs, and the argument structures
   that backends read.
 - `data/commands.yaml`: the definition of every verb and slash command.
+- `lib/libfydiff`: the unified line diff (`fyai_diff.c`) and patch application
+  (`fyai_patch.c`).
 - `lib/libfycmd`: the definitions (`fyai_cmddef.c`), the parser
   (`fyai_cmdparse.c`), the usage line, slash lines (`fyai_cmdline.c`) and the
   completion engine (`fyai_cmdcomplete.c`). `fyai_cmdline.h` is its interface.

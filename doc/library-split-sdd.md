@@ -109,6 +109,7 @@ column gives the others. `libfyutil` is below all but `libfydiag` and
 | `libfybuf` | `fybuf_` | contiguous byte buffer, and a byte queue | |
 | `libfyev` | `fyev_` | event loop, timers, deferred work, signals, children, loop dump | diag |
 | `libfyschema` | `fysc_` | JSON Schema validator | util |
+| `libfydiff` | `fydf_` | unified line diff, diff statistics, patch application | util, buf, diag |
 | `libfycmd` | `fycmd_` | commands from a schema: parser, slash lines, completion, help, manual page | schema, buf, diag |
 | `libfynet` | `fynet_` | sockets, TLS, WebSocket codec and client, HTTP server, curl pump | event, buf, diag, OpenSSL, libcurl |
 | `libfyrpc` | `fyrpc_` | JSON-RPC 2.0 over stdio, socket, HTTP and tunnel | net, event, buf, diag |
@@ -1127,7 +1128,7 @@ Checks for each library in the CI of fyai:
 | ---- | ------ |
 | `libfyutil` collects everything | The rules of section 3.3. It gets smaller when helpers go to libfyaml. |
 | Two copies of a library with process state | Section 4.1. The wrapper CI checks that one copy of each `fydg_` and `fyev_` symbol is in the process. |
-| Too many small libraries | Thirteen is the upper limit. `libfyauth` and `libfyschema` are small but have users of their own. Merge before you add. |
+| Too many small libraries | Fourteen is the upper limit. `libfyauth` and `libfyschema` are small but have users of their own. Merge before you add. |
 | The segmented queue needs an interface change after all | Tests of the queue run with a small segment size once it exists, and no caller reads a field. A check in the CI of fyai looks for that. |
 | Lifetime errors when the transient builder goes | ASAN suite for each step, and `assert_valid_generic()`. State the owner in each header. |
 | Slower development while interfaces move | `lib/` inside the repository until they settle. |
@@ -1257,6 +1258,13 @@ Open:
 - The completion engine scans the words of a command line by itself, apart
   from the parser. One scanner for both would keep them in step.
 - The meta schema and the check of the registry stay in fyai.
+
+`lib/libfydiff` has the unified line diff and its statistics
+(`fyai_diff.c`) and the application of patches (`fyai_patch.c`). It was not in
+the plan of section 3. Patches raise their errors in a diagnostics object, and
+their paths are relative to the working directory. The bounded file reads
+moved from `utils.c` to `libfyutil` (`fyai_file.c`), which thus uses
+`libfybuf`.
 
 ### 12.2 Left in the moved components
 
