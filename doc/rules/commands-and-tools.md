@@ -10,7 +10,7 @@ x`) are a single command defined once in `data/commands.yaml`
 (`doc/command-schema-plan.md`). Never add a separate verb table, slash table,
 or hand-written argument parser.
 
-- **Schema and surfaces:** `arguments` is a JSON Schema using `x-fyai-*`
+- **Schema and surfaces:** `arguments` is a JSON Schema using `x-fy-*`
   keywords to bind CLI flags and positionals, validated against
   `data/command.schema.yaml`. `surfaces` declares `cli`, `session`, or both;
   handle minor surface differences by checking `call->surface`.
@@ -37,7 +37,7 @@ or hand-written argument parser.
   `while_busy`, `view`, `scope: view`, and `setting: {key}` are documented in
   `doc/command-schema-plan.md`. Mark session-mutable config keys with
   `x-fyai-scope: session`.
-- **Completion:** `x-fyai-complete` must reference a kind registered in
+- **Completion:** `x-fy-complete` must reference a kind registered in
   `complete_kinds[]` (`fyai_cmd_complete.c`); unit tests fail on unknown kinds
   or handlers. Cover new completion kinds in `tests/fyai_cmd_test.c` and
   `tests/cases/completion_bash.sh`.

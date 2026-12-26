@@ -83,44 +83,44 @@ commands:
         name:
           type: string
           description: name of the new branch
-          x-fyai-positional: 0
-          x-fyai-meta: NAME
+          x-fy-positional: 0
+          x-fy-meta: NAME
         ref:
           type: string
           description: start point
           default: HEAD
-          x-fyai-positional: 1
-          x-fyai-meta: REF
-          x-fyai-complete: ref
+          x-fy-positional: 1
+          x-fy-meta: REF
+          x-fy-complete: ref
         force:
           type: boolean
           description: replace a branch that has this name
-          x-fyai-short: f
+          x-fy-short: f
 ```
 
 `arguments` is a JSON Schema (draft 2020-12 subset, see
-`doc/schema-validator-plan.md`). The `x-fyai-*` keywords bind the schema to
+`doc/schema-validator-plan.md`). The `x-fy-*` keywords bind the schema to
 a command line. The validator ignores them as annotations.
 
 ### Command-line binding keywords
 
 | Keyword | Meaning |
 |---|---|
-| `x-fyai-positional: N` | the property takes positional word N |
-| `x-fyai-rest: true` | a string takes the remaining line; an array forwards all remaining words verbatim, including options (`view enter NAME COMMAND...`) |
-| `x-fyai-long: name` | long option name; the default is the property name with `_` changed to `-` |
-| `x-fyai-short: c` | one-letter option |
-| `x-fyai-meta: NAME` | placeholder in the usage line and in help |
-| `x-fyai-complete: kind` | completion kind, see [Completion](#completion) |
-| `x-fyai-repeat: true` | an `array` property that takes the option more than one time (`--set a=b --set c=d`) |
-| `x-fyai-negate: true` | a `boolean` that also accepts `--no-name` |
-| `x-fyai-surfaces: [cli]` | the property exists only on these surfaces |
-| `x-fyai-hidden: true` | the parser accepts it; help and completion do not show it |
+| `x-fy-positional: N` | the property takes positional word N |
+| `x-fy-rest: true` | a string takes the remaining line; an array forwards all remaining words verbatim, including options (`view enter NAME COMMAND...`) |
+| `x-fy-long: name` | long option name; the default is the property name with `_` changed to `-` |
+| `x-fy-short: c` | one-letter option |
+| `x-fy-meta: NAME` | placeholder in the usage line and in help |
+| `x-fy-complete: kind` | completion kind, see [Completion](#completion) |
+| `x-fy-repeat: true` | an `array` property that takes the option more than one time (`--set a=b --set c=d`) |
+| `x-fy-negate: true` | a `boolean` that also accepts `--no-name` |
+| `x-fy-surfaces: [cli]` | the property exists only on these surfaces |
+| `x-fy-hidden: true` | the parser accepts it; help and completion do not show it |
 
 The parser maps from the schema type: `boolean` is a flag, `integer` and
-`number` parse as numbers, `array` with `x-fyai-repeat` collects, and a
+`number` parse as numbers, `array` with `x-fy-repeat` collects, and a
 `string` with `enum` accepts only those values. A property that does not
-have `x-fyai-positional` or `x-fyai-rest` is an option.
+have `x-fy-positional` or `x-fy-rest` is an option.
 
 Subcommands are nested `commands`, each with its own
 `arguments` schema. Do not use `oneOf` to select a subcommand: completion and
@@ -313,7 +313,7 @@ One parser serves both surfaces:
 - The CLI gives `argv` after the global options.
 - The session splits the line after `/` into words with the same quoting
   rules as a shell: single quotes, double quotes, and backslash. A property
-  with `x-fyai-rest` takes the unsplit rest of the line, so `/btw what's
+  with `x-fy-rest` takes the unsplit rest of the line, so `/btw what's
   this?` needs no quotes.
 
 Steps:
@@ -331,7 +331,7 @@ Steps:
 
 ### Kinds
 
-`x-fyai-complete` names a kind. A kind is a C provider in a table:
+`x-fy-complete` names a kind. A kind is a C provider in a table:
 
 ```c
 struct fyai_complete_kind {
@@ -397,7 +397,7 @@ and `args` strings go away for each command that is ported.
   `cli`-only arguments.
 - A group lists its subcommands with their `title`. A command shows:
   the usage line, the `description`, the positional arguments, the options
-  with `x-fyai-meta`, `default`, and `enum` values, the examples, and
+  with `x-fy-meta`, `default`, and `enum` values, the examples, and
   `see_also`.
 - The usage line is generated:
   `fyai branch new [-f|--force] NAME [REF]`. Optional arguments are in

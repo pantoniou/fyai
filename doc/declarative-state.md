@@ -37,7 +37,7 @@ the source; `apply_config` populates the fields in one pass).
 Each document has a schema. Each path that ingests a document validates it
 with `fyai_schema_validate()` (`lib/libfyschema/fyai_schema.c`). The validator supports
 a subset of JSON Schema draft 2020-12 (`doc/schema-validator-plan.md`). It
-accepts an unknown keyword as an annotation. Thus the `x-fyai-*` keywords
+accepts an unknown keyword as an annotation. Thus the `x-fyai-*` and `x-fy-*` keywords
 need no support in the validator: the code that reads a document reads them.
 
 ## Inventory
@@ -58,7 +58,7 @@ The configuration, the catalogue and the skills are branch state. The
 other documents are part of the program, or are files that the
 configuration names.
 
-## The `x-fyai-*` vocabulary
+## The `x-fyai-*` and `x-fy-*` vocabulary
 
 The keywords bind a schema node to behaviour of fyai.
 
@@ -66,22 +66,22 @@ Command definitions (`data/commands.yaml`, `doc/command-schema-plan.md`):
 
 | Keyword | Effect |
 |---|---|
-| `x-fyai-positional` | The argument is a positional word, at this index. |
-| `x-fyai-rest` | The argument takes the remaining words. |
-| `x-fyai-short`, `x-fyai-long` | The option letter and the option name. |
-| `x-fyai-negate` | The option has a `--no-` form. |
-| `x-fyai-repeat` | The option can occur more than one time. |
-| `x-fyai-meta` | The placeholder in help, such as `FILE`. |
-| `x-fyai-complete` | The completion kind, from `complete_kinds[]`. |
-| `x-fyai-surfaces` | The argument exists on `cli`, `session`, or both. |
-| `x-fyai-hidden` | Help and completion do not show the argument. |
+| `x-fy-positional` | The argument is a positional word, at this index. |
+| `x-fy-rest` | The argument takes the remaining words. |
+| `x-fy-short`, `x-fy-long` | The option letter and the option name. |
+| `x-fy-negate` | The option has a `--no-` form. |
+| `x-fy-repeat` | The option can occur more than one time. |
+| `x-fy-meta` | The placeholder in help, such as `FILE`. |
+| `x-fy-complete` | The completion kind, from `complete_kinds[]`. |
+| `x-fy-surfaces` | The argument exists on `cli`, `session`, or both. |
+| `x-fy-hidden` | Help and completion do not show the argument. |
 
 Configuration (`data/config.schema.yaml`):
 
 | Keyword | Effect |
 |---|---|
 | `x-fyai-scope` | For session setting commands, `session` writes the session layer and `stored` commits to the branch. The nearest keyword on the path decides (`fyai_config_session_scoped()`). The `settings` tool stores normal changes regardless of this keyword. |
-| `x-fyai-complete` | The completion kind of the value. |
+| `x-fy-complete` | The completion kind of the value. |
 | `x-fyai-model` | What the model can do with the key: `hidden`, `read`, `review` or `write`. The nearest keyword on the path decides (`fyai_config_model_access()`); see [the policy keyword](#the-policy-keyword). |
 
 ## Configuration layers
@@ -354,7 +354,7 @@ key with `search`, and reads the one key it needs with `describe`.
 | Action | Arguments | Result |
 |---|---|---|
 | `search` | `query`, `path`, `limit` | The keys under `path` whose path or description holds each word of `query`: those that hold every word in their path first. Each key has its access and the first sentence of its description. At most `limit` keys (20, up to 50), and the count found. |
-| `describe` | `path` | The schema node without its members and without the `x-fyai-*` keywords, the access, the scope, the value in force, the layer that gave it (`default`, `branch`, `invocation`, `session`), and the members with their access and first sentence. |
+| `describe` | `path` | The schema node without its members and without the `x-fyai-*` and `x-fy-*` keywords, the access, the scope, the value in force, the layer that gave it (`default`, `branch`, `invocation`, `session`), and the members with their access and first sentence. |
 | `get` | `path` | The value in force and its layer. Hidden members are left out and listed in `hidden`. |
 | `list` | `path`, `changed` | The leaf keys under the path with access, layer and value, at most 100; `changed: true` gives only values that differ from the default. |
 | `select` | `path` or `from`, `where`, `fields`, `sort`, `order`, `limit` | The rows that meet every condition of `where` (`eq`, `ne`, `lt`, `le`, `gt`, `ge`, `has`, `contains`, `exists`), sorted by one field - a row without it last - and cut to `limit` (20, up to 100), each with the `fields` asked for. A row of the configuration is a key under `path`, with `key`, `access`, `scope`, `layer`, `value`, `default` and `changed` (the value differs from the default); hidden keys are no rows. A row of the catalogue is an item at `from`, where a segment `*` takes every item and adds a column that names it: `providers/*/models` gives each offering with `provider`. `pricing/blended` is made as three input tokens to one output token. The answer gives the count matched. |

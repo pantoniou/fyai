@@ -363,10 +363,10 @@ struct fycmd_cfg {
 - `struct fyai_cmd_call` loses `ctx` and gets the `user` pointer.
 - The presentation of a result (`fyai_result()`, panes, pages) is a set of
   calls. The library gives the generic and the wanted format.
-- The keywords `x-fyai-positional`, `x-fyai-long` and others are the format of
-  the library, so they need a neutral prefix such as `x-cmd-`. The meta
-  schema `command.schema.yaml` goes with it. `x-fyai-model` and `x-fyai-scope`
-  belong to the configuration and stay.
+- The keywords of the parser and of completion are `x-fy-*`, such as
+  `x-fy-positional`. The meta schema `command.schema.yaml` goes with them.
+  `x-fyai-model` and `x-fyai-scope` belong to the configuration and stay.
+- The help pages and the reference stay in fyai.
 
 ### 5.4 Sandbox and views
 
@@ -1063,7 +1063,7 @@ library, with its domain, and the later errors demoted.
 | ------- | ----- | --------- | --------- |
 | `libfysandbox` | event, diag, P0.10 | The cover variables get a prefix from the caller. The seccomp filter is committed for each architecture. `apply` reports what it enforced. | The tests of denial run on a kernel with Landlock, and fail there if they cannot. |
 | `libfyauth` | net, decision 2 | The OAuth flow takes a sink in place of the context, and no longer borrows the curl handle of the model connection to decode a query (5 places). The caller gives the browser and the service name of the stores. | The mock server of the OAuth tests runs without fyai. |
-| `libfycmd` | schema, buf, diag, decision 3 | Divide `fyai_cmd.c` in place first: registry, parser, help, completion. The table of handlers and the data of the completion stay. | A small example with its own YAML has options, slash lines, help and completion. |
+| `libfycmd` | schema, buf, diag | Divide `fyai_cmd.c` in place first: registry, parser, help, completion. The table of handlers and the data of the completion stay. | A small example with its own YAML has options, slash lines, help and completion. |
 | `libfymcp`, server | rpc | Move `fyai_mcp_server` and the records of its channel. | A server with one tool passes the server part of the conformance suite. |
 
 `libfycmd` is the largest of these, because its division is a design and not a
@@ -1149,6 +1149,8 @@ Made:
 | Buffer types | Two: `struct fybuf`, contiguous with public fields, and `struct fybuf_queue`, used by calls only (section 3.3). |
 | Is there a wrapper project | Yes, `fyaiwrapper` with submodules (section 7.2). |
 | How the work starts | First move the components into `lib/` and make their objects opaque, as libfyaml does. They are not libraries yet (section 12). |
+| Keywords of the command definitions | `x-fy-*`, for the keywords of the parser and of completion. |
+| Help and pages | They stay in fyai. |
 
 Open:
 
@@ -1156,7 +1158,6 @@ Open:
 | - | -------- | -------- |
 | 1 | Do HTTP, WebSocket, TLS and curl share one library? | Yes, with libcurl as an option. They share the socket code, and JSON-RPC needs all of it. |
 | 2 | Are the secret stores in `libfyauth`? | Yes. They are 493 lines with no dependency, too small alone. |
-| 3 | Rename `x-fyai-` in the command definitions? | Yes, for the keywords of the parser only. |
 | 4 | Do `libfybroker` and `libfyview` become public? | Deferred. Extract them inside fyai first. |
 | 5 | Other names and prefixes | Those of section 3. |
 
@@ -1246,15 +1247,13 @@ What stays in fyai, and why:
 
 - The handler table, dispatch and presentation. They use the context and the
   sink.
-- The help pages and the reference. They add the skills of the branch. Moving
-  them is the next step of this library.
+- The help pages and the reference, by decision.
 - `fyai_cmd_session_local()`: which slash lines a remote client runs itself is
   a rule of fyai.
 - Skills that run as `/NAME`.
 
 Open:
 
-- The keywords are still `x-fyai-*` (decision 3).
 - The completion engine scans the words of a command line by itself, apart
   from the parser. One scanner for both would keep them in step.
 - The meta schema and the check of the registry stay in fyai.

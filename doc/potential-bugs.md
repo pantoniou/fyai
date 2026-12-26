@@ -162,7 +162,7 @@ The cause was not looked at.
 `lib/libfycmd/fyai_cmdcomplete.c`, `complete_args()`. Found by reading the code;
 it was not run.
 
-The parser takes `--no-NAME` for a boolean with `x-fyai-negate`. The scan of
+The parser takes `--no-NAME` for a boolean with `x-fy-negate`. The scan of
 completion matches only `--NAME`, so after `--no-NAME` it still offers
 `--NAME`.
 
