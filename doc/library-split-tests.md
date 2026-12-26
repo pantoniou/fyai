@@ -96,3 +96,7 @@ On macOS, `mcp_http_cancel`, `mcp_http_progress`, `mcp_http_resume` and
 `nightly_mcp_sse_flood` fail with and without the split, and parallel runs of
 the UI cases are noisy. Run a failed case alone before you blame a change, and
 compare with a tree without the change.
+
+Also intermittent on macOS: `monitor_source_route` times out on both trees,
+`ui_mcp_stdio_interrupt` failed once on the base tree, and
+`mcp_stdio_stubborn` failed once in a parallel run and passed alone.
