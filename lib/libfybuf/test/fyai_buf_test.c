@@ -15,6 +15,7 @@
 FYAI_TEST_ENTRY(buf, append_keeps_a_nul, buf_append)
 FYAI_TEST_ENTRY(buf, extend_counts_the_bytes, buf_extend)
 FYAI_TEST_ENTRY(buf, a_queue_is_consumed_from_the_front, buf_queue)
+FYAI_TEST_ENTRY(buf, a_queue_that_is_never_empty_stays_small, buf_queue_bounded)
 FYAI_TEST_ENTRY(buf, trim_stops_at_the_front, buf_trim)
 
 int buf_append(void)
@@ -63,6 +64,27 @@ int buf_queue(void)
 	FYAI_TCHECK(!fyai_buf_pending(&b) && !b.off && !b.len);
 	FYAI_TCHECK(!fyai_buf_append(&b, "h"));
 	FYAI_TCHECK(b.off == 0 && !strcmp(b.data, "h"));
+	fyai_buf_free(&b);
+	return 0;
+}
+
+int buf_queue_bounded(void)
+{
+	struct fyai_buf b = { 0 };
+	char block[1000];
+	size_t i;
+
+	/* One byte waits after each step, so the queue is never empty. */
+	FYAI_TCHECK(!fyai_buf_append_data(&b, "a", 1));
+	for (i = 0; i < 100000; i++) {
+		memset(block, 'a' + (int)(i % 26), sizeof(block));
+		FYAI_TCHECK(!fyai_buf_append_data(&b, block, sizeof(block)));
+		fyai_buf_consume(&b, sizeof(block));
+		FYAI_TCHECK(fyai_buf_pending(&b) == 1);
+		FYAI_TCHECK(b.data[b.off] == 'a' + (int)(i % 26));
+	}
+	/* It never leaves its first allocation. */
+	FYAI_TCHECK(b.cap <= 4096);
 	fyai_buf_free(&b);
 	return 0;
 }
