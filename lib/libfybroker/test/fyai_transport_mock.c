@@ -29,7 +29,7 @@ static void tmock_serve(int listener, enum tmock_mode mode, int report, bool man
 {
 	char req[65536], hdr[512];
 	size_t got = 0, need = 0;
-	static char chunk[16384];
+	char chunk[16384];
 	ssize_t n;
 	int c;
 	char *end, *cl;

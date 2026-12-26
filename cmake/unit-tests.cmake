@@ -129,7 +129,7 @@ function(fyai_add_library_tests)
         # The transport channels are message sockets that only Linux has.
         if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
             list(FILTER _tests EXCLUDE REGEX
-                "/fyai_transport_(ctl_)?test\\.c$")
+                "/fyai_transport_((server_|client_|ctl_)?test|mock)\\.c$")
         endif()
         if(NOT _tests)
             continue()

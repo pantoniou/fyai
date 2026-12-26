@@ -943,10 +943,11 @@ if(BUILD_TESTING)
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/fyai_*_test.c")
     # The transport channels are message sockets that only Linux has.
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        set(FYAI_TEST_TRANSPORT_MOCK tests/fyai_transport_mock.c)
+        set(FYAI_TEST_TRANSPORT_MOCK
+            lib/libfybroker/test/fyai_transport_mock.c)
     else()
         list(FILTER FYAI_TEST_SOURCES EXCLUDE REGEX
-            "/fyai_transport_(server_|client_|ctl_)?test\\.c$")
+            "/fyai_transport_(log_|xfer_|ctl_)?test\\.c$")
         set(FYAI_TEST_TRANSPORT_MOCK "")
     endif()
     include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/unit-tests.cmake)
@@ -977,6 +978,7 @@ if(BUILD_TESTING)
     target_include_directories(fyai_test PRIVATE
         ${FYAI_SRC_DIRS}
         ${CMAKE_CURRENT_SOURCE_DIR}/tests
+        ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfybroker/test
         ${CMAKE_CURRENT_BINARY_DIR})
     target_link_libraries(fyai_test PRIVATE libfyaml::libfyaml
         ${FYAI_LIBFYMD4C_TARGET} ${FYAI_LIBFYPALETTE_TARGET} ${FYAI_LIBFYTIMUI_TARGET}

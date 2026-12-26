@@ -4,17 +4,12 @@
  * Copyright (c) 2026 Pantelis Antoniou <pantelis@konsulko.com>
  * SPDX-License-Identifier: MIT
  *
- * The server runs in this process on the event loop. The agent is the other
- * end of a socketpair in the same process, and the provider is a forked
- * loopback HTTP server. Every wait steps the loop with a deadline; nothing
- * sleeps.
+ * The server runs in this process on the event loop, with no tap and no
+ * program. The provider is a forked loopback HTTP server.
  */
-
-#define FYAI_MODULE FYAIEM_UNKNOWN
 
 #include <errno.h>
 #include <fcntl.h>
-#include <netinet/in.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -24,28 +19,19 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#include "fyai.h"
-#include "fyai_curl.h"
-#include "fyai_event.h"
 #include "fyai_test.h"
-#include "fyai_test_scratch.h"
+#include "fyai_transport_agent.h"
+#include "fyai_transport_env.h"
 #include "fyai_transport_mock.h"
-#include "fyai_redact.h"
-#include "fyai_transport_server.h"
-#include "fyai_transport_host.h"
-#include "utils.h"
 
 #include "fyai_test_registry.h"
-#include "fyai_test_diag.h"
 
 FYAI_TEST_ENTRY(transport_server, headers_build, transport_server_headers_build)
 FYAI_TEST_ENTRY(transport_server, ratelimit_codec, transport_server_ratelimit_codec)
 FYAI_TEST_ENTRY(transport_server, records_ratelimit, transport_server_records_ratelimit)
-FYAI_TEST_ENTRY(transport_server, logs_without_credentials, transport_server_logs_without_credentials)
 FYAI_TEST_ENTRY(transport_server, enforces_grant, transport_server_enforces_grant)
 FYAI_TEST_ENTRY(transport_server, narrows_model, transport_server_narrows_model)
 FYAI_TEST_ENTRY(transport_server, injects_credential, transport_server_injects_credential)
-FYAI_TEST_ENTRY(transport_server, redacts_resolved_credential, transport_server_redacts_resolved_credential)
 FYAI_TEST_ENTRY(transport_server, credential_adds_headers, transport_server_credential_adds_headers)
 FYAI_TEST_ENTRY(transport_server, parks_until_prepared, transport_server_parks_until_prepared)
 FYAI_TEST_ENTRY(transport_server, prepare_failure_ends_request, transport_server_prepare_failure_ends_request)
@@ -64,116 +50,76 @@ FYAI_TEST_ENTRY(transport_server, connect_failure_is_transient, transport_server
 FYAI_TEST_ENTRY(transport_server, refuses_bad_requests, transport_server_refuses_bad_requests)
 FYAI_TEST_ENTRY(transport_server, ignores_copied_descriptor, transport_server_ignores_copied_descriptor)
 
-#define BOUND_MS	tmock_bound_ms()
-
-static struct fyai_cfg test_cfg;
-static struct fyai_loop test_loop = { .dump_fd = -1 };
-static struct fyai_transient test_transient;
-static struct fyai_ctx test_ctx = { .cfg = &test_cfg, .loop = &test_loop,
-				    .transient = &test_transient };
-
-/* The connection component is held by the context; set up before any test runs. */
-static void __attribute__((constructor)) test_link_setup(void)
-{
-	fyai_test_attach(&test_ctx);
-}
-
-/* Agent side. */
-
-struct frame {
-	uint16_t kind;
-	uint64_t seq;
-	size_t len;
-	uint8_t data[1024];	/* copy of the start of the payload */
+/* The run function of a test holds this on its stack. */
+struct server_test {
+	struct transport_env env;
+	/* The value of every credential source; a renewal changes it. */
+	const char *cred_value;
+	/* The state that the prepare callback reports. */
+	struct {
+		int mode;		/* 0 ready, 1 wait then ready, 2 wait then fail */
+		unsigned int started;	/* requests that were told to wait */
+	} prep;
+	/* What the reject callback does after an HTTP 401. */
+	struct {
+		int mode;		/* 0 renewed now, 1 later, 2 not possible, 3 no change */
+		unsigned int calls;
+		uint64_t tag;		/* the tag that the last call received */
+		bool asked;		/* the first answer was given */
+		bool done;		/* mode 1: the renewal ended */
+	} rej;
 };
 
-struct agent {
-	int fd;
-	struct fyai_transport_server *srv;
-	struct fyai_transport_registry *reg;
-	struct frame frames[512];
-	size_t nframes;
-	size_t body_bytes;	/* bytes of body frames */
-	unsigned int rejected;	/* messages the server logged as rejected */
-	unsigned int retired;
-	uint64_t next_seq;	/* the sequence the next frame must carry */
-	bool seq_ok;
-};
-
-static void log_cb(void *ud, uint64_t id, const char *event, const char *detail)
+static void server_test_setup(struct server_test *t)
 {
-	struct agent *a = ud;
-
-	(void)id;
-	(void)detail;
-	if (!strcmp(event, "rejected"))
-		a->rejected++;
-	else if (!strcmp(event, "retired"))
-		a->retired++;
+	memset(t, 0, sizeof(*t));
+	transport_env_setup(&t->env);
+	t->cred_value = "sekret";
 }
 
-/* The value of every credential source; a renewal changes it. */
-static const char *cred_value = "sekret";
+static void server_test_teardown(struct server_test *t)
+{
+	transport_env_teardown(&t->env);
+}
 
 static int cred_cb(void *ud, const struct fyai_transport_profile *pr, char **secret,
 		   struct curl_slist **extra)
 {
-	(void)ud;
-	*secret = strdup(cred_value);
-	if (!*secret)
-		return -ENOMEM;
-	/* A source can derive header lines from its credential. */
-	if (pr->credential && !strcmp(pr->credential, "mem:acct")) {
-		*extra = curl_slist_append(NULL, "X-Account: acct-1");
-		if (!*extra)
-			return -ENOMEM;
-	}
-	return 0;
-}
+	struct server_test *t = ud;
 
-/* The state that the prepare callback reports. */
-static struct {
-	int mode;		/* 0 ready, 1 wait then ready, 2 wait then fail */
-	unsigned int started;	/* requests that were told to wait */
-} prep;
+	return agent_cred(t->cred_value, pr, secret, extra);
+}
 
 static int prepare_cb(void *ud, const struct fyai_transport_profile *pr,
 		      bool resumed)
 {
-	(void)ud;
+	struct server_test *t = ud;
+
 	(void)pr;
-	if (!prep.mode)
+	if (!t->prep.mode)
 		return 0;
 	if (resumed)
-		return prep.mode == 2 ? -ESTALE : 0;
-	prep.started++;
+		return t->prep.mode == 2 ? -ESTALE : 0;
+	t->prep.started++;
 	return 1;
 }
-
-/* What the reject callback does after an HTTP 401. */
-static struct {
-	int mode;		/* 0 renewed now, 1 later, 2 not possible, 3 no change */
-	unsigned int calls;
-	uint64_t tag;		/* the tag that the last call received */
-	bool asked;		/* the first answer was given */
-	bool done;		/* mode 1: the renewal ended */
-} rej;
 
 static int reject_cb(void *ud, const struct fyai_transport_profile *pr,
 		     uint64_t tag, bool probe)
 {
-	(void)ud;
+	struct server_test *t = ud;
+
 	(void)pr;
 	if (probe)
 		return 1;
 	/* A request that can wait asks again; the answer follows the state. */
-	if (rej.asked)
-		return rej.mode == 2 ? -ESTALE :
-		       rej.mode == 1 && !rej.done ? 1 : 0;
-	rej.asked = true;
-	rej.calls++;
-	rej.tag = tag;
-	switch (rej.mode) {
+	if (t->rej.asked)
+		return t->rej.mode == 2 ? -ESTALE :
+		       t->rej.mode == 1 && !t->rej.done ? 1 : 0;
+	t->rej.asked = true;
+	t->rej.calls++;
+	t->rej.tag = tag;
+	switch (t->rej.mode) {
 	case 1:
 		return 1;
 	case 2:
@@ -181,161 +127,23 @@ static int reject_cb(void *ud, const struct fyai_transport_profile *pr,
 	case 3:
 		return 0;	/* renewed, but the new value is no better */
 	}
-	cred_value = "fresh";
+	t->cred_value = "fresh";
 	return 0;
 }
 
-/* Profiles for the mock provider at @port; @tag names the profile. */
-static void profiles_set(struct fyai_transport_server *srv, int port,
-			 const char *tag, bool with_model)
+static void agent_open(struct server_test *t, struct agent *a, int port,
+		       bool with_model)
 {
-	struct fyai_transport_grant grant = { 0 };
-	char url[64];
-	int rc;
-
-	snprintf(url, sizeof(url), "http://127.0.0.1:%d/v1/x", port);
-	rc = fyai_transport_grant_add(&grant, "main", url, tag,
-				      with_model ? "m1" : NULL, FYAI_TA_NONE,
-				      NULL, NULL);
-	FYAI_TCHECK(!rc);
-	rc = fyai_transport_grant_add_header(&grant, "main", "X-Version", "2");
-	FYAI_TCHECK(!rc);
-	rc = fyai_transport_grant_add(&grant, "side", url, "side", NULL,
-				      FYAI_TA_NONE, NULL, NULL);
-	FYAI_TCHECK(!rc);
-	rc = fyai_transport_server_set_profiles(srv, &grant);
-	FYAI_TCHECK(!rc);
+	agent_prepare(a, fyai_loop_get(t->env.loop));
+	a->userdata = t;
+	a->srv = transport_env_server(&t->env, a->reg, cred_cb, t,
+				      agent_log_cb, a);
+	agent_admit(a, port, with_model);
 }
 
-static const struct fyai_transport_allow main_only[] = { { "main", NULL } };
-
-static void agent_open(struct agent *a, int port, bool with_model)
+static void agent_close(struct server_test *t, struct agent *a)
 {
-	int sv[2], rc;
-
-	memset(a, 0, sizeof(*a));
-	a->seq_ok = true;
-	FYAI_TCHECK(curl_global_init(CURL_GLOBAL_DEFAULT) == CURLE_OK);
-	FYAI_TCHECK(!socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv));
-	a->fd = sv[0];
-	a->reg = fyai_transport_registry_create(FYAI_TL_B, NULL);
-	FYAI_TCHECK(a->reg);
-	a->srv = fyai_transport_host_server_create(&test_ctx, a->reg, cred_cb, NULL,
-					      log_cb, a);
-	FYAI_TCHECK(a->srv);
-	profiles_set(a->srv, port, "chat", with_model);
-	rc = fyai_transport_server_admit(a->srv, 7, 0, getpid(), getuid(), sv[1],
-					 main_only, 1, NULL);
-	FYAI_TCHECK(!rc);
-}
-
-static void agent_close(struct agent *a)
-{
-	fyai_transport_server_destroy(a->srv);
-	fyai_transport_registry_destroy(a->reg);
-	close(a->fd);
-	fyai_curl_pump_release(test_ctx.link->pump);
-	fyai_loop_release(fyai_test_loop_of(&test_ctx));
-	curl_global_cleanup();
-}
-
-/* Move every queued frame from the socket into @a. */
-static void agent_drain(struct agent *a)
-{
-	uint8_t buf[FYAI_TRANSPORT_MAX_FRAME];
-	struct fyai_transport_hdr h;
-	struct frame *f;
-	ssize_t n;
-
-	while ((n = recv(a->fd, buf, sizeof(buf), MSG_DONTWAIT)) > 0) {
-		FYAI_TCHECK(!fyai_transport_hdr_decode(buf, n, &h));
-		FYAI_TCHECK(h.exec_id == 7 && h.request_id == 1);
-		FYAI_TCHECK(a->nframes < sizeof(a->frames) / sizeof(a->frames[0]));
-		if (h.seq != a->next_seq)
-			a->seq_ok = false;
-		a->next_seq = h.seq + 1;
-		f = &a->frames[a->nframes++];
-		f->kind = h.kind;
-		f->seq = h.seq;
-		f->len = h.len;
-		/* Keep the start of the payload as a string. */
-		memcpy(f->data, buf + FYAI_TRANSPORT_HDR_SIZE,
-		       h.len < sizeof(f->data) - 1 ? h.len : sizeof(f->data) - 1);
-		f->data[h.len < sizeof(f->data) - 1 ? h.len : sizeof(f->data) - 1] = '\0';
-		if (h.kind == FYAI_TK_RESP_BODY)
-			a->body_bytes += h.len;
-	}
-}
-
-static bool agent_has(const struct agent *a, uint16_t kind)
-{
-	size_t i;
-
-	for (i = 0; i < a->nframes; i++)
-		if (a->frames[i].kind == kind)
-			return true;
-	return false;
-}
-
-static const struct frame *agent_frame(const struct agent *a, uint16_t kind)
-{
-	size_t i;
-
-	for (i = 0; i < a->nframes; i++)
-		if (a->frames[i].kind == kind)
-			return &a->frames[i];
-	return NULL;
-}
-
-static bool agent_terminal(const struct agent *a)
-{
-	return agent_has(a, FYAI_TK_RESP_END) || agent_has(a, FYAI_TK_RESP_ERROR);
-}
-
-/* Step the loop until @pred holds or the deadline passes. */
-static bool agent_wait(struct agent *a, bool (*pred)(const struct agent *))
-{
-	fyai_event_ms_t end = fyai_event_now_ms() + BOUND_MS;
-	struct fyai_event_loop *el = fyai_ctx_loop(&test_ctx);
-
-	agent_drain(a);
-	while (!pred(a)) {
-		if (fyai_event_now_ms() > end)
-			return false;
-		FYAI_TCHECK(fyai_event_loop_step(el, 20) >= 0);
-		agent_drain(a);
-	}
-	return true;
-}
-
-static void send_request_to(struct agent *a, const char *profile,
-			    const char *method, const char *content_type,
-			    const char *body)
-{
-	struct fyai_transport_request rq = {
-		.profile = profile, .method = method,
-		.content_type = content_type, .accept = "text/event-stream",
-		.body = (const uint8_t *)body, .body_len = strlen(body),
-	};
-	struct fy_generic_builder_cfg cfg = { .flags = FYGBCF_SCOPE_LEADER };
-	struct fy_generic_builder *gb = fy_generic_builder_create(&cfg);
-	uint8_t *payload;
-	size_t len;
-	int rc;
-
-	FYAI_TCHECK(gb);
-	rc = fyai_transport_request_encode(gb, &rq, &payload, &len);
-	FYAI_TCHECK(!rc);
-	rc = fyai_transport_send_message(a->fd, FYAI_TK_REQUEST, 7, 1, payload, len);
-	FYAI_TCHECK(!rc);
-	free(payload);
-	fy_generic_builder_destroy(gb);
-}
-
-static void send_request(struct agent *a, const char *method,
-			 const char *content_type, const char *body)
-{
-	send_request_to(a, "main", method, content_type, body);
+	agent_destroy(a, t->env.pump, t->env.loop);
 }
 
 static void send_raw_request(struct agent *a, const char *json, const char *body)
@@ -361,11 +169,6 @@ static void send_credit(struct agent *a, uint32_t n)
 	};
 
 	FYAI_TCHECK(!fyai_transport_send_frame(a->fd, &h, b));
-}
-
-static bool has_terminal(const struct agent *a)
-{
-	return agent_terminal(a);
 }
 
 static bool has_body(const struct agent *a)
@@ -475,6 +278,7 @@ int transport_server_headers_build(void)
 
 int transport_server_streams_response(void)
 {
+	struct server_test t;
 	struct tmock m;
 	struct agent a;
 	const struct frame *st;
@@ -483,8 +287,9 @@ int transport_server_streams_response(void)
 	struct fyai_transport_response rs;
 	char seen[8192];
 
+	server_test_setup(&t);
 	tmock_start(&m, TMOCK_SMALL);
-	agent_open(&a, m.port, true);
+	agent_open(&t, &a, m.port, true);
 	send_request(&a, "POST", "application/json", "{\"model\":\"m1\",\"x\":1}");
 	FYAI_TCHECK(agent_wait(&a, has_terminal));
 
@@ -516,20 +321,23 @@ int transport_server_streams_response(void)
 	FYAI_TCHECK(strcasestr(seen, "Accept: text/event-stream"));
 	FYAI_TCHECK(!strcasestr(seen, "Expect:"));
 	FYAI_TCHECK(strstr(seen, "{\"model\":\"m1\",\"x\":1}"));
-	agent_close(&a);
+	agent_close(&t, &a);
 	tmock_stop(&m);
+	server_test_teardown(&t);
 	return 0;
 }
 
 /* A profile without authentication sends no credential, whatever the agent does. */
 int transport_server_no_credential_for_no_auth(void)
 {
+	struct server_test t;
 	struct tmock m;
 	struct agent a;
 	char seen[8192];
 
+	server_test_setup(&t);
 	tmock_start(&m, TMOCK_SMALL);
-	agent_open(&a, m.port, false);
+	agent_open(&t, &a, m.port, false);
 	send_request(&a, "POST", "application/json", "{}");
 	FYAI_TCHECK(agent_wait(&a, has_terminal));
 	FYAI_TCHECK(agent_has(&a, FYAI_TK_RESP_END));
@@ -537,19 +345,22 @@ int transport_server_no_credential_for_no_auth(void)
 	FYAI_TCHECK(!strcasestr(seen, "authorization"));
 	FYAI_TCHECK(!strstr(seen, "sekret"));
 	FYAI_TCHECK(!strcasestr(seen, "proxy"));
-	agent_close(&a);
+	agent_close(&t, &a);
 	tmock_stop(&m);
+	server_test_teardown(&t);
 	return 0;
 }
 
 /* Without credit the transfer pauses; credit resumes it, in order and whole. */
 int transport_server_credit_bounds_stream(void)
 {
+	struct server_test t;
 	struct tmock m;
 	struct agent a;
 
+	server_test_setup(&t);
 	tmock_start(&m, TMOCK_BIG);
-	agent_open(&a, m.port, false);
+	agent_open(&t, &a, m.port, false);
 	send_request(&a, "POST", "application/json", "{}");
 	FYAI_TCHECK(agent_wait(&a, has_body_credit_limit));
 
@@ -567,21 +378,24 @@ int transport_server_credit_bounds_stream(void)
 	FYAI_TCHECK(agent_wait(&a, has_terminal));
 	FYAI_TCHECK(agent_has(&a, FYAI_TK_RESP_END));
 	FYAI_TCHECK(a.body_bytes == BIG_BODY && a.seq_ok);
-	agent_close(&a);
+	agent_close(&t, &a);
 	tmock_stop(&m);
+	server_test_teardown(&t);
 	return 0;
 }
 
 int transport_server_cancel_request(void)
 {
+	struct server_test t;
 	struct tmock m;
 	struct agent a;
 	struct fyai_transport_hdr h = {
 		.kind = FYAI_TK_CANCEL, .exec_id = 7, .request_id = 1,
 	};
 
+	server_test_setup(&t);
 	tmock_start(&m, TMOCK_STALL);
-	agent_open(&a, m.port, false);
+	agent_open(&t, &a, m.port, false);
 	send_request(&a, "POST", "application/json", "{}");
 	FYAI_TCHECK(agent_wait(&a, has_body));
 	FYAI_TCHECK(fyai_transport_server_active(a.srv) == 1);
@@ -590,8 +404,9 @@ int transport_server_cancel_request(void)
 	FYAI_TCHECK(agent_frame(&a, FYAI_TK_RESP_ERROR));
 	FYAI_TCHECK(error_code(agent_frame(&a, FYAI_TK_RESP_ERROR)) == -2);
 	FYAI_TCHECK(!fyai_transport_server_active(a.srv));
-	agent_close(&a);
+	agent_close(&t, &a);
 	tmock_stop(&m);
+	server_test_teardown(&t);
 	return 0;
 }
 
@@ -603,11 +418,13 @@ static bool transfer_gone(const struct agent *a)
 /* An agent that goes away takes its transfers with it. */
 int transport_server_channel_close_cancels(void)
 {
+	struct server_test t;
 	struct tmock m;
 	struct agent a;
 
+	server_test_setup(&t);
 	tmock_start(&m, TMOCK_STALL);
-	agent_open(&a, m.port, false);
+	agent_open(&t, &a, m.port, false);
 	send_request(&a, "POST", "application/json", "{}");
 	FYAI_TCHECK(agent_wait(&a, has_body));
 	FYAI_TCHECK(fyai_transport_server_active(a.srv) == 1);
@@ -615,17 +432,15 @@ int transport_server_channel_close_cancels(void)
 	a.fd = -1;
 	FYAI_TCHECK(agent_wait(&a, transfer_gone));
 	FYAI_TCHECK(a.retired == 1);
-	fyai_transport_server_destroy(a.srv);
-	fyai_transport_registry_destroy(a.reg);
-	fyai_curl_pump_release(test_ctx.link->pump);
-	fyai_loop_release(fyai_test_loop_of(&test_ctx));
-	curl_global_cleanup();
+	agent_close(&t, &a);
 	tmock_stop(&m);
+	server_test_teardown(&t);
 	return 0;
 }
 
 int transport_server_connect_failure_is_transient(void)
 {
+	struct server_test t;
 	struct tmock m;
 	struct agent a;
 	struct fy_generic_builder_cfg cfg = { .flags = FYGBCF_SCOPE_LEADER };
@@ -633,10 +448,11 @@ int transport_server_connect_failure_is_transient(void)
 	struct fyai_transport_error er;
 	const struct frame *f;
 
+	server_test_setup(&t);
 	/* Nothing listens after the mock exits. */
 	tmock_start(&m, TMOCK_SMALL);
 	tmock_stop(&m);
-	agent_open(&a, m.port, false);
+	agent_open(&t, &a, m.port, false);
 	send_request(&a, "POST", "application/json", "{}");
 	FYAI_TCHECK(agent_wait(&a, has_terminal));
 	f = agent_frame(&a, FYAI_TK_RESP_ERROR);
@@ -646,18 +462,20 @@ int transport_server_connect_failure_is_transient(void)
 	FYAI_TCHECK(!fyai_transport_error_parse(gb, f->data, f->len, &er));
 	FYAI_TCHECK(er.code == CURLE_COULDNT_CONNECT && er.transient);
 	fy_generic_builder_destroy(gb);
-	agent_close(&a);
+	agent_close(&t, &a);
 	m.report = open("/dev/null", O_RDONLY);
+	server_test_teardown(&t);
 	return 0;
 }
 
 /* A request that names anything but a profile is refused, and nothing is sent. */
 int transport_server_refuses_bad_requests(void)
 {
+	struct server_test t;
 	struct tmock m;
 	struct agent a;
 	char seen[64];
-	static const char *const bad[] = {
+	const char *const bad[] = {
 		"{\"profile\":\"main\",\"url\":\"http://evil.example/\"}",
 		"{\"profile\":\"main\",\"headers\":{\"Authorization\":\"x\"}}",
 		"{\"profile\":\"main\",\"proxy\":\"http://p/\"}",
@@ -672,39 +490,42 @@ int transport_server_refuses_bad_requests(void)
 	};
 	unsigned int i;
 
+	server_test_setup(&t);
 	tmock_start(&m, TMOCK_SMALL);
 	for (i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
-		agent_open(&a, m.port, false);
+		agent_open(&t, &a, m.port, false);
 		send_raw_request(&a, bad[i], "{}");
 		FYAI_TCHECK(agent_wait(&a, has_terminal));
 		FYAI_TCHECK(agent_has(&a, FYAI_TK_RESP_ERROR));
 		FYAI_TCHECK(!agent_has(&a, FYAI_TK_RESP_START));
 		FYAI_TCHECK(error_code(agent_frame(&a, FYAI_TK_RESP_ERROR)) == -1);
 		FYAI_TCHECK(!fyai_transport_server_active(a.srv));
-		agent_close(&a);
+		agent_close(&t, &a);
 	}
 
 	/* A model other than the granted one is refused. */
-	agent_open(&a, m.port, true);
+	agent_open(&t, &a, m.port, true);
 	send_request(&a, "POST", "application/json", "{\"model\":\"m2\"}");
 	FYAI_TCHECK(agent_wait(&a, has_terminal));
 	FYAI_TCHECK(agent_has(&a, FYAI_TK_RESP_ERROR));
-	agent_close(&a);
-	agent_open(&a, m.port, true);
+	agent_close(&t, &a);
+	agent_open(&t, &a, m.port, true);
 	send_request(&a, "POST", "application/json", "{\"nomodel\":1}");
 	FYAI_TCHECK(agent_wait(&a, has_terminal));
 	FYAI_TCHECK(agent_has(&a, FYAI_TK_RESP_ERROR));
-	agent_close(&a);
+	agent_close(&t, &a);
 
 	/* The provider was never contacted. */
 	FYAI_TCHECK(!tmock_report_nonblock(&m, seen, sizeof(seen)));
 	tmock_stop(&m);
+	server_test_teardown(&t);
 	return 0;
 }
 
 /* A process with a copy of the descriptor cannot get a request served. */
 int transport_server_ignores_copied_descriptor(void)
 {
+	struct server_test t;
 	struct tmock m;
 	struct agent a;
 	struct fyai_transport_request rq = {
@@ -720,8 +541,9 @@ int transport_server_ignores_copied_descriptor(void)
 	pid_t child;
 	int st;
 
+	server_test_setup(&t);
 	tmock_start(&m, TMOCK_SMALL);
-	agent_open(&a, m.port, false);
+	agent_open(&t, &a, m.port, false);
 	child = fork();
 	FYAI_TCHECK(child >= 0);
 	if (!child) {
@@ -734,8 +556,8 @@ int transport_server_ignores_copied_descriptor(void)
 	}
 	FYAI_TCHECK(waitpid(child, &st, 0) == child && WIFEXITED(st) && !WEXITSTATUS(st));
 
-	end = fyai_event_now_ms() + BOUND_MS;
-	el = fyai_ctx_loop(&test_ctx);
+	end = fyai_event_now_ms() + tmock_bound_ms();
+	el = a.el;
 	while (!a.rejected && fyai_event_now_ms() < end)
 		FYAI_TCHECK(fyai_event_loop_step(el, 20) >= 0);
 	FYAI_TCHECK(a.rejected == 1);
@@ -747,8 +569,9 @@ int transport_server_ignores_copied_descriptor(void)
 	send_request(&a, "POST", "application/json", "{}");
 	FYAI_TCHECK(agent_wait(&a, has_terminal));
 	FYAI_TCHECK(agent_has(&a, FYAI_TK_RESP_END));
-	agent_close(&a);
+	agent_close(&t, &a);
 	tmock_stop(&m);
+	server_test_teardown(&t);
 	return 0;
 }
 
@@ -805,6 +628,7 @@ int transport_server_ratelimit_codec(void)
 /* The transport records a limit and a 429, and does nothing else about them. */
 int transport_server_records_ratelimit(void)
 {
+	struct server_test t;
 	struct fyai_transport_ratelimit_record rec;
 	struct fy_generic_builder_cfg cfg = { .flags = FYGBCF_SCOPE_LEADER };
 	struct fy_generic_builder *gb;
@@ -813,8 +637,9 @@ int transport_server_records_ratelimit(void)
 	struct tmock m;
 	struct agent a;
 
+	server_test_setup(&t);
 	tmock_start(&m, TMOCK_LIMITED);
-	agent_open(&a, m.port, false);
+	agent_open(&t, &a, m.port, false);
 	snprintf(url, sizeof(url), "http://127.0.0.1:%d/v1/x", m.port);
 	FYAI_TCHECK(!fyai_transport_server_ratelimit(a.srv, url, &rec));
 	send_request(&a, "POST", "application/json", "{}");
@@ -844,97 +669,10 @@ int transport_server_records_ratelimit(void)
 	/* The provider saw one request only. */
 	tmock_report(&m, seen, sizeof(seen));
 	FYAI_TCHECK(strstr(seen, "POST /v1/x"));
-	agent_close(&a);
+	agent_close(&t, &a);
 	tmock_stop(&m);
+	server_test_teardown(&t);
 	return 0;
-}
-
-static char *slurp(const char *path)
-{
-	FILE *fp = fopen(path, "r");
-	char *buf;
-	long n;
-
-	if (!fp)
-		return NULL;
-	FYAI_TCHECK(!fseek(fp, 0, SEEK_END));
-	n = ftell(fp);
-	FYAI_TCHECK(n >= 0 && !fseek(fp, 0, SEEK_SET));
-	buf = malloc(n + 1);
-	FYAI_TCHECK(buf);
-	FYAI_TCHECK(fread(buf, 1, n, fp) == (size_t)n);
-	buf[n] = '\0';
-	fclose(fp);
-	return buf;
-}
-
-/* The transport log records events and traffic, and never a credential. */
-int transport_server_logs_without_credentials(void)
-{
-	struct fy_generic_builder_cfg gbcfg = {
-		.flags = FYGBCF_SCOPE_LEADER | FYGBCF_DEDUP_ENABLED,
-	};
-	const char *dir = fyai_test_scratch_dir("transport-log");
-	char arena[PATH_MAX], path[PATH_MAX], *log, seen[8192];
-	struct tmock m;
-	struct agent a;
-
-	fyai_test_path(arena, sizeof(arena), "%s/arena", dir);
-	fyai_test_path(path, sizeof(path), "%s/logs/transport.yaml", dir);
-	test_cfg.gb = fy_generic_builder_create(&gbcfg);
-	FYAI_TCHECK(test_cfg.gb);
-	test_cfg.arena_dir = arena;
-
-	/* Off by default: nothing is written. */
-	tmock_start(&m, TMOCK_SMALL);
-	agent_open(&a, m.port, false);
-	send_request(&a, "POST", "application/json", "{}");
-	FYAI_TCHECK(agent_wait(&a, has_terminal));
-	agent_close(&a);
-	tmock_stop(&m);
-	FYAI_TCHECK(!(log = slurp(path)));
-
-	test_cfg.transport_logging = true;
-	tmock_start(&m, TMOCK_SMALL);
-	agent_open(&a, m.port, false);
-	send_request(&a, "POST", "application/json",
-		     "{\"note\":\"Bearer sekrettoken123\"}");
-	FYAI_TCHECK(agent_wait(&a, has_terminal));
-	tmock_report(&m, seen, sizeof(seen));
-	agent_close(&a);
-	tmock_stop(&m);
-	test_cfg.transport_logging = false;
-
-	/* The provider got the body; the log has everything but the token. */
-	FYAI_TCHECK(strstr(seen, "sekrettoken123"));
-	log = slurp(path);
-	FYAI_TCHECK(log);
-	FYAI_TCHECK(strstr(log, "event: admitted"));
-	FYAI_TCHECK(strstr(log, "event: request"));
-	FYAI_TCHECK(strstr(log, "profile main method POST"));
-	FYAI_TCHECK(strstr(log, "event: response"));
-	FYAI_TCHECK(strstr(log, "status 200"));
-	FYAI_TCHECK(strstr(log, "event: end"));
-	FYAI_TCHECK(strstr(log, "kind: transport-wire"));
-	FYAI_TCHECK(strstr(log, "type: header_out"));
-	FYAI_TCHECK(strstr(log, "POST /v1/x"));
-	FYAI_TCHECK(strstr(log, "type: data_in"));
-	FYAI_TCHECK(strstr(log, FYAI_REDACTED));
-	FYAI_TCHECK(!strstr(log, "sekrettoken123"));
-	free(log);
-
-	fy_generic_builder_destroy(test_cfg.gb);
-	test_cfg.gb = NULL;
-	test_cfg.arena_dir = NULL;
-	return 0;
-}
-
-static void agent_reset(struct agent *a)
-{
-	a->nframes = 0;
-	a->body_bytes = 0;
-	a->next_seq = 0;
-	a->seq_ok = true;
 }
 
 /*
@@ -944,6 +682,7 @@ static void agent_reset(struct agent *a)
  */
 int transport_server_reload_profiles(void)
 {
+	struct server_test t;
 	struct fyai_transport_grant other = { 0 };
 	struct fyai_transport_hdr cancel = {
 		.kind = FYAI_TK_CANCEL, .exec_id = 7, .request_id = 1,
@@ -955,9 +694,10 @@ int transport_server_reload_profiles(void)
 	struct agent a;
 	char seen[8192];
 
+	server_test_setup(&t);
 	tmock_start(&m1, TMOCK_STALL);
 	tmock_start(&m2, TMOCK_SMALL);
-	agent_open(&a, m1.port, false);
+	agent_open(&t, &a, m1.port, false);
 	send_request(&a, "POST", "application/json", "{}");
 	FYAI_TCHECK(agent_wait(&a, has_body));
 	FYAI_TCHECK(fyai_transport_server_active(a.srv) == 1);
@@ -992,25 +732,11 @@ int transport_server_reload_profiles(void)
 	send_request(&a, "POST", "application/json", "{}");
 	FYAI_TCHECK(agent_wait(&a, has_terminal));
 	FYAI_TCHECK(error_code(agent_frame(&a, FYAI_TK_RESP_ERROR)) == -1);
-	agent_close(&a);
+	agent_close(&t, &a);
 	tmock_stop(&m1);
 	tmock_stop(&m2);
+	server_test_teardown(&t);
 	return 0;
-}
-
-static void agent_reset(struct agent *a);
-
-/* One request; return true when it was served, false when it was refused. */
-static bool served(struct agent *a, const char *profile, const char *body)
-{
-	bool ok;
-
-	agent_reset(a);
-	send_request_to(a, profile, "POST", "application/json", body);
-	FYAI_TCHECK(agent_wait(a, has_terminal));
-	ok = agent_has(a, FYAI_TK_RESP_END);
-	FYAI_TCHECK(ok || agent_has(a, FYAI_TK_RESP_ERROR));
-	return ok;
 }
 
 /*
@@ -1020,14 +746,16 @@ static bool served(struct agent *a, const char *profile, const char *body)
  */
 int transport_server_enforces_grant(void)
 {
-	static const struct fyai_transport_allow both[] = {
+	struct server_test t;
+	const struct fyai_transport_allow both[] = {
 		{ "main", NULL }, { "side", NULL },
 	};
 	struct tmock m;
 	struct agent a;
 
+	server_test_setup(&t);
 	tmock_start_many(&m, TMOCK_SMALL);
-	agent_open(&a, m.port, false);
+	agent_open(&t, &a, m.port, false);
 	FYAI_TCHECK(served(&a, "main", "{}"));
 	FYAI_TCHECK(!served(&a, "side", "{}"));
 	FYAI_TCHECK(error_code(agent_frame(&a, FYAI_TK_RESP_ERROR)) == -1);
@@ -1039,70 +767,58 @@ int transport_server_enforces_grant(void)
 	FYAI_TCHECK(!fyai_transport_server_set_grant(a.srv, 7, NULL, 0));
 	FYAI_TCHECK(!served(&a, "main", "{}"));
 	FYAI_TCHECK(!served(&a, "side", "{}"));
-	agent_close(&a);
+	agent_close(&t, &a);
 	tmock_stop(&m);
+	server_test_teardown(&t);
 	return 0;
 }
 
 /* A grant can narrow the model of a profile; it cannot widen it. */
 int transport_server_narrows_model(void)
 {
-	static const struct fyai_transport_allow narrow[] = { { "main", "m1" } };
-	static const struct fyai_transport_allow widen[] = { { "main", "m2" } };
+	struct server_test t;
+	const struct fyai_transport_allow narrow[] = { { "main", "m1" } };
+	const struct fyai_transport_allow widen[] = { { "main", "m2" } };
 	struct tmock m;
 	struct agent a;
 
+	server_test_setup(&t);
 	/* The profile takes any model; the grant allows m1. */
 	tmock_start_many(&m, TMOCK_SMALL);
-	agent_open(&a, m.port, false);
+	agent_open(&t, &a, m.port, false);
 	FYAI_TCHECK(!fyai_transport_server_set_grant(a.srv, 7, narrow, 1));
 	FYAI_TCHECK(!served(&a, "main", "{\"model\":\"m2\"}"));
 	FYAI_TCHECK(!served(&a, "main", "{\"other\":1}"));
 	FYAI_TCHECK(served(&a, "main", "{\"model\":\"m1\"}"));
-	agent_close(&a);
+	agent_close(&t, &a);
 	tmock_stop(&m);
 
 	/* The profile is pinned to m1; a grant for m2 does not widen it. */
 	tmock_start_many(&m, TMOCK_SMALL);
-	agent_open(&a, m.port, true);
+	agent_open(&t, &a, m.port, true);
 	FYAI_TCHECK(served(&a, "main", "{\"model\":\"m1\"}"));
 	FYAI_TCHECK(!fyai_transport_server_set_grant(a.srv, 7, widen, 1));
 	FYAI_TCHECK(!served(&a, "main", "{\"model\":\"m2\"}"));
 	FYAI_TCHECK(!served(&a, "main", "{\"model\":\"m1\"}"));
-	agent_close(&a);
+	agent_close(&t, &a);
 	tmock_stop(&m);
+	server_test_teardown(&t);
 	return 0;
 }
-
-/* Authenticated profiles for the mock at @port: a bearer one and a header one. */
-static void profiles_set_auth(struct fyai_transport_server *srv, int port)
-{
-	struct fyai_transport_grant grant = { 0 };
-	char url[64];
-
-	snprintf(url, sizeof(url), "http://127.0.0.1:%d/v1/x", port);
-	FYAI_TCHECK(!fyai_transport_grant_add(&grant, "main", url, NULL, NULL,
-					      FYAI_TA_BEARER, NULL, "mem:key"));
-	FYAI_TCHECK(!fyai_transport_grant_add(&grant, "side", url, NULL, NULL,
-					      FYAI_TA_HEADER, "X-Api-Key", "mem:key"));
-	FYAI_TCHECK(!fyai_transport_server_set_profiles(srv, &grant));
-}
-
-static const struct fyai_transport_allow both_profiles[] = {
-	{ "main", NULL }, { "side", NULL },
-};
 
 /* The transport adds the credential; the request cannot carry one. */
 int transport_server_injects_credential(void)
 {
+	struct server_test t;
 	struct tmock m;
 	struct agent a;
 	char seen[8192];
 
+	server_test_setup(&t);
 	tmock_start_many(&m, TMOCK_SMALL);
-	agent_open(&a, m.port, false);
+	agent_open(&t, &a, m.port, false);
 	profiles_set_auth(a.srv, m.port);
-	FYAI_TCHECK(!fyai_transport_server_set_grant(a.srv, 7, both_profiles, 2));
+	agent_grant_both(&a);
 
 	FYAI_TCHECK(served(&a, "main", "{}"));
 	tmock_report_nonblock(&m, seen, sizeof(seen));
@@ -1112,71 +828,31 @@ int transport_server_injects_credential(void)
 	tmock_report_nonblock(&m, seen, sizeof(seen));
 	FYAI_TCHECK(strcasestr(seen, "X-Api-Key: sekret\r\n"));
 	FYAI_TCHECK(!strcasestr(seen, "Authorization:"));
-	agent_close(&a);
+	agent_close(&t, &a);
 	tmock_stop(&m);
-	return 0;
-}
-
-/* The log has the traffic, and nothing of the key that the provider received. */
-int transport_server_redacts_resolved_credential(void)
-{
-	struct fy_generic_builder_cfg gbcfg = {
-		.flags = FYGBCF_SCOPE_LEADER | FYGBCF_DEDUP_ENABLED,
-	};
-	const char *dir = fyai_test_scratch_dir("transport-cred-log");
-	char arena[PATH_MAX], path[PATH_MAX], *log, seen[8192];
-	struct tmock m;
-	struct agent a;
-
-	fyai_test_path(arena, sizeof(arena), "%s/arena", dir);
-	fyai_test_path(path, sizeof(path), "%s/logs/transport.yaml", dir);
-	test_cfg.gb = fy_generic_builder_create(&gbcfg);
-	FYAI_TCHECK(test_cfg.gb);
-	test_cfg.arena_dir = arena;
-	test_cfg.transport_logging = true;
-
-	tmock_start_many(&m, TMOCK_SMALL);
-	agent_open(&a, m.port, false);
-	profiles_set_auth(a.srv, m.port);
-	FYAI_TCHECK(!fyai_transport_server_set_grant(a.srv, 7, both_profiles, 2));
-	/* The provider echoes what it was sent; the mock echoes nothing, so the
-	 * request body carries the key the way an error reply would. */
-	FYAI_TCHECK(served(&a, "main", "{\"echo\":\"sekret\"}"));
-	FYAI_TCHECK(served(&a, "side", "{}"));
-	tmock_report_nonblock(&m, seen, sizeof(seen));
-	FYAI_TCHECK(strcasestr(seen, "sekret"));
-	agent_close(&a);
-	tmock_stop(&m);
-	test_cfg.transport_logging = false;
-
-	log = slurp(path);
-	FYAI_TCHECK(log);
-	FYAI_TCHECK(strstr(log, "type: header_out"));
-	FYAI_TCHECK(strstr(log, FYAI_REDACTED));
-	FYAI_TCHECK(!strstr(log, "sekret"));
-	free(log);
-	fy_generic_builder_destroy(test_cfg.gb);
-	test_cfg.gb = NULL;
-	test_cfg.arena_dir = NULL;
+	server_test_teardown(&t);
 	return 0;
 }
 
 static bool prepare_started(const struct agent *a)
 {
-	(void)a;
-	return prep.started == 1;
+	const struct server_test *t = a->userdata;
+
+	return t->prep.started == 1;
 }
 
 /* A source derives header lines from its credential; they reach the wire. */
 int transport_server_credential_adds_headers(void)
 {
+	struct server_test t;
 	struct fyai_transport_grant grant = { 0 };
 	struct tmock m;
 	struct agent a;
 	char seen[8192], url[64];
 
+	server_test_setup(&t);
 	tmock_start_many(&m, TMOCK_SMALL);
-	agent_open(&a, m.port, false);
+	agent_open(&t, &a, m.port, false);
 	snprintf(url, sizeof(url), "http://127.0.0.1:%d/v1/x", m.port);
 	FYAI_TCHECK(!fyai_transport_grant_add(&grant, "main", url, NULL, NULL,
 					      FYAI_TA_BEARER, NULL, "mem:acct"));
@@ -1185,22 +861,24 @@ int transport_server_credential_adds_headers(void)
 	tmock_report_nonblock(&m, seen, sizeof(seen));
 	FYAI_TCHECK(strcasestr(seen, "Authorization: Bearer sekret\r\n"));
 	FYAI_TCHECK(strcasestr(seen, "X-Account: acct-1\r\n"));
-	agent_close(&a);
+	agent_close(&t, &a);
 	tmock_stop(&m);
+	server_test_teardown(&t);
 	return 0;
 }
 
 /* A request waits for its credential, and runs when the work ends. */
 int transport_server_parks_until_prepared(void)
 {
+	struct server_test t;
 	struct tmock m;
 	struct agent a;
 	char seen[8192];
 
-	prep.mode = 1;
-	prep.started = 0;
+	server_test_setup(&t);
+	t.prep.mode = 1;
 	tmock_start_many(&m, TMOCK_SMALL);
-	agent_open(&a, m.port, false);
+	agent_open(&t, &a, m.port, false);
 	profiles_set_auth(a.srv, m.port);
 	fyai_transport_server_set_prepare(a.srv, prepare_cb);
 	send_request(&a, "POST", "application/json", "{}");
@@ -1214,9 +892,9 @@ int transport_server_parks_until_prepared(void)
 	FYAI_TCHECK(agent_frame(&a, FYAI_TK_RESP_END));
 	tmock_report_nonblock(&m, seen, sizeof(seen));
 	FYAI_TCHECK(strcasestr(seen, "Authorization: Bearer sekret\r\n"));
-	prep.mode = 0;
-	agent_close(&a);
+	agent_close(&t, &a);
 	tmock_stop(&m);
+	server_test_teardown(&t);
 	return 0;
 }
 
@@ -1229,30 +907,32 @@ static unsigned int count_of(const char *text, const char *needle)
 	return n;
 }
 
-static void rejection_begin(struct tmock *m, struct agent *a, int mode)
+static void rejection_begin(struct server_test *t, struct tmock *m,
+			    struct agent *a, int mode)
 {
-	cred_value = "stale";
-	rej.mode = mode;
-	rej.calls = 0;
-	rej.asked = rej.done = false;
+	server_test_setup(t);
+	t->cred_value = "stale";
+	t->rej.mode = mode;
 	tmock_start_many(m, TMOCK_AUTH);
-	agent_open(a, m->port, false);
+	agent_open(t, a, m->port, false);
 	profiles_set_auth(a->srv, m->port);
 	fyai_transport_server_set_reject(a->srv, reject_cb);
 	send_request(a, "POST", "application/json", "{}");
 }
 
-static void rejection_end(struct tmock *m, struct agent *a)
+static void rejection_end(struct server_test *t, struct tmock *m,
+			  struct agent *a)
 {
-	cred_value = "sekret";
-	agent_close(a);
+	agent_close(t, a);
+	server_test_teardown(t);
 	tmock_stop(m);
 }
 
 static bool rejected_once(const struct agent *a)
 {
-	(void)a;
-	return rej.calls == 1;
+	const struct server_test *t = a->userdata;
+
+	return t->rej.calls == 1;
 }
 
 static long start_status(struct agent *a)
@@ -1274,93 +954,98 @@ static long start_status(struct agent *a)
 /* A 401 renews the credential and the request runs again; the agent sees 200 only. */
 int transport_server_rejection_retries_once(void)
 {
+	struct server_test t;
 	struct tmock m;
 	struct agent a;
 	char seen[16384];
 
-	rejection_begin(&m, &a, 0);
+	rejection_begin(&t, &m, &a, 0);
 	FYAI_TCHECK(agent_wait(&a, has_terminal));
 	FYAI_TCHECK(a.nframes == 3 && a.seq_ok);
 	FYAI_TCHECK(start_status(&a) == 200);
 	FYAI_TCHECK(a.frames[1].kind == FYAI_TK_RESP_BODY);
 	FYAI_TCHECK(a.frames[2].kind == FYAI_TK_RESP_END);
-	FYAI_TCHECK(rej.calls == 1);
-	FYAI_TCHECK(rej.tag == fyai_transport_credential_tag("stale"));
+	FYAI_TCHECK(t.rej.calls == 1);
+	FYAI_TCHECK(t.rej.tag == fyai_transport_credential_tag("stale"));
 	tmock_report_nonblock(&m, seen, sizeof(seen));
 	FYAI_TCHECK(count_of(seen, "POST /v1/x") == 2);
 	FYAI_TCHECK(strcasestr(seen, "Authorization: Bearer stale\r\n"));
 	FYAI_TCHECK(strcasestr(seen, "Authorization: Bearer fresh\r\n"));
-	rejection_end(&m, &a);
+	rejection_end(&t, &m, &a);
 	return 0;
 }
 
 /* A renewal that takes time holds the request, and nothing reaches the agent. */
 int transport_server_rejection_waits_for_renewal(void)
 {
+	struct server_test t;
 	struct tmock m;
 	struct agent a;
 
-	rejection_begin(&m, &a, 1);
+	rejection_begin(&t, &m, &a, 1);
 	FYAI_TCHECK(agent_wait(&a, rejected_once));
 	FYAI_TCHECK(!a.nframes);
 	FYAI_TCHECK(fyai_transport_server_active(a.srv) == 1);
 	/* The request may or may not wait yet; the end of the renewal runs it. */
-	cred_value = "fresh";
-	rej.done = true;
+	t.cred_value = "fresh";
+	t.rej.done = true;
 	fyai_transport_server_prepared(a.srv);
 	FYAI_TCHECK(agent_wait(&a, has_terminal));
 	FYAI_TCHECK(start_status(&a) == 200);
-	FYAI_TCHECK(rej.calls == 1);
-	rejection_end(&m, &a);
+	FYAI_TCHECK(t.rej.calls == 1);
+	rejection_end(&t, &m, &a);
 	return 0;
 }
 
 /* A credential that cannot be renewed leaves the 401 as the response. */
 int transport_server_rejection_without_renewal_passes(void)
 {
+	struct server_test t;
 	struct tmock m;
 	struct agent a;
 	char seen[16384];
 
-	rejection_begin(&m, &a, 2);
+	rejection_begin(&t, &m, &a, 2);
 	FYAI_TCHECK(agent_wait(&a, has_terminal));
 	FYAI_TCHECK(start_status(&a) == 401);
 	FYAI_TCHECK(agent_frame(&a, FYAI_TK_RESP_BODY));
 	FYAI_TCHECK(agent_frame(&a, FYAI_TK_RESP_END));
 	tmock_report_nonblock(&m, seen, sizeof(seen));
 	FYAI_TCHECK(count_of(seen, "POST /v1/x") == 1);
-	rejection_end(&m, &a);
+	rejection_end(&t, &m, &a);
 	return 0;
 }
 
 /* A credential that is rejected again after a renewal is not renewed again. */
 int transport_server_second_rejection_passes(void)
 {
+	struct server_test t;
 	struct tmock m;
 	struct agent a;
 	char seen[16384];
 
-	rejection_begin(&m, &a, 3);
+	rejection_begin(&t, &m, &a, 3);
 	FYAI_TCHECK(agent_wait(&a, has_terminal));
 	FYAI_TCHECK(start_status(&a) == 401);
-	FYAI_TCHECK(rej.calls == 1);
+	FYAI_TCHECK(t.rej.calls == 1);
 	tmock_report_nonblock(&m, seen, sizeof(seen));
 	FYAI_TCHECK(count_of(seen, "POST /v1/x") == 2);
-	rejection_end(&m, &a);
+	rejection_end(&t, &m, &a);
 	return 0;
 }
 
 /* A credential that cannot be prepared ends the request with an error. */
 int transport_server_prepare_failure_ends_request(void)
 {
+	struct server_test t;
 	struct tmock m;
 	struct agent a;
 	char seen[8192];
 
-	prep.mode = 2;
-	prep.started = 0;
+	server_test_setup(&t);
+	t.prep.mode = 2;
 	tmock_start_many(&m, TMOCK_SMALL);
-	agent_open(&a, m.port, false);
+	agent_open(&t, &a, m.port, false);
 	profiles_set_auth(a.srv, m.port);
 	fyai_transport_server_set_prepare(a.srv, prepare_cb);
 	send_request(&a, "POST", "application/json", "{}");
@@ -1371,25 +1056,26 @@ int transport_server_prepare_failure_ends_request(void)
 	FYAI_TCHECK(!agent_has(&a, FYAI_TK_RESP_END));
 	FYAI_TCHECK(!fyai_transport_server_active(a.srv));
 	FYAI_TCHECK(!tmock_report_nonblock(&m, seen, sizeof(seen)));
-	prep.mode = 0;
-	agent_close(&a);
+	agent_close(&t, &a);
 	tmock_stop(&m);
+	server_test_teardown(&t);
 	return 0;
 }
 
 /* A cancel reaches a request that waits, and the end of the work skips it. */
 int transport_server_cancel_while_parked(void)
 {
+	struct server_test t;
 	struct fyai_transport_hdr h = {
 		.kind = FYAI_TK_CANCEL, .exec_id = 7, .request_id = 1,
 	};
 	struct tmock m;
 	struct agent a;
 
-	prep.mode = 1;
-	prep.started = 0;
+	server_test_setup(&t);
+	t.prep.mode = 1;
 	tmock_start_many(&m, TMOCK_SMALL);
-	agent_open(&a, m.port, false);
+	agent_open(&t, &a, m.port, false);
 	profiles_set_auth(a.srv, m.port);
 	fyai_transport_server_set_prepare(a.srv, prepare_cb);
 	send_request(&a, "POST", "application/json", "{}");
@@ -1401,8 +1087,8 @@ int transport_server_cancel_while_parked(void)
 
 	fyai_transport_server_prepared(a.srv);
 	FYAI_TCHECK(a.nframes == 1);
-	prep.mode = 0;
-	agent_close(&a);
+	agent_close(&t, &a);
 	tmock_stop(&m);
+	server_test_teardown(&t);
 	return 0;
 }
