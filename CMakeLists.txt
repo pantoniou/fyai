@@ -657,6 +657,13 @@ set(FYAI_SOURCES
     src/events/fyai_evcore.c
     src/events/fyai_inbox.c
     src/mcp/fyai_mcp.c
+    src/mcp/fyai_mcp_conn.c
+    src/mcp/fyai_mcp_catalog.c
+    src/mcp/fyai_mcp_authz.c
+    src/mcp/fyai_mcp_events.c
+    src/mcp/fyai_mcp_host.c
+    src/mcp/fyai_mcp_call.c
+    src/mcp/fyai_mcp_source.c
     lib/libfymcp/fyai_mcp_server.c
     lib/libfymcp/fyai_mcp_channel.c
     src/mcp/fyai_mcp_elicit.c
