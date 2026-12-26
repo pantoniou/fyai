@@ -1,6 +1,5 @@
 # The edges that break tests/lib-groups.txt today. This list only
 # gets shorter (tests/lib-edges.py).
-text lib/libfydiag/fyai_diag.c getenv
 text lib/libfyview/fyai_cas.c getenv
 text lib/libfyview/fyai_fsview.c getenv
 text lib/libfyview/fyai_fsview_macos.c getenv
