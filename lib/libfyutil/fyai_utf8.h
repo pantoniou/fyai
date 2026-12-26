@@ -35,4 +35,7 @@ size_t fyai_utf8_length(const char *s);
 /* The bytes that the first @max code points of the valid UTF-8 @s take. */
 size_t fyai_utf8_prefix(const char *s, size_t max);
 
+/* True when JSON can carry @data unchanged as UTF-8 text. */
+bool data_is_wire_text(const char *data, size_t len);
+
 #endif

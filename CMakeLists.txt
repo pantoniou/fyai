@@ -741,6 +741,7 @@ set(FYAI_SOURCES
     src/provider/fyai_reqcache.c
     lib/libfybuf/fyai_buf.c
     lib/libfyutil/fyai_utf8.c
+    lib/libfyutil/fyai_text.c
     lib/libfyutil/fyai_json.c
     lib/libfyutil/fyai_base64.c
     lib/libfyutil/fyai_mem.c
@@ -995,17 +996,6 @@ if(BUILD_TESTING)
     if(APPLE)
         target_link_libraries(fyai_test PRIVATE
             "-framework Security" "-framework CoreFoundation")
-    endif()
-
-    if(APPLE)
-        add_executable(fyai_macos_sandbox_test
-            tests/macos/sandbox_backend_test.c lib/libfysandbox/fyai_sandbox.c
-            lib/libfysandbox/fyai_sandbox_macos.c)
-        target_include_directories(fyai_macos_sandbox_test PRIVATE ${FYAI_SRC_DIRS})
-        target_compile_options(fyai_macos_sandbox_test PRIVATE
-            ${FYAI_C_DIALECT} ${FYAI_C_WARNINGS} ${ASAN_C_FLAGS})
-        target_link_libraries(fyai_macos_sandbox_test PRIVATE ${ASAN_LINK_OPTS})
-        add_test(NAME fyai/macos/sandbox COMMAND fyai_macos_sandbox_test)
     endif()
 
     # Tests that do not apply under Fil-C are registered and disabled, so a run

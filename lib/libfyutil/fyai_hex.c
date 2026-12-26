@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  */
 
+#include <stdio.h>
+#include <stdlib.h>
 #include <errno.h>
 #include <string.h>
 
@@ -50,4 +52,85 @@ bool fyai_hex_id_valid(const char *id, size_t length)
 		if (hex_nibble(id[i]) < 0)
 			return false;
 	return !id[length];
+}
+
+unsigned char *fyai_hex_decode(const char *text, size_t *lenp)
+{
+	unsigned char *out;
+	size_t n = 0;
+	int hi = -1, v;
+
+	if (!text || !lenp)
+		return NULL;
+	out = malloc(strlen(text) / 2 + 1);
+	if (!out)
+		return NULL;
+	for (; *text; text++) {
+		if (*text == ' ' || *text == '\t' || *text == '\r' ||
+		    *text == '\n')
+			continue;
+		if (*text >= '0' && *text <= '9')
+			v = *text - '0';
+		else if (*text >= 'a' && *text <= 'f')
+			v = *text - 'a' + 10;
+		else if (*text >= 'A' && *text <= 'F')
+			v = *text - 'A' + 10;
+		else
+			goto err;
+		if (hi < 0) {
+			hi = v;
+			continue;
+		}
+		out[n++] = (unsigned char)(hi << 4 | v);
+		hi = -1;
+	}
+	if (hi >= 0 || !n)
+		goto err;
+	out[n] = 0;
+	*lenp = n;
+	return out;
+err:
+	free(out);
+	return NULL;
+}
+
+char *fyai_hexdump(const void *data, size_t len, size_t base)
+{
+	static const char hex[] = "0123456789abcdef";
+	const unsigned char *p = data;
+	size_t rows = (len + 15) / 16, r, i, n;
+	char *out, *o;
+
+	out = malloc(rows * 80 + 1);
+	if (!out)
+		return NULL;
+	o = out;
+	for (r = 0; r < rows; r++) {
+		n = len - r * 16 < 16 ? len - r * 16 : 16;
+		o += snprintf(o, rows * 80 + 1 - (size_t)(o - out), "%08zx ",
+			      base + r * 16);
+		for (i = 0; i < 16; i++) {
+			if (i == 8)
+				*o++ = ' ';
+			if (i < n) {
+				*o++ = ' ';
+				*o++ = hex[p[r * 16 + i] >> 4];
+				*o++ = hex[p[r * 16 + i] & 15];
+			} else {
+				*o++ = ' ';
+				*o++ = ' ';
+				*o++ = ' ';
+			}
+		}
+		*o++ = ' ';
+		*o++ = ' ';
+		*o++ = '|';
+		for (i = 0; i < n; i++)
+			*o++ = p[r * 16 + i] >= 32 && p[r * 16 + i] < 127 ?
+			       (char)p[r * 16 + i] : '.';
+		*o++ = '|';
+		*o++ = '\n';
+	}
+	*o = '\0';
+	return out;
 }

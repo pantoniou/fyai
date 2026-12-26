@@ -218,25 +218,6 @@ double fyai_monotonic_sec(void)
 	return (double)ts.tv_sec + (double)ts.tv_nsec / 1e9;
 }
 
-bool data_is_wire_text(const char *data, size_t len)
-{
-	const unsigned char *p = (const unsigned char *)data;
-	ssize_t n;
-	size_t i;
-
-	for (i = 0; i < len; i += (size_t)n) {
-		n = fyai_utf8_scan(p + i, len - i);
-		if (n <= 0)
-			return false;
-		if (n == 1 && p[i] < 0x20 && p[i] != '\t' && p[i] != '\n' &&
-		    p[i] != '\r')
-			return false;
-		if (n == 1 && p[i] == 0x7f)
-			return false;
-	}
-	return true;
-}
-
 fy_generic fyai_bytes_to_generic(struct fy_generic_builder *gb,
 				 const char *data, size_t len)
 {
@@ -349,130 +330,6 @@ long long text_lines(const char *text)
 	return n + (p > text && p[-1] != '\n');
 }
 
-char *read_file_bytes(const char *path, size_t offset, size_t max,
-		      size_t *lenp, size_t *fullp)
-{
-	struct stat st;
-	size_t want, got = 0;
-	ssize_t n;
-	char *data;
-	int fd;
-
-	fd = open(path, O_RDONLY | O_CLOEXEC);
-	if (fd < 0)
-		return NULL;
-	if (fstat(fd, &st) || !S_ISREG(st.st_mode)) {
-		if (!errno)
-			errno = EINVAL;
-		close(fd);
-		return NULL;
-	}
-	want = (size_t)st.st_size > offset ? (size_t)st.st_size - offset : 0;
-	if (max && want > max)
-		want = max;
-	data = malloc(want + 1);
-	if (!data) {
-		close(fd);
-		return NULL;
-	}
-	while (got < want) {
-		n = pread(fd, data + got, want - got, (off_t)(offset + got));
-		if (n < 0 && errno == EINTR)
-			continue;
-		if (n <= 0)
-			break;
-		got += (size_t)n;
-	}
-	close(fd);
-	data[got] = '\0';
-	if (lenp)
-		*lenp = got;
-	if (fullp)
-		*fullp = (size_t)st.st_size;
-	return data;
-}
-
-unsigned char *fyai_hex_decode(const char *text, size_t *lenp)
-{
-	unsigned char *out;
-	size_t n = 0;
-	int hi = -1, v;
-
-	if (!text || !lenp)
-		return NULL;
-	out = malloc(strlen(text) / 2 + 1);
-	if (!out)
-		return NULL;
-	for (; *text; text++) {
-		if (*text == ' ' || *text == '\t' || *text == '\r' ||
-		    *text == '\n')
-			continue;
-		if (*text >= '0' && *text <= '9')
-			v = *text - '0';
-		else if (*text >= 'a' && *text <= 'f')
-			v = *text - 'a' + 10;
-		else if (*text >= 'A' && *text <= 'F')
-			v = *text - 'A' + 10;
-		else
-			goto err;
-		if (hi < 0) {
-			hi = v;
-			continue;
-		}
-		out[n++] = (unsigned char)(hi << 4 | v);
-		hi = -1;
-	}
-	if (hi >= 0 || !n)
-		goto err;
-	out[n] = 0;
-	*lenp = n;
-	return out;
-err:
-	free(out);
-	return NULL;
-}
-
-char *fyai_hexdump(const void *data, size_t len, size_t base)
-{
-	static const char hex[] = "0123456789abcdef";
-	const unsigned char *p = data;
-	size_t rows = (len + 15) / 16, r, i, n;
-	char *out, *o;
-
-	out = malloc(rows * 80 + 1);
-	if (!out)
-		return NULL;
-	o = out;
-	for (r = 0; r < rows; r++) {
-		n = len - r * 16 < 16 ? len - r * 16 : 16;
-		o += snprintf(o, rows * 80 + 1 - (size_t)(o - out), "%08zx ",
-			      base + r * 16);
-		for (i = 0; i < 16; i++) {
-			if (i == 8)
-				*o++ = ' ';
-			if (i < n) {
-				*o++ = ' ';
-				*o++ = hex[p[r * 16 + i] >> 4];
-				*o++ = hex[p[r * 16 + i] & 15];
-			} else {
-				*o++ = ' ';
-				*o++ = ' ';
-				*o++ = ' ';
-			}
-		}
-		*o++ = ' ';
-		*o++ = ' ';
-		*o++ = '|';
-		for (i = 0; i < n; i++)
-			*o++ = p[r * 16 + i] >= 32 && p[r * 16 + i] < 127 ?
-			       (char)p[r * 16 + i] : '.';
-		*o++ = '|';
-		*o++ = '\n';
-	}
-	*o = '\0';
-	return out;
-}
-
 int write_text_file(const char *path, const char *content)
 {
 	FILE *fp = NULL;
@@ -499,18 +356,6 @@ out:
 err_out:
 	rc = -1;
 	goto out;
-}
-
-int write_file_bytes(const char *path, const void *data, size_t len)
-{
-	FILE *fp;
-
-	fp = fopen(path, "wb");
-	if (!fp)
-		return -1;
-	if ((len && fwrite(data, 1, len, fp) != len) || fclose(fp))
-		return -1;
-	return 0;
 }
 
 /* Close the descriptors from @from to @to, both included. */
@@ -875,16 +720,6 @@ int mkdir_private(const char *path)
 	return 0;
 }
 
-int fyai_shell_quote(struct fyai_buf *out, const char *s)
-{
-	int rc = fyai_buf_append(out, "'");
-
-	for (; !rc && *s; s++)
-		rc = *s == '\'' ? fyai_buf_append(out, "'\\''") :
-				  fyai_buf_append_data(out, s, 1);
-	return rc ? rc : fyai_buf_append(out, "'");
-}
-
 /* Parse a positive byte count with an optional binary unit. */
 int fyai_parse_byte_size(const char *s, unsigned long long max, unsigned long long *size)
 {
@@ -1092,36 +927,3 @@ void fyai_term_size(int *rowsp, int *colsp)
 	}
 }
 
-/*
- * Split @text in place into rows: replace each newline, and a carriage return
- * before it, with a NUL. *@rowsp is a malloc'd array of the row starts and
- * *@nrowsp is its length. Return 0, or -1 when out of memory.
- */
-int fyai_text_rows(char *text, char ***rowsp, size_t *nrowsp)
-{
-	char *c, *nl, **grown, **row = NULL;
-	size_t n = 0, cap = 0;
-
-	for (c = text; *c; ) {
-		if (n == cap) {
-			cap = cap ? cap * 2 : 64;
-			grown = realloc(row, cap * sizeof(*grown));
-			if (!grown) {
-				free(row);
-				return -1;
-			}
-			row = grown;
-		}
-		row[n++] = c;
-		nl = strchr(c, '\n');
-		if (!nl)
-			break;
-		*nl = '\0';
-		if (nl > c && nl[-1] == '\r')
-			nl[-1] = '\0';
-		c = nl + 1;
-	}
-	*rowsp = row;
-	*nrowsp = n;
-	return 0;
-}

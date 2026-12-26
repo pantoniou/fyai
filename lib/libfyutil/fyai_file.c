@@ -8,6 +8,10 @@
 #include "config.h"
 #endif
 
+#include <errno.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -200,4 +204,59 @@ err:
 char *read_text_file(const char *path)
 {
 	return read_text_file_limited(path, 0, NULL);
+}
+
+char *read_file_bytes(const char *path, size_t offset, size_t max,
+		      size_t *lenp, size_t *fullp)
+{
+	struct stat st;
+	size_t want, got = 0;
+	ssize_t n;
+	char *data;
+	int fd;
+
+	fd = open(path, O_RDONLY | O_CLOEXEC);
+	if (fd < 0)
+		return NULL;
+	if (fstat(fd, &st) || !S_ISREG(st.st_mode)) {
+		if (!errno)
+			errno = EINVAL;
+		close(fd);
+		return NULL;
+	}
+	want = (size_t)st.st_size > offset ? (size_t)st.st_size - offset : 0;
+	if (max && want > max)
+		want = max;
+	data = malloc(want + 1);
+	if (!data) {
+		close(fd);
+		return NULL;
+	}
+	while (got < want) {
+		n = pread(fd, data + got, want - got, (off_t)(offset + got));
+		if (n < 0 && errno == EINTR)
+			continue;
+		if (n <= 0)
+			break;
+		got += (size_t)n;
+	}
+	close(fd);
+	data[got] = '\0';
+	if (lenp)
+		*lenp = got;
+	if (fullp)
+		*fullp = (size_t)st.st_size;
+	return data;
+}
+
+int write_file_bytes(const char *path, const void *data, size_t len)
+{
+	FILE *fp;
+
+	fp = fopen(path, "wb");
+	if (!fp)
+		return -1;
+	if ((len && fwrite(data, 1, len, fp) != len) || fclose(fp))
+		return -1;
+	return 0;
 }

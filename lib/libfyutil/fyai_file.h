@@ -37,4 +37,14 @@ char *read_text_file_window(const char *path, long long offset,
 			    size_t max_bytes,
 			    struct read_text_info *info);
 
+/*
+ * Read up to @max bytes of @path from zero-based @offset. Return them in a
+ * malloc'd buffer, with *@lenp the bytes read and *@fullp the file size, or
+ * NULL with errno set.
+ */
+char *read_file_bytes(const char *path, size_t offset, size_t max,
+		      size_t *lenp, size_t *fullp);
+/* Write @len bytes, which may hold NUL, to @path. Return 0 or -1 with errno. */
+int write_file_bytes(const char *path, const void *data, size_t len);
+
 #endif

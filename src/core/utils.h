@@ -74,6 +74,7 @@ bool generic_ptr_in_dead_stack(fy_generic v, const void *live_floor);
 
 #include "fyai_file.h"
 #include "fyai_hex.h"
+#include "fyai_text.h"
 #include "fyai_path.h"
 #include "fyai_json.h"
 #include "fyai_httputil.h"
@@ -84,8 +85,6 @@ struct fyai_ctx;
 
 /* utility methods */
 
-/* True when JSON can carry @data unchanged as UTF-8 text. */
-bool data_is_wire_text(const char *data, size_t len);
 
 /* Whether the one-byte character @c is a control or a blank. */
 bool fyai_char_is_blank(unsigned char c);
@@ -137,26 +136,7 @@ void fyai_size_label(char *buf, size_t sz, long long bytes);
 const char *text_next_line(const char *p);
 /* Count lines in @text, including a final line without a trailing newline. */
 long long text_lines(const char *text);
-/*
- * Read up to @max bytes of @path from zero-based @offset. Return them in a
- * malloc'd buffer, with *@lenp the bytes read and *@fullp the file size, or
- * NULL with errno set.
- */
-char *read_file_bytes(const char *path, size_t offset, size_t max,
-		      size_t *lenp, size_t *fullp);
-/*
- * Decode the hex digits of @text, blanks ignored, into a malloc'd buffer of
- * *@lenp bytes. Return NULL for an odd count, another character, or no byte.
- */
-unsigned char *fyai_hex_decode(const char *text, size_t *lenp);
-/*
- * A hexdump of @len bytes at @data, 16 to a row, as "OFFSET  HEX  |TEXT|".
- * @base is the file offset of @data. Return a malloc'd string or NULL.
- */
-char *fyai_hexdump(const void *data, size_t len, size_t base);
 int write_text_file(const char *path, const char *content);
-/* Write @len bytes, which may hold NUL, to @path. Return 0 or -1 with errno. */
-int write_file_bytes(const char *path, const void *data, size_t len);
 /* Close the descriptors from @from to @to, both included. */
 void fyai_close_fds_range(unsigned int from, unsigned int to);
 /* Close every descriptor from @lowfd upward. */
@@ -198,8 +178,6 @@ bool is_writable_directory(const char *path);
 
 int mkdir_private(const char *path);
 
-/* Append @s to @out in single quotes, so that a shell reads it as one word. */
-int fyai_shell_quote(struct fyai_buf *out, const char *s);
 /* Parse a positive byte count with an optional k/M/G/T binary suffix. */
 int fyai_parse_byte_size(const char *s, unsigned long long max, unsigned long long *size);
 
@@ -219,7 +197,5 @@ void fyai_ansi_slice(struct fyai_buf *out, const char *row, size_t x0,
 		     size_t cols);
 /* Return the size of the terminal on standard output: 24 by 80 without one. */
 void fyai_term_size(int *rowsp, int *colsp);
-/* Split @text in place into rows. *@rowsp is malloc'd. Return 0, or -1 when out of memory. */
-int fyai_text_rows(char *text, char ***rowsp, size_t *nrowsp);
 
 #endif
