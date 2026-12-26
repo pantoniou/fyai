@@ -166,6 +166,14 @@ The parser takes `--no-NAME` for a boolean with `x-fy-negate`. The scan of
 completion matches only `--NAME`, so after `--no-NAME` it still offers
 `--NAME`.
 
+### 13. `claude_code_faults` failed one time
+
+`tests/cases/claude_code_faults.sh`, in the work tree of the `libfyview` move,
+with AddressSanitizer.
+
+It failed once in a parallel run, with no sanitizer report. 3 runs alone then
+passed. The cause was not looked at.
+
 ## Fixed
 
 None yet.

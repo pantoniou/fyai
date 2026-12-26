@@ -1276,10 +1276,13 @@ The server part of a conformance suite (section 9.5) was not run.
 ignore rules, scratch directories, wire records, and the reading and applying
 of a view. The hexadecimal decoder, `fyai_path_beneath()`, `fyai_stat.h` and
 the memfd helpers (`fyai_memfd.c`, which were in the host component) moved to
-`libfyutil`. The overlay views (`fyai_fsview*.c`) are still in `src/sandbox`:
-they use the configuration and the context of fyai. The view runtime and its
-collection (`fyai_view_gc.c`) stay in fyai, because they follow branches and
-turns. A written reference for the blob and manifest formats is not done.
+`libfyutil`. The overlay views (`fyai_fsview*.c`) are in it too. They record
+the view that the process runs in as `struct fyai_fsview_state`, which the
+configuration of fyai embeds, and they take a builder and not the context. The
+confinement of a native view is policy of fyai: `fyai_fsview_needs_confine()`
+says that the caller must do it. The view runtime and its collection
+(`fyai_view_gc.c`) stay in fyai, because they follow branches and turns.
+A written reference for the blob and manifest formats is not done.
 
 **Deferred: a library for the Markdown UI** (`libfymdui`). It is wanted, and
 it is set aside until the other libraries are done. It is not in section 3.

@@ -91,7 +91,7 @@ that leaves the tree needs its own test for each of these.
 
 ## 5. Known intermittent and failing cases
 
-See `potential-bugs.md` for the intermittent cases on Linux (entries 7 to 11).
+See `potential-bugs.md` for the intermittent cases on Linux (entries 7 to 11 and 13).
 On macOS, `mcp_http_cancel`, `mcp_http_progress`, `mcp_http_resume` and
 `nightly_mcp_sse_flood` fail with and without the split, and parallel runs of
 the UI cases are noisy. Run a failed case alone before you blame a change, and

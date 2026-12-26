@@ -39,11 +39,11 @@ backend of the platform through `struct fyai_sandbox_backend`
 confines nothing. The interfaces expose Landlock ABI and network capabilities.
 These ABI values cannot describe Seatbelt capabilities.
 
-`src/sandbox/fyai_fsview.c` holds the shared manifest operations and calls the backend
+`lib/libfyview/fyai_fsview.c` holds the shared manifest operations and calls the backend
 of the platform through `struct fyai_fsview_backend`
-(`src/sandbox/fyai_fsview_backend.h`). `src/sandbox/fyai_fsview_linux.c` has the namespace,
+(`lib/libfyview/fyai_fsview_backend.h`). `lib/libfyview/fyai_fsview_linux.c` has the namespace,
 mount, arena-descriptor, and result-capture operations, and
-`src/sandbox/fyai_fsview_macos.c` has the native directory operations. A backend leaves
+`lib/libfyview/fyai_fsview_macos.c` has the native directory operations. A backend leaves
 a member NULL when it does not support the operation. `src/cmd/fyai_cmd_fsview.c`
 implements the view commands and session integration. The project capture,
 manifest, CAS, and diff modules supply the persistent data model.

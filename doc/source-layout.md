@@ -173,13 +173,11 @@ This document gives the owner of each source file and of each shared component. 
 - `src/front/fyai_workpane.c`: the one owner of work-pane geometry, focus, and zoom.
 - `src/front/fyai_chrome.c`: the one owner of tile chrome: which controls and scroll
   bar a tile carries, and its head.
-- `src/sandbox/fyai_fsview.c`: the portable part of the filesystem views and the
-  dispatch to the backend of the platform (`src/sandbox/fyai_fsview_backend.h`).
-  `src/sandbox/fyai_fsview_linux.c` is OverlayFS and the namespaces,
-  `src/sandbox/fyai_fsview_macos.c` is the native cloned directory, and
-  `src/sandbox/fyai_fsview_none.c` has no views. Put platform code in a backend.
-- `src/sandbox/fyai_ns.h`: the namespaces and mounts that the sandbox and the
-  views share (`fyai_ns_linux.c`, `fyai_ns_none.c`).
+- `lib/libfyview/fyai_fsview.c`: the portable part of the filesystem views and the
+  dispatch to the backend of the platform (`lib/libfyview/fyai_fsview_backend.h`).
+  `lib/libfyview/fyai_fsview_linux.c` is OverlayFS and the namespaces,
+  `lib/libfyview/fyai_fsview_macos.c` is the native cloned directory, and
+  `lib/libfyview/fyai_fsview_none.c` has no views. Put platform code in a backend.
   The view commands (`src/cmd/fyai_cmd_fsview.c`) use its pipe, socket, boot id,
   sync, prepare and confine members and test no platform.
 - `lib/libfysandbox/fyai_ns.h`: the namespaces and mounts that the sandbox and the
@@ -194,7 +192,7 @@ This document gives the owner of each source file and of each shared component. 
   and `lib/libfyview/fyai_cas_none.c`.
 - `lib/libfyview/`: what a filesystem view records and how it goes back: the blob
   store, manifests (`fyai_manifest.c`), the project (`fyai_project*.c`), ignore
-  rules (`fyai_ignore.c`), scratch directories (`fyai_scratch.c`), wire records
+  rules (`fyai_ignore.c`), the overlay views (`fyai_fsview*.c`), scratch directories (`fyai_scratch.c`), wire records
   (`fyai_wire.c`), and the reading and applying of a view (`fyai_view_fs.c`,
   `fyai_view_apply.c`).
 - `lib/libfysandbox/fyai_sandbox.c`: the portable part of tool confinement and the dispatch
