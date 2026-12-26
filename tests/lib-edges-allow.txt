@@ -10,18 +10,10 @@ include src/auth/fyai_secret.c fyai.h
 include src/auth/fyai_secret.c fyai_sink.h
 include src/mcp/fyai_mcp_channel.c utils.h
 include src/mcp/fyai_mcp_server.c fyai_mcp_proto.h
-include src/sandbox/fyai_cover_linux.c fyai_host_backend.h
-include src/sandbox/fyai_cover_none.c fyai_fsview.h
-include src/sandbox/fyai_cover_none.c fyai_host_backend.h
 include src/sandbox/fyai_fsview.c fyai.h
 include src/sandbox/fyai_fsview_linux.c fyai.h
 include src/sandbox/fyai_fsview_macos.c fyai.h
 include src/sandbox/fyai_fsview_macos.c fyai_tools.h
-include src/sandbox/fyai_orphan_linux.c fyai.h
-include src/sandbox/fyai_orphan_linux.c fyai_host.h
-include src/sandbox/fyai_orphan_linux.c fyai_host_backend.h
-include src/sandbox/fyai_orphan_none.c fyai.h
-include src/sandbox/fyai_orphan_none.c fyai_host_backend.h
 include src/sandbox/fyai_view_fs.c fyai_stat.h
 include src/sandbox/fyai_view_gc.c fyai.h
 include src/sandbox/fyai_view_gc.c fyai_branch.h
@@ -51,7 +43,6 @@ symbol src/auth/fyai_secret.c fyai_report
 symbol src/auth/fyai_secret.c fyai_result
 symbol src/sandbox/fyai_fsview.c fyai_path_beneath
 symbol src/sandbox/fyai_fsview_linux.c fyai_path_beneath
-symbol src/sandbox/fyai_orphan_linux.c fyai_host_children_read
 symbol src/sandbox/fyai_view_gc.c fyai_branch_decode
 symbol src/sandbox/fyai_view_gc.c fyai_branch_entry_contained
 symbol src/sandbox/fyai_view_gc.c fyai_ctx_diag
@@ -97,3 +88,6 @@ symbol src/transport/fyai_transport_server.c fyai_secret_clear
 symbol src/transport/fyai_transport_server.c fyai_sub_chatgpt_limits
 text lib/libfydiag/fyai_diag.c getenv
 text lib/libfyev/fyai_event.c getenv
+text lib/libfysandbox/fyai_sandbox.c getenv
+text lib/libfysandbox/fyai_sandbox_linux.c getenv
+text lib/libfysandbox/fyai_sandbox_macos.c getenv

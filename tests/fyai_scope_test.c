@@ -22,8 +22,10 @@ FYAI_TEST_ENTRY(scope, pin_handle_balances, scope_pin_handle)
 int scope_pin_handle(void)
 {
 	struct fyai_cfg cfg = { 0 };
-	struct fyai_scope scope = { .cfg = &cfg };
+	struct fyai_scope scope;
 	struct fyai_scope_pin a = { 0 }, b = { 0 };
+
+	FYAI_TCHECK(!fyai_scope_state_init(&scope, NULL, NULL, &cfg));
 
 	/* The positive control: a held handle counts. */
 	fyai_scope_pin(&scope, &a);
@@ -39,5 +41,6 @@ int scope_pin_handle(void)
 	FYAI_TCHECK(b.held);
 	fyai_scope_unpin(&scope, &b);
 	FYAI_TCHECK(scope.pins == 0);
+	fyai_scope_state_cleanup(&scope);
 	return 0;
 }

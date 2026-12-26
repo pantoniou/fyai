@@ -200,7 +200,7 @@ int app_wires_scope(void)
 
 	FYAI_TCHECK(!fyai_app_init(&app));
 	FYAI_TCHECK(app.scope.loop == app.loop && app.scope.diag == app.diag);
-	FYAI_TCHECK(!app.scope.pins && !app.scope.open && !app.scope.orphans);
+	FYAI_TCHECK(!app.scope.pins && !app.scope.open && !fyai_orphans_count(app.scope.orphans));
 	FYAI_TCHECK(!app.scope.home && !app.scope.sandbox_applied);
 	fyai_app_cleanup(&app);
 	printf("ok - the scope component starts with no pin\n");
