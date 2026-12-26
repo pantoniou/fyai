@@ -32,6 +32,7 @@
 #include "fyai_transport_mock.h"
 #include "fyai_redact.h"
 #include "fyai_transport_server.h"
+#include "fyai_transport_host.h"
 #include "utils.h"
 
 #include "fyai_test_registry.h"
@@ -219,7 +220,7 @@ static void agent_open(struct agent *a, int port, bool with_model)
 	a->fd = sv[0];
 	a->reg = fyai_transport_registry_create(FYAI_TL_B, NULL);
 	FYAI_TCHECK(a->reg);
-	a->srv = fyai_transport_server_create(&test_ctx, a->reg, cred_cb, NULL,
+	a->srv = fyai_transport_host_server_create(&test_ctx, a->reg, cred_cb, NULL,
 					      log_cb, a);
 	FYAI_TCHECK(a->srv);
 	profiles_set(a->srv, port, "chat", with_model);
@@ -409,7 +410,7 @@ int transport_server_headers_build(void)
 	struct fyai_transport_profile_spec go = {
 		.name = "go", .url = "https://go.example/v1/chat",
 		.auth = FYAI_TA_BEARER, .credential = "env:K",
-		.access_policy = FYAI_ACCESS_OPENCODE_GO,
+		.session_header = "x-opencode-session",
 	};
 	static const char id[] = "0123456789abcdef0123456789abcdef";
 

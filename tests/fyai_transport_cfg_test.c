@@ -433,14 +433,14 @@ int transport_cfg_usage_profile(void)
 	p = fyai_transport_grant_find(&g, n);
 	FYAI_TCHECK(p && p->url && !strcmp(p->url, cfg.usage_url));
 	FYAI_TCHECK(p->auth == FYAI_TA_BEARER && !p->header);
-	FYAI_TCHECK(p->access_policy == FYAI_ACCESS_STANDARD);
+	FYAI_TCHECK(!p->session_header);
 	FYAI_TCHECK(p->credential &&
 		    !strcmp(p->credential,
 			    "env:OPENCODE_GO_API_KEY|secret:api-key/opencode-go"));
 
 	/* The model profile keeps the Go policy so the model request has its ID. */
 	p = fyai_transport_grant_find(&g, m);
-	FYAI_TCHECK(p && p->access_policy == FYAI_ACCESS_OPENCODE_GO);
+	FYAI_TCHECK(p && p->session_header);
 
 	FYAI_TCHECK(fyai_transport_allow_for(&cfg, names, allow) == 2);
 	for (i = 0; i < 2; i++) {

@@ -49,7 +49,7 @@ int transport_ctl_profiles_roundtrip(void)
 	struct fyai_transport_profile_spec go = {
 		.name = "go", .url = "https://go.example/v1/chat",
 		.auth = FYAI_TA_BEARER, .credential = "env:KEY",
-		.access_policy = FYAI_ACCESS_OPENCODE_GO,
+		.session_header = "x-opencode-session",
 	};
 	struct fy_generic_builder *gb = new_gb();
 	const struct fyai_transport_profile *p;
@@ -81,7 +81,8 @@ int transport_ctl_profiles_roundtrip(void)
 	FYAI_TCHECK(p && !p->url && p->api_billing && p->auth == FYAI_TA_NONE &&
 		    !strcmp(p->program, "/opt/bin/claude"));
 	p = fyai_transport_grant_find(&out, "go");
-	FYAI_TCHECK(p && p->access_policy == FYAI_ACCESS_OPENCODE_GO);
+	FYAI_TCHECK(p && p->session_header &&
+		    !strcmp(p->session_header, "x-opencode-session"));
 
 	fyai_transport_grant_clear(&in);
 	fyai_transport_grant_clear(&out);
@@ -111,8 +112,8 @@ int transport_ctl_profiles_rejected(void)
 	FYAI_TCHECK(parse_json("[1]", &why) == -EINVAL);
 	FYAI_TCHECK(parse_json("[{\"name\":\"a\"}]", &why) == -EINVAL);
 	FYAI_TCHECK(parse_json("[{\"name\":\"a\",\"url\":\"https://x.example/\",\"auth\":\"magic\"}]", &why) == -EINVAL);
-	FYAI_TCHECK(parse_json("[{\"name\":\"a\",\"url\":\"https://x.example/\",\"auth\":\"none\",\"access_policy\":\"magic\"}]", &why) == -EINVAL);
-	FYAI_TCHECK(parse_json("[{\"name\":\"a\",\"program\":\"claude\",\"auth\":\"none\",\"access_policy\":\"opencode-go\"}]", &why) == -EINVAL);
+	FYAI_TCHECK(parse_json("[{\"name\":\"a\",\"url\":\"https://x.example/\",\"auth\":\"none\",\"session_header\":\"Authorization\"}]", &why) == -EINVAL);
+	FYAI_TCHECK(parse_json("[{\"name\":\"a\",\"program\":\"claude\",\"auth\":\"none\",\"session_header\":\"x-opencode-session\"}]", &why) == -EINVAL);
 	FYAI_TCHECK(parse_json("[{\"name\":\"a\",\"url\":5,\"auth\":\"none\"}]", &why) == -EINVAL);
 	FYAI_TCHECK(parse_json("[{\"name\":\"a\",\"url\":\"http://evil.example/\",\"auth\":\"none\"}]", &why) == -EINVAL);
 	FYAI_TCHECK(parse_json("[{\"name\":\"a\",\"url\":\"https://x.example/\",\"auth\":\"bearer\"}]", &why) == -EINVAL);

@@ -25,6 +25,7 @@
 #include "fyai_transport_cfg.h"
 #include "fyai_transport_client.h"
 #include "fyai_transport_server.h"
+#include "fyai_transport_host.h"
 #include "fyai_xfer.h"
 
 #include "fyai_test_registry.h"
@@ -73,7 +74,7 @@ static void rig_open(struct rig *r, int port)
 	FYAI_TCHECK(!socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv));
 	r->reg = fyai_transport_registry_create(FYAI_TL_B, NULL);
 	FYAI_TCHECK(r->reg);
-	r->srv = fyai_transport_server_create(&test_ctx, r->reg, NULL, NULL,
+	r->srv = fyai_transport_host_server_create(&test_ctx, r->reg, NULL, NULL,
 					      NULL, NULL);
 	FYAI_TCHECK(r->srv);
 	snprintf(url, sizeof(url), "http://127.0.0.1:%d/v1/x", port);
@@ -91,7 +92,8 @@ static void rig_open(struct rig *r, int port)
 	rc = fyai_transport_server_admit(r->srv, 7, 0, getpid(), getuid(), sv[1],
 					 allow, 1, NULL);
 	FYAI_TCHECK(!rc);
-	r->client = fyai_tclient_open(&test_ctx, sv[0], 7);
+	r->client = fyai_tclient_open(fyai_ctx_loop(&test_ctx),
+				      fyai_ctx_diag(&test_ctx), sv[0], 7);
 	FYAI_TCHECK(r->client);
 }
 
