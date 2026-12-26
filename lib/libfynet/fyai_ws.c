@@ -249,7 +249,7 @@ int fyai_ws_feed(struct fyai_ws *ws, const unsigned char *in, size_t n,
 	*usedp = 0;
 	/* A message that was returned ends the buffer that held it. */
 	if (!ws->message && ws->buf.len)
-		fyai_buf_consume(&ws->buf, ws->buf.len);
+		fyai_buf_clear(&ws->buf);
 	while (used < n) {
 		if (ws->head_have < ws->head_need) {
 			ws->head[ws->head_have++] = in[used++];

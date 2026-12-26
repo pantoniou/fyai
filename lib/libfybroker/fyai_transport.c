@@ -958,7 +958,7 @@ int fyai_transport_retire(struct fyai_transport_registry *reg, uint64_t id)
 
 static void asm_reset(struct fyai_transport_exec *e)
 {
-	fyai_buf_consume(&e->asm_buf, e->asm_buf.len);
+	fyai_buf_clear(&e->asm_buf);
 	e->asm_active = false;
 }
 

@@ -43,6 +43,9 @@ char *fyai_buf_extend(struct fyai_buf *buf, size_t n);
 /* Drop the newlines and carriage returns at the end of the content. */
 void fyai_buf_trim(struct fyai_buf *buf);
 
+/* Drop the content and keep the memory. */
+void fyai_buf_clear(struct fyai_buf *buf);
+
 /* The bytes of the content. */
 size_t fyai_buf_pending(const struct fyai_buf *buf);
 

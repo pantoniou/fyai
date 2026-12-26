@@ -145,6 +145,13 @@ void fyai_buf_trim(struct fyai_buf *buf)
 		buf->data[buf->len] = '\0';
 }
 
+void fyai_buf_clear(struct fyai_buf *buf)
+{
+	buf->off = buf->len = 0;
+	if (buf->data)
+		buf->data[0] = '\0';
+}
+
 size_t fyai_buf_pending(const struct fyai_buf *buf)
 {
 	return buf->len - buf->off;
