@@ -26,6 +26,12 @@
 #include "fyai_oauth.h"
 #include "fyai_secret.h"
 #include "utils.h"
+#include "fyai_log.h"
+#include "fyai_media.h"
+#include "fyai_mcp_skills.h"
+#include "fyai_scope.h"
+#include "fyai_uimodel.h"
+#include "fyai_base64.h"
 
 #define MCP_SECRET_FILE_MAX	(64 * 1024)
 
@@ -206,7 +212,134 @@ static int host_child_prepare(void *data, int in_fd, int out_fd, const char *cwd
 	return 0;
 }
 
+/*
+ * An image item as parts for the model: its words and the image, which a
+ * grammar carries in the way it has. fy_invalid when the model reads no
+ * images, or the item is not a supported image or is too large: the note of
+ * mcp_item_text() stands then.
+ */
+static fy_generic host_image(void *data_ctx, struct fy_generic_builder *gb,
+			     fy_generic item)
+{
+	struct fyai_ctx *ctx = data_ctx;
+	struct fyai_media_image image = { 0 };
+	fy_generic part, parts = fy_invalid;
+	unsigned char *bytes = NULL;
+	char label[32], *text = NULL;
+	size_t len = 0;
+	const char *data = fy_get(item, "data", "");
+	int rc;
+
+	if (strcmp(fy_get(item, "type", ""), "image") ||
+	    !ctx->cfg->image_input_supported || !*data)
+		goto out;
+	bytes = fyai_base64_decode(data, &len);
+	if (!bytes)
+		goto out;
+	if (ctx->cfg->media_max_bytes > 0 &&
+	    len > (size_t)ctx->cfg->media_max_bytes)
+		goto out;
+	rc = fyai_media_image_bytes(NULL, gb, bytes, len,
+				    fy_get(item, "mimeType", (const char *)NULL),
+				    "mcp", &image);
+	if (rc)
+		goto out;
+	part = fyai_media_image_part(gb, &image);
+	if (!fy_is_valid(part))
+		goto out;
+	fyai_size_label(label, sizeof(label), (long long)image.bytes);
+	rc = asprintf(&text, "image: %s %ux%u, %s (%llu bytes)",
+		      fyai_media_type_name(image.type), image.width,
+		      image.height, label, (unsigned long long)image.bytes);
+	if (rc < 0) {
+		text = NULL;
+		goto out;
+	}
+	parts = fy_sequence(gb, fy_mapping(gb, "type", FYAI_MEDIA_PART_TEXT,
+					   "text", text), part);
+out:
+	fyai_media_image_release(&image);
+	free(text);
+	free(bytes);
+	return parts;
+}
+
+static struct jsonrpc_cfg host_rpc_cfg(void *data)
+{
+	return fyai_jsonrpc_cfg(data);
+}
+
+static void host_log(void *data, fy_generic record)
+{
+	(void)fyai_log_generic(data, "mcp", record);
+}
+
+static void host_tools_published(void *data)
+{
+	struct fyai_ctx *ctx = data;
+
+	ctx->toolspec->spec = fy_invalid;
+}
+
+static int host_tools_apply(void *data)
+{
+	return fyai_request_state_apply(data);
+}
+
+static int host_record_delete(void *data, const char *name)
+{
+	int lockfd, rc;
+
+	lockfd = fyai_auth_store_lock(data, true);
+	if (lockfd < 0)
+		return -2;
+	rc = fyai_auth_store_delete(data, name);
+	fyai_auth_store_unlock(lockfd);
+	return rc ? -1 : 0;
+}
+
+static struct fy_generic_builder *host_rows_begin(void *data)
+{
+	return fyai_uimodel_begin(data);
+}
+
+static void host_rows_show(void *data, fy_generic rows)
+{
+	if (!fy_is_valid(rows) ||
+	    fyai_uimodel_set_member(data, FYAI_UI_PANELS, "mcp", rows) < 0)
+		fyai_warning(data, "mcp: cannot keep the servers for the display");
+	fyai_uimodel_end(data);
+}
+
+static void host_hold(void *data, bool hold)
+{
+	struct fyai_ctx *ctx = data;
+	struct fyai_scope_pin pin = { .held = !hold };
+
+	if (hold)
+		fyai_scope_pin(ctx->scope, &pin);
+	else
+		fyai_scope_unpin(ctx->scope, &pin);
+}
+
+static fy_generic host_skills_collect(void *data, struct fy_generic_builder *gb,
+				      const char *server, fy_generic list,
+				      fy_generic skills)
+{
+	return fyai_mcp_skills_collect(data, gb, server, list, skills);
+}
+
 const struct fyai_mcp_host fyai_mcp_host_fyai = {
+	.rpc_cfg = host_rpc_cfg,
+	.log = host_log,
+	.tools_published = host_tools_published,
+	.tools_apply = host_tools_apply,
+	.record_delete = host_record_delete,
+	.rows_begin = host_rows_begin,
+	.rows_show = host_rows_show,
+	.hold = host_hold,
+	.image = host_image,
+	.skills_collect = host_skills_collect,
 	.record_load = host_record_load,
 	.record_save = host_record_save,
 	.secret = host_secret,

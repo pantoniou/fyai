@@ -875,7 +875,7 @@ static void mcp_events_relist_done(struct jsonrpc_request *req,
 		/* The actions and the subscriptions follow the kinds. */
 		mcp_actions_apply(mcp);
 		mcp_events_subscribe(mcp);
-		fyai_mcp_publish_tools(fyai_mcp_state_ctx(mc));
+		fyai_mcp_publish_tools(mc);
 	} else
 		fyai_diag_type(mc->diag, FYAIET_WARNING,
 			       "MCP server '%s' changed its event kinds, but "

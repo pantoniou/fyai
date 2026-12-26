@@ -17,53 +17,28 @@
 #define MCP_ATTACH_GRACE	300
 #define MCP_ATTACH_HEARTBEAT	30
 
-/*
- * source_start: the model starts an event source, an MCP server with the
- * Events extension on standard input and output. Its command runs
- * through /bin/sh under the tool sandbox, in @workdir, and lives for the
- * session; cancel stops it.
- */
-fy_generic mcp_source_start_tool(struct fyai_ctx *ctx, fy_generic args,
-					bool *okp)
+/* A source that the model started holds the scope while it lives. */
+static void mcp_hold(struct fyai_mcp_ctx *mcp, bool hold)
 {
-	struct fy_generic_builder *gb = fyai_ctx_transient_gb(ctx);
-	struct fyai_mcp *mc = ctx->mcp;
-	fy_generic name_v = fy_get(args, "name", fy_invalid);
-	fy_generic command = fy_get(args, "command", fy_invalid);
-	fy_generic workdir = fy_get(args, "workdir", fy_invalid), config;
-	struct fyai_mcp_ctx *mcp;
-	const char *name = fy_castp(&name_v, "");
-	char *diag;
+	struct fyai_mcp *mc = mcp_owner(mcp);
 
-	*okp = false;
-	if (!mcp_server_name_valid(name))
-		return fy_value(gb, "tool error: name the source with letters, "
-				"digits, '-' or '_'");
-	if (!fy_is_string(command) || fy_empty(command))
-		return fy_value(gb, "tool error: give the command of the source");
-	if (mcp_find_server(mc, name))
-		return fy_stringf(gb, "tool error: a source or MCP server named "
-				  "'%s' exists already; use another name", name);
-	config = fy_mapping(gb, "command", "/bin/sh",
-		"args", fy_sequence(gb, "-c", command),
-		"events", true, "_fyai_by_model", true);
-	if (fy_is_string(workdir) && !fy_empty(workdir))
-		config = fy_assoc(gb, config, "cwd", workdir);
-	if (fyai_mcp_add(mc, name, config)) {
-		diag = fyai_diag_string(mc->diag);
-		fyai_diag_reset(mc->diag);
-		return fy_stringf(gb, "tool error: the source could not start%s%s",
-				  diag && *diag ? ": " : "", diag ? diag : "");
-	}
-	mcp = mcp_find_server(mc, name);
+	if (mcp->held == hold)
+		return;
+	mcp->held = hold;
+	mc->host->hold(mc->host_data, hold);
+}
+
+void fyai_mcp_source_hold(struct fyai_mcp *mc, const char *name)
+{
+	struct fyai_mcp_ctx *mcp = mcp_find_server(mc, name);
+
 	if (mcp)
-		fyai_scope_pin(ctx->scope, &mcp->pin);
-	*okp = true;
-	return fy_stringf(gb, "[source '%s' starting]\n"
-		"Its events reach you between your tool calls, and its actions "
-		"become tools when it is up. `wait` with `for: %s` holds your "
-		"turn until its next event, `list` with kind `sources` shows it, "
-		"and `cancel` stops it.", name, name);
+		mcp_hold(mcp, true);
+}
+
+bool fyai_mcp_server_name_valid(const char *name)
+{
+	return mcp_server_name_valid(name);
 }
 
 /*
@@ -74,8 +49,6 @@ fy_generic mcp_source_start_tool(struct fyai_ctx *ctx, fy_generic args,
 static void mcp_remove_keep(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp,
 			    const char *why, bool keep)
 {
-	struct fyai_ctx *ctx = fyai_mcp_state_ctx(mc);
-
 	/* An event that waits for its decision is not taken. */
 	mcp_events_release_keep(mcp, keep);
 	if (mcp->startup) {
@@ -93,9 +66,9 @@ static void mcp_remove_keep(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp,
 	else
 		jsonrpc_conn_shutdown(mcp->conn, why);
 	mcp_teardown_begin(mc, mcp);
-	fyai_scope_unpin(ctx->scope, &mcp->pin);
-	fyai_mcp_publish_tools(ctx);
-	(void)fyai_request_state_apply(ctx);
+	mcp_hold(mcp, false);
+	fyai_mcp_publish_tools(mc);
+	(void)mc->host->tools_apply(mc->host_data);
 	mcp_sources_publish(mc);
 }
 
@@ -265,7 +238,7 @@ int fyai_mcp_attach(struct fyai_mcp *mc, const char *name,
 	mcp->lost_data = userdata;
 	if (mcp->name && mcp->protocol_version &&
 	    !mcp_feed(mcp)->policy(mcp->feed, config))
-		mcp->conn = jsonrpc_conn_tunnel(fyai_jsonrpc_cfg(fyai_mcp_state_ctx(mc)),
+		mcp->conn = jsonrpc_conn_tunnel(mc->host->rpc_cfg(mc->host_data),
 				mcp->timeout, mcp->name, "mcp", send, userdata);
 	if (!mcp->conn || jsonrpc_conn_serve(mcp->conn, mcp_serve, mcp)) {
 		*whyp = "the source cannot be set up (see the configuration of "

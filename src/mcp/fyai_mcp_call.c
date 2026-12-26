@@ -126,57 +126,6 @@ static const char *mcp_item_text(struct fy_generic_builder *gb, fy_generic item)
 }
 
 /*
- * An image item as parts for the model: its words and the image, which a
- * grammar carries in the way it has. fy_invalid when the model reads no
- * images, or the item is not a supported image or is too large: the note of
- * mcp_item_text() stands then.
- */
-static fy_generic mcp_item_image(struct fyai_mcp *mc, fy_generic item)
-{
-	struct fy_generic_builder *gb = mc->transient->gb;
-	struct fyai_media_image image = { 0 };
-	fy_generic part, parts = fy_invalid;
-	unsigned char *bytes = NULL;
-	char label[32], *text = NULL;
-	size_t len = 0;
-	const char *data = fy_get(item, "data", "");
-	int rc;
-
-	if (strcmp(fy_get(item, "type", ""), "image") ||
-	    !mc->cfg->image_input_supported || !*data)
-		goto out;
-	bytes = fyai_base64_decode(data, &len);
-	if (!bytes)
-		goto out;
-	if (mc->cfg->media_max_bytes > 0 &&
-	    len > (size_t)mc->cfg->media_max_bytes)
-		goto out;
-	rc = fyai_media_image_bytes(NULL, gb, bytes, len,
-				    fy_get(item, "mimeType", (const char *)NULL),
-				    "mcp", &image);
-	if (rc)
-		goto out;
-	part = fyai_media_image_part(gb, &image);
-	if (!fy_is_valid(part))
-		goto out;
-	fyai_size_label(label, sizeof(label), (long long)image.bytes);
-	rc = asprintf(&text, "image: %s %ux%u, %s (%llu bytes)",
-		      fyai_media_type_name(image.type), image.width,
-		      image.height, label, (unsigned long long)image.bytes);
-	if (rc < 0) {
-		text = NULL;
-		goto out;
-	}
-	parts = fy_sequence(gb, fy_mapping(gb, "type", FYAI_MEDIA_PART_TEXT,
-					   "text", text), part);
-out:
-	fyai_media_image_release(&image);
-	free(text);
-	free(bytes);
-	return parts;
-}
-
-/*
  * The output of a tools/call for the model. @failp is set when the result
  * breaks the outputSchema of its tool: the output is then the problems.
  */
@@ -210,7 +159,8 @@ mcp_tool_output(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp,
 	fy_foreach(item, content) {
 		if (mcp_item_user_only(item))
 			continue;
-		image = mcp_item_image(mc, item);
+		image = mc->host->image(mc->host_data, mc->transient->gb,
+				item);
 		if (fy_is_valid(image)) {
 			/* From the first image on, the output is parts. */
 			if (!parts) {
@@ -896,7 +846,7 @@ static void fyai_mcp_call_req_done(struct jsonrpc_request *req, void *userdata)
 		case FYAIMCS_RECOVER_INITIALIZE:
 			protocol = fy_get(result, "protocolVersion", "");
 			if (!fy_str_empty(protocol) && !mcp_legacy_version_supported(protocol)) {
-				fyai_error(fyai_mcp_state_ctx(mc),
+				fyai_diag_type(mc->diag, FYAIET_ERROR,
 					   "MCP server '%s' answered with the "
 					   "unsupported protocol version '%s'",
 					   request->mcp->name, protocol);
@@ -1037,7 +987,7 @@ fyai_mcp_call_submit(struct fyai_mcp *mc, const char *name,
 			 (!event_id || request->event_id),
 			 err_free, "out of memory");
 	if (mc->cfg->mcp_logging)
-		(void)fyai_log_generic(fyai_mcp_state_ctx(mc), "mcp", fy_mapping(
+		mc->host->log(mc->host_data, fy_mapping(
 			"event", "tool_call", "server", mcp->name,
 			"tool", tool_name));
 	rc = fyai_mcp_call_gate(request);

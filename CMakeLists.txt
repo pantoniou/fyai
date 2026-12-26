@@ -666,6 +666,7 @@ set(FYAI_SOURCES
     src/mcp/fyai_mcp_feed_fyai.c
     src/mcp/fyai_mcp_call.c
     src/mcp/fyai_mcp_source.c
+    src/mcp/fyai_mcp_tools.c
     lib/libfymcp/fyai_mcp_server.c
     lib/libfymcp/fyai_mcp_channel.c
     src/mcp/fyai_mcp_elicit.c

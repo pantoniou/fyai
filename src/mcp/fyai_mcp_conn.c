@@ -355,7 +355,7 @@ void mcp_startup_settle(struct mcp_startup *su,
 	free(su->cursor);
 	free(su);
 	if (mc->cfg->mcp_logging)
-		(void)fyai_log_generic(fyai_mcp_state_ctx(mc), "mcp", fy_mapping(
+		mc->host->log(mc->host_data, fy_mapping(
 			"event", state == MCP_SRV_READY ? "discovery" : "failed",
 			"server", mcp->name, "tools",
 			(long long)(fy_is_valid(mcp->tools) ?
@@ -375,8 +375,8 @@ void mcp_startup_settle(struct mcp_startup *su,
 	if ((mcp->by_model || mcp->restarts || mcp->attached ||
 	     mcp->transport == MCP_TRANSPORT_TUNNEL) &&
 	    state == MCP_SRV_READY) {
-		fyai_mcp_publish_tools(fyai_mcp_state_ctx(mc));
-		(void)fyai_request_state_apply(fyai_mcp_state_ctx(mc));
+		fyai_mcp_publish_tools(mc);
+		(void)mc->host->tools_apply(mc->host_data);
 	}
 	if (mcp->attached && state == MCP_SRV_READY && mc->source_ready)
 		mc->source_ready(mc->source_ready_data, mcp->name);
@@ -787,7 +787,7 @@ static void mcp_startup_req_done(struct jsonrpc_request *req, void *userdata)
 				      curl_easy_strerror(code), status);
 	}
 	/* The answer goes with the request: copy what is read after it. */
-	gb = fyai_ctx_transient_gb(fyai_mcp_state_ctx(mc));
+	gb = fyai_transient_get(mc->transient);
 	result = gb ? fy_gb_internalize(gb, result) : fy_invalid;
 	edata = gb ? fy_gb_internalize(gb, edata) : fy_invalid;
 	jsonrpc_request_destroy(req);
@@ -836,7 +836,7 @@ static void mcp_startup_req_done(struct jsonrpc_request *req, void *userdata)
 	case MCP_SU_INIT:
 		protocol = fy_get(result, "protocolVersion", "");
 		if (!fy_str_empty(protocol) && !mcp_legacy_version_supported(protocol)) {
-			fyai_error(fyai_mcp_state_ctx(mc),
+			fyai_diag_type(mc->diag, FYAIET_ERROR,
 				   "MCP server '%s' answered with the "
 				   "unsupported protocol version '%s'",
 				   mcp->name, protocol);
@@ -887,7 +887,7 @@ static void mcp_startup_req_done(struct jsonrpc_request *req, void *userdata)
 		break;
 	case MCP_SU_SKILLS:
 		mcp->skills = fy_gb_internalize(mc->cfg->gb,
-			fyai_mcp_skills_collect(fyai_mcp_state_ctx(mc),
+			mc->host->skills_collect(mc->host_data,
 				mc->cfg->gb, mcp->name, mcp->skills,
 				fy_get(result, "skills", fy_invalid)));
 		cursor = fy_get(result, "nextCursor", "");
@@ -1176,7 +1176,7 @@ struct jsonrpc_conn *mcp_stdio_conn(struct fyai_mcp *mc,
 {
 	struct jsonrpc_conn *conn;
 
-	conn = jsonrpc_conn_stdio(fyai_jsonrpc_cfg(fyai_mcp_state_ctx(mc)), mcp->stdin_fd,
+	conn = jsonrpc_conn_stdio(mc->host->rpc_cfg(mc->host_data), mcp->stdin_fd,
 				  mcp->stdout_fd, mcp->timeout, mcp->name, "mcp");
 	if (!conn)
 		return NULL;

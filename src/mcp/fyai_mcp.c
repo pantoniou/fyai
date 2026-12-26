@@ -305,7 +305,7 @@ static int mcp_create_server(struct fyai_mcp *mc, const char *server_name,
 			.response_header = mcp_http_response_header,
 			.retry = mcp_http_retry,
 		};
-		mcp->conn = jsonrpc_conn_http(fyai_jsonrpc_cfg(fyai_mcp_state_ctx(mc)), mc->link->pump,
+		mcp->conn = jsonrpc_conn_http(mc->host->rpc_cfg(mc->host_data), mc->link->pump,
 				mcp->endpoint, mcp->timeout,
 				mcp->name, "mcp", &hooks);
 		/* A server can send messages within its answers too. */
@@ -326,7 +326,7 @@ static int mcp_create_server(struct fyai_mcp *mc, const char *server_name,
 	*tail = mcp;
 
 	if (mc->cfg->mcp_logging)
-		(void)fyai_log_generic(fyai_mcp_state_ctx(mc), "mcp", fy_mapping(
+		mc->host->log(mc->host_data, fy_mapping(
 			"event", "connect", "server", mcp->name,
 			"transport", mcp->transport == MCP_TRANSPORT_HTTP ?
 				"streamable-http" :
@@ -381,17 +381,17 @@ bool fyai_mcp_settled(struct fyai_mcp *mc)
 
 /* Fold every ready server's discovered tools into mc->tools, in
  * configuration order (mc->conns is built in that order). */
-void fyai_mcp_publish_tools(struct fyai_ctx *ctx)
+void fyai_mcp_publish_tools(struct fyai_mcp *mc)
 {
 	struct fyai_mcp_ctx *mcp;
 	fy_generic out = fy_seq_empty;
 
-	for (mcp = ctx->mcp->conns; mcp; mcp = mcp->next)
+	for (mcp = mc->conns; mcp; mcp = mcp->next)
 		if (mcp->state == MCP_SRV_READY && !mcp->removed &&
 		    fy_is_valid(mcp->tools))
-			out = fy_concat(ctx->arena->gb, out, mcp->tools);
-	ctx->mcp->tools = fy_gb_internalize(ctx->arena->gb, out);
-	ctx->toolspec->spec = fy_invalid;
+			out = fy_concat(mc->arena->gb, out, mcp->tools);
+	mc->tools = fy_gb_internalize(mc->arena->gb, out);
+	mc->host->tools_published(mc->host_data);
 }
 
 struct fyai_mcp_ctx *
@@ -674,17 +674,11 @@ fy_generic fyai_mcp_live_rows(struct fyai_mcp *mc,
  */
 void mcp_sources_publish(struct fyai_mcp *mc)
 {
-	struct fyai_ctx *ctx = fyai_mcp_state_ctx(mc);
-	struct fy_generic_builder *gb = fyai_uimodel_begin(ctx);
-	fy_generic rows;
+	struct fy_generic_builder *gb = mc->host->rows_begin(mc->host_data);
 
 	if (!gb)
 		return;
-	rows = fyai_mcp_live_rows(mc, gb, true);
-	if (!fy_is_valid(rows) ||
-	    fyai_uimodel_set_member(ctx, FYAI_UI_PANELS, "mcp", rows) < 0)
-		fyai_warning(ctx, "mcp: cannot keep the servers for the display");
-	fyai_uimodel_end(ctx);
+	mc->host->rows_show(mc->host_data, fyai_mcp_live_rows(mc, gb, true));
 }
 
 int fyai_mcp_login(struct fyai_mcp *mc, const char *name)
@@ -727,7 +721,6 @@ int fyai_mcp_logout(struct fyai_mcp *mc, const char *name)
 {
 	struct fyai_mcp_ctx *mcp;
 	const char *store_name;
-	int lockfd;
 	int rc;
 
 	mcp = mcp_find_server(mc, name);
@@ -739,11 +732,9 @@ int fyai_mcp_logout(struct fyai_mcp *mc, const char *name)
 			 "MCP server '%s' is starting", name);
 	mcp_oauth_operation_cancel(mcp);
 	store_name = fy_sprintfa("mcp-auth-%s.json", mcp->name);
-	lockfd = fyai_auth_store_lock(fyai_mcp_state_ctx(mc), true);
-	fyai_diag_check(mc->diag, lockfd >= 0, err_out,
+	rc = mc->host->record_delete(mc->host_data, store_name);
+	fyai_diag_check(mc->diag, rc != -2, err_out,
 			 "could not lock OAuth store");
-	rc = fyai_auth_store_delete(fyai_mcp_state_ctx(mc), store_name);
-	fyai_auth_store_unlock(lockfd);
 	fyai_diag_check(mc->diag, !rc, err_out,
 			 "could not remove OAuth tokens for '%s'", name);
 	if (mcp->oauth_refresh_timer) {
@@ -823,7 +814,7 @@ int fyai_mcp_start(struct fyai_mcp *mc)
 			 */
 			v = fy_get(config, "channel", fy_invalid);
 			if ((fy_is_mapping(v) || fy_equal(v, true)) &&
-			    fyai_agent_delegated(fyai_mcp_state_ctx(mc)))
+			    !mc->host->may_ask(mc->host_data))
 				continue;
 			(void)mcp_create_server(mc, name, config);
 		}
@@ -1017,7 +1008,7 @@ int fyai_mcp_add_tunnel(struct fyai_mcp *mc, const char *name,
 	mcp->proto_mode = MCP_PROTO_LEGACY;
 	mcp->era = MCP_ERA_LEGACY;
 	mcp->timeout = mc->cfg->mcp_timeout;
-	mcp->conn = mcp->name ? jsonrpc_conn_tunnel(fyai_jsonrpc_cfg(fyai_mcp_state_ctx(mc)), mcp->timeout,
+	mcp->conn = mcp->name ? jsonrpc_conn_tunnel(mc->host->rpc_cfg(mc->host_data), mcp->timeout,
 					mcp->name, "mcp", send, userdata) : NULL;
 	if (!mcp->conn || !mcp->protocol_version) {
 		fyai_diag_type(mc->diag, FYAIET_ERROR, "MCP server '%s' could not create connection",
@@ -1051,7 +1042,7 @@ int fyai_mcp_refresh(struct fyai_mcp *mc)
 
 	if (mc->conns && fy_is_valid(mc->tools)) {
 		if (mc->cfg->mcp_logging)
-			(void)fyai_log_generic(fyai_mcp_state_ctx(mc), "mcp", fy_mapping(
+			mc->host->log(mc->host_data, fy_mapping(
 				"event", "reuse", "tools",
 				(long long)fy_len(mc->tools)));
 		return 0;
@@ -1064,7 +1055,7 @@ int fyai_mcp_refresh(struct fyai_mcp *mc)
 		    fyai_event_loop_step(el, -1) < 0)
 			break;
 	}
-	fyai_mcp_publish_tools(fyai_mcp_state_ctx(mc));
+	fyai_mcp_publish_tools(mc);
 	return 0;
 }
 
@@ -1083,7 +1074,7 @@ static void mcp_delete_complete(struct fyai_curl_transfer *xfer, void *userdata)
 		fyai_diag_type(mc->diag, FYAIET_WARNING, "MCP %s session delete failed: %s (HTTP %ld)",
 			     mcp->name, curl_easy_strerror(rc), status);
 	if (mc->cfg->mcp_logging)
-		(void)fyai_log_generic(fyai_mcp_state_ctx(mc), "mcp", fy_mapping(
+		mc->host->log(mc->host_data, fy_mapping(
 			"event", "session_delete", "server", mcp->name,
 			"http_status", status, "curl_code", (long long)rc));
 	mcp->session_id = NULL;
@@ -1279,7 +1270,7 @@ void fyai_mcp_stop_finish(struct fyai_mcp *mc)
 	for (mcp = mc->conns; mcp; mcp = next) {
 		next = mcp->next;
 		if (mc->cfg->mcp_logging)
-			(void)fyai_log_generic(fyai_mcp_state_ctx(mc), "mcp", fy_mapping(
+			mc->host->log(mc->host_data, fy_mapping(
 				"event", "disconnect", "server", mcp->name));
 		curl_slist_free_all(mcp->del_headers);
 		free(mcp->del_resp.data);

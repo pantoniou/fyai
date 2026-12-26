@@ -191,7 +191,7 @@ struct fyai_mcp_ctx {
 	long long grace_s;
 	long long heartbeat_s;		/* the heartbeat of events/stream */
 	struct fyai_event_source *grace_timer;
-	struct fyai_scope_pin pin;
+	bool held;		/* the host holds the scope for it */
 	/*
 	 * A configured source over stdio is started again when its process
 	 * ends: its configuration, the wait before the next start, the timer
@@ -621,10 +621,6 @@ fy_generic mcp_serve(struct jsonrpc_conn *conn, const char *method,
 fy_generic mcp_task_ids(struct fyai_mcp_ctx *mcp,
 			       struct fy_generic_builder *gb);
 void mcp_task_notified(struct fyai_mcp_ctx *mcp, const char *task_id);
-
-/* fyai_mcp_source.c */
-fy_generic mcp_source_start_tool(struct fyai_ctx *ctx, fy_generic args,
-					bool *okp);
 
 /* The component that a connection stands on; many connections stand on one. */
 static inline struct fyai_mcp *mcp_owner(const struct fyai_mcp_ctx *mcp)

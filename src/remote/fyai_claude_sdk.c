@@ -2509,7 +2509,7 @@ static int sdk_mcp_start(struct sdk_server *srv, const char *config)
 		fyai_error_check(ctx, rc >= 0, err,
 				 "claude-sdk: the event loop stopped");
 	}
-	fyai_mcp_publish_tools(ctx);
+	fyai_mcp_publish_tools(ctx->mcp);
 	rc = fyai_request_state_apply(ctx);
 	fyai_error_check(ctx, !rc, err,
 			 "claude-sdk: cannot apply the MCP tools");

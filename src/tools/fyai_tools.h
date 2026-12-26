@@ -437,7 +437,14 @@ void fyai_mcp_attach_receive(struct fyai_mcp *mc, const char *name,
 void fyai_mcp_detach(struct fyai_mcp *mc, const char *name);
 /* True when MCP is on: by the configuration, or by an added server. */
 bool fyai_mcp_enabled(const struct fyai_mcp *mc);
-void fyai_mcp_publish_tools(struct fyai_ctx *ctx);
+void fyai_mcp_publish_tools(struct fyai_mcp *mc);
+/* Whether a server that is ready has resources. */
+bool fyai_mcp_has_resources(struct fyai_mcp *mc);
+/* Send the schema of @name, of a large catalogue, in later requests. */
+void fyai_mcp_tool_activate(struct fyai_mcp *mc, const char *name);
+bool fyai_mcp_server_name_valid(const char *name);
+/* Hold the scope of the exchange while the source @name lives. */
+void fyai_mcp_source_hold(struct fyai_mcp *mc, const char *name);
 /*
  * The tools of the live servers (of @server only when not NULL) as rows:
  * server, tool, title, hints and the first line of the description. The

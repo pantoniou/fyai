@@ -15,6 +15,7 @@
 #include <libfyaml/libfyaml-generic.h>
 
 #include "fyai_ask.h"
+#include "fyai_jsonrpc.h"
 #include "fyai_mcp_feed.h"
 #include "fyai_mcp_oauth.h"
 
@@ -81,6 +82,28 @@ struct fyai_mcp_host {
 	 */
 	int (*child_prepare)(void *data, int in_fd, int out_fd, const char *cwd,
 			     bool confine);
+
+	/* The settings of a connection: the diagnostics, loop and builders. */
+	struct jsonrpc_cfg (*rpc_cfg)(void *data);
+	/* Keep @record in the log of the session. */
+	void (*log)(void *data, fy_generic record);
+	/* The tools of the servers changed; apply() sends them to the model. */
+	void (*tools_published)(void *data);
+	int (*tools_apply)(void *data);
+	/* Remove the record @name. Returns 0, -1, or -2 without the lock. */
+	int (*record_delete)(void *data, const char *name);
+	/* The live lines of the servers: the builder, then the rows. */
+	struct fy_generic_builder *(*rows_begin)(void *data);
+	void (*rows_show)(void *data, fy_generic rows);
+	/* A source holds the scope of the exchange while it lives. */
+	void (*hold)(void *data, bool hold);
+	/* The parts of an image item of a result, or fy_invalid. */
+	fy_generic (*image)(void *data, struct fy_generic_builder *gb,
+			    fy_generic item);
+	/* Add the entries of @skills that can be offered to @list. */
+	fy_generic (*skills_collect)(void *data, struct fy_generic_builder *gb,
+				     const char *server, fy_generic list,
+				     fy_generic skills);
 
 	/* The events of the servers. */
 	const struct fyai_mcp_feed_ops *feed;
