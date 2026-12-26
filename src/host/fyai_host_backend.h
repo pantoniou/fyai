@@ -31,11 +31,6 @@
 #define FYAI_HOST_BACKEND_NONE 1
 #endif
 
-/* The system hands the credentials of the sender of a message to the receiver. */
-#ifdef FYAI_HOST_BACKEND_LINUX
-#define FYAI_HOST_PEER_CREDENTIALS 1
-#endif
-
 struct fyai_host_backend {
 	const char *name;
 	int (*close_range)(unsigned int from, unsigned int to);
@@ -50,12 +45,6 @@ struct fyai_host_backend {
 	int (*boot_id)(char id[37]);
 	int (*seqpacket_pair)(int fd[2]);
 	bool (*stack_bounds)(uintptr_t *low, uintptr_t *high);
-	int (*pidfd_open)(pid_t pid);
-	int (*pidfd_pid)(int pidfd, pid_t *pid);
-	int (*pidfd_alive)(int pidfd);
-	int (*in_cgroup)(const char *root, pid_t pid);
-	int (*ns_ino)(pid_t pid, int ns, uint64_t *ino);
-	int (*channel_prepare)(int channel);
 	int (*peer_uid)(int fd, uid_t *uid);
 	int (*peer_pid)(int fd, pid_t *pid);
 	int (*pid_parent)(pid_t pid, pid_t *parent);

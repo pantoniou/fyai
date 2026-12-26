@@ -13,7 +13,7 @@
 #include <strings.h>
 
 #include "fyai_redact.h"
-#include "fyai_secret.h"
+#include "fyai_mem.h"
 
 static const char *const builtin_headers[] = {
 	"authorization", "proxy-authorization", "x-api-key", "api-key",

@@ -79,6 +79,7 @@ set(FYAI_SRC_DIRS
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfyschema
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfyutil
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfyview
+    ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfybroker
     ${CMAKE_CURRENT_SOURCE_DIR}/src/auth
     ${CMAKE_CURRENT_SOURCE_DIR}/src/cmd
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core
@@ -532,7 +533,8 @@ endif()
 # links it needs fyai_diag.c as well.
 set(FYAI_DIAG_SOURCES lib/libfydiag/fyai_diag.c lib/libfyutil/fyai_path.c)
 set(FYAI_EVENT_SOURCES lib/libfyev/fyai_event.c lib/libfyev/fyai_event_dump.c
-    lib/libfyev/fyai_proc.c)
+    lib/libfyev/fyai_proc.c
+    lib/libfyev/fyai_pidfd_linux.c lib/libfyev/fyai_pidfd_none.c)
 if(APPLE)
     list(APPEND FYAI_EVENT_SOURCES lib/libfyev/fyai_event_mac.c)
 else()
@@ -756,13 +758,15 @@ set(FYAI_SOURCES
     lib/libfynet/fyai_curl.c
     lib/libfynet/fyai_httputil.c
     src/provider/fyai_xfer.c
-    src/transport/fyai_transport.c
-    src/transport/fyai_transport_msg.c
-    src/transport/fyai_transport_server.c
+    lib/libfybroker/fyai_transport.c
+    lib/libfybroker/fyai_transport_os_linux.c
+    lib/libfybroker/fyai_transport_os_none.c
+    lib/libfybroker/fyai_transport_msg.c
+    lib/libfybroker/fyai_transport_server.c
     src/transport/fyai_transport_host.c
-    src/transport/fyai_transport_ctl.c
+    lib/libfybroker/fyai_transport_ctl.c
     src/transport/fyai_transport_verb.c
-    src/transport/fyai_transport_client.c
+    lib/libfybroker/fyai_transport_client.c
     src/transport/fyai_transport_cfg.c
     src/transport/fyai_transport_boot.c
     src/auth/fyai_auth.c
@@ -780,7 +784,7 @@ set(FYAI_SOURCES
     lib/libfyauth/fyai_secret_keychain.c
     lib/libfyauth/fyai_secret_libsecret.c
     lib/libfyauth/fyai_secret_none.c
-    src/core/fyai_redact.c
+    lib/libfybroker/fyai_redact.c
     lib/libfycmd/fyai_cmddef.c
     lib/libfycmd/fyai_cmdparse.c
     lib/libfycmd/fyai_cmdusage.c

@@ -11,9 +11,9 @@
 #include <string.h>
 #include <strings.h>
 
+#include "fyai_json.h"
 #include "fyai_transport_msg.h"
 #include "fyai_transport.h"
-#include "utils.h"
 
 static const char *const rl_prefixes[] = {
 	"x-ratelimit-", "anthropic-ratelimit-", "ratelimit-", NULL

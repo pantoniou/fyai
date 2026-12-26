@@ -26,6 +26,7 @@
 #include <termios.h>
 #include "fyai_reqcache.h"
 #include "fyai_host.h"
+#include "fyai_pidfd.h"
 #include <sys/ioctl.h>
 #include <sys/wait.h>
 
@@ -547,7 +548,7 @@ static int fyai_tool_job_spawn(struct fyai_ctx *ctx,
 		}
 		/* A pidfd names the child also from inside a PID namespace of its own. */
 		if (pidfd < 0)
-			pidfd = fyai_host_pidfd_open(pid);
+			pidfd = fyai_pidfd_open(pid);
 		rc = fyai_transport_admit_child(ctx->transport, pid, pidfd, tpa[1], tpc[1],
 						&job->transport_exec);
 		if (!rc && vsync[0] >= 0) {

@@ -151,31 +151,6 @@ bool fyai_host_stack_bounds(uintptr_t *low, uintptr_t *high)
 	return backend->stack_bounds && backend->stack_bounds(low, high);
 }
 
-int fyai_host_pidfd_open(pid_t pid)
-{
-	return backend->pidfd_open ? backend->pidfd_open(pid) : -ENOSYS;
-}
-
-int fyai_host_pidfd_pid(int pidfd, pid_t *pid)
-{
-	return backend->pidfd_pid ? backend->pidfd_pid(pidfd, pid) : -ENOSYS;
-}
-
-int fyai_host_pidfd_alive(int pidfd)
-{
-	return backend->pidfd_alive ? backend->pidfd_alive(pidfd) : -ENOSYS;
-}
-
-int fyai_host_in_cgroup(const char *root, pid_t pid)
-{
-	return backend->in_cgroup ? backend->in_cgroup(root, pid) : -ENOSYS;
-}
-
-int fyai_host_ns_ino(pid_t pid, int ns, uint64_t *ino)
-{
-	return backend->ns_ino ? backend->ns_ino(pid, ns, ino) : -ENOSYS;
-}
-
 int fyai_host_peer_uid(int fd, uid_t *uid)
 {
 	return backend->peer_uid ? backend->peer_uid(fd, uid) : -ENOSYS;
@@ -189,11 +164,6 @@ int fyai_host_peer_pid(int fd, pid_t *pid)
 int fyai_host_pid_parent(pid_t pid, pid_t *parent)
 {
 	return backend->pid_parent ? backend->pid_parent(pid, parent) : -ENOSYS;
-}
-
-int fyai_host_channel_prepare(int channel)
-{
-	return backend->channel_prepare ? backend->channel_prepare(channel) : -ENOSYS;
 }
 
 bool fyai_host_isolation_available(void)

@@ -32,8 +32,6 @@
 
 #include <pty.h>
 
-#include "fyai_transport.h"
-
 static int linux_close_range(unsigned int from, unsigned int to)
 {
 #if defined(SYS_close_range) && !defined(__FILC__)
@@ -227,109 +225,6 @@ static bool linux_stack_bounds(uintptr_t *low, uintptr_t *high)
 	return found;
 }
 
-static int linux_pidfd_open(pid_t pid)
-{
-	int fd = syscall(SYS_pidfd_open, pid, 0);
-
-	return fd < 0 ? -errno : fd;
-}
-
-/*
- * The PID that a pidfd names in the PID namespace of this process. A process in
- * a descendant namespace has a PID here, so the registrar can be in a namespace
- * of its own. Return 0, -ESRCH when the process has exited or is not visible
- * here, or -EIO when the descriptor says nothing about a process.
- */
-static int linux_pidfd_pid(int pidfd, pid_t *pid)
-{
-	char path[64], line[256];
-	FILE *fp;
-	long value = 0;
-	bool found = false;
-
-	snprintf(path, sizeof(path), "/proc/self/fdinfo/%d", pidfd);
-	fp = fopen(path, "re");
-	if (!fp)
-		return -errno;
-	while (fgets(line, sizeof(line), fp)) {
-		if (sscanf(line, "Pid: %ld", &value) == 1) {
-			found = true;
-			break;
-		}
-	}
-	fclose(fp);
-	if (!found)
-		return -EIO;
-	if (value <= 0)
-		return -ESRCH;
-	*pid = (pid_t)value;
-	return 0;
-}
-
-/* Return 0 when the process is alive, -ESRCH when it has exited. */
-static int linux_pidfd_alive(int pidfd)
-{
-	int rc = syscall(SYS_pidfd_send_signal, pidfd, 0, NULL, 0);
-
-	return rc < 0 ? -errno : 0;
-}
-
-/* Return 1 if @pid is in the subtree @root, 0 if not, or a negative errno. */
-static int linux_in_cgroup(const char *root, pid_t pid)
-{
-	char path[64], line[4096];
-	size_t rlen = strlen(root);
-	FILE *fp;
-	int found = 0;
-	size_t len;
-	const char *p;
-
-	snprintf(path, sizeof(path), "/proc/%d/cgroup", (int)pid);
-	fp = fopen(path, "re");
-	if (!fp)
-		return -errno;
-
-	while (fgets(line, sizeof(line), fp)) {
-		len = strlen(line);
-
-		if (len && line[len - 1] == '\n')
-			line[--len] = '\0';
-		else
-			continue;	/* an over-long line is not a match */
-		if (strncmp(line, "0::", 3))
-			continue;
-		p = line + 3;
-		found = !strncmp(p, root, rlen) &&
-			(p[rlen] == '\0' || p[rlen] == '/');
-		break;
-	}
-	fclose(fp);
-	return found;
-}
-
-static const char *const ns_dirs[FYAI_NS_COUNT] = {
-	[FYAI_NS_NET] = "net",
-	[FYAI_NS_MNT] = "mnt",
-	[FYAI_NS_PID] = "pid",
-};
-
-/* Store the inode of a namespace of @pid, or of this process for pid 0. */
-static int linux_ns_ino(pid_t pid, int ns, uint64_t *ino)
-{
-	char path[64];
-	struct stat st;
-
-	if (pid)
-		snprintf(path, sizeof(path), "/proc/%d/ns/%s", (int)pid,
-			 ns_dirs[ns]);
-	else
-		snprintf(path, sizeof(path), "/proc/self/ns/%s", ns_dirs[ns]);
-	if (stat(path, &st) < 0)
-		return -errno;
-	*ino = st.st_ino;
-	return 0;
-}
-
 static int linux_peer_uid(int fd, uid_t *uid)
 {
 	struct ucred cred;
@@ -376,15 +271,6 @@ static int linux_pid_parent(pid_t pid, pid_t *parent)
 	if (!p || sscanf(p + 1, " %*c %ld", &ppid) != 1 || ppid < 0)
 		return -EIO;
 	*parent = (pid_t)ppid;
-	return 0;
-}
-
-static int linux_channel_prepare(int channel)
-{
-	int on = 1;
-
-	if (setsockopt(channel, SOL_SOCKET, SO_PASSCRED, &on, sizeof(on)) < 0)
-		return -errno;
 	return 0;
 }
 
@@ -456,12 +342,6 @@ const struct fyai_host_backend fyai_host_backend_linux = {
 	.boot_id = linux_boot_id,
 	.seqpacket_pair = linux_seqpacket_pair,
 	.stack_bounds = linux_stack_bounds,
-	.pidfd_open = linux_pidfd_open,
-	.pidfd_pid = linux_pidfd_pid,
-	.pidfd_alive = linux_pidfd_alive,
-	.in_cgroup = linux_in_cgroup,
-	.ns_ino = linux_ns_ino,
-	.channel_prepare = linux_channel_prepare,
 	.peer_uid = linux_peer_uid,
 	.peer_pid = linux_peer_pid,
 	.pid_parent = linux_pid_parent,

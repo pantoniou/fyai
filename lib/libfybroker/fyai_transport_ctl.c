@@ -13,9 +13,9 @@
 #include <sys/uio.h>
 #include <unistd.h>
 
+#include "fyai_json.h"
 #include "fyai_transport_ctl.h"
 #include "fyai_transport_sock.h"
-#include "utils.h"
 
 #define CTL_MAX_FDS 4
 
@@ -189,6 +189,11 @@ static const char *opt_string(struct fy_generic_builder *gb, fy_generic m,
 		return NULL;
 	}
 	return fy_gb_intern_string(gb, fy_castp(&v, ""));
+}
+
+bool fyai_ctl_version_matches(fy_generic m)
+{
+	return fy_get(m, "version", 0LL) == FYAI_CTL_VERSION;
 }
 
 static int profile_validate(fy_generic profiles, const char **why)

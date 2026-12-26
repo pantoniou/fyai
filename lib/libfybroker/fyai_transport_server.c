@@ -27,6 +27,7 @@
 #include <string.h>
 #include <strings.h>
 
+#include "fyai_json.h"
 #include "fyai_buf.h"
 #include "fyai_curl.h"
 #include "libfydiag.h"
@@ -34,7 +35,6 @@
 #include "fyai_mem.h"
 #include "fyai_redact.h"
 #include "fyai_transport_server.h"
-#include "utils.h"
 
 #define REQ_DEFAULT_TIMEOUT_MS	600000L
 #define REQ_MAX_TIMEOUT_MS	3600000L

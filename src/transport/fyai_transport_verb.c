@@ -230,6 +230,8 @@ static int op_init(struct fyai_transport_verb *v, fy_generic m)
 
 	if (v->inited)
 		return -EALREADY;
+	if (!fyai_ctl_version_matches(m))
+		return -EPROTO;
 	if (!fy_is_string(lv) ||
 	    fyai_transport_level_parse(fy_castp(&lv, ""), &level) ||
 	    (level != FYAI_TL_A && level != FYAI_TL_B))

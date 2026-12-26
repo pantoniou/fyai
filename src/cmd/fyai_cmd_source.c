@@ -39,6 +39,7 @@
 #include "fyai_cmd_int.h"
 #include "fyai_event.h"
 #include "fyai_host.h"
+#include "fyai_pidfd.h"
 #include "fyai_mcp_proto.h"
 #include "fyai_mcp_server.h"
 #include "fyai_schema.h"
@@ -355,7 +356,7 @@ static void source_end_command(struct source_lines *s)
 	if (s->pid <= 0)
 		return;
 	(void)fyai_kill_group(s->pid, SIGTERM);
-	pfd.fd = fyai_host_pidfd_open(s->pid);
+	pfd.fd = fyai_pidfd_open(s->pid);
 	if (pfd.fd >= 0) {
 		while (poll(&pfd, 1, SOURCE_STOP_MS) < 0 && errno == EINTR)
 			;

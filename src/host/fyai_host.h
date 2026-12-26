@@ -59,20 +59,6 @@ int fyai_host_boot_id(char id[37]);
 /* The bounds of the stack of the main thread. False when the system does not say. */
 bool fyai_host_stack_bounds(uintptr_t *low, uintptr_t *high);
 
-/*
- * Identity of a peer process. Each returns 0 or a file descriptor, or a negative
- * errno; -ENOSYS when the system has none. The pidfd names a process in every
- * namespace. pidfd_pid gives its PID here, in_cgroup tells whether @pid is in
- * the subtree @root of the cgroup, and ns_ino gives the inode of a namespace of
- * @pid (0 for this process). @ns is an enum fyai_transport_ns.
- */
-int fyai_host_pidfd_open(pid_t pid);
-int fyai_host_pidfd_pid(int pidfd, pid_t *pid);
-int fyai_host_pidfd_alive(int pidfd);
-int fyai_host_in_cgroup(const char *root, pid_t pid);
-int fyai_host_ns_ino(pid_t pid, int ns, uint64_t *ino);
-/* Ask the kernel to attach the credentials of the sender to each message of @channel. */
-int fyai_host_channel_prepare(int channel);
 
 /* Return the connected Unix socket peer UID, or a negative errno. */
 int fyai_host_peer_uid(int fd, uid_t *uid);

@@ -26,7 +26,8 @@
 
 #include "fyai_buf.h"
 #include "fyai_hex.h"
-#include "fyai_host_backend.h"
+#include "fyai_pidfd.h"
+#include "fyai_transport_os.h"
 #include "fyai_transport.h"
 #include "fyai_transport_sock.h"
 
@@ -566,7 +567,7 @@ void fyai_transport_grant_clear(struct fyai_transport_grant *grant)
 
 int fyai_transport_channel_prepare(int channel)
 {
-	return fyai_host_channel_prepare(channel);
+	return fyai_transport_os_channel_prepare(channel);
 }
 
 /* Registry. */
@@ -633,7 +634,7 @@ static int contained(struct fyai_transport_registry *reg,
 
 	reg->failed = NULL;
 	if (reg->level == FYAI_TL_A) {
-		rc = fyai_host_in_cgroup(reg->cgroup_root, e->pid);
+		rc = fyai_transport_os_in_cgroup(reg->cgroup_root, e->pid);
 		if (rc <= 0) {
 			if (!rc)
 				reg->failed = "cgroup";
@@ -643,7 +644,7 @@ static int contained(struct fyai_transport_registry *reg,
 	for (k = 0; k < FYAI_NS_COUNT; k++) {
 		if (!(e->ns.mask & (1u << k)))
 			continue;
-		rc = fyai_host_ns_ino(e->pid, k, &ino);
+		rc = fyai_transport_os_ns_ino(e->pid, k, &ino);
 		if (rc)
 			return rc;
 		if (ino != e->ns.ino[k]) {
@@ -860,7 +861,7 @@ static int register_exec(struct fyai_transport_registry *reg, uint64_t id,
 	for (k = 0; k < FYAI_NS_COUNT; k++) {
 		if (!(e->ns.mask & (1u << k)))
 			continue;
-		rc = fyai_host_ns_ino(0, k, &own);
+		rc = fyai_transport_os_ns_ino(0, k, &own);
 		if (rc)
 			goto err;
 		if (own == e->ns.ino[k]) {
@@ -907,7 +908,7 @@ int fyai_transport_register(struct fyai_transport_registry *reg, uint64_t id,
 	 * The supervisor has not reaped the child, so its PID cannot be reused
 	 * before the pidfd exists. The pidfd then pins the identity.
 	 */
-	pidfd = fyai_host_pidfd_open(pid);
+	pidfd = fyai_pidfd_open(pid);
 	if (pidfd < 0)
 		return pidfd;
 	rc = register_exec(reg, id, parent_id, pid, pidfd, uid, channel, allow,
@@ -927,10 +928,10 @@ int fyai_transport_register_pidfd(struct fyai_transport_registry *reg, uint64_t 
 
 	if (pidfd < 0)
 		return -EINVAL;
-	rc = fyai_host_pidfd_pid(pidfd, &pid);
+	rc = fyai_pidfd_pid(pidfd, &pid);
 	if (rc)
 		return rc;
-	rc = fyai_host_pidfd_alive(pidfd);
+	rc = fyai_pidfd_alive(pidfd);
 	if (rc)
 		return rc;
 	return register_exec(reg, id, parent_id, pid, pidfd, uid, channel, allow,
@@ -953,7 +954,7 @@ int fyai_transport_retire(struct fyai_transport_registry *reg, uint64_t id)
 
 /* Receive. */
 
-#ifdef FYAI_HOST_PEER_CREDENTIALS
+#ifdef FYAI_TRANSPORT_PEER_CREDENTIALS
 
 static void asm_reset(struct fyai_transport_exec *e)
 {
@@ -1051,7 +1052,7 @@ fyai_transport_recv(struct fyai_transport_registry *reg, int channel,
 	if (cred->pid != e->pid || cred->uid != e->uid)
 		return FYAI_TV_WRONG_SENDER;
 
-	rc = fyai_host_pidfd_alive(e->pidfd);
+	rc = fyai_pidfd_alive(e->pidfd);
 	if (rc)
 		return rc == -ESRCH ? FYAI_TV_DEAD : FYAI_TV_ERROR;
 	rc = contained(reg, e);

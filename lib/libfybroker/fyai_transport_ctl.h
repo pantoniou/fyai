@@ -29,6 +29,7 @@
 #ifndef FYAI_TRANSPORT_CTL_H
 #define FYAI_TRANSPORT_CTL_H
 
+#include <stdbool.h>
 #include <stddef.h>
 
 #include <libfyaml.h>
@@ -38,6 +39,16 @@
 
 #define FYAI_CTL_MAX		(64 * 1024)
 #define FYAI_CTL_MAX_GRANT	64
+
+/*
+ * The version of the control messages. The message that starts a transport
+ * carries it, and a transport of another version refuses to start. Change it
+ * when a message changes its meaning.
+ */
+#define FYAI_CTL_VERSION	2
+
+/* True when the "version" of @m is FYAI_CTL_VERSION. */
+bool fyai_ctl_version_matches(fy_generic m);
 
 /*
  * Receive one datagram without blocking. The mapping is built in @gb. If the

@@ -42,7 +42,7 @@
 #endif
 
 /* pidfd_open(2) wrapper. */
-static int fyai_pidfd_open(pid_t pid)
+static int linux_pidfd_open(pid_t pid)
 {
 	return (int)syscall(__NR_pidfd_open, pid, 0U);
 }
@@ -226,7 +226,7 @@ static int arm_child(struct fyai_event_source *src)
 	if (fyai_event_child_try_reap(src) == 1)
 		return 0;
 
-	src->fd = fyai_pidfd_open(src->pid);
+	src->fd = linux_pidfd_open(src->pid);
 	if (src->fd < 0) {
 		/* backend_wait() polls children without pidfds. */
 		return 0;

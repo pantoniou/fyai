@@ -21,6 +21,7 @@
 #include "fyai_memfd.h"
 #include "fyai.h"
 #include "fyai_host.h"
+#include "fyai_pidfd.h"
 #include "fyai_agent.h"
 #include "fyai_event.h"
 #include "fyai_secret.h"
@@ -204,6 +205,7 @@ static fy_generic build_init(struct boot *b, struct fy_generic_builder *gb, void
 	enum fyai_transport_level *level = arg;
 
 	return fy_mapping(gb, "op", "init", "seq", ++b->seq,
+			  "version", (long long)FYAI_CTL_VERSION,
 			  "level", fyai_transport_level_name(*level),
 			  "log", b->cfg->transport_logging,
 			  "wire", b->cfg->wire_logging,
@@ -1518,7 +1520,7 @@ int fyai_transport_worker_admit(struct fyai_transport_state *tp, pid_t pid,
 	int pidfd = -1, rc;
 	ssize_t len;
 
-	pidfd = fyai_host_pidfd_open(pid);
+	pidfd = fyai_pidfd_open(pid);
 	rc = fyai_transport_admit_child(tp, pid, pidfd, agent_fd, ctl_fd,
 					&exec_id);
 	if (pidfd >= 0)
