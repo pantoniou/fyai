@@ -258,8 +258,8 @@ static const char *ccli_stderr_tail(struct fyai_claude_cli *cli)
 	const char *s, *line;
 	size_t n;
 
-	n = fyai_buf_pending(&cli->err);
-	s = cli->err.data + cli->err.off;
+	n = cli->err.len;
+	s = cli->err.data;
 	while (n && (s[n - 1] == '\n' || s[n - 1] == '\r' || s[n - 1] == ' '))
 		n--;
 	if (!n)
@@ -710,9 +710,9 @@ static enum fyai_event_action ccli_err_event(const struct fyai_event *ev)
 			break;
 		if (fyai_buf_append_data(&cli->err, buf, n))
 			break;
-		keep = fyai_buf_pending(&cli->err);
+		keep = cli->err.len;
 		if (keep > CCLI_STDERR_MAX)
-			fyai_buf_consume(&cli->err, keep - CCLI_STDERR_MAX);
+			fyai_buf_drop_front(&cli->err, keep - CCLI_STDERR_MAX);
 	}
 	if (!n || (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK)) {
 		fyai_event_source_remove(cli->err_src);

@@ -152,6 +152,20 @@ void fyai_buf_clear(struct fyai_buf *buf)
 		buf->data[0] = '\0';
 }
 
+void fyai_buf_drop_front(struct fyai_buf *buf, size_t n)
+{
+	size_t have = fyai_buf_pending(buf);
+
+	if (n >= have) {
+		fyai_buf_clear(buf);
+		return;
+	}
+	memmove(buf->data, buf->data + buf->off + n, have - n);
+	buf->off = 0;
+	buf->len = have - n;
+	buf->data[buf->len] = '\0';
+}
+
 size_t fyai_buf_pending(const struct fyai_buf *buf)
 {
 	return buf->len - buf->off;

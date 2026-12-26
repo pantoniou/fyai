@@ -48,6 +48,13 @@ void fyai_buf_trim(struct fyai_buf *buf);
 /* Drop the content and keep the memory. */
 void fyai_buf_clear(struct fyai_buf *buf);
 
+/*
+ * Drop the first @n bytes of the content, or all when fewer are there, and
+ * move the rest to the front. It is for a text of which only the end is kept;
+ * bytes that are read from the front go in a struct fyai_buf_queue.
+ */
+void fyai_buf_drop_front(struct fyai_buf *buf, size_t n);
+
 /* The bytes of the content. */
 size_t fyai_buf_pending(const struct fyai_buf *buf);
 
