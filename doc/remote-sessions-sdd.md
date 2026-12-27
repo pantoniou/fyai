@@ -370,7 +370,7 @@ The frames are the NDJSON frames of the Agent SDK protocol
 (`doc/claude-sdk-compat.md`). One frame is one JSON object.
 
 - On stdio and on a Unix socket, the frames are lines, carried by the raw-frame
-  mode of `jsonrpc_conn_stdio()` (`src/net/fyai_jsonrpc.c`), as
+  mode of `fyrpc_conn_stdio()` (`src/net/fyai_jsonrpc.c`), as
   `fyai_claude_sdk.c` uses it today.
 - Two ends that are both fyai can send images in place of lines (section
   5.2.1).
@@ -392,7 +392,7 @@ smaller.
 
 - The feature is `image-ORDERBITS` in the hello (section 6.1.3), for example
   `image-le64`: the byte order and the word size of the sender. A client sends
-  it when `jsonrpc_image_feature()` gives one: `FYAI_REMOTE_NO_IMAGE` is not
+  it when `fyrpc_image_feature()` gives one: `FYAI_REMOTE_NO_IMAGE` is not
   set. The server answers with it when its own feature is the same. An end of
   another byte order or word size gets no image feature, and both ends keep
   lines. The reply to the hello is the last
@@ -682,7 +682,7 @@ model of the worker (`doc/ui-model.md`), which the worker streams to it:
   binary string over image-mode connections (section 5.2.1) with constant
   overhead and no encoding; `data` carries base64 over text-frame connections
   (WebSockets, `FYAI_REMOTE_NO_IMAGE`, or peers of different byte order).
-  Clients send `bytes` when `jsonrpc_conn_image()` reports image mode. `name`
+  Clients send `bytes` when `fyrpc_conn_image()` reports image mode. `name`
   and `media_type` are optional; the worker sniffs the media type from the
   bytes when omitted. When `slot` is non-zero, it binds the attachment to
   `[image SLOT]` so the worker drops it if the submitted prompt no longer

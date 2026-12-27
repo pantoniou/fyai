@@ -443,7 +443,7 @@ typedef void (*jsonrpc_stream_fn)(struct jsonrpc_request *req,
 				  fy_generic message, void *userdata);
 
 struct jsonrpc_request *
-jsonrpc_request_submit_stream(struct jsonrpc_conn *conn, const char *method,
+fyrpc_request_submit_stream(struct jsonrpc_conn *conn, const char *method,
 			      fy_generic params, jsonrpc_stream_fn on_message,
 			      jsonrpc_complete_fn done, void *userdata);
 ```
@@ -456,7 +456,7 @@ jsonrpc_request_submit_stream(struct jsonrpc_conn *conn, const char *method,
     of the request, or whose `params.progressToken` is the token of the
     request.
 - Other notifications go to the serve function, as now.
-- `jsonrpc_request_cancel()` on a stream request sends
+- `fyrpc_request_cancel()` on a stream request sends
   `notifications/cancelled` on stdio and tunnel, and aborts the transfer
   on HTTP.
 - A legacy notification without a subscription id (stdio) goes to the
@@ -464,7 +464,7 @@ jsonrpc_request_submit_stream(struct jsonrpc_conn *conn, const char *method,
 
 ### 7.3 Per-request headers
 
-`jsonrpc_conn_http` hooks (`fyai_mcp.c:3687-3697`) get the method and the
+`fyrpc_conn_http` hooks (`fyai_mcp.c:3687-3697`) get the method and the
 params of the request, so that `mcp_http_add_headers` can add `Mcp-Method`,
 `Mcp-Name` and `Mcp-Param-*`. The hook signature gains
 `const char *method, fy_generic params`.
@@ -1448,7 +1448,7 @@ built: the key carries the subscription.
 
 - **Progress token.** A call carries `_meta.progressToken` set to its
   JSON-RPC id (a number), not `"fyai-" + id`.
-- **Legacy HTTP cancel.** `jsonrpc_conn_cancel_post()` makes the abort of a
+- **Legacy HTTP cancel.** `fyrpc_conn_cancel_post()` makes the abort of a
   transfer follow with a POST of `notifications/cancelled`, after the abort,
   not before. The modern era only closes the connection.
 - **`elicitation/complete`.** After `accept` the legacy call has nothing to

@@ -45,7 +45,7 @@ event source of the root session. What differs from the design below:
   used: a server of projects refuses the attach, so use the socket of the
   project.
 - **The owner reuses the MCP client.** An attached source is an MCP server of
-  the transport `tunnel` (`jsonrpc_conn_tunnel`, as the `sdk` servers of
+  the transport `tunnel` (`fyrpc_conn_tunnel`, as the `sdk` servers of
   `--mcp-config`) with events on: `fyai_mcp_attach`,
   `fyai_mcp_attach_begin`, `fyai_mcp_attach_receive`, `fyai_mcp_detach` in
   `lib/libfymcp/fyai_mcp.c`. The startup (`initialize`, tools, `events/list`),

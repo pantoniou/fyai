@@ -334,7 +334,7 @@ that defaults to the loop of the context. It becomes required.
   with the option.
 - Results and error data are values in the transient builder of the context.
   They must live in a builder of the request, until
-  `jsonrpc_request_destroy()`. This changes a lifetime: 14 places read them
+  `fyrpc_request_destroy()`. This changes a lifetime: 14 places read them
   (patch P0.8).
 - `fyai_log_generic()` goes behind the sink: a connection hands a record of
   each request to its diagnostics object, and the application installs the
@@ -767,7 +767,7 @@ fyai_curl_submit(struct fyai_curl_pump *pump, CURL *easy,
 
 The other fields of the link stay as they are. They are the model connection.
 
-**P0.7, JSON-RPC.** `jsonrpc_conn_http()` takes the pump, and the user agent
+**P0.7, JSON-RPC.** `fyrpc_conn_http()` takes the pump, and the user agent
 is a hook of the owner. The calls of `fyai_log_generic()` become
 `fyai_diag_record()` on the sink that `jsonrpc_conn_set_diag()` gives the
 connection. The writer is on the sink (`fyai_diag_set_record_tap()`), so other
@@ -779,7 +779,7 @@ This is the patch with the most risk of phase 0.
 | Kind | Places | New owner |
 | ---- | ------ | --------- |
 | Encode a frame that is sent at once | reply, method not found, stdio submit, HTTP send and submit, tunnel submit, cancel | a scratch builder of the connection, reset when the frame is encoded |
-| A result or an error that a caller reads later | line parse, SSE parse, HTTP result (2), error data | a builder of the request, which lives until `jsonrpc_request_destroy()` |
+| A result or an error that a caller reads later | line parse, SSE parse, HTTP result (2), error data | a builder of the request, which lives until `fyrpc_request_destroy()` |
 
 The danger is a reader that keeps the value after it destroys the request. It
 is correct today, since the transient builder lives to the end of the turn.
@@ -1050,7 +1050,7 @@ signals; `abandon` in a child while the parent goes on.
 The configuration names the owner of `curl_global_init()`, which is fyai.
 
 **2c. libfyrpc.** `struct fyai_ctx *` leaves the four constructors (22 calls)
-and the `add_headers` hook. The frame image, `jsonrpc_conn_set_image()`, is an
+and the `add_headers` hook. The frame image, `fyrpc_conn_set_image()`, is an
 extension between two copies of fyai; it stays in the library, off by default,
 and `FYAI_REMOTE_NO_IMAGE` becomes a flag. An example program, an echo server
 with a client over stdio and HTTP, uses the three libraries and one sink.
@@ -1186,14 +1186,14 @@ and the rename come later.
 | `lib/libfyev` | `fyai_event*.[ch]`, `fyai_loop.h`, `fyai_loop_priv.h`, `fyai_interrupt.[ch]`, `fyai_proc.c` | L1 to L4; `fyai_ctx_loop()` and `fyai_ctx_loop_abandon()` of P0.5; the group kill of L5 | `struct fyai_loop` is opaque. The tests include `fyai_loop_priv.h`. It no longer includes `fyai.h`. The interrupt calls are in `fyai_interrupt.h`; the state stays in the loop component (L2). One component owns the signals, by `fyai_loop_claim_signals()` (L3). `fyai_loop_set_pool()` replaces the read of `FYAI_EVENT_NO_POOL`, which fyai does (L4). |
 | `lib/libfynet` | `fyai_curl.c`, `fyai_curl.h` | P0.6 | `struct fyai_curl_pump` is opaque. The app owns it and the model connection borrows it. |
 | `lib/libfynet` | `fyai_net.c`, `fyai_tls.c`, `fyai_ws.c`, `fyai_ws_client.c`, `fyai_httpd.c` | P0.4, N1, N2 | They take a sink, and the loop is required. The HTTP server and both WebSocket clients are opaque. `struct fyai_netio` and `struct fyai_ws` stay public: they are values that a caller embeds. |
-| `lib/libfyrpc` | `fyai_jsonrpc.c`, `fyai_jsonrpc.h` | P0.7, P0.8, 2c | A constructor takes `struct jsonrpc_cfg`: the sink, the loop, the transient builder and the image mode. fyai makes it with `fyai_jsonrpc_cfg()`. |
+| `lib/libfyrpc` | `fyai_jsonrpc.c`, `fyai_jsonrpc.h` | P0.7, P0.8, 2c | A constructor takes `struct fyrpc_cfg`: the sink, the loop, the transient builder and the image mode. fyai makes it with `fyai_jsonrpc_cfg()`. |
 | `lib/libfyrpc` | `example/fyai_rpc_echo.c` | 2c | The example of section 9.4: an echo server and its client over stdio and HTTP, with one sink. A call to a closed port gives one cause, which the caller reports from the curl code; the later error is demoted. It runs as `libfyrpc/example/echo`. |
 
 For P0.8, a request owns its result and error data, and a connection owns the
 builders that encode and parse. The callers that read a value after they
 destroy the request now copy it first: two in `fyai_mcp.c` and one in
 `fyai_tool_job.c`. A request or a notification from the peer still goes to the
-transient builder of `struct jsonrpc_cfg`, because a handler may keep what it
+transient builder of `struct fyrpc_cfg`, because a handler may keep what it
 holds.
 
 `tests/sink-only.sh` and `tests/ctx-accessor.sh` also check `lib/`.

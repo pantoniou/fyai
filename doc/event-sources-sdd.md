@@ -324,7 +324,7 @@ without configured servers.
   and the request state rebuilt when its startup settles.
 - `list` with kind `sources` marks it `by: model`. `cancel` (kind `source`)
   stops it: what waits on its connection fails
-  (`jsonrpc_conn_shutdown`), its events waiting for a decision are
+  (`fyrpc_conn_shutdown`), its events waiting for a decision are
   dropped (the source sends them again if it restarts), its process group
   gets the stop ladder, and its tools go. The entry stays, out of every
   lookup, until the session ends, so a later `source_start` can take the
@@ -1573,7 +1573,7 @@ polling for liveness, and the token loading in every reply go away.
 1. Record type in the event queue; text events become records of source
    `fyai`.
 2. MCP client: offer `fyai/events`, serve inbound notifications through
-   `jsonrpc_conn_serve()`, `fyai/events/list` and `list_changed`, validate
+   `fyrpc_conn_serve()`, `fyai/events/list` and `list_changed`, validate
    kind schemas at listing and data per event, `rejected`, `ack` on publish,
    credits, health and restart.
 3. Live view: source tiles, the live panel line for sources and MCP servers,
