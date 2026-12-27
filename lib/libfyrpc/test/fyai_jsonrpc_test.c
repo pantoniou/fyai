@@ -6,8 +6,8 @@
  *
  * These drive the stdio transport end to end over a pipe pair on one event
  * loop: the client half is the module under test, the "server" half is the
- * test writing framed responses. The HTTP transport is exercised by the
- * functional MCP cases against the mock provider.
+ * test writing framed responses. The HTTP transport runs against the mock
+ * server of libfynet.
  */
 
 #define FYAI_MODULE FYAIEM_UNKNOWN
@@ -20,11 +20,11 @@
 #include <string.h>
 #include <unistd.h>
 #include <sys/socket.h>
-#include <netinet/in.h>
 #include <curl/curl.h>
 
 #include "fyai_curl.h"
 #include "fyai_event.h"
+#include "fyai_http_mock.h"
 #include "fyai_jsonrpc.h"
 #include "fyai_test.h"
 
@@ -42,6 +42,12 @@ FYAI_TEST_ENTRY(jsonrpc, cancel_notifies, jsonrpc_cancel_notifies)
 FYAI_TEST_ENTRY(jsonrpc, stream_routes, jsonrpc_stream_routes)
 FYAI_TEST_ENTRY(jsonrpc, stream_cancel, jsonrpc_stream_cancel)
 FYAI_TEST_ENTRY(jsonrpc, cancel_resume, jsonrpc_cancel_resume)
+FYAI_TEST_ENTRY(jsonrpc, http_response, jsonrpc_http_response)
+FYAI_TEST_ENTRY(jsonrpc, http_status, jsonrpc_http_status)
+FYAI_TEST_ENTRY(jsonrpc, http_stream, jsonrpc_http_stream)
+FYAI_TEST_ENTRY(jsonrpc, http_resume, jsonrpc_http_resume)
+FYAI_TEST_ENTRY(jsonrpc, http_cancel, jsonrpc_http_cancel)
+FYAI_TEST_ENTRY(jsonrpc, http_retry, jsonrpc_http_retry)
 FYAI_TEST_ENTRY(jsonrpc, serve_request, jsonrpc_serve_request)
 FYAI_TEST_ENTRY(jsonrpc, serve_notification, jsonrpc_serve_notification)
 FYAI_TEST_ENTRY(jsonrpc, serve_error, jsonrpc_serve_error)
@@ -470,45 +476,153 @@ static void test_stream_cancel(struct fyrpc_test *t)
 	printf("ok - a cancelled stream completes once\n");
 }
 
-/* An HTTP server that answers each POST with a stream that it cuts. */
-struct cut_server {
-	struct fyrpc_test *t;
-	int listener;
-	int fd;
-	int accepts;
-	struct fyai_event_source *src;
+/* ---- HTTP, against the mock server of libfynet ------------------------- */
+
+#define SSE_TYPE "Content-Type: text/event-stream\r\n"
+
+/* A connection to a mock server that answers from @script. */
+struct web {
+	struct fyai_http_mock m;
+	struct fyrpc_conn *conn;
 };
 
-static enum fyai_event_action cut_server_read(const struct fyai_event *ev)
+static void web_open(struct fyrpc_test *t, struct web *w,
+		     const struct fyai_http_answer *script, size_t n,
+		     const struct fyrpc_http_hooks *hooks)
 {
-	static const char reply[] =
-		"HTTP/1.1 200 OK\r\n"
-		"Content-Type: text/event-stream\r\n"
-		"Connection: close\r\n\r\n"
-		"id: cut-1\nretry: 60000\ndata:\n\n";
-	struct cut_server *cs = ev->userdata;
-	char buf[4096];
-
-	/* The request is small and comes whole. */
-	FYAI_TCHECK(read(cs->fd, buf, sizeof(buf)) > 0);
-	FYAI_TCHECK(write(cs->fd, reply, sizeof(reply) - 1) ==
-		    (ssize_t)sizeof(reply) - 1);
-	fyai_event_source_remove(cs->src);
-	cs->src = NULL;
-	close(cs->fd);
-	return FYAIEA_CONTINUE;
+	FYAI_TCHECK(curl_global_init(CURL_GLOBAL_DEFAULT) == CURLE_OK);
+	fyai_http_mock_start(&w->m, loop(t), t->diag, script, n);
+	w->conn = fyrpc_conn_http(test_jsonrpc_cfg(t), t->pump, w->m.url, 0,
+				  "peer", NULL, hooks);
+	FYAI_TCHECK(w->conn);
 }
 
-static enum fyai_event_action cut_server_accept(const struct fyai_event *ev)
+static void web_close(struct fyrpc_test *t, struct web *w)
 {
-	struct cut_server *cs = ev->userdata;
+	fyrpc_conn_destroy(w->conn);
+	fyai_http_mock_stop(&w->m);
+	fyai_curl_pump_release(t->pump);
+	curl_global_cleanup();
+}
 
-	cs->fd = accept(cs->listener, NULL, NULL);
-	FYAI_TCHECK(cs->fd >= 0);
-	cs->accepts++;
-	FYAI_TCHECK(!fyai_event_add_fd(loop(cs->t), cs->fd, FYAIEV_READ,
-				       cut_server_read, cs, &cs->src));
-	return FYAIEA_CONTINUE;
+/* Run the loop until @cond, for no longer than the bound of a test. */
+#define WEB_UNTIL(t, cond)						\
+	do {								\
+		fyai_event_ms_t end_ = fyai_event_now_ms() + TEST_BOUND_MS; \
+		while (!(cond) && fyai_event_now_ms() < end_)		\
+			FYAI_TCHECK(fyai_event_loop_step(loop(t), 100) >= 0); \
+		FYAI_TCHECK(cond);					\
+	} while (0)
+
+static void test_http_response(struct fyrpc_test *t)
+{
+	static const struct fyai_http_answer script[] = {
+		{ .status = 200, .body = "{\"jsonrpc\":\"2.0\",\"id\":1,"
+					 "\"result\":{\"value\":42}}" },
+	};
+	struct call_result cr = {};
+	struct fyrpc_request *req;
+	struct web w;
+
+	web_open(t, &w, script, 1, NULL);
+	req = fyrpc_request_submit(w.conn, "ping", fy_map_empty, 1, false,
+				   on_complete, &cr);
+	FYAI_TCHECK(req);
+	WEB_UNTIL(t, cr.done);
+	FYAI_TCHECK(cr.ok);
+	FYAI_TCHECK(fy_get(cr.result, "value", 0LL) == 42);
+	FYAI_TCHECK(fyrpc_request_http_status(req) == 200);
+	FYAI_TCHECK(w.m.nseen == 1 && !strcmp(w.m.seen[0].method, "POST"));
+	FYAI_TCHECK(strstr(w.m.seen[0].body, "ping"));
+	fyrpc_request_destroy(req);
+	web_close(t, &w);
+	printf("ok - a POST completes with its JSON answer\n");
+}
+
+/* A status outside 2xx fails the request, and the owner can read it. */
+static void test_http_status(struct fyrpc_test *t)
+{
+	static const struct fyai_http_answer script[] = {
+		{ .status = 503, .body = "{\"busy\":true}" },
+	};
+	struct call_result cr = {};
+	struct fyrpc_request *req;
+	struct web w;
+
+	web_open(t, &w, script, 1, NULL);
+	req = fyrpc_request_submit(w.conn, "ping", fy_map_empty, 1, false,
+				   on_complete, &cr);
+	FYAI_TCHECK(req);
+	WEB_UNTIL(t, cr.done);
+	FYAI_TCHECK(!cr.ok);
+	FYAI_TCHECK(fyrpc_request_http_status(req) == 503);
+	FYAI_TCHECK(fyrpc_request_curl_code(req) == CURLE_OK);
+	FYAI_TCHECK(strstr(fyrpc_request_response_body(req), "busy"));
+	fyrpc_request_destroy(req);
+	web_close(t, &w);
+	printf("ok - a failed status is left to the owner\n");
+}
+
+/* The messages of an event stream go to the owner, up to the answer. */
+static void test_http_stream(struct fyrpc_test *t)
+{
+	static const struct fyai_http_answer script[] = {
+		{ .status = 200, .headers = SSE_TYPE, .stream = true },
+	};
+	struct stream_seen ss = {};
+	struct fyrpc_request *req;
+	struct web w;
+
+	web_open(t, &w, script, 1, NULL);
+	req = fyrpc_request_submit_stream(w.conn, "events/stream", fy_map_empty,
+					  5, on_stream_message, on_complete,
+					  &ss);
+	FYAI_TCHECK(req);
+	WEB_UNTIL(t, w.m.stream);
+	fyai_http_mock_push(&w.m, "data: {\"jsonrpc\":\"2.0\","
+				  "\"method\":\"n\",\"params\":{}}\n\n");
+	WEB_UNTIL(t, ss.owned == 1);
+	FYAI_TCHECK(!ss.cr.done);
+	fyai_http_mock_push(&w.m, "data: {\"jsonrpc\":\"2.0\",\"id\":5,"
+				  "\"result\":{}}\n\n");
+	fyai_http_mock_end(&w.m);
+	WEB_UNTIL(t, ss.cr.done);
+	FYAI_TCHECK(ss.cr.ok);
+	fyrpc_request_destroy(req);
+	web_close(t, &w);
+	printf("ok - an event stream carries messages and the answer\n");
+}
+
+/* An answer that was cut is asked for again after the last event. */
+static void test_http_resume(struct fyrpc_test *t)
+{
+	static const struct fyai_http_answer script[] = {
+		{ .status = 200, .headers = SSE_TYPE, .stream = true,
+		  .cut = true, .body = "id: cut-1\nretry: 10\ndata:\n\n" },
+		{ .status = 200, .headers = SSE_TYPE, .stream = true,
+		  .cut = true, .body = "data: {\"jsonrpc\":\"2.0\",\"id\":1,"
+				       "\"result\":{\"value\":7}}\n\n" },
+	};
+	struct call_result cr = {};
+	struct fyrpc_request *req;
+	struct web w;
+	char last[32];
+
+	web_open(t, &w, script, 2, NULL);
+	fyrpc_conn_resume(w.conn, true);
+	req = fyrpc_request_submit(w.conn, "call", fy_map_empty, 1, false,
+				   on_complete, &cr);
+	FYAI_TCHECK(req);
+	WEB_UNTIL(t, cr.done);
+	FYAI_TCHECK(cr.ok);
+	FYAI_TCHECK(fy_get(cr.result, "value", 0LL) == 7);
+	FYAI_TCHECK(w.m.nseen == 2 && !strcmp(w.m.seen[1].method, "GET"));
+	FYAI_TCHECK(fyai_http_mock_header(&w.m, 1, "Last-Event-ID", last,
+					  sizeof(last)));
+	FYAI_TCHECK(!strcmp(last, "cut-1"));
+	fyrpc_request_destroy(req);
+	web_close(t, &w);
+	printf("ok - a cut answer is resumed\n");
 }
 
 /*
@@ -517,36 +631,21 @@ static enum fyai_event_action cut_server_accept(const struct fyai_event *ev)
  */
 static void test_cancel_resume(struct fyrpc_test *t)
 {
-	struct cut_server cs = { .t = t, .fd = -1 };
-	struct sockaddr_in addr = { .sin_family = AF_INET };
-	socklen_t len = sizeof(addr);
-	struct fyai_event_source *src;
+	static const struct fyai_http_answer script[] = {
+		{ .status = 200, .headers = SSE_TYPE, .stream = true,
+		  .cut = true, .body = "id: cut-1\nretry: 60000\ndata:\n\n" },
+	};
 	struct call_result cr = {};
 	struct fyrpc_request *req;
-	struct fyrpc_conn *conn;
-	char url[64];
+	struct web w;
 
-	FYAI_TCHECK(curl_global_init(CURL_GLOBAL_DEFAULT) == CURLE_OK);
-	cs.listener = socket(AF_INET, SOCK_STREAM, 0);
-	FYAI_TCHECK(cs.listener >= 0);
-	addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-	FYAI_TCHECK(!bind(cs.listener, (struct sockaddr *)&addr, sizeof(addr)));
-	FYAI_TCHECK(!listen(cs.listener, 2));
-	FYAI_TCHECK(!getsockname(cs.listener, (struct sockaddr *)&addr, &len));
-	snprintf(url, sizeof(url), "http://127.0.0.1:%u/",
-		 (unsigned int)ntohs(addr.sin_port));
-	FYAI_TCHECK(!fyai_event_add_fd(loop(t), cs.listener, FYAIEV_READ,
-				       cut_server_accept, &cs, &src));
-
-	conn = fyrpc_conn_http(test_jsonrpc_cfg(t), t->pump, url, 0, "peer",
-			       NULL, NULL);
-	FYAI_TCHECK(conn);
-	fyrpc_conn_resume(conn, true);
-	req = fyrpc_request_submit(conn, "call", fy_map_empty, 1, false,
-				    on_complete, &cr);
+	web_open(t, &w, script, 1, NULL);
+	fyrpc_conn_resume(w.conn, true);
+	req = fyrpc_request_submit(w.conn, "call", fy_map_empty, 1, false,
+				   on_complete, &cr);
 	FYAI_TCHECK(req);
 	FYAI_TCHECK(!fyai_event_loop_run_until(loop(t), NULL, 300));
-	FYAI_TCHECK(cs.accepts == 1);
+	FYAI_TCHECK(w.m.nseen == 1);
 	FYAI_TCHECK(!cr.done);
 	FYAI_TCHECK(!strcmp(fyrpc_request_state(req), "streaming"));
 
@@ -555,12 +654,84 @@ static void test_cancel_resume(struct fyrpc_test *t)
 	FYAI_TCHECK(!strcmp(fyrpc_request_state(req), "cancelled"));
 
 	fyrpc_request_destroy(req);
-	fyrpc_conn_destroy(conn);
-	fyai_event_source_remove(src);
-	close(cs.listener);
-	fyai_curl_pump_release(t->pump);
-	curl_global_cleanup();
+	web_close(t, &w);
 	printf("ok - a cancel ends the wait of a resume\n");
+}
+
+/* A cancel closes the transfer, so the server sees the client leave. */
+static void test_http_cancel(struct fyrpc_test *t)
+{
+	static const struct fyai_http_answer script[] = {
+		{ .status = 200, .body = "{}", .hold = true },
+	};
+	struct call_result cr = {};
+	struct fyrpc_request *req;
+	struct web w;
+
+	web_open(t, &w, script, 1, NULL);
+	req = fyrpc_request_submit(w.conn, "call", fy_map_empty, 1, false,
+				   on_complete, &cr);
+	FYAI_TCHECK(req);
+	WEB_UNTIL(t, w.m.nheld == 1);
+	fyrpc_request_cancel(req);
+	WEB_UNTIL(t, cr.done && w.m.dropped == 1);
+	FYAI_TCHECK(!cr.ok);
+	fyrpc_request_destroy(req);
+	web_close(t, &w);
+	printf("ok - a cancel drops the transfer\n");
+}
+
+static int retry_headers(void *userdata, const char *method, fy_generic params,
+			 struct curl_slist **headers)
+{
+	(void)userdata; (void)method; (void)params;
+	*headers = curl_slist_append(*headers, "Authorization: Bearer old");
+	return *headers ? 0 : -1;
+}
+
+static bool retry_hook(void *userdata, long status, const char *challenge,
+		       const char *http_method, struct curl_slist **headers)
+{
+	int *retries = userdata;
+
+	(void)challenge; (void)http_method;
+	if (status != 401)
+		return false;
+	(*retries)++;
+	*headers = curl_slist_append(*headers, "Authorization: Bearer new");
+	return *headers != NULL;
+}
+
+/* A 401 is sent once more with the credential of the hook. */
+static void test_http_retry(struct fyrpc_test *t)
+{
+	static const struct fyai_http_answer script[] = {
+		{ .status = 401, .body = "{}" },
+		{ .status = 200, .body = "{\"jsonrpc\":\"2.0\",\"id\":1,"
+					 "\"result\":{}}" },
+	};
+	int retries = 0;
+	const struct fyrpc_http_hooks hooks = {
+		.add_headers = retry_headers,
+		.retry = retry_hook,
+		.userdata = &retries,
+	};
+	struct call_result cr = {};
+	struct fyrpc_request *req;
+	struct web w;
+
+	web_open(t, &w, script, 2, &hooks);
+	req = fyrpc_request_submit(w.conn, "ping", fy_map_empty, 1, false,
+				   on_complete, &cr);
+	FYAI_TCHECK(req);
+	WEB_UNTIL(t, cr.done);
+	FYAI_TCHECK(cr.ok);
+	FYAI_TCHECK(retries == 1 && w.m.nseen == 2);
+	FYAI_TCHECK(!strcmp(w.m.seen[0].bearer, "old"));
+	FYAI_TCHECK(!strcmp(w.m.seen[1].bearer, "new"));
+	fyrpc_request_destroy(req);
+	web_close(t, &w);
+	printf("ok - a refused request is sent again\n");
 }
 
 static void test_serve_request(struct fyrpc_test *t)
@@ -1254,6 +1425,36 @@ int jsonrpc_stream_cancel(void)
 int jsonrpc_cancel_resume(void)
 {
 	return jsonrpc_run(test_cancel_resume);
+}
+
+int jsonrpc_http_response(void)
+{
+	return jsonrpc_run(test_http_response);
+}
+
+int jsonrpc_http_status(void)
+{
+	return jsonrpc_run(test_http_status);
+}
+
+int jsonrpc_http_stream(void)
+{
+	return jsonrpc_run(test_http_stream);
+}
+
+int jsonrpc_http_resume(void)
+{
+	return jsonrpc_run(test_http_resume);
+}
+
+int jsonrpc_http_cancel(void)
+{
+	return jsonrpc_run(test_http_cancel);
+}
+
+int jsonrpc_http_retry(void)
+{
+	return jsonrpc_run(test_http_retry);
 }
 
 int jsonrpc_stream_routes(void)
