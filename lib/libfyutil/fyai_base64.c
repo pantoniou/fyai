@@ -165,7 +165,8 @@ unsigned char *fyai_base64_decode(const char *text, size_t *lenp)
 			acc &= (1u << bits) - 1;
 		}
 	}
-	if (!n)
+	/* Only padding and white space can follow the first '='. */
+	if (!n || text[strspn(text, "= \t\r\n")])
 		goto err;
 	out[n] = '\0';
 	*lenp = n;

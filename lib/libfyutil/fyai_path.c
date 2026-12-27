@@ -20,6 +20,7 @@
 int fyai_mkdir_p(const char *path)
 {
 	char tmp[PATH_MAX];
+	struct stat st;
 	char *p;
 	size_t len;
 
@@ -37,8 +38,14 @@ int fyai_mkdir_p(const char *path)
 			return -1;
 		*p = '/';
 	}
-	if (mkdir(tmp, 0700) && errno != EEXIST)
-		return -1;
+	if (mkdir(tmp, 0700)) {
+		if (errno != EEXIST || stat(tmp, &st))
+			return -1;
+		if (!S_ISDIR(st.st_mode)) {
+			errno = ENOTDIR;
+			return -1;
+		}
+	}
 	return 0;
 }
 

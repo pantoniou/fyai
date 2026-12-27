@@ -127,8 +127,10 @@ fy_generic fyai_json_pointer(fy_generic doc, const char *ptr)
 		if (fy_is_mapping(doc)) {
 			doc = fy_get(doc, (const char *)token, fy_invalid);
 		} else if (fy_is_sequence(doc)) {
+			/* RFC 6901: digits only, with no leading zero. */
 			idx = strtol(token, &end, 10);
-			if (!*token || *end || idx < 0 ||
+			if (!isdigit((unsigned char)*token) || *end || idx < 0 ||
+			    (token[0] == '0' && token[1]) ||
 			    (size_t)idx >= fy_len(doc))
 				return fy_invalid;
 			doc = fy_get_at(doc, (size_t)idx, fy_invalid);

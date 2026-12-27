@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <errno.h>
@@ -99,15 +100,19 @@ char *fyai_hexdump(const void *data, size_t len, size_t base)
 	static const char hex[] = "0123456789abcdef";
 	const unsigned char *p = data;
 	size_t rows = (len + 15) / 16, r, i, n;
+	/* An offset of 16 digits makes the longest row, of less than 96 bytes. */
+	const size_t width = 96;
 	char *out, *o;
 
-	out = malloc(rows * 80 + 1);
+	if (len > SIZE_MAX / width)
+		return NULL;
+	out = malloc(rows * width + 1);
 	if (!out)
 		return NULL;
 	o = out;
 	for (r = 0; r < rows; r++) {
 		n = len - r * 16 < 16 ? len - r * 16 : 16;
-		o += snprintf(o, rows * 80 + 1 - (size_t)(o - out), "%08zx ",
+		o += snprintf(o, rows * width + 1 - (size_t)(o - out), "%08zx ",
 			      base + r * 16);
 		for (i = 0; i < 16; i++) {
 			if (i == 8)

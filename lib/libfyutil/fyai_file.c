@@ -213,15 +213,20 @@ char *fyut_read_file_bytes(const char *path, size_t offset, size_t max,
 	size_t want, got = 0;
 	ssize_t n;
 	char *data;
-	int fd;
+	int fd, err;
 
 	fd = open(path, O_RDONLY | O_CLOEXEC);
 	if (fd < 0)
 		return NULL;
-	if (fstat(fd, &st) || !S_ISREG(st.st_mode)) {
-		if (!errno)
-			errno = EINVAL;
+	if (fstat(fd, &st)) {
+		err = errno;
 		close(fd);
+		errno = err;
+		return NULL;
+	}
+	if (!S_ISREG(st.st_mode)) {
+		close(fd);
+		errno = EINVAL;
 		return NULL;
 	}
 	want = (size_t)st.st_size > offset ? (size_t)st.st_size - offset : 0;
@@ -252,11 +257,16 @@ char *fyut_read_file_bytes(const char *path, size_t offset, size_t max,
 int fyut_write_file_bytes(const char *path, const void *data, size_t len)
 {
 	FILE *fp;
+	int err;
 
 	fp = fopen(path, "wb");
 	if (!fp)
 		return -1;
-	if ((len && fwrite(data, 1, len, fp) != len) || fclose(fp))
+	if (len && fwrite(data, 1, len, fp) != len) {
+		err = errno;
+		fclose(fp);
+		errno = err;
 		return -1;
-	return 0;
+	}
+	return fclose(fp) ? -1 : 0;
 }
