@@ -214,6 +214,8 @@ int schema_equality(void)
 	expect(gb, "{\"enum\":[null,true,\"x\",[1],{\"a\":1}]}", "[1]", NULL);
 	expect(gb, "{\"enum\":[null,true,\"x\",[1],{\"a\":1}]}", "{\"a\":1}",
 	       NULL);
+	expect(gb, "{\"enum\":[[1,[2]]]}", "[1.0,[2.0]]", NULL);
+	expect(gb, "{\"enum\":[{\"a\":1}]}", "{\"a\":1.0}", NULL);
 	expect(gb, "{\"enum\":[true]}", "false", "<root>: not in enum");
 	expect(gb, "{\"enum\":[]}", "1", "<root>: not in enum");
 	expect(gb, "{\"uniqueItems\":true}", "[[1],[1.0]]",
@@ -346,7 +348,7 @@ int schema_pointer_refusals(void)
 {
 	const char *const ref[] = {
 		"#/$defs/a~2b", "#/$defs/a~", "#/s/x", "#/s/1", "#/s/",
-		"#/s/99999999999999999999999", "#/n/deeper", "#/no/where",
+		"#/s/00", "#/s/99999999999999999999999", "#/n/deeper", "#/no/where",
 	};
 	struct fy_generic_builder *gb = report_builder();
 	char schema[160], want[128];
