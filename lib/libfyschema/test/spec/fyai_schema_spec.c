@@ -140,12 +140,14 @@ static void run_case(struct spec *s, struct fy_generic_builder *gb,
 	bool pass, listed = false;
 	size_t i;
 
-	report = fyai_schema_validate(gb, fy_get(group, "schema"),
-				      fy_get(test, "data"));
+	report = fyai_schema_validate_with(gb, fy_get(group, "schema"),
+					   fy_get(test, "data"),
+					   fy_get(group, "externalSchemas"));
 	why = fyai_schema_report_string(report);
 	pass = fyai_schema_valid(report) ==
 			fy_get(test, "valid", (_Bool)false) &&
-	       !(why && strstr(why, "unsupported"));
+	       !(why && (strstr(why, "unsupported") ||
+			 strstr(why, "unresolved")));
 
 	snprintf(key, sizeof(key), "%s|%s|%s", s->file,
 		 fy_get(group, "description", ""),

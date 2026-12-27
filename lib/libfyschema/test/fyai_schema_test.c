@@ -421,23 +421,24 @@ static void test_local_ref(struct schema_ctx *ctx)
 
 	s = schema(ctx, "{\"$ref\":\"https://example.com/schema\"}");
 	must_fail_containing(ctx, "ref/external", s, instance(ctx, "1"),
-			     "external $ref is unsupported");
+			     "unresolved $ref");
 
 	s = schema(ctx, "{\"$ref\":\"#named\"}");
 	must_fail_containing(ctx, "ref/anchor", s, instance(ctx, "1"),
-			     "anchor $ref is unsupported");
+			     "unresolved local $ref '#named'");
 }
 
 static void test_unsupported_keywords(struct schema_ctx *ctx)
 {
 	fy_generic s;
 
-	s = schema(ctx, "{\"$id\":\"https://example.com/schema\"}");
-	must_fail_containing(ctx, "unsupported/id", s, instance(ctx, "1"),
-			     "unsupported JSON Schema keyword '$id'");
+	s = schema(ctx, "{\"$vocabulary\":{}}");
+	must_fail_containing(ctx, "unsupported/vocabulary", s,
+			     instance(ctx, "1"),
+			     "unsupported JSON Schema keyword '$vocabulary'");
 
 	s = schema(ctx, "{\"properties\":{\"absent\":{"
-		   "\"$dynamicRef\":\"#n\"}}}");
+		   "\"definitions\":{}}}}");
 	must_fail_containing(ctx, "unsupported/unvisited-branch", s,
 			     instance(ctx, "{}"),
 			     "<schema>/properties/absent");

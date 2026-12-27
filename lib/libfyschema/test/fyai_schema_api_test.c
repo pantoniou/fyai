@@ -25,6 +25,7 @@ FYAI_TEST_ENTRY(schema_report, ignored_values, schema_ignored_values)
 FYAI_TEST_ENTRY(schema_report, subschema_locations, schema_locations)
 FYAI_TEST_ENTRY(schema_report, unsupported_list, schema_unsupported_list)
 FYAI_TEST_ENTRY(schema_report, unevaluated, schema_unevaluated)
+FYAI_TEST_ENTRY(schema_report, references, schema_references)
 FYAI_TEST_ENTRY(schema_report, pointer_refusals, schema_pointer_refusals)
 FYAI_TEST_ENTRY(schema_report, numbers_and_formats, schema_numbers)
 FYAI_TEST_ENTRY(schema_report, recursion_bound, schema_depth)
@@ -322,8 +323,8 @@ int schema_locations(void)
 	       "<schema>: schema must be a mapping or boolean");
 	expect(gb, "{\"$defs\":{\"a\":{\"$ref\":\"x.json\"},"
 	       "\"b\":{\"$ref\":\"#n\"}}}", "null",
-	       "<schema>/$defs/a: external $ref is unsupported: 'x.json'; "
-	       "<schema>/$defs/b: anchor $ref is unsupported: '#n'");
+	       "<schema>/$defs/a: unresolved $ref 'x.json'; "
+	       "<schema>/$defs/b: unresolved local $ref '#n'");
 	fy_generic_builder_destroy(gb);
 	return 0;
 }
@@ -331,7 +332,6 @@ int schema_locations(void)
 int schema_unsupported_list(void)
 {
 	const char *const keyword[] = {
-		"$id", "$anchor", "$dynamicRef", "$dynamicAnchor",
 		"$vocabulary", "definitions", "dependencies",
 		"additionalItems",
 	};
@@ -401,6 +401,79 @@ int schema_unevaluated(void)
 	return 0;
 }
 
+/* Like expect(), with the schemas that the caller supplies. */
+static void expect_with(struct fy_generic_builder *gb, const char *resources,
+			const char *schema, const char *instance,
+			const char *want)
+{
+	fy_generic report;
+	char *got;
+
+	report = fyai_schema_validate_with(gb,
+		fyut_parse_json_string(gb, schema),
+		fyut_parse_json_string(gb, instance),
+		fyut_parse_json_string(gb, resources));
+	got = fyai_schema_report_string(report);
+	if (want ? !got || strcmp(want, got) : got != NULL)
+		fprintf(stderr, "  schema: %s\n  want: %s\n  got:  %s\n",
+			schema, want ? want : "(valid)", got ? got : "(valid)");
+	FYAI_TCHECK(want ? got && !strcmp(want, got) : !got);
+	free(got);
+}
+
+int schema_references(void)
+{
+	static const char res[] =
+		"{\"http://a/b/c/g\":{\"const\":1},\"http://a/b/g\":{\"const\":2},"
+		"\"http://a/g\":{\"const\":3},\"http://g/x\":{\"const\":4},"
+		"\"urn:x:y\":{\"$defs\":{\"n\":{\"$anchor\":\"n\",\"const\":5}}},"
+		"\"http://unused/\":{\"$vocabulary\":{},\"$ref\":\"gone\"},"
+		"\"http://bad/\":{\"$vocabulary\":{}}}";
+	static const struct {
+		const char *ref, *value;
+	} uri[] = {
+		{ "g", "1" }, { "./g", "1" }, { "../g", "2" },
+		{ "../../../g", "3" }, { "/g", "3" }, { "//g/x", "4" },
+		{ "x/../g", "1" }, { "HTTP://a/g", NULL },
+		{ "urn:x:y#n", "5" },
+	};
+	static const char list[] =
+		"{\"$id\":\"http://s/strings\",\"$ref\":\"list\",\"$defs\":{"
+		"\"item\":{\"$dynamicAnchor\":\"item\",\"type\":\"string\"},"
+		"\"list\":{\"$id\":\"list\",\"items\":{\"$dynamicRef\":\"#item\"},"
+		"\"$defs\":{\"any\":{\"$dynamicAnchor\":\"item\"}}}}}";
+	struct fy_generic_builder *gb = report_builder();
+	char schema[256], want[256];
+	size_t i;
+
+	for (i = 0; i < sizeof(uri) / sizeof(uri[0]); i++) {
+		snprintf(schema, sizeof(schema),
+			 "{\"$id\":\"http://a/b/c/d\",\"$ref\":\"%s\"}",
+			 uri[i].ref);
+		snprintf(want, sizeof(want),
+			 "<schema>: unresolved $ref '%s'", uri[i].ref);
+		expect_with(gb, res, schema, uri[i].value ? uri[i].value : "0",
+			    uri[i].value ? NULL : want);
+	}
+
+	/* a supplied schema counts only when a reference reaches it */
+	expect_with(gb, res, "{\"$ref\":\"http://bad/\"}", "1",
+		    "http://bad/: unsupported JSON Schema keyword '$vocabulary'");
+
+	/* "$anchor", and a pointer with percent encoding through an "$id" */
+	expect(gb, "{\"$ref\":\"#a\",\"$defs\":{\"x\":{\"$anchor\":\"a\","
+		   "\"const\":1}}}", "1", NULL);
+	expect(gb, "{\"$ref\":\"#/$defs/a%20b/$defs/c\",\"$defs\":{\"a b\":{"
+		   "\"$id\":\"http://s/in\",\"$defs\":{\"c\":{\"$ref\":\"#d\"},"
+		   "\"d\":{\"$anchor\":\"d\",\"const\":1}}}}}", "1", NULL);
+
+	/* the outermost "$dynamicAnchor" in scope wins */
+	expect(gb, list, "[\"a\"]", NULL);
+	expect(gb, list, "[1]", "0: type mismatch");
+	fy_generic_builder_destroy(gb);
+	return 0;
+}
+
 int schema_pointer_refusals(void)
 {
 	const char *const ref[] = {
@@ -415,15 +488,15 @@ int schema_pointer_refusals(void)
 		snprintf(schema, sizeof(schema),
 			 "{\"s\":[true],\"n\":1,\"$ref\":\"%s\"}", ref[i]);
 		snprintf(want, sizeof(want),
-			 "<root>: unresolved local $ref '%s'", ref[i]);
+			 "<schema>: unresolved local $ref '%s'", ref[i]);
 		expect(gb, schema, "1", want);
 	}
 	/* A token can follow an index. */
 	/* A target that no keyword names is checked when it is followed. */
 	expect(gb, "{\"x\":{\"$ref\":\"y.json\"},\"$ref\":\"#/x\"}", "1",
-	       "<root>: external $ref is unsupported: 'y.json'");
+	       "<root>: unresolved $ref 'y.json'");
 	expect(gb, "{\"x\":{\"$ref\":\"#y\"},\"$ref\":\"#/x\"}", "1",
-	       "<root>: anchor $ref is unsupported: '#y'");
+	       "<root>: unresolved local $ref '#y'");
 	expect(gb, "{\"allOf\":[{\"$defs\":{\"t\":false}}],"
 	       "\"$ref\":\"#/allOf/0/$defs/t\"}", "1",
 	       "<root>: false schema does not allow this value");
