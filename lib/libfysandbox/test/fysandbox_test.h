@@ -36,6 +36,7 @@ static inline int sbx_run(void (*fn)(void *arg), void *arg)
 	if (!pid) {
 		fn(arg);
 		fflush(NULL);
+		fyai_test_coverage_flush();
 		_exit(0);
 	}
 	while (waitpid(pid, &status, 0) < 0)

@@ -210,6 +210,13 @@ if(FYAI_STATIC_DEPS AND NOT (APPLE AND FYAI_MOSTLY_STATIC))
     set(ZLIB_LIBRARY_RELEASE "${FYAI_ZLIB_STATIC_LIB}" CACHE FILEPATH "" FORCE)
 endif()
 
+# tests/coverage.py reports the counts.
+if(ENABLE_COVERAGE)
+    add_compile_options(--coverage -fprofile-update=atomic)
+    add_link_options(--coverage)
+    add_compile_definitions(FYAI_COVERAGE)
+endif()
+
 if(ENABLE_ASAN)
   set(HAVE_ASAN 1)
   set(ASAN_C_FLAGS "-fsanitize=address,signed-integer-overflow,undefined" "-fno-omit-frame-pointer")
@@ -363,6 +370,7 @@ else()
 endif()
 
 option(ENABLE_ASAN "Enable ASAN support" OFF)
+option(ENABLE_COVERAGE "Count the lines that the tests run (gcov)" OFF)
 option(BUILD_TESTING "Build tests" ON)
 option(ENABLE_LIBSECRET "Store credentials in the Linux Secret Service" OFF)
 option(FYAI_WEB "Build the web page with the rest" OFF)

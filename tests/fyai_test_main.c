@@ -20,6 +20,7 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 
+#include "fyai_test.h"
 #include "fyai_test_registry.h"
 #include "fyai_test_scratch.h"
 
@@ -47,6 +48,7 @@ static int run_one(const struct fyai_test_case *tc)
 		fflush(stdout);
 		fflush(stderr);
 		fyai_test_scratch_cleanup();
+		fyai_test_coverage_flush();
 		_exit(rc == FYAI_TEST_SKIP ? rc : rc ? 1 : 0);
 	}
 

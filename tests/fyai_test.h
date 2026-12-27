@@ -24,6 +24,17 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+/*
+ * A child that ends with _exit() writes no coverage counts: it calls this
+ * first.
+ */
+#ifdef FYAI_COVERAGE
+extern void __gcov_dump(void);
+#define fyai_test_coverage_flush() __gcov_dump()
+#else
+#define fyai_test_coverage_flush() do { } while (0)
+#endif
+
 #define FYAI_TCHECK(cond)						\
 	do {								\
 		if (!(cond)) {						\
