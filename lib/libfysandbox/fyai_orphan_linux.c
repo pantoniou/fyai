@@ -42,9 +42,11 @@ struct fyai_orphan {
 	struct fyai_orphan *next;
 	int pidfd;
 	pid_t pid;
+	unsigned int sweep;	/* the sweep that asked it to stop, or 0 */
 };
 
 struct orphan_stop;
+struct orphan_sweep;
 
 struct fyai_orphans {
 	/* Dependencies. */
@@ -52,7 +54,8 @@ struct fyai_orphans {
 	struct fyai_diag *diag;
 
 	struct fyai_orphan *list;
-	struct fyai_event_source *kill;		/* ends what a sweep asked to stop */
+	struct orphan_sweep *sweeps;		/* sweeps that wait for their grace time */
+	unsigned int sweep;			/* number of the last sweep */
 	struct orphan_stop *stops;		/* stops that wait for their grace time */
 };
 
@@ -523,32 +526,83 @@ static void orphan_add_tree(struct fyai_orphans *set)
 	}
 }
 
-static enum fyai_event_action orphan_kill_cb(const struct fyai_event *ev)
-{
-	struct fyai_orphans *set = ev->userdata;
+/* One sweep: the processes that carry its number get SIGKILL at its time. */
+struct orphan_sweep {
+	struct orphan_sweep *next;
+	struct fyai_orphans *set;
+	struct fyai_event_source *timer;
+	unsigned int id;
+};
 
-	set->kill = NULL;
-	orphan_end_all(set, SIGKILL);
-	orphan_drop_all(set);
+static enum fyai_event_action orphan_sweep_cb(const struct fyai_event *ev)
+{
+	struct orphan_sweep *w = ev->userdata, **wp;
+	struct fyai_orphan *o, **pp;
+
+	for (pp = &w->set->list; (o = *pp);) {
+		if (o->sweep != w->id) {
+			pp = &o->next;
+			continue;
+		}
+		(void)orphan_signal(o->pidfd, SIGKILL);
+		*pp = o->next;
+		orphan_free(o);
+	}
+	for (wp = &w->set->sweeps; *wp; wp = &(*wp)->next)
+		if (*wp == w) {
+			*wp = w->next;
+			break;
+		}
+	fyai_event_source_remove(w->timer);
+	free(w);
 	return FYAIEA_STOP;
+}
+
+static void orphan_sweeps_drop(struct fyai_orphans *set)
+{
+	struct orphan_sweep *w;
+
+	while ((w = set->sweeps)) {
+		set->sweeps = w->next;
+		fyai_event_source_remove(w->timer);
+		free(w);
+	}
 }
 
 void fyai_orphans_sweep(struct fyai_orphans *set, long grace_ms)
 {
 	struct fyai_event_loop *el;
-	int rc;
+	struct orphan_sweep *w;
+	struct fyai_orphan *o;
+	size_t fresh = 0;
 
 	if (!set->list)
 		return;
 	/* The tree is read before the signal: a parent that ends hides its children. */
 	orphan_add_tree(set);
-	orphan_end_all(set, SIGTERM);
+	/* A process that an earlier sweep asked to stop keeps its time. */
+	set->sweep++;
+	for (o = set->list; o; o = o->next) {
+		if (o->sweep)
+			continue;
+		o->sweep = set->sweep;
+		(void)orphan_signal(o->pidfd, SIGTERM);
+		fresh++;
+	}
+	if (!fresh)
+		return;
 	el = fyai_loop_get(set->loop);
-	if (el && !set->kill) {
-		rc = fyai_event_add_timer(el, (int)grace_ms, 0, orphan_kill_cb,
-					  set, &set->kill);
-		if (!rc)
+	w = el ? calloc(1, sizeof(*w)) : NULL;
+	if (w) {
+		w->set = set;
+		w->id = set->sweep;
+		if (!fyai_event_add_timer(el, (int)grace_ms, 0, orphan_sweep_cb,
+					  w, &w->timer)) {
+			w->next = set->sweeps;
+			set->sweeps = w;
 			return;
+		}
+		free(w);
 	}
 	/* No loop to wait on: end them now. */
 	orphan_end_all(set, SIGKILL);
@@ -560,10 +614,7 @@ void fyai_orphans_release(struct fyai_orphans *set, long grace_ms)
 	int left;
 
 	orphan_stops_drop(set);
-	if (set->kill) {
-		fyai_event_source_remove(set->kill);
-		set->kill = NULL;
-	}
+	orphan_sweeps_drop(set);
 	if (set->list) {
 		/* The invocation ends: give the processes the grace time that a sweep gives. */
 		orphan_add_tree(set);
@@ -579,8 +630,8 @@ void fyai_orphans_abandon(struct fyai_orphans *set)
 {
 	/* A forked child does not own the stops of its parent: forget them. */
 	set->stops = NULL;
+	set->sweeps = NULL;
 	orphan_drop_all(set);
-	set->kill = NULL;
 }
 
 void fyai_orphans_destroy(struct fyai_orphans *set)
@@ -588,8 +639,7 @@ void fyai_orphans_destroy(struct fyai_orphans *set)
 	if (!set)
 		return;
 	orphan_stops_drop(set);
-	if (set->kill)
-		fyai_event_source_remove(set->kill);
+	orphan_sweeps_drop(set);
 	orphan_drop_all(set);
 	free(set);
 }

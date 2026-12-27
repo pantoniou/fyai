@@ -256,6 +256,10 @@ static bool deny_under(const char *dir, const char *const *deny, size_t n)
  * path-beneath semantics). Otherwise each child is handled individually:
  * skipped if denied, recursed into if it contains a denied path, else granted
  * whole. Bounded by directory depth toward the denied leaves, not by tree size.
+ *
+ * Limit: Landlock rules add up along a path, so the listing right that keeps an
+ * ancestor usable also lets the names inside a denied directory be listed. The
+ * contents stay denied.
  */
 static int grant_except(int fd, const char *dir, uint64_t rights,
 			const char *const *deny, size_t deny_n)
