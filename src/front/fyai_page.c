@@ -1450,7 +1450,7 @@ static int page_doc_expand(const struct page_doc_ctx *c, const char *tmpl,
 			fyai_error_check(page_doc_ctx_ctx(c), !rc, err_out,
 					 "cannot expand a page document value");
 		}
-		if (fy_generic_is_int(v)) {
+		if (fy_is_int(v)) {
 			rc = snprintf(path, sizeof(path), "%lld", fy_cast(v, 0LL));
 			fyai_error_check(page_doc_ctx_ctx(c), rc >= 0 && (size_t)rc < sizeof(path),
 					 err_out, "cannot format a page document value");

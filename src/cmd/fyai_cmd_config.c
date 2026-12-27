@@ -519,9 +519,9 @@ static void schema_type_str(fy_generic node, char *buf, size_t bufsz)
 
 static double schema_num(fy_generic v)
 {
-	if (fy_generic_is_int(v))
+	if (fy_is_int(v))
 		return (double)fy_cast(v, 0LL);
-	if (fy_generic_is_float(v))
+	if (fy_is_float(v))
 		return fy_cast(v, 0.0);
 	return 0.0;
 }

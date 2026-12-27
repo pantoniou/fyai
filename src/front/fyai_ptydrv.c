@@ -1291,11 +1291,11 @@ static bool num_of(struct driver *d, fy_generic v, double *out)
 	const char *text;
 	char *end;
 
-	if (fy_generic_is_int(v)) {
+	if (fy_is_int(v)) {
 		*out = (double)fy_number(v, 0LL);
 		return true;
 	}
-	if (fy_generic_is_float(v)) {
+	if (fy_is_float(v)) {
 		*out = fy_number(v, 0.0);
 		return true;
 	}

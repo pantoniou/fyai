@@ -138,9 +138,9 @@ struct decide_chain {
 /* A JSON number as a double; NAN for anything else. */
 static double decide_number(fy_generic v)
 {
-	if (fy_generic_is_int(v))
+	if (fy_is_int(v))
 		return (double)fy_cast(v, 0LL);
-	if (fy_generic_is_float(v))
+	if (fy_is_float(v))
 		return fy_cast(v, 0.0);
 	return NAN;
 }

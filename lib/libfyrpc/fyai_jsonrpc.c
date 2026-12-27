@@ -802,7 +802,7 @@ static void jsonrpc_conn_line(struct fyrpc_conn *conn, const char *line)
 			    !fy_equal(protocol, "2.0") ||
 			    !fy_is_string(method) ||
 			    (fy_is_valid(id) && !fy_is_string(id) &&
-			     !fy_generic_is_int(id))) {
+			     !fy_is_int(id))) {
 				if (jsonrpc_conn_refuse(conn, fy_null, -32600LL,
 							"invalid request"))
 					break;
