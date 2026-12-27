@@ -357,7 +357,7 @@ int diagram_auth_document(void)
 	slash = strrchr(path, '/');
 	FYAI_TCHECK(slash != NULL);
 	*slash = '\0';
-	text = read_text_file(fy_sprintfa("%s/../doc/chatgpt-auth.md", path));
+	text = fyut_read_text_file(fy_sprintfa("%s/../doc/chatgpt-auth.md", path));
 	free(path);
 	FYAI_TCHECK(text != NULL);
 	start = text;

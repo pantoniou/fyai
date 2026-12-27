@@ -44,7 +44,7 @@ static void expect_file(const char *path, const char *expected)
 {
 	char *content;
 
-	content = read_text_file(path);
+	content = fyut_read_text_file(path);
 	if (!content) {
 		fprintf(stderr, "missing file: %s\n", path);
 		exit(1);

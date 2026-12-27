@@ -96,7 +96,7 @@ static fy_generic run(const char *args, bool *okp)
 
 	r = fyai_tool_run_one(&test_ctx, "settings", doc(args), okp);
 	if (fy_is_string(r) && *fy_castp(&r, "") == '{')
-		r = parse_json_string(fyai_test_transient_of(&test_ctx)->gb, fy_castp(&r, ""));
+		r = fyut_parse_json_string(fyai_test_transient_of(&test_ctx)->gb, fy_castp(&r, ""));
 	return r;
 }
 

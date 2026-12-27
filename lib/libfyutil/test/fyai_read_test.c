@@ -53,7 +53,7 @@ int read_limit_truncates(void)
 	path = read_make_file(10000, "abcdefgh");
 	FYAI_TCHECK(path != NULL);
 
-	text = read_text_file_limited(path, 100, &full);
+	text = fyut_read_text_file_limited(path, 100, &full);
 	FYAI_TCHECK(text != NULL);
 	FYAI_TCHECK(strlen(text) == 100);
 	FYAI_TCHECK(full == 10000);
@@ -77,7 +77,7 @@ int read_limit_reports_full_size(void)
 	path = read_make_file(70001, "xy");
 	FYAI_TCHECK(path != NULL);
 
-	text = read_text_file_limited(path, 4096, &full);
+	text = fyut_read_text_file_limited(path, 4096, &full);
 	FYAI_TCHECK(text != NULL);
 	FYAI_TCHECK(strlen(text) == 4096);
 	FYAI_TCHECK(full == 70001);
@@ -97,7 +97,7 @@ int read_limit_spares_small(void)
 	path = read_make_file(37, "hello ");
 	FYAI_TCHECK(path != NULL);
 
-	text = read_text_file_limited(path, 4096, &full);
+	text = fyut_read_text_file_limited(path, 4096, &full);
 	FYAI_TCHECK(text != NULL);
 	FYAI_TCHECK(strlen(text) == 37);
 	FYAI_TCHECK(full == 37);
@@ -118,7 +118,7 @@ int read_limit_exact_fit(void)
 	path = read_make_file(256, "z");
 	FYAI_TCHECK(path != NULL);
 
-	text = read_text_file_limited(path, 256, &full);
+	text = fyut_read_text_file_limited(path, 256, &full);
 	FYAI_TCHECK(text != NULL);
 	FYAI_TCHECK(strlen(text) == 256);
 	FYAI_TCHECK(full == 256);
@@ -138,14 +138,14 @@ int read_zero_limit_reads_all(void)
 	path = read_make_file(9000, "0123456789");
 	FYAI_TCHECK(path != NULL);
 
-	text = read_text_file_limited(path, 0, &full);
+	text = fyut_read_text_file_limited(path, 0, &full);
 	FYAI_TCHECK(text != NULL);
 	FYAI_TCHECK(strlen(text) == 9000);
 	FYAI_TCHECK(full == 9000);
 
 	/* The unbounded wrapper must keep its old behaviour. */
 	free(text);
-	text = read_text_file(path);
+	text = fyut_read_text_file(path);
 	FYAI_TCHECK(text != NULL);
 	FYAI_TCHECK(strlen(text) == 9000);
 
@@ -177,7 +177,7 @@ int read_binary_reports_full_size(void)
 	 * A binary file reports a size rather than content, so it is never
 	 * truncated: the size it reports is the complete one.
 	 */
-	text = read_text_file_limited(path, 512, &full);
+	text = fyut_read_text_file_limited(path, 512, &full);
 	FYAI_TCHECK(text != NULL);
 	FYAI_TCHECK(full == 3000);
 	FYAI_TCHECK(strstr(text, "3000") != NULL);
@@ -216,14 +216,14 @@ static const char *read_make_lines(int lines)
 
 int read_window_offset_limit(void)
 {
-	struct read_text_info info;
+	struct fyut_read_text_info info;
 	const char *path;
 	char *text;
 
 	path = read_make_lines(100);
 	FYAI_TCHECK(path != NULL);
 
-	text = read_text_file_window(path, 10, -1, 5, 0, &info);
+	text = fyut_read_text_file_window(path, 10, -1, 5, 0, &info);
 	FYAI_TCHECK(text != NULL);
 	FYAI_TCHECK(!strcmp(text, "line 10\nline 11\nline 12\nline 13\nline 14\n"));
 	FYAI_TCHECK(info.first_line == 10);
@@ -239,7 +239,7 @@ int read_window_offset_limit(void)
 
 int read_window_pages_whole_file(void)
 {
-	struct read_text_info info;
+	struct fyut_read_text_info info;
 	const char *path;
 	long long next;
 	int rounds;
@@ -255,7 +255,7 @@ int read_window_pages_whole_file(void)
 	next = 1;
 	rounds = 0;
 	while (rounds < 100) {
-		text = read_text_file_window(path, next, -1, 30, 0, &info);
+		text = fyut_read_text_file_window(path, next, -1, 30, 0, &info);
 		FYAI_TCHECK(text != NULL);
 		if (!info.first_line) {
 			free(text);
@@ -278,7 +278,7 @@ int read_window_pages_whole_file(void)
 
 int read_window_past_end(void)
 {
-	struct read_text_info info;
+	struct fyut_read_text_info info;
 	const char *path;
 	char *text;
 
@@ -286,7 +286,7 @@ int read_window_past_end(void)
 	FYAI_TCHECK(path != NULL);
 
 	/* Past the end is empty, not an error, and still reports the total. */
-	text = read_text_file_window(path, 500, -1, 5, 0, &info);
+	text = fyut_read_text_file_window(path, 500, -1, 5, 0, &info);
 	FYAI_TCHECK(text != NULL);
 	FYAI_TCHECK(!*text);
 	FYAI_TCHECK(info.first_line == 0);
@@ -300,7 +300,7 @@ int read_window_past_end(void)
 
 int read_window_byte_cap(void)
 {
-	struct read_text_info info;
+	struct fyut_read_text_info info;
 	const char *path;
 	char *text;
 
@@ -308,7 +308,7 @@ int read_window_byte_cap(void)
 	FYAI_TCHECK(path != NULL);
 
 	/* The byte bound still applies inside a line window. */
-	text = read_text_file_window(path, 1, -1, 900, 100, &info);
+	text = fyut_read_text_file_window(path, 1, -1, 900, 100, &info);
 	FYAI_TCHECK(text != NULL);
 	FYAI_TCHECK(strlen(text) <= 100);
 	FYAI_TCHECK(info.byte_capped);
@@ -324,13 +324,13 @@ int read_window_byte_cap(void)
 
 int read_window_byte_offset(void)
 {
-	struct read_text_info info;
+	struct fyut_read_text_info info;
 	const char *path;
 	char *text;
 
 	path = read_make_lines(10);
 	FYAI_TCHECK(path != NULL);
-	text = read_text_file_window(path, 1, 5, 0, 12, &info);
+	text = fyut_read_text_file_window(path, 1, 5, 0, 12, &info);
 	FYAI_TCHECK(text != NULL);
 	FYAI_TCHECK(!strcmp(text, "1\nline 2\nlin"));
 	FYAI_TCHECK(info.first_byte == 5);

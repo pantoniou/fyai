@@ -82,7 +82,7 @@ __attribute__((unused)) static void store_write_token(const char *access, long l
 		"scope", "resource.invoke chatgpt.tokens.use.direct",
 		"access_token", access, "refresh_token", "old-refresh",
 		"id_token", "old-id", "expires_at", expires);
-	json = emit_json_string(cfg.gb, record);
+	json = fyut_emit_json_string(cfg.gb, record);
 	rc = fyai_auth_store_write(&mock_app.ctx, "auth.json", json);
 	FYAI_TCHECK(!rc);
 }
@@ -348,7 +348,7 @@ __attribute__((unused)) static void issuer_open(struct issuer *is)
 			 "use", "sig", "n", fy_value(cfg.gb, mod),
 			 "e", fy_value(cfg.gb, exp));
 	set = fy_mapping(cfg.gb, "keys", fy_sequence(cfg.gb, key));
-	is->jwks = strdup(emit_json_string(cfg.gb, set));
+	is->jwks = strdup(fyut_emit_json_string(cfg.gb, set));
 	FYAI_TCHECK(is->jwks);
 	free(mod);
 	free(exp);
@@ -376,10 +376,10 @@ static char *issuer_id_token(struct issuer *is)
 	claims = fy_mapping(cfg.gb, "iss", "https://auth.openai.com",
 		"aud", "oaiapp_test", "sub", "user-test",
 		"iat", now, "exp", now + 3600);
-	json = emit_json_string(cfg.gb, fy_mapping(cfg.gb, "alg", "RS256",
-						   "kid", "test-key"));
+	json = fyut_emit_json_string(cfg.gb, fy_mapping(cfg.gb, "alg", "RS256",
+							"kid", "test-key"));
 	header = fyai_base64url_encode((const unsigned char *)json, strlen(json));
-	json = emit_json_string(cfg.gb, claims);
+	json = fyut_emit_json_string(cfg.gb, claims);
 	payload = fyai_base64url_encode((const unsigned char *)json, strlen(json));
 	FYAI_TCHECK(asprintf(&unsigned_token, "%s.%s", header, payload) >= 0);
 	md = EVP_MD_CTX_new();

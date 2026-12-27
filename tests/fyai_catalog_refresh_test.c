@@ -145,8 +145,8 @@ int catalog_refresh_merge(void)
 
 	gb = refresh_builder();
 	FYAI_TCHECK(gb);
-	cat = parse_json_string(gb, refresh_catalog_json);
-	api = parse_json_string(gb, refresh_api_json);
+	cat = fyut_parse_json_string(gb, refresh_catalog_json);
+	api = fyut_parse_json_string(gb, refresh_api_json);
 	FYAI_TCHECK(fy_is_mapping(cat));
 	FYAI_TCHECK(fy_is_mapping(api));
 	out = fy_invalid;
@@ -253,11 +253,11 @@ int catalog_refresh_rejects(void)
 
 	gb = refresh_builder();
 	FYAI_TCHECK(gb);
-	cat = parse_json_string(gb, refresh_catalog_json);
+	cat = fyut_parse_json_string(gb, refresh_catalog_json);
 	FYAI_TCHECK(fy_is_mapping(cat));
 
 	/* An endpoint outside the provider root is refused. */
-	api = parse_json_string(gb,
+	api = fyut_parse_json_string(gb,
 		"{\"data\":[{\"id\":\"x\",\"type\":\"chat\","
 		"\"api\":{\"responses\":{\"base_url\":\"https://evil.example/v1\"}}}]}");
 	FYAI_TCHECK(!fyai_catalog_refresh_merge(gb, cat, "opencode-go", api,
@@ -266,7 +266,7 @@ int catalog_refresh_rejects(void)
 	FYAI_TCHECK(strstr(why, "outside the provider root"));
 
 	/* An origin under the root but a path for another route is refused. */
-	api = parse_json_string(gb,
+	api = fyut_parse_json_string(gb,
 		"{\"data\":[{\"id\":\"x\",\"type\":\"chat\","
 		"\"api\":{\"chat-completions\":{\"base_url\":"
 		"\"https://opencode.ai/inference/go/wrong/v1\"}}}]}");
@@ -276,12 +276,12 @@ int catalog_refresh_rejects(void)
 	FYAI_TCHECK(strstr(why, "path does not match"));
 
 	/* A response is not a list, or has no chat model. */
-	api = parse_json_string(gb, "{\"data\":\"no\"}");
+	api = fyut_parse_json_string(gb, "{\"data\":\"no\"}");
 	FYAI_TCHECK(!fyai_catalog_refresh_merge(gb, cat, "opencode-go", api,
 						&out, &report, why,
 						sizeof(why)));
 	FYAI_TCHECK(strstr(why, "no data array"));
-	api = parse_json_string(gb,
+	api = fyut_parse_json_string(gb,
 		"{\"data\":[{\"id\":\"x\",\"type\":\"embedding\"}]}");
 	FYAI_TCHECK(!fyai_catalog_refresh_merge(gb, cat, "opencode-go", api,
 						&out, &report, why,
@@ -289,7 +289,7 @@ int catalog_refresh_rejects(void)
 	FYAI_TCHECK(strstr(why, "no supported chat models"));
 
 	/* An unknown provider is refused, and no partial doc is returned. */
-	api = parse_json_string(gb, refresh_api_json);
+	api = fyut_parse_json_string(gb, refresh_api_json);
 	FYAI_TCHECK(!fyai_catalog_refresh_merge(gb, cat, "missing", api,
 						&out, &report, why,
 						sizeof(why)));

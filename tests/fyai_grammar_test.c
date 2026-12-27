@@ -61,7 +61,7 @@ static fy_generic parse(const char *json)
 {
 	fy_generic v;
 
-	v = parse_json_string(fyai_test_transient_of(&test_ctx)->gb, json);
+	v = fyut_parse_json_string(fyai_test_transient_of(&test_ctx)->gb, json);
 	if (fy_is_invalid(v))
 		fail("failed to parse fixture: %s%s", json, "");
 	return v;
@@ -71,7 +71,7 @@ static const char *emit(fy_generic v)
 {
 	const char *s;
 
-	s = emit_json_string(fyai_test_transient_of(&test_ctx)->gb, v);
+	s = fyut_emit_json_string(fyai_test_transient_of(&test_ctx)->gb, v);
 	if (!s)
 		fail("failed to emit a generic%s%s", "", "");
 	return s;

@@ -57,7 +57,7 @@ static fy_generic parse(struct schema_ctx *ctx, const char *json)
 {
 	fy_generic v;
 
-	v = parse_json_string(ctx->gb, json);
+	v = fyut_parse_json_string(ctx->gb, json);
 	if (fy_is_invalid(v)) {
 		fprintf(stderr, "failed to parse fixture: %s\n", json);
 		exit(1);

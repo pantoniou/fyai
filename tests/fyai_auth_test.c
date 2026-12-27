@@ -160,7 +160,7 @@ int auth_billing_route(void)
 		"subject", "user-test", "scope", "resource.invoke chatgpt.tokens.use.direct",
 		"access_token", "subscription-token", "refresh_token", "refresh-token",
 		"id_token", "retained-token", "expires_at", (long long)time(NULL) + 3600);
-	json = emit_json_string(cfg.gb, record);
+	json = fyut_emit_json_string(cfg.gb, record);
 	rc = fyai_auth_store_write(&ctx, "auth.json", json);
 	FYAI_TCHECK(!rc);
 	rc = fyai_auth_resolve(&ctx);
@@ -175,7 +175,7 @@ int auth_billing_route(void)
 	cfg.api_key = NULL;
 	record = fy_mapping(cfg.gb, "access_token", "legacy-token", "id_token", "legacy-id",
 		"refresh_token", "legacy-refresh");
-	json = emit_json_string(cfg.gb, record);
+	json = fyut_emit_json_string(cfg.gb, record);
 	rc = fyai_auth_store_write(&ctx, "auth.json", json);
 	FYAI_TCHECK(!rc);
 	rc = fyai_auth_resolve(&ctx);

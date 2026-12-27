@@ -95,7 +95,7 @@ static int parse_json(const char *json, const char **why)
 {
 	struct fyai_transport_grant g = { 0 };
 	struct fy_generic_builder *gb = new_gb();
-	int rc = fyai_ctl_profiles_parse(parse_json_string(gb, json), &g, why);
+	int rc = fyai_ctl_profiles_parse(fyut_parse_json_string(gb, json), &g, why);
 
 	FYAI_TCHECK(!g.count || !rc);
 	fyai_transport_grant_clear(&g);
@@ -152,21 +152,21 @@ int transport_ctl_grant_and_ns(void)
 	FYAI_TCHECK(!strcmp(allow[1].profile, "side") && !strcmp(allow[1].model, "m1"));
 
 	/* An empty grant is valid and reaches nothing. */
-	FYAI_TCHECK(!fyai_ctl_grant_parse(gb, parse_json_string(gb, "[]"), allow, 4, &n) && !n);
+	FYAI_TCHECK(!fyai_ctl_grant_parse(gb, fyut_parse_json_string(gb, "[]"), allow, 4, &n) && !n);
 	/* Too many entries, and entries that are not mappings with a name. */
 	FYAI_TCHECK(fyai_ctl_grant_parse(gb, fyai_ctl_grant_encode(gb, in, 2), allow, 1, &n) == -EINVAL);
-	FYAI_TCHECK(fyai_ctl_grant_parse(gb, parse_json_string(gb, "[\"main\"]"), allow, 4, &n) == -EINVAL);
-	FYAI_TCHECK(fyai_ctl_grant_parse(gb, parse_json_string(gb, "[{\"model\":\"m\"}]"), allow, 4, &n) == -EINVAL);
-	FYAI_TCHECK(fyai_ctl_grant_parse(gb, parse_json_string(gb, "{}"), allow, 4, &n) == -EINVAL);
+	FYAI_TCHECK(fyai_ctl_grant_parse(gb, fyut_parse_json_string(gb, "[\"main\"]"), allow, 4, &n) == -EINVAL);
+	FYAI_TCHECK(fyai_ctl_grant_parse(gb, fyut_parse_json_string(gb, "[{\"model\":\"m\"}]"), allow, 4, &n) == -EINVAL);
+	FYAI_TCHECK(fyai_ctl_grant_parse(gb, fyut_parse_json_string(gb, "{}"), allow, 4, &n) == -EINVAL);
 
-	FYAI_TCHECK(!fyai_ctl_ns_parse(parse_json_string(gb, "{\"net\":4026531840,\"mnt\":7}"), &ns));
+	FYAI_TCHECK(!fyai_ctl_ns_parse(fyut_parse_json_string(gb, "{\"net\":4026531840,\"mnt\":7}"), &ns));
 	FYAI_TCHECK(ns.mask == ((1u << FYAI_NS_NET) | (1u << FYAI_NS_MNT)));
 	FYAI_TCHECK(ns.ino[FYAI_NS_NET] == 4026531840ull && ns.ino[FYAI_NS_MNT] == 7);
 	FYAI_TCHECK(!fyai_ctl_ns_parse(fy_invalid, &ns) && !ns.mask);
-	FYAI_TCHECK(fyai_ctl_ns_parse(parse_json_string(gb, "{\"user\":1}"), &ns) == -EINVAL);
-	FYAI_TCHECK(fyai_ctl_ns_parse(parse_json_string(gb, "{\"net\":0}"), &ns) == -EINVAL);
-	FYAI_TCHECK(fyai_ctl_ns_parse(parse_json_string(gb, "{\"net\":\"x\"}"), &ns) == -EINVAL);
-	FYAI_TCHECK(fyai_ctl_ns_parse(parse_json_string(gb, "[1]"), &ns) == -EINVAL);
+	FYAI_TCHECK(fyai_ctl_ns_parse(fyut_parse_json_string(gb, "{\"user\":1}"), &ns) == -EINVAL);
+	FYAI_TCHECK(fyai_ctl_ns_parse(fyut_parse_json_string(gb, "{\"net\":0}"), &ns) == -EINVAL);
+	FYAI_TCHECK(fyai_ctl_ns_parse(fyut_parse_json_string(gb, "{\"net\":\"x\"}"), &ns) == -EINVAL);
+	FYAI_TCHECK(fyai_ctl_ns_parse(fyut_parse_json_string(gb, "[1]"), &ns) == -EINVAL);
 	fy_generic_builder_destroy(gb);
 	return 0;
 }

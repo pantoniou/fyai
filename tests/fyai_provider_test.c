@@ -54,7 +54,7 @@ static fy_generic parse(const char *json)
 {
 	fy_generic v;
 
-	v = parse_json_string(fyai_test_transient_of(&test_ctx)->gb, json);
+	v = fyut_parse_json_string(fyai_test_transient_of(&test_ctx)->gb, json);
 	if (fy_is_invalid(v)) {
 		fprintf(stderr, "failed to parse fixture: %s\n", json);
 		exit(1);
@@ -79,7 +79,7 @@ static const char *emit(fy_generic v)
 {
 	const char *s;
 
-	s = emit_request_body(fyai_test_transient_of(&test_ctx)->gb, v);
+	s = fyut_emit_request_body(fyai_test_transient_of(&test_ctx)->gb, v);
 	if (!s) {
 		fprintf(stderr, "failed to emit generic\n");
 		exit(1);
@@ -826,7 +826,7 @@ static fy_generic call_args(fy_generic call)
 	fy_generic args;
 
 	args = fy_get(call, "arguments", fy_invalid);
-	return parse_json_string(fyai_test_transient_of(&test_ctx)->gb, fy_castp(&args, ""));
+	return fyut_parse_json_string(fyai_test_transient_of(&test_ctx)->gb, fy_castp(&args, ""));
 }
 
 static void test_strip_chat(void)

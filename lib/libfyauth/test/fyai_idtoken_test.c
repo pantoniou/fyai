@@ -93,9 +93,9 @@ static char *sign_token(struct token_fixture *f, fy_generic claims, const char *
 	size_t len = sizeof(signature);
 	int rc;
 
-	json = emit_json_string(f->gb, fy_mapping(f->gb, "alg", alg, "kid", "test-key"));
+	json = fyut_emit_json_string(f->gb, fy_mapping(f->gb, "alg", alg, "kid", "test-key"));
 	header = fyai_base64url_encode((const unsigned char *)json, strlen(json));
-	json = emit_json_string(f->gb, claims);
+	json = fyut_emit_json_string(f->gb, claims);
 	payload = fyai_base64url_encode((const unsigned char *)json, strlen(json));
 	rc = asprintf(&unsigned_token, "%s.%s", header, payload);
 	FYAI_TCHECK(rc >= 0);

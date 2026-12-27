@@ -63,7 +63,7 @@ static inline fy_generic jws_part(struct fy_generic_builder *gb, const char *jwt
 	text = strndup(p, strcspn(p, "."));
 	raw = text ? fyai_base64url_decode(text, &len) : NULL;
 	if (raw)
-		doc = parse_json_string_size(gb, (const char *)raw, len);
+		doc = fyut_parse_json_string_size(gb, (const char *)raw, len);
 	free(raw);
 	free(text);
 	return doc;

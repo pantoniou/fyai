@@ -35,11 +35,11 @@ int utils_wire_text_utf8(void)
 	static const size_t lengths[] = { 2, 3, 3, 4, 4 };
 	size_t i;
 
-	FYAI_TCHECK(data_is_wire_text(valid, strlen(valid)));
-	FYAI_TCHECK(!data_is_wire_text("\033[2J", 4));
+	FYAI_TCHECK(fyut_data_is_wire_text(valid, strlen(valid)));
+	FYAI_TCHECK(!fyut_data_is_wire_text("\033[2J", 4));
 	for (i = 0; i < sizeof(invalid) / sizeof(invalid[0]); i++)
-		FYAI_TCHECK(!data_is_wire_text((const char *)invalid[i],
-					       lengths[i]));
+		FYAI_TCHECK(!fyut_data_is_wire_text((const char *)invalid[i],
+						    lengths[i]));
 	return 0;
 }
 
@@ -116,13 +116,13 @@ int utils_file_bytes(void)
 	fd = mkstemp(path);
 	FYAI_TCHECK(fd >= 0);
 	close(fd);
-	FYAI_TCHECK(!write_file_bytes(path, bytes, 4));
-	data = read_file_bytes(path, 1, 2, &len, &full);
+	FYAI_TCHECK(!fyut_write_file_bytes(path, bytes, 4));
+	data = fyut_read_file_bytes(path, 1, 2, &len, &full);
 	FYAI_TCHECK(data && len == 2 && full == 4);
 	FYAI_TCHECK(data[0] == 0 && data[1] == 'b');
 	free(data);
 	/* A read past the end returns no byte. */
-	data = read_file_bytes(path, 9, 0, &len, &full);
+	data = fyut_read_file_bytes(path, 9, 0, &len, &full);
 	FYAI_TCHECK(data && !len && full == 4);
 	free(data);
 	unlink(path);

@@ -62,7 +62,7 @@ static void record_write(const char *access, const char *refresh,
 		"client_secret", "", "scopes", "read",
 		"access_token", access, "refresh_token", refresh,
 		"expires_at", expires_at);
-	json = emit_json_string(cfg.gb, doc);
+	json = fyut_emit_json_string(cfg.gb, doc);
 	FYAI_TCHECK(!fyai_auth_store_write(&mock_app.ctx, "mcp-auth-srv.json", json));
 }
 
@@ -74,7 +74,7 @@ static const char *record_field(const char *field)
 	const char *v;
 
 	FYAI_TCHECK(text);
-	doc = parse_json_string(cfg.gb, text);
+	doc = fyut_parse_json_string(cfg.gb, text);
 	free(text);
 	v = fy_get(doc, field, "");
 	return fy_gb_intern_string(cfg.gb, v);
