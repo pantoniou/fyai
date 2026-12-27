@@ -184,7 +184,7 @@ static const char *const fyai_scratch_rw[] = {
 	"/tmp", "/var/tmp", "/dev", "/dev/shm", NULL,
 };
 
-static int grant_path(int fd, const char *path, uint64_t rights)
+static int grant_open(int fd, const char *path, int flags, uint64_t rights)
 {
 	struct landlock_path_beneath_attr pb = {0};
 	struct stat st;
@@ -192,12 +192,12 @@ static int grant_path(int fd, const char *path, uint64_t rights)
 
 	if (!rights)
 		return 0;			/* nothing to grant */
-	dfd = open(path, O_PATH | O_CLOEXEC);
+	dfd = open(path, O_PATH | O_CLOEXEC | flags);
 	if (dfd < 0)
 		return errno == ENOENT ? 0 : -1;	/* absent path: skip */
 	/* A regular file may only carry file-applicable rights. */
 	if (!fstat(dfd, &st) && !S_ISDIR(st.st_mode))
-		rights &= FYAI_FS_FILE;
+		rights = S_ISLNK(st.st_mode) ? 0 : rights & FYAI_FS_FILE;
 	/* An empty right set makes landlock_add_rule reject the rule. */
 	if (!rights) {
 		close(dfd);
@@ -208,6 +208,21 @@ static int grant_path(int fd, const char *path, uint64_t rights)
 	rc = ll_add_rule(fd, LANDLOCK_RULE_PATH_BENEATH, &pb, 0);
 	close(dfd);
 	return rc ? -1 : 0;
+}
+
+static int grant_path(int fd, const char *path, uint64_t rights)
+{
+	return grant_open(fd, path, 0, rights);
+}
+
+/*
+ * Grant an entry that the carve-out walk found. A link grants nothing: to
+ * follow it would grant its target, which can be a denied path or one outside
+ * the tree. The target has what its own path grants.
+ */
+static int grant_entry(int fd, const char *path, uint64_t rights)
+{
+	return grant_open(fd, path, O_NOFOLLOW, rights);
 }
 
 /* True when @path is exactly one of the denied paths. */
@@ -226,6 +241,9 @@ static bool deny_under(const char *dir, const char *const *deny, size_t n)
 {
 	size_t dl = strlen(dir), i;
 
+	/* The root ends in the '/' that follows each other directory. */
+	if (dl == 1 && dir[0] == '/')
+		dl = 0;
 	for (i = 0; i < n; i++)
 		if (!strncmp(deny[i], dir, dl) && deny[i][dl] == '/')
 			return true;
@@ -244,6 +262,8 @@ static int grant_except(int fd, const char *dir, uint64_t rights,
 {
 	struct dirent *de;
 	char path[4096];
+	const char *head = dir[1] ? dir : "";
+	struct stat st;
 	DIR *d;
 	int rc = 0;
 
@@ -264,15 +284,16 @@ static int grant_except(int fd, const char *dir, uint64_t rights,
 	while ((de = readdir(d))) {
 		if (!strcmp(de->d_name, ".") || !strcmp(de->d_name, ".."))
 			continue;
-		if ((size_t)snprintf(path, sizeof(path), "%s/%s", dir,
+		if ((size_t)snprintf(path, sizeof(path), "%s/%s", head,
 				     de->d_name) >= sizeof(path))
 			continue;
 		if (is_denied(path, deny, deny_n))
 			continue;
-		if (deny_under(path, deny, deny_n))
+		if (deny_under(path, deny, deny_n) &&
+		    !lstat(path, &st) && !S_ISLNK(st.st_mode))
 			rc = grant_except(fd, path, rights, deny, deny_n);
 		else
-			rc = grant_path(fd, path, rights);
+			rc = grant_entry(fd, path, rights);
 		if (rc)
 			break;
 	}
