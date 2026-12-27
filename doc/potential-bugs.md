@@ -155,6 +155,11 @@ Fixed by "libfynet: let the TLS client write from a moving buffer".
 `SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER`, as the server does. The test
 `libfynet/wsc/writes_to_a_tls_server_that_does_not_read` fails without them.
 
+### 15. `case_remote_oracle_terminal_inline` can fail under ASAN
+
+It failed once in a parallel run of the ASAN tree and passed six times alone,
+with no sanitizer report. The cause is not known.
+
 ## Not a bug
 
 | Subject | Reason |

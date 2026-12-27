@@ -1370,9 +1370,7 @@ because callers of plain buffers use it.
 
 Each library now has its own test program in `lib/libfyX/test`
 (`cmake/unit-tests.cmake`); what is left in `tests/` is in
-`library-split-tests.md`, section 3. `libfybuf`, `libfyutil` and the other
-libraries are CMake targets for their tests only: `fyai` still compiles the
-sources itself.
+`library-split-tests.md`, section 3.
 
 **Deferred: a library for the Markdown UI** (`libfymdui`). It is wanted, and
 it is set aside until the other libraries are done. It is not in section 3.
@@ -1400,6 +1398,16 @@ Names that had no prefix now have that of their library: `fyut_`, `fynet_`,
 `fyrpc_` and `fymcp_`, for each function, type, macro and enumerator that other
 code can see. The other names and all file names still start with `fyai_`.
 Private names of a source file did not change.
+
+`fyai` links the libraries, static only (`cmake/libraries.cmake`). The public
+headers mark their API with `FY_EXPORT`; the `_priv`, `_backend` and `_os`
+headers, `fyai_mcp_channel.h` and `fyai_mcp_elicit.h` do not. Symbol hiding is
+an option, `FYAI_HIDE_LIB_SYMBOLS`, and it is off by default. A visibility has
+no effect in a plain static library, so with the option each library is one
+partially linked object in which the hidden symbols are local. A backtrace
+does not show their names then. The tests of a library link its objects as
+compiled, and `fyai_test` still compiles the
+sources itself. `libfybuf` now needs a header of libfyaml.
 
 ### 12.2 Left in the moved components
 
