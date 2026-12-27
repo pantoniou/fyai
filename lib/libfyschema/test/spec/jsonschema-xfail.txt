@@ -144,8 +144,6 @@ minProperties.json|minProperties validation with a decimal|too short is invalid
 multipleOf.json|multipleOf instance very close to a multiple|8.75000000000001 is not multiple of 0.25
 multipleOf.json|small multiple of large integer|any integer is a multiple of 1e-8
 multipleOf.json|multipleOf instance much smaller than the divisor|1e-20 is not a multiple of 1
-not.json|collect annotations inside a 'not', even if collection is disabled|unevaluated property
-not.json|collect annotations inside a 'not', even if collection is disabled|annotations are still collected inside a 'not'
 optional/bignum.json|integer|a bignum is an integer
 optional/bignum.json|integer|a negative bignum is an integer
 optional/bignum.json|number|a bignum is a number
@@ -266,7 +264,6 @@ ref.json|escaped pointer ref|percent valid
 ref.json|Recursive references between schemas|valid tree
 ref.json|Recursive references between schemas|invalid tree
 ref.json|refs with quote|object with numbers is valid
-ref.json|ref creates new scope when adjacent to keywords|referenced subschema doesn't see annotations from properties
 ref.json|remote ref|remote ref valid
 ref.json|remote ref|remote ref invalid
 ref.json|fragment within remote ref|remote fragment valid
@@ -278,219 +275,9 @@ ref.json|root ref in remote ref|null is valid
 ref.json|root ref in remote ref|object is invalid
 ref.json|remote ref with ref to defs|invalid
 ref.json|remote ref with ref to defs|valid
-unevaluatedItems.json|unevaluatedItems true|with no unevaluated items
-unevaluatedItems.json|unevaluatedItems true|with unevaluated items
-unevaluatedItems.json|unevaluatedItems false|with no unevaluated items
-unevaluatedItems.json|unevaluatedItems false|with unevaluated items
-unevaluatedItems.json|unevaluatedItems as schema|with no unevaluated items
-unevaluatedItems.json|unevaluatedItems as schema|with valid unevaluated items
-unevaluatedItems.json|unevaluatedItems as schema|with invalid unevaluated items
-unevaluatedItems.json|unevaluatedItems with uniform items|unevaluatedItems doesn't apply
-unevaluatedItems.json|unevaluatedItems with boolean true items|all items are evaluated
-unevaluatedItems.json|unevaluatedItems with tuple (prefixItems)|with no unevaluated items
-unevaluatedItems.json|unevaluatedItems with tuple (prefixItems)|with unevaluated items
-unevaluatedItems.json|unevaluatedItems with items and prefixItems|unevaluatedItems doesn't apply
-unevaluatedItems.json|unevaluatedItems with items|valid under items
-unevaluatedItems.json|unevaluatedItems with items|invalid under items
-unevaluatedItems.json|unevaluatedItems with nested tuple (prefixItems)|with no unevaluated items
-unevaluatedItems.json|unevaluatedItems with nested tuple (prefixItems)|with unevaluated items
-unevaluatedItems.json|unevaluatedItems with nested items|with only (valid) additional items
-unevaluatedItems.json|unevaluatedItems with nested items|with no additional items
-unevaluatedItems.json|unevaluatedItems with nested items|with invalid additional item
-unevaluatedItems.json|unevaluatedItems with nested prefixItems and items|with no additional items
-unevaluatedItems.json|unevaluatedItems with nested prefixItems and items|with additional items
-unevaluatedItems.json|unevaluatedItems with nested unevaluatedItems (prefixItems)|with no additional items
-unevaluatedItems.json|unevaluatedItems with nested unevaluatedItems (prefixItems)|with additional items
-unevaluatedItems.json|unevaluatedItems with anyOf (prefixItems)|when one schema matches and has no unevaluated items
-unevaluatedItems.json|unevaluatedItems with anyOf (prefixItems)|when one schema matches and has unevaluated items
-unevaluatedItems.json|unevaluatedItems with anyOf (prefixItems)|when two schemas match and has no unevaluated items
-unevaluatedItems.json|unevaluatedItems with anyOf (prefixItems)|when two schemas match and has unevaluated items
-unevaluatedItems.json|unevaluatedItems with oneOf (prefixItems)|with no unevaluated items
-unevaluatedItems.json|unevaluatedItems with oneOf (prefixItems)|with unevaluated items
-unevaluatedItems.json|unevaluatedItems with not (prefixItems)|with unevaluated items
-unevaluatedItems.json|unevaluatedItems with if/then/else (prefixItems)|when if matches and it has no unevaluated items
-unevaluatedItems.json|unevaluatedItems with if/then/else (prefixItems)|when if matches and it has unevaluated items
-unevaluatedItems.json|unevaluatedItems with if/then/else (prefixItems)|when if doesn't match and it has no unevaluated items
-unevaluatedItems.json|unevaluatedItems with if/then/else (prefixItems)|when if doesn't match and it has unevaluated items
-unevaluatedItems.json|unevaluatedItems with nested unevaluatedItems in then|when if matches, then evaluates every item
-unevaluatedItems.json|unevaluatedItems with nested unevaluatedItems in then|when if doesn't match, the items are unevaluated
-unevaluatedItems.json|unevaluatedItems with nested unevaluatedItems in else|when if doesn't match, else evaluates every item
-unevaluatedItems.json|unevaluatedItems with nested unevaluatedItems in else|when if matches, the items are unevaluated
-unevaluatedItems.json|unevaluatedItems with boolean schemas|with no unevaluated items
-unevaluatedItems.json|unevaluatedItems with boolean schemas|with unevaluated items
-unevaluatedItems.json|unevaluatedItems with $ref (prefixItems)|with no unevaluated items
-unevaluatedItems.json|unevaluatedItems with $ref (prefixItems)|with unevaluated items
-unevaluatedItems.json|unevaluatedItems before $ref (prefixItems)|with no unevaluated items
-unevaluatedItems.json|unevaluatedItems before $ref (prefixItems)|with unevaluated items
 unevaluatedItems.json|unevaluatedItems with $dynamicRef (2020-12)|with no unevaluated items
 unevaluatedItems.json|unevaluatedItems with $dynamicRef (2020-12)|with unevaluated items
-unevaluatedItems.json|unevaluatedItems can't see inside cousins (prefixItems)|always fails
-unevaluatedItems.json|item is evaluated in an uncle schema to unevaluatedItems (prefixItems)|no extra items
-unevaluatedItems.json|item is evaluated in an uncle schema to unevaluatedItems (prefixItems)|uncle keyword evaluation is not significant
-unevaluatedItems.json|unevaluatedItems depends on adjacent contains|second item is evaluated by contains
-unevaluatedItems.json|unevaluatedItems depends on adjacent contains|contains fails, second item is not evaluated
-unevaluatedItems.json|unevaluatedItems depends on adjacent contains|contains passes, second item is not evaluated
-unevaluatedItems.json|unevaluatedItems depends on multiple nested contains|5 not evaluated, passes unevaluatedItems
-unevaluatedItems.json|unevaluatedItems depends on multiple nested contains|7 not evaluated, fails unevaluatedItems
-unevaluatedItems.json|unevaluatedItems and contains interact to control item dependency relationship|empty array is valid
-unevaluatedItems.json|unevaluatedItems and contains interact to control item dependency relationship|only a's are valid
-unevaluatedItems.json|unevaluatedItems and contains interact to control item dependency relationship|a's and b's are valid
-unevaluatedItems.json|unevaluatedItems and contains interact to control item dependency relationship|a's, b's and c's are valid
-unevaluatedItems.json|unevaluatedItems and contains interact to control item dependency relationship|only b's are invalid
-unevaluatedItems.json|unevaluatedItems and contains interact to control item dependency relationship|only c's are invalid
-unevaluatedItems.json|unevaluatedItems and contains interact to control item dependency relationship|only b's and c's are invalid
-unevaluatedItems.json|unevaluatedItems and contains interact to control item dependency relationship|only a's and c's are invalid
-unevaluatedItems.json|unevaluatedItems with minContains = 0|empty array is valid
-unevaluatedItems.json|unevaluatedItems with minContains = 0|no items evaluated by contains
-unevaluatedItems.json|unevaluatedItems with minContains = 0|some but not all items evaluated by contains
-unevaluatedItems.json|unevaluatedItems with minContains = 0|all items evaluated by contains
-unevaluatedItems.json|non-array instances are valid|ignores booleans
-unevaluatedItems.json|non-array instances are valid|ignores integers
-unevaluatedItems.json|non-array instances are valid|ignores floats
-unevaluatedItems.json|non-array instances are valid|ignores objects
-unevaluatedItems.json|non-array instances are valid|ignores strings
-unevaluatedItems.json|non-array instances are valid|ignores null
-unevaluatedItems.json|unevaluatedItems with null instance elements|allows null elements
-unevaluatedItems.json|unevaluatedItems can see annotations from if without then and else (prefixItems)|valid in case if is evaluated
-unevaluatedItems.json|unevaluatedItems can see annotations from if without then and else (prefixItems)|invalid in case if is evaluated
-unevaluatedItems.json|Evaluated items collection needs to consider instance location (prefixItems)|with an unevaluated item that exists at another location
-unevaluatedItems.json|Evaluated items collection needs to consider instance location with items (prefixItems)|with only the nested evaluated item
-unevaluatedItems.json|Evaluated items collection needs to consider instance location with items (prefixItems)|with an unevaluated item that exists at another location
-unevaluatedItems.json|Evaluated items collection needs to consider instance location with contains|with only the nested evaluated item
-unevaluatedItems.json|Evaluated items collection needs to consider instance location with contains|with an unevaluated item that exists at another location
-unevaluatedProperties.json|unevaluatedProperties true|with no unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties true|with unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties schema|with no unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties schema|with valid unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties schema|with invalid unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties false|with no unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties false|with unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties with adjacent properties|with no unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties with adjacent properties|with unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties with adjacent patternProperties|with no unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties with adjacent patternProperties|with unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties with adjacent bool additionalProperties|with no additional properties
-unevaluatedProperties.json|unevaluatedProperties with adjacent bool additionalProperties|with additional properties
-unevaluatedProperties.json|unevaluatedProperties with adjacent non-bool additionalProperties|with no additional properties
-unevaluatedProperties.json|unevaluatedProperties with adjacent non-bool additionalProperties|with additional properties
-unevaluatedProperties.json|unevaluatedProperties with nested properties|with no additional properties
-unevaluatedProperties.json|unevaluatedProperties with nested properties|with additional properties
-unevaluatedProperties.json|unevaluatedProperties with nested patternProperties|with no additional properties
-unevaluatedProperties.json|unevaluatedProperties with nested patternProperties|with additional properties
-unevaluatedProperties.json|unevaluatedProperties with nested additionalProperties|with no additional properties
-unevaluatedProperties.json|unevaluatedProperties with nested additionalProperties|with additional properties
-unevaluatedProperties.json|unevaluatedProperties with nested unevaluatedProperties|with no nested unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties with nested unevaluatedProperties|with nested unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties with anyOf|when one matches and has no unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties with anyOf|when one matches and has unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties with anyOf|when two match and has no unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties with anyOf|when two match and has unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties with oneOf|with no unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties with oneOf|with unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties with not|with unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties with if/then/else|when if is true and has no unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties with if/then/else|when if is true and has unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties with if/then/else|when if is false and has no unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties with if/then/else|when if is false and has unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties with if/then/else, then not defined|when if is true and has no unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties with if/then/else, then not defined|when if is true and has unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties with if/then/else, then not defined|when if is false and has no unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties with if/then/else, then not defined|when if is false and has unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties with if/then/else, else not defined|when if is true and has no unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties with if/then/else, else not defined|when if is true and has unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties with if/then/else, else not defined|when if is false and has no unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties with if/then/else, else not defined|when if is false and has unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties with $ref and if/then, then not taken|when if is true, size is evaluated by $ref and then
-unevaluatedProperties.json|unevaluatedProperties with $ref and if/then, then not taken|when if is false, size is still evaluated by $ref
-unevaluatedProperties.json|unevaluatedProperties with $ref and if/then, then not taken|when if is false and has unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties with dependentSchemas|with no unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties with dependentSchemas|with unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties with boolean schemas|with no unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties with boolean schemas|with unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties with $ref|with no unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties with $ref|with unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties before $ref|with no unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties before $ref|with unevaluated properties
 unevaluatedProperties.json|unevaluatedProperties with $dynamicRef (2020)|with no unevaluated properties
 unevaluatedProperties.json|unevaluatedProperties with $dynamicRef (2020)|with unevaluated properties
-unevaluatedProperties.json|unevaluatedProperties can't see inside cousins|always fails
-unevaluatedProperties.json|unevaluatedProperties can't see inside cousins (reverse order)|always fails
-unevaluatedProperties.json|nested unevaluatedProperties, outer false, inner true, properties outside|with no nested unevaluated properties
-unevaluatedProperties.json|nested unevaluatedProperties, outer false, inner true, properties outside|with nested unevaluated properties
-unevaluatedProperties.json|nested unevaluatedProperties, outer false, inner true, properties inside|with no nested unevaluated properties
-unevaluatedProperties.json|nested unevaluatedProperties, outer false, inner true, properties inside|with nested unevaluated properties
-unevaluatedProperties.json|nested unevaluatedProperties, outer true, inner false, properties outside|with no nested unevaluated properties
-unevaluatedProperties.json|nested unevaluatedProperties, outer true, inner false, properties outside|with nested unevaluated properties
-unevaluatedProperties.json|nested unevaluatedProperties, outer true, inner false, properties inside|with no nested unevaluated properties
-unevaluatedProperties.json|nested unevaluatedProperties, outer true, inner false, properties inside|with nested unevaluated properties
-unevaluatedProperties.json|cousin unevaluatedProperties, true and false, true with properties|with no nested unevaluated properties
-unevaluatedProperties.json|cousin unevaluatedProperties, true and false, true with properties|with nested unevaluated properties
-unevaluatedProperties.json|cousin unevaluatedProperties, true and false, false with properties|with no nested unevaluated properties
-unevaluatedProperties.json|cousin unevaluatedProperties, true and false, false with properties|with nested unevaluated properties
-unevaluatedProperties.json|property is evaluated in an uncle schema to unevaluatedProperties|no extra properties
-unevaluatedProperties.json|property is evaluated in an uncle schema to unevaluatedProperties|uncle keyword evaluation is not significant
-unevaluatedProperties.json|in-place applicator siblings, allOf has unevaluated|base case: both properties present
-unevaluatedProperties.json|in-place applicator siblings, allOf has unevaluated|in place applicator siblings, bar is missing
-unevaluatedProperties.json|in-place applicator siblings, allOf has unevaluated|in place applicator siblings, foo is missing
-unevaluatedProperties.json|in-place applicator siblings, anyOf has unevaluated|base case: both properties present
-unevaluatedProperties.json|in-place applicator siblings, anyOf has unevaluated|in place applicator siblings, bar is missing
-unevaluatedProperties.json|in-place applicator siblings, anyOf has unevaluated|in place applicator siblings, foo is missing
-unevaluatedProperties.json|unevaluatedProperties + single cyclic ref|Empty is valid
-unevaluatedProperties.json|unevaluatedProperties + single cyclic ref|Single is valid
-unevaluatedProperties.json|unevaluatedProperties + single cyclic ref|Unevaluated on 1st level is invalid
-unevaluatedProperties.json|unevaluatedProperties + single cyclic ref|Nested is valid
-unevaluatedProperties.json|unevaluatedProperties + single cyclic ref|Unevaluated on 2nd level is invalid
-unevaluatedProperties.json|unevaluatedProperties + single cyclic ref|Deep nested is valid
-unevaluatedProperties.json|unevaluatedProperties + single cyclic ref|Unevaluated on 3rd level is invalid
-unevaluatedProperties.json|unevaluatedProperties + ref inside allOf / oneOf|Empty is invalid (no x or y)
-unevaluatedProperties.json|unevaluatedProperties + ref inside allOf / oneOf|a and b are invalid (no x or y)
-unevaluatedProperties.json|unevaluatedProperties + ref inside allOf / oneOf|x and y are invalid
-unevaluatedProperties.json|unevaluatedProperties + ref inside allOf / oneOf|a and x are valid
-unevaluatedProperties.json|unevaluatedProperties + ref inside allOf / oneOf|a and y are valid
-unevaluatedProperties.json|unevaluatedProperties + ref inside allOf / oneOf|a and b and x are valid
-unevaluatedProperties.json|unevaluatedProperties + ref inside allOf / oneOf|a and b and y are valid
-unevaluatedProperties.json|unevaluatedProperties + ref inside allOf / oneOf|a and b and x and y are invalid
-unevaluatedProperties.json|dynamic evaluation inside nested refs|Empty is invalid
-unevaluatedProperties.json|dynamic evaluation inside nested refs|a is valid
-unevaluatedProperties.json|dynamic evaluation inside nested refs|b is valid
-unevaluatedProperties.json|dynamic evaluation inside nested refs|c is valid
-unevaluatedProperties.json|dynamic evaluation inside nested refs|d is valid
-unevaluatedProperties.json|dynamic evaluation inside nested refs|a + b is invalid
-unevaluatedProperties.json|dynamic evaluation inside nested refs|a + c is invalid
-unevaluatedProperties.json|dynamic evaluation inside nested refs|a + d is invalid
-unevaluatedProperties.json|dynamic evaluation inside nested refs|b + c is invalid
-unevaluatedProperties.json|dynamic evaluation inside nested refs|b + d is invalid
-unevaluatedProperties.json|dynamic evaluation inside nested refs|c + d is invalid
-unevaluatedProperties.json|dynamic evaluation inside nested refs|xx is valid
-unevaluatedProperties.json|dynamic evaluation inside nested refs|xx + foox is valid
-unevaluatedProperties.json|dynamic evaluation inside nested refs|xx + foo is invalid
-unevaluatedProperties.json|dynamic evaluation inside nested refs|xx + a is invalid
-unevaluatedProperties.json|dynamic evaluation inside nested refs|xx + b is invalid
-unevaluatedProperties.json|dynamic evaluation inside nested refs|xx + c is invalid
-unevaluatedProperties.json|dynamic evaluation inside nested refs|xx + d is invalid
-unevaluatedProperties.json|dynamic evaluation inside nested refs|all is valid
-unevaluatedProperties.json|dynamic evaluation inside nested refs|all + foo is valid
-unevaluatedProperties.json|dynamic evaluation inside nested refs|all + a is invalid
-unevaluatedProperties.json|non-object instances are valid|ignores booleans
-unevaluatedProperties.json|non-object instances are valid|ignores integers
-unevaluatedProperties.json|non-object instances are valid|ignores floats
-unevaluatedProperties.json|non-object instances are valid|ignores arrays
-unevaluatedProperties.json|non-object instances are valid|ignores strings
-unevaluatedProperties.json|non-object instances are valid|ignores null
-unevaluatedProperties.json|unevaluatedProperties with null valued instance properties|allows null valued properties
-unevaluatedProperties.json|unevaluatedProperties not affected by propertyNames|allows only number properties
-unevaluatedProperties.json|unevaluatedProperties not affected by propertyNames|string property is invalid
-unevaluatedProperties.json|unevaluatedProperties can see annotations from if without then and else|valid in case if is evaluated
-unevaluatedProperties.json|unevaluatedProperties can see annotations from if without then and else|invalid in case if is evaluated
-unevaluatedProperties.json|dependentSchemas with unevaluatedProperties|unevaluatedProperties doesn't consider dependentSchemas
-unevaluatedProperties.json|dependentSchemas with unevaluatedProperties|unevaluatedProperties doesn't see bar when foo2 is absent
-unevaluatedProperties.json|dependentSchemas with unevaluatedProperties|unevaluatedProperties sees bar when foo2 is present
-unevaluatedProperties.json|Evaluated properties collection needs to consider instance location|with an unevaluated property that exists at another location
-unevaluatedProperties.json|Evaluated properties collection needs to consider instance location with patternProperties|with only the nested evaluated property
-unevaluatedProperties.json|Evaluated properties collection needs to consider instance location with patternProperties|with an unevaluated property that exists at another location
-unevaluatedProperties.json|Evaluated properties collection needs to consider instance location with additionalProperties|with only the nested evaluated property
-unevaluatedProperties.json|Evaluated properties collection needs to consider instance location with additionalProperties|with an unevaluated property that exists at another location
-unevaluatedProperties.json|unevaluatedProperties alongside unevaluatedItems|an empty object is valid
-unevaluatedProperties.json|unevaluatedProperties alongside unevaluatedItems|an object with a property is invalid
 vocabulary.json|schema that uses custom metaschema with no validation vocabulary|no validation: invalid number, but it still validates
 vocabulary.json|$schema after $defs still applies to $defs|no validation: invalid number, but it still validates

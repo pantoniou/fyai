@@ -24,6 +24,7 @@ FYAI_TEST_ENTRY(schema_report, structural_equality, schema_equality)
 FYAI_TEST_ENTRY(schema_report, ignored_values, schema_ignored_values)
 FYAI_TEST_ENTRY(schema_report, subschema_locations, schema_locations)
 FYAI_TEST_ENTRY(schema_report, unsupported_list, schema_unsupported_list)
+FYAI_TEST_ENTRY(schema_report, unevaluated, schema_unevaluated)
 FYAI_TEST_ENTRY(schema_report, pointer_refusals, schema_pointer_refusals)
 FYAI_TEST_ENTRY(schema_report, numbers_and_formats, schema_numbers)
 FYAI_TEST_ENTRY(schema_report, recursion_bound, schema_depth)
@@ -331,8 +332,8 @@ int schema_unsupported_list(void)
 {
 	const char *const keyword[] = {
 		"$id", "$anchor", "$dynamicRef", "$dynamicAnchor",
-		"$vocabulary", "unevaluatedProperties", "unevaluatedItems",
-		"definitions", "dependencies", "additionalItems",
+		"$vocabulary", "definitions", "dependencies",
+		"additionalItems",
 	};
 	const char *const accepted[] = {
 		"$schema", "$comment", "title", "description", "default",
@@ -354,6 +355,48 @@ int schema_unsupported_list(void)
 		snprintf(schema, sizeof(schema), "{\"%s\":\"x\"}", accepted[i]);
 		expect(gb, schema, "1", NULL);
 	}
+	fy_generic_builder_destroy(gb);
+	return 0;
+}
+
+int schema_unevaluated(void)
+{
+	static const char one_of[] =
+		"{\"oneOf\":[{\"required\":[\"a\"],\"properties\":{\"a\":true}},"
+		"{\"required\":[\"b\"],\"properties\":{\"b\":true}}],"
+		"\"unevaluatedProperties\":false}";
+	static const char items[] =
+		"{\"prefixItems\":[true],\"contains\":{\"type\":\"string\"},"
+		"\"unevaluatedItems\":{\"type\":\"integer\"}}";
+	struct fy_generic_builder *gb = report_builder();
+
+	expect(gb, "{\"unevaluatedProperties\":false}", "{}", NULL);
+	expect(gb, "{\"unevaluatedProperties\":false}", "{\"a\":1}",
+	       "<root>: unevaluated property 'a' not allowed");
+	expect(gb, "{\"unevaluatedItems\":false}", "[1]",
+	       "<root>: unevaluated item 0 not allowed");
+
+	/* only the branch that holds evaluates its property */
+	expect(gb, one_of, "{\"a\":1}", NULL);
+	expect(gb, one_of, "{\"a\":1,\"c\":1}",
+	       "<root>: unevaluated property 'c' not allowed");
+
+	/* $ref applies in place; a cousin does not see its properties */
+	expect(gb, "{\"$defs\":{\"a\":{\"properties\":{\"a\":true}}},"
+		   "\"$ref\":\"#/$defs/a\",\"unevaluatedProperties\":false}",
+	       "{\"a\":1}", NULL);
+	expect(gb, "{\"allOf\":[{\"properties\":{\"a\":true}},"
+		   "{\"unevaluatedProperties\":false}]}",
+	       "{\"a\":1}", "<root>: unevaluated property 'a' not allowed");
+
+	/* "not" gives no annotations */
+	expect(gb, "{\"not\":{\"not\":{\"properties\":{\"a\":true}}},"
+		   "\"unevaluatedProperties\":false}",
+	       "{\"a\":1}", "<root>: unevaluated property 'a' not allowed");
+
+	/* what "contains" matched is evaluated */
+	expect(gb, items, "[null,\"x\",2]", NULL);
+	expect(gb, items, "[null,\"x\",true]", "2: type mismatch");
 	fy_generic_builder_destroy(gb);
 	return 0;
 }

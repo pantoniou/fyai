@@ -432,17 +432,12 @@ static void test_unsupported_keywords(struct schema_ctx *ctx)
 {
 	fy_generic s;
 
-	s = schema(ctx, "{\"unevaluatedProperties\":false}");
-	must_fail_containing(ctx, "unsupported/unevaluated", s,
-			     instance(ctx, "{}"),
-			     "unsupported JSON Schema keyword 'unevaluatedProperties'");
-
 	s = schema(ctx, "{\"$id\":\"https://example.com/schema\"}");
 	must_fail_containing(ctx, "unsupported/id", s, instance(ctx, "1"),
 			     "unsupported JSON Schema keyword '$id'");
 
 	s = schema(ctx, "{\"properties\":{\"absent\":{"
-		   "\"unevaluatedItems\":false}}}");
+		   "\"$dynamicRef\":\"#n\"}}}");
 	must_fail_containing(ctx, "unsupported/unvisited-branch", s,
 			     instance(ctx, "{}"),
 			     "<schema>/properties/absent");
