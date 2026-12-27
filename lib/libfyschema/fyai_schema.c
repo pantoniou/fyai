@@ -103,18 +103,18 @@ static bool schema_type_matches(fy_generic type_name, fy_generic instance)
 	if (fy_equal(type_name, "string"))
 		return fy_is_string(instance);
 	if (fy_equal(type_name, "integer")) {
-		if (fy_generic_is_int(instance))
+		if (fy_is_int(instance))
 			return true;
 		/* Accept a float with zero fractional part. */
-		if (fy_generic_is_float(instance)) {
+		if (fy_is_float(instance)) {
 			double d = fy_cast(instance, 0.0);
 			return isfinite(d) && trunc(d) == d;
 		}
 		return false;
 	}
 	if (fy_equal(type_name, "number"))
-		return fy_generic_is_int(instance) ||
-		       fy_generic_is_float(instance);
+		return fy_is_int(instance) ||
+		       fy_is_float(instance);
 	if (fy_equal(type_name, "boolean"))
 		return fy_generic_is_bool(instance);
 	if (fy_equal(type_name, "null"))
@@ -153,16 +153,16 @@ static bool schema_check_type(fy_generic type, fy_generic instance)
 
 static double schema_to_double(fy_generic v)
 {
-	if (fy_generic_is_int(v))
+	if (fy_is_int(v))
 		return (double)fy_cast(v, 0LL);
-	if (fy_generic_is_float(v))
+	if (fy_is_float(v))
 		return fy_cast(v, 0.0);
 	return 0.0;
 }
 
 static bool schema_is_numeric(fy_generic v)
 {
-	return fy_generic_is_int(v) || fy_generic_is_float(v);
+	return fy_is_int(v) || fy_is_float(v);
 }
 
 static bool schema_values_equal(fy_generic a, fy_generic b)
@@ -171,10 +171,12 @@ static bool schema_values_equal(fy_generic a, fy_generic b)
 	long double da, db;
 	size_t i, n;
 
+	if (fy_is_int(a) && fy_is_int(b))
+		return fy_cast(a, 0LL) == fy_cast(b, 0LL);
 	if (schema_is_numeric(a) && schema_is_numeric(b)) {
-		da = fy_generic_is_int(a) ? (long double)fy_cast(a, 0LL) :
+		da = fy_is_int(a) ? (long double)fy_cast(a, 0LL) :
 			(long double)fy_cast(a, 0.0);
-		db = fy_generic_is_int(b) ? (long double)fy_cast(b, 0LL) :
+		db = fy_is_int(b) ? (long double)fy_cast(b, 0LL) :
 			(long double)fy_cast(b, 0.0);
 		return da == db;
 	}
@@ -204,37 +206,107 @@ static bool schema_values_equal(fy_generic a, fy_generic b)
 	return fy_equal(a, b);
 }
 
+/* The order of two numbers; integers compare exactly. */
+static int schema_compare(fy_generic a, fy_generic b)
+{
+	long long ia, ib;
+	double da, db;
+
+	if (fy_is_int(a) && fy_is_int(b)) {
+		ia = fy_cast(a, 0LL);
+		ib = fy_cast(b, 0LL);
+		return (ia > ib) - (ia < ib);
+	}
+	da = schema_to_double(a);
+	db = schema_to_double(b);
+	return (da > db) - (da < db);
+}
+
+/*
+ * The magnitude of a number as @digits * 10^@exp, from the shortest decimal
+ * form that reads back as the same value: what the JSON text most likely said.
+ */
+static bool schema_decimal(fy_generic v, unsigned long long *digits, int *exp)
+{
+	const char *p;
+	char buf[40];
+	long long i;
+	double d;
+	int prec;
+
+	if (fy_is_int(v)) {
+		i = fy_cast(v, 0LL);
+		*digits = i < 0 ? -(unsigned long long)i : (unsigned long long)i;
+		*exp = 0;
+		return true;
+	}
+	d = fabs(schema_to_double(v));
+	if (!isfinite(d))
+		return false;
+	for (prec = 0; prec < 16; prec++) {
+		snprintf(buf, sizeof(buf), "%.*e", prec, d);
+		if (strtod(buf, NULL) == d)
+			break;
+	}
+	snprintf(buf, sizeof(buf), "%.*e", prec, d);
+	/* skip the radix character, whatever the locale makes it */
+	*digits = 0;
+	for (p = buf; *p && *p != 'e'; p++)
+		if (*p >= '0' && *p <= '9')
+			*digits = *digits * 10 + (*p - '0');
+	*exp = atoi(p + 1) - prec;
+	return true;
+}
+
+/* Exact in decimal: 0.0075 is a multiple of 0.0001, and 1e-20 is not of 1. */
 static bool schema_is_multiple_of(fy_generic instance, fy_generic divisor)
 {
-	double d, multiple, quotient, nearest, tolerance;
-	long long ivalue, idivisor;
+	unsigned long long n, m, r, t;
+	int ne, me, i, j;
 
 	if (!schema_is_numeric(instance) || !schema_is_numeric(divisor))
 		return true;
-
-	if (fy_generic_is_int(instance) && fy_generic_is_int(divisor)) {
-		ivalue = fy_cast(instance, 0LL);
-		idivisor = fy_cast(divisor, 0LL);
-		return idivisor > 0 && ivalue % idivisor == 0;
-	}
-
-	d = schema_to_double(instance);
-	multiple = schema_to_double(divisor);
-	if (!isfinite(d) || !isfinite(multiple) || multiple <= 0.0)
+	if (schema_to_double(divisor) <= 0.0 ||
+	    !schema_decimal(instance, &n, &ne) ||
+	    !schema_decimal(divisor, &m, &me) || !m)
 		return false;
-	quotient = d / multiple;
-	nearest = round(quotient);
-	tolerance = DBL_EPSILON * fmax(1.0, fabs(quotient)) * 8.0;
-	return fabs(quotient - nearest) <= tolerance;
+	if (!n)
+		return true;
+
+	if (ne < me) {
+		/* the divisor, scaled up to the unit of the instance */
+		for (i = ne; i < me; i++) {
+			if (m > n / 10)
+				return false;
+			m *= 10;
+		}
+		return n % m == 0;
+	}
+	/* n * 10^(ne - me) modulo m, by additions that cannot overflow */
+	r = n % m;
+	for (i = me; i < ne && r; i++) {
+		for (t = 0, j = 0; j < 10; j++)
+			t = (t + r) % m;
+		r = t;
+	}
+	return !r;
 }
 
+/* A count: a number with no fraction, also when written as 2.0 */
 static bool schema_nonnegative_size(fy_generic v, size_t *sizep)
 {
 	long long value;
+	double d;
 
-	if (!fy_generic_is_int(v))
+	if (fy_is_int(v)) {
+		value = fy_cast(v, 0LL);
+	} else if (fy_is_float(v)) {
+		d = fy_cast(v, 0.0);
+		if (!(d >= 0.0 && d < 9223372036854775808.0) || trunc(d) != d)
+			return false;
+		value = (long long)d;
+	} else
 		return false;
-	value = fy_cast(v, 0LL);
 	if (value < 0 || (unsigned long long)value > SIZE_MAX)
 		return false;
 	*sizep = (size_t)value;
@@ -680,16 +752,16 @@ static fy_generic schema_validate_string(struct fy_generic_builder *gb,
 	v = fy_get(schema, "minLength");
 	if (schema_nonnegative_size(v, &limit) && len < limit)
 		problems = schema_problem_add(gb, problems,
-			"%s: string length %zu < minLength %lld",
+			"%s: string length %zu < minLength %zu",
 			path[0] ? path : "<root>", len,
-			(long long)fy_cast(v, 0LL));
+			limit);
 
 	v = fy_get(schema, "maxLength");
 	if (schema_nonnegative_size(v, &limit) && len > limit)
 		problems = schema_problem_add(gb, problems,
-			"%s: string length %zu > maxLength %lld",
+			"%s: string length %zu > maxLength %zu",
 			path[0] ? path : "<root>", len,
-			(long long)fy_cast(v, 0LL));
+			limit);
 
 	v = fy_get(schema, "pattern");
 	if (fy_is_string(v)) {
@@ -726,25 +798,25 @@ static fy_generic schema_validate_numeric(struct fy_generic_builder *gb,
 
 	d = schema_to_double(instance);
 	v = fy_get(schema, "minimum");
-	if (schema_is_numeric(v) && d < schema_to_double(v))
+	if (schema_is_numeric(v) && schema_compare(instance, v) < 0)
 		problems = schema_problem_add(gb, problems,
 			"%s: %g < minimum %g", path[0] ? path : "<root>", d,
 			schema_to_double(v));
 
 	v = fy_get(schema, "maximum");
-	if (schema_is_numeric(v) && d > schema_to_double(v))
+	if (schema_is_numeric(v) && schema_compare(instance, v) > 0)
 		problems = schema_problem_add(gb, problems,
 			"%s: %g > maximum %g", path[0] ? path : "<root>", d,
 			schema_to_double(v));
 
 	v = fy_get(schema, "exclusiveMinimum");
-	if (schema_is_numeric(v) && d <= schema_to_double(v))
+	if (schema_is_numeric(v) && schema_compare(instance, v) <= 0)
 		problems = schema_problem_add(gb, problems,
 			"%s: %g <= exclusiveMinimum %g",
 			path[0] ? path : "<root>", d, schema_to_double(v));
 
 	v = fy_get(schema, "exclusiveMaximum");
-	if (schema_is_numeric(v) && d >= schema_to_double(v))
+	if (schema_is_numeric(v) && schema_compare(instance, v) >= 0)
 		problems = schema_problem_add(gb, problems,
 			"%s: %g >= exclusiveMaximum %g",
 			path[0] ? path : "<root>", d, schema_to_double(v));
@@ -1059,13 +1131,13 @@ static fy_generic schema_validate_array_limits(struct fy_generic_builder *gb,
 	v = fy_get(schema, "minItems");
 	if (schema_nonnegative_size(v, &limit) && n < limit)
 		problems = schema_problem_add(gb, problems,
-			"%s: array length %zu < minItems %lld",
-			path[0] ? path : "<root>", n, (long long)fy_cast(v, 0LL));
+			"%s: array length %zu < minItems %zu",
+			path[0] ? path : "<root>", n, limit);
 	v = fy_get(schema, "maxItems");
 	if (schema_nonnegative_size(v, &limit) && n > limit)
 		problems = schema_problem_add(gb, problems,
-			"%s: array length %zu > maxItems %lld",
-			path[0] ? path : "<root>", n, (long long)fy_cast(v, 0LL));
+			"%s: array length %zu > maxItems %zu",
+			path[0] ? path : "<root>", n, limit);
 	return problems;
 }
 
