@@ -732,6 +732,7 @@ set(FYAI_SOURCES
     src/front/fyai_terminal_session.c
     src/front/fyai_terminal_view.c
     lib/libfyschema/fyai_schema.c
+    lib/libfyschema/fyai_schema_ref.c
     src/tools/fyai_tools.c
     src/sandbox/fyai_shell_sandbox.c
     src/tools/fyai_tool_child.c

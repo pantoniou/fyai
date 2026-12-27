@@ -27,6 +27,15 @@ fy_generic fyai_schema_validate(struct fy_generic_builder *gb,
 				fy_generic instance)
 	FY_EXPORT;
 
+/*
+ * The same with @resources, a mapping of URI to schema, for the references of
+ * @schema to other documents. A reference is never fetched.
+ */
+fy_generic fyai_schema_validate_with(struct fy_generic_builder *gb,
+				     fy_generic schema, fy_generic instance,
+				     fy_generic resources)
+	FY_EXPORT;
+
 /* True iff the report's result is "ok". */
 static inline bool fyai_schema_valid(fy_generic report)
 {
