@@ -516,7 +516,7 @@ static void web_close(struct fyrpc_test *t, struct web *w)
 
 static void test_http_response(struct fyrpc_test *t)
 {
-	static const struct fyai_http_answer script[] = {
+	const struct fyai_http_answer script[] = {
 		{ .status = 200, .body = "{\"jsonrpc\":\"2.0\",\"id\":1,"
 					 "\"result\":{\"value\":42}}" },
 	};
@@ -542,7 +542,7 @@ static void test_http_response(struct fyrpc_test *t)
 /* A status outside 2xx fails the request, and the owner can read it. */
 static void test_http_status(struct fyrpc_test *t)
 {
-	static const struct fyai_http_answer script[] = {
+	const struct fyai_http_answer script[] = {
 		{ .status = 503, .body = "{\"busy\":true}" },
 	};
 	struct call_result cr = {};
@@ -566,7 +566,7 @@ static void test_http_status(struct fyrpc_test *t)
 /* The messages of an event stream go to the owner, up to the answer. */
 static void test_http_stream(struct fyrpc_test *t)
 {
-	static const struct fyai_http_answer script[] = {
+	const struct fyai_http_answer script[] = {
 		{ .status = 200, .headers = SSE_TYPE, .stream = true },
 	};
 	struct stream_seen ss = {};
@@ -596,7 +596,7 @@ static void test_http_stream(struct fyrpc_test *t)
 /* An answer that was cut is asked for again after the last event. */
 static void test_http_resume(struct fyrpc_test *t)
 {
-	static const struct fyai_http_answer script[] = {
+	const struct fyai_http_answer script[] = {
 		{ .status = 200, .headers = SSE_TYPE, .stream = true,
 		  .cut = true, .body = "id: cut-1\nretry: 10\ndata:\n\n" },
 		{ .status = 200, .headers = SSE_TYPE, .stream = true,
@@ -631,7 +631,7 @@ static void test_http_resume(struct fyrpc_test *t)
  */
 static void test_cancel_resume(struct fyrpc_test *t)
 {
-	static const struct fyai_http_answer script[] = {
+	const struct fyai_http_answer script[] = {
 		{ .status = 200, .headers = SSE_TYPE, .stream = true,
 		  .cut = true, .body = "id: cut-1\nretry: 60000\ndata:\n\n" },
 	};
@@ -661,7 +661,7 @@ static void test_cancel_resume(struct fyrpc_test *t)
 /* A cancel closes the transfer, so the server sees the client leave. */
 static void test_http_cancel(struct fyrpc_test *t)
 {
-	static const struct fyai_http_answer script[] = {
+	const struct fyai_http_answer script[] = {
 		{ .status = 200, .body = "{}", .hold = true },
 	};
 	struct call_result cr = {};
@@ -705,7 +705,7 @@ static bool retry_hook(void *userdata, long status, const char *challenge,
 /* A 401 is sent once more with the credential of the hook. */
 static void test_http_retry(struct fyrpc_test *t)
 {
-	static const struct fyai_http_answer script[] = {
+	const struct fyai_http_answer script[] = {
 		{ .status = 401, .body = "{}" },
 		{ .status = 200, .body = "{\"jsonrpc\":\"2.0\",\"id\":1,"
 					 "\"result\":{}}" },

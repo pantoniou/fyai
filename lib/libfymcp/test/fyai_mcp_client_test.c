@@ -149,29 +149,6 @@ static bool feed_record(struct fyai_mcp_feed *feed, unsigned int i,
 	return false;
 }
 
-/* The server sends no events, so the rest of a feed is never asked. */
-static const struct fyai_mcp_feed_ops test_feed = {
-	.create = feed_create,
-	.destroy = feed_destroy,
-	.drop_waiting = feed_nothing,
-	.release = feed_nothing,
-	.policy = feed_policy,
-	.distrust = feed_nothing,
-	.set_window = feed_set_window,
-	.window = feed_count,
-	.credits = feed_count,
-	.refill = feed_nothing,
-	.paused = feed_nothing,
-	.set_per_kind = feed_set_per_kind,
-	.load_cursor = feed_load_cursor,
-	.cursor = feed_cursor,
-	.stats = feed_stats,
-	.set_kinds = feed_set_kinds,
-	.kinds = feed_kinds,
-	.listed = feed_listed,
-	.record = feed_record,
-};
-
 static void host_options(void *data, struct fyai_mcp_options *options)
 {
 	struct client_test *t = data;
@@ -291,28 +268,6 @@ static fy_generic host_image(void *data, struct fy_generic_builder *gb,
 	(void)data; (void)gb; (void)item;
 	return fy_invalid;
 }
-
-/* What needs a user, a store or a child process is not there. */
-static const struct fyai_mcp_host test_host = {
-	.options = host_options,
-	.record_load = host_record_load,
-	.record_save = host_record_save,
-	.secret = host_secret,
-	.rpc_cfg = host_rpc_cfg,
-	.log = host_log,
-	.tools_published = host_published,
-	.tools_apply = host_apply,
-	.can_elicit = host_no,
-	.may_ask = host_no,
-	.batch = host_no,
-	.hold = host_hold,
-	.env = host_env,
-	.rows_begin = host_rows_begin,
-	.rows_show = host_rows_show,
-	.image = host_image,
-	.skills_collect = host_skills,
-	.feed = &test_feed,
-};
 
 /* ---- the server ------------------------------------------------------------ */
 
@@ -620,6 +575,49 @@ static int client_run(void (*testfn)(struct client_test *t), bool legacy,
 	struct fy_generic_builder_cfg gbc = {
 		.flags = FYGBCF_SCOPE_LEADER | FYGBCF_DEDUP_ENABLED |
 			 FYGBCF_CREATE_TAG,
+	};
+	/* The server sends no events, so the rest of a feed is never asked. */
+	const struct fyai_mcp_feed_ops test_feed = {
+		.create = feed_create,
+		.destroy = feed_destroy,
+		.drop_waiting = feed_nothing,
+		.release = feed_nothing,
+		.policy = feed_policy,
+		.distrust = feed_nothing,
+		.set_window = feed_set_window,
+		.window = feed_count,
+		.credits = feed_count,
+		.refill = feed_nothing,
+		.paused = feed_nothing,
+		.set_per_kind = feed_set_per_kind,
+		.load_cursor = feed_load_cursor,
+		.cursor = feed_cursor,
+		.stats = feed_stats,
+		.set_kinds = feed_set_kinds,
+		.kinds = feed_kinds,
+		.listed = feed_listed,
+		.record = feed_record,
+	};
+	/* What needs a user or a child process is not there. */
+	const struct fyai_mcp_host test_host = {
+		.options = host_options,
+		.record_load = host_record_load,
+		.record_save = host_record_save,
+		.secret = host_secret,
+		.rpc_cfg = host_rpc_cfg,
+		.log = host_log,
+		.tools_published = host_published,
+		.tools_apply = host_apply,
+		.can_elicit = host_no,
+		.may_ask = host_no,
+		.batch = host_no,
+		.hold = host_hold,
+		.env = host_env,
+		.rows_begin = host_rows_begin,
+		.rows_show = host_rows_show,
+		.image = host_image,
+		.skills_collect = host_skills,
+		.feed = &test_feed,
 	};
 
 	FYAI_TCHECK(curl_global_init(CURL_GLOBAL_DEFAULT) == CURLE_OK);
