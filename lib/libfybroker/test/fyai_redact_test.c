@@ -39,7 +39,7 @@ static char *run(const struct fyai_redactor *r, const char *in)
 
 int redact_builtin_headers(void)
 {
-	static const char *const names[] = {
+	const char *const names[] = {
 		"Authorization", "authorization", "AUTHORIZATION",
 		"Proxy-Authorization", "X-Api-Key", "api-key", "X-Goog-Api-Key",
 		"Cookie", "Set-Cookie",

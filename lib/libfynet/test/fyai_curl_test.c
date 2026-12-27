@@ -29,6 +29,7 @@ FYAI_TEST_ENTRY(curl, completion_is_deferred, curl_completion_is_deferred)
 FYAI_TEST_ENTRY(curl, cancel_is_deferred, curl_cancel_is_deferred)
 FYAI_TEST_ENTRY(curl, cancel_from_write_callback, curl_cancel_from_write_callback)
 FYAI_TEST_ENTRY(curl, simultaneous_transfers, curl_simultaneous_transfers)
+FYAI_TEST_ENTRY(curl, transient_status, curl_transient_status)
 
 #define TEST_BOUND_MS 5000
 
@@ -393,4 +394,21 @@ int curl_cancel_from_write_callback(void)
 int curl_simultaneous_transfers(void)
 {
 	return curl_run(test_simultaneous_transfers);
+}
+
+/* What a retry can cure, and what is the answer of the server. */
+/* Only a condition that can pass on its own is worth repeating. */
+int curl_transient_status(void)
+{
+	FYAI_TCHECK(fyai_http_transient(CURLE_OK, 429));
+	FYAI_TCHECK(fyai_http_transient(CURLE_OK, 503));
+	FYAI_TCHECK(fyai_http_transient(CURLE_OK, 408));
+	FYAI_TCHECK(fyai_http_transient(CURLE_OPERATION_TIMEDOUT, 0));
+	FYAI_TCHECK(fyai_http_transient(CURLE_COULDNT_CONNECT, 0));
+	/* The provider's own answer: repeating it asks the same question. */
+	FYAI_TCHECK(!fyai_http_transient(CURLE_OK, 400));
+	FYAI_TCHECK(!fyai_http_transient(CURLE_OK, 401));
+	FYAI_TCHECK(!fyai_http_transient(CURLE_OK, 404));
+	FYAI_TCHECK(!fyai_http_transient(CURLE_OK, 200));
+	return 0;
 }

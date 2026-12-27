@@ -29,7 +29,6 @@ FYAI_TEST_ENTRY(retry, backoff_doubles, retry_backoff_doubles)
 FYAI_TEST_ENTRY(retry, backoff_caps, retry_backoff_caps)
 FYAI_TEST_ENTRY(retry, backoff_jitters, retry_backoff_jitters)
 FYAI_TEST_ENTRY(retry, retry_after_wins, retry_retry_after_wins)
-FYAI_TEST_ENTRY(retry, transient_selection, retry_transient_selection)
 FYAI_TEST_ENTRY(retry, error_object_selection, retry_error_object_selection)
 
 /* Draws needed before a spread is certain enough to assert on. */
@@ -115,22 +114,6 @@ int retry_retry_after_wins(void)
 	FYAI_TCHECK(fyai_retry_delay_ms(&retry_cfg, 1, 600) == 30000);
 	/* Attempt number does not matter once the server has answered. */
 	FYAI_TCHECK(fyai_retry_delay_ms(&retry_cfg, 4, 2) == 2000);
-	return 0;
-}
-
-/* Only a condition that can pass on its own is worth repeating. */
-int retry_transient_selection(void)
-{
-	FYAI_TCHECK(fyai_http_transient(CURLE_OK, 429));
-	FYAI_TCHECK(fyai_http_transient(CURLE_OK, 503));
-	FYAI_TCHECK(fyai_http_transient(CURLE_OK, 408));
-	FYAI_TCHECK(fyai_http_transient(CURLE_OPERATION_TIMEDOUT, 0));
-	FYAI_TCHECK(fyai_http_transient(CURLE_COULDNT_CONNECT, 0));
-	/* The provider's own answer: repeating it asks the same question. */
-	FYAI_TCHECK(!fyai_http_transient(CURLE_OK, 400));
-	FYAI_TCHECK(!fyai_http_transient(CURLE_OK, 401));
-	FYAI_TCHECK(!fyai_http_transient(CURLE_OK, 404));
-	FYAI_TCHECK(!fyai_http_transient(CURLE_OK, 200));
 	return 0;
 }
 

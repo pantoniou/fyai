@@ -26,7 +26,6 @@
 
 FYAI_TEST_ENTRY(cmd, registry, cmd_registry)
 FYAI_TEST_ENTRY(cmd, descriptions, cmd_descriptions)
-FYAI_TEST_ENTRY(cmd, split, cmd_split)
 FYAI_TEST_ENTRY(cmd, parse_cli, cmd_parse_cli)
 FYAI_TEST_ENTRY(cmd, parse_errors, cmd_parse_errors)
 FYAI_TEST_ENTRY(cmd, parse_session, cmd_parse_session)
@@ -152,33 +151,6 @@ int cmd_descriptions(void)
 
 	fy_foreach(def, fy_get(fyai_cmd_registry(), "commands", fy_invalid))
 		check_described(def);
-	return 0;
-}
-
-int cmd_split(void)
-{
-	char **words;
-	size_t *offs;
-	int n;
-
-	n = fyai_cmd_split("a 'b c' \"d \\\"e\\\"\" f\\ g", false, &words,
-			   &offs);
-	FYAI_TCHECK(n == 4);
-	FYAI_TCHECK(!strcmp(words[0], "a"));
-	FYAI_TCHECK(!strcmp(words[1], "b c"));
-	FYAI_TCHECK(!strcmp(words[2], "d \"e\""));
-	FYAI_TCHECK(!strcmp(words[3], "f g"));
-	FYAI_TCHECK(offs[1] == 2);
-	fyai_cmd_split_free(words, n, offs);
-
-	/* A trailing blank is the empty word that completion fills. */
-	n = fyai_cmd_split("branch ", true, &words, &offs);
-	FYAI_TCHECK(n == 2 && !*words[1] && offs[1] == 7);
-	fyai_cmd_split_free(words, n, offs);
-
-	n = fyai_cmd_split("branch", true, &words, &offs);
-	FYAI_TCHECK(n == 1);
-	fyai_cmd_split_free(words, n, offs);
 	return 0;
 }
 

@@ -16,6 +16,7 @@
 #include "fyai_test.h"
 #include "fyai_test_registry.h"
 
+FYAI_TEST_ENTRY(cmdline, split, cmdline_split)
 FYAI_TEST_ENTRY(cmdline, parse, cmdline_parse)
 FYAI_TEST_ENTRY(cmdline, slash_lines, cmdline_slash_lines)
 FYAI_TEST_ENTRY(cmdline, completion, cmdline_completion)
@@ -53,6 +54,33 @@ static fy_generic load(struct fy_generic_builder **gbp)
 	reg = fy_parse(*gbp, text, FYOPPF_DISABLE_DIRECTORY |
 		       FYOPPF_MODE_YAML_1_2 | FYOPPF_INPUT_TYPE_STRING, NULL);
 	return reg;
+}
+
+int cmdline_split(void)
+{
+	char **words;
+	size_t *offs;
+	int n;
+
+	n = fyai_cmd_split("a 'b c' \"d \\\"e\\\"\" f\\ g", false, &words,
+			   &offs);
+	FYAI_TCHECK(n == 4);
+	FYAI_TCHECK(!strcmp(words[0], "a"));
+	FYAI_TCHECK(!strcmp(words[1], "b c"));
+	FYAI_TCHECK(!strcmp(words[2], "d \"e\""));
+	FYAI_TCHECK(!strcmp(words[3], "f g"));
+	FYAI_TCHECK(offs[1] == 2);
+	fyai_cmd_split_free(words, n, offs);
+
+	/* A trailing blank is the empty word that completion fills. */
+	n = fyai_cmd_split("branch ", true, &words, &offs);
+	FYAI_TCHECK(n == 2 && !*words[1] && offs[1] == 7);
+	fyai_cmd_split_free(words, n, offs);
+
+	n = fyai_cmd_split("branch", true, &words, &offs);
+	FYAI_TCHECK(n == 1);
+	fyai_cmd_split_free(words, n, offs);
+	return 0;
 }
 
 int cmdline_parse(void)

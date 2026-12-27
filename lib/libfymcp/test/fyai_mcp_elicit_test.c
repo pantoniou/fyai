@@ -9,12 +9,10 @@
 
 #include <libfyaml.h>
 
-#include "fyai_ask.h"
+#include "fyai_ask_types.h"
 #include "fyai_buf.h"
-#include "fyai.h"
 #include "fyai_mcp_elicit.h"
 #include "fyai_test.h"
-#include "fyai_yaml_flags.h"
 #include "fyai_test_registry.h"
 
 FYAI_TEST_ENTRY(mcp_elicit, questions, mcp_elicit_questions_test)
@@ -32,11 +30,12 @@ static struct fy_generic_builder *new_gb(void)
 
 static fy_generic parse(struct fy_generic_builder *gb, const char *text)
 {
-	return fy_parse(gb, text, FYAI_YAML_PARSE_FLAGS | FYOPPF_INPUT_TYPE_STRING,
+	return fy_parse(gb, text, FYOPPF_DISABLE_DIRECTORY | FYOPPF_MODE_YAML_1_2 |
+			FYOPPF_INPUT_TYPE_STRING,
 			NULL);
 }
 
-static const char *form =
+static const char *const form =
 	"{type: object, required: [name], properties: {"
 	"name: {type: string, title: Name, description: Your name},"
 	"color: {type: string, enum: [red, green, blue]},"
@@ -70,9 +69,11 @@ static fy_generic result(struct fy_generic_builder *gb, unsigned int s0,
 		{ s3, t3 ? strdup(t3) : NULL },
 	};
 	fy_generic out;
+	size_t i;
 
 	out = fymcp_elicit_result(gb, parse(gb, form), r, 4, why, 128);
-	fyai_ask_replies_free(r, 4);
+	for (i = 0; i < 4; i++)
+		free(r[i].other);
 	return out;
 }
 
