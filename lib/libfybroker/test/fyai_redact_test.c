@@ -159,5 +159,21 @@ int redact_secret_limits(void)
 	free(out);
 	fyai_redactor_clear(&r);
 	FYAI_TCHECK(!r.nsecrets && !r.secrets);
+
+	/* A header name is a name, and is kept once. */
+	FYAI_TCHECK(fyai_redactor_add_header(&r, NULL) == -EINVAL);
+	FYAI_TCHECK(fyai_redactor_add_header(&r, "") == -EINVAL);
+	FYAI_TCHECK(fyai_redactor_add_header(&r, "X-K:") == -EINVAL);
+	FYAI_TCHECK(!fyai_redactor_add_header(&r, "X-K"));
+	FYAI_TCHECK(!fyai_redactor_add_header(&r, "X-K"));
+	FYAI_TCHECK(r.nheaders == 1);
+	FYAI_TCHECK(!fyai_redactor_add_secret(&r, "abcd"));
+	FYAI_TCHECK(!fyai_redactor_add_secret(&r, "abcd"));
+	FYAI_TCHECK(r.nsecrets == 1);
+	FYAI_TCHECK(!fyai_redact_dup(&r, NULL));
+	out = fyai_redact_dup(&r, "x-k: hidden-value\r\n");
+	FYAI_TCHECK(out && !strstr(out, "hidden") && strlen(out) == 19);
+	free(out);
+	fyai_redactor_clear(&r);
 	return 0;
 }

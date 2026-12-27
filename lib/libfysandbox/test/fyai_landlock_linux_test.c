@@ -39,7 +39,7 @@ static bool box_open(struct box *b)
 /* Apply @spec, which must work on a kernel that has what it asks for. */
 static void apply(const struct fyai_sandbox_spec *spec)
 {
-	FYAI_TCHECK(!fyai_sandbox_apply(spec));
+	FYAI_TCHECK(!sbx_apply(spec));
 }
 
 static void child_project(void *arg)

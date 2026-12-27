@@ -784,19 +784,19 @@ int project_capture_parallel(void)
 #else
 int project_recovery_damage(void)
 {
-	return 0;
+	return FYAI_TEST_SKIP;
 }
 int project_stat_cache(void)
 {
-	return 0;
+	return FYAI_TEST_SKIP;
 }
 int project_borrowed_git(void)
 {
-	return 0;
+	return FYAI_TEST_SKIP;
 }
 int project_capture_parallel(void)
 {
-	return 0;
+	return FYAI_TEST_SKIP;
 }
 #endif
 

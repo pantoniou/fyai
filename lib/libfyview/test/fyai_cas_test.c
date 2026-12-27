@@ -435,34 +435,34 @@ int cas_layout(void)
 #else
 int cas_layout(void)
 {
-	return 0;
+	return FYAI_TEST_SKIP;
 }
 
 int cas_owned_reuse(void)
 {
-	return 0;
+	return FYAI_TEST_SKIP;
 }
 
 int cas_sized(void)
 {
-	return 0;
+	return FYAI_TEST_SKIP;
 }
 
 int cas_linked_digest(void)
 {
-	return 0;
+	return FYAI_TEST_SKIP;
 }
 int cas_publication(void)
 {
-	return 0;
+	return FYAI_TEST_SKIP;
 }
 int cas_corrupt_reuse(void)
 {
-	return 0;
+	return FYAI_TEST_SKIP;
 }
 int cas_mapped_capture(void)
 {
-	return 0;
+	return FYAI_TEST_SKIP;
 }
 #endif
 

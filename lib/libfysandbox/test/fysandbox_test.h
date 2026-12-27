@@ -118,4 +118,37 @@ static inline bool sbx_reads(const char *base, const char *name,
 	return !strcmp(buf, text);
 }
 
+#ifdef FYAI_SANDBOX_H
+/* Most grants of a spec that sbx_apply() takes. */
+#define SBX_ALLOW_MAX 8
+
+/*
+ * fyai_sandbox_apply(). A coverage build also grants the directory of the
+ * counts, below the working directory: a confined child writes them as it
+ * ends. No test reads or writes there.
+ */
+static inline int sbx_apply(const struct fyai_sandbox_spec *spec)
+{
+#ifdef FYAI_COVERAGE
+	struct fyai_sandbox_path allow[SBX_ALLOW_MAX + 1];
+	struct fyai_sandbox_spec copy = *spec;
+	char cwd[PATH_MAX], counts[PATH_MAX + 16];
+	size_t i;
+
+	FYAI_TCHECK(spec->allow_n <= SBX_ALLOW_MAX);
+	FYAI_TCHECK(getcwd(cwd, sizeof(cwd)));
+	fyai_test_path(counts, sizeof(counts), "%s/CMakeFiles", cwd);
+	for (i = 0; i < spec->allow_n; i++)
+		allow[i] = spec->allow[i];
+	allow[i] = (struct fyai_sandbox_path){ .path = counts,
+					       .mode = FYAI_SB_RW };
+	copy.allow = allow;
+	copy.allow_n++;
+	return fyai_sandbox_apply(&copy);
+#else
+	return fyai_sandbox_apply(spec);
+#endif
+}
+#endif
+
 #endif

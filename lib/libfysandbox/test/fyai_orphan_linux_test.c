@@ -19,6 +19,7 @@ FYAI_TEST_ENTRY(orphan, track_and_stop, orphan_track_and_stop)
 FYAI_TEST_ENTRY(orphan, sweep_kills_what_stays, orphan_sweep_kills)
 FYAI_TEST_ENTRY(orphan, release_takes_the_tree, orphan_release_tree)
 FYAI_TEST_ENTRY(orphan, abandon_and_namespace, orphan_abandon)
+FYAI_TEST_ENTRY(orphan, stop_members_and_pending, orphan_stop_members)
 
 struct orphan_box {
 	struct fyai_diag *diag;
@@ -162,6 +163,75 @@ int orphan_track_and_stop(void)
 	FYAI_TCHECK(ended_by(pid) == SIGTERM);
 	run_loop(&b, 300);
 	orphan_close(&b);
+	return 0;
+}
+
+int orphan_stop_members(void)
+{
+	struct orphan_box b;
+	pid_t pid, member, kept;
+	char num[24], name[32] = "x", label[32] = "x";
+
+	orphan_open(&b);
+	/* A process that is not there has no name and no label. */
+	fyai_orphan_name(0, name, sizeof(name));
+	fyai_orphan_label(0, label, sizeof(label));
+	FYAI_TCHECK(!*name && !*label);
+	/* What is no sequence, and what is no pid, is not tracked. */
+	fyai_orphans_track(b.set, fy_invalid);
+	fyai_orphans_track(b.set, fy_sequence(b.gb,
+		fy_mapping(b.gb, "pid", 1LL, "start", 1LL),
+		fy_mapping(b.gb, "pid", 4000000LL, "start", 1LL),
+		fy_mapping(b.gb, "pid", (long long)getpid(), "start", 0LL)));
+	FYAI_TCHECK(!fyai_orphans_count(b.set));
+	/* An empty set has nothing to sweep or release. */
+	fyai_orphans_sweep(b.set, 100);
+	fyai_orphans_release(b.set, 100);
+
+	/* A member of a scope that the set does not track, named by its pid. */
+	member = leave("member", "trap '' TERM; exec sleep 60");
+	wait_name(member, "sleep");
+	fyai_test_path(num, sizeof(num), "%d", (int)member);
+	FYAI_TCHECK(fyai_orphans_stop(b.set, num, &member, 1, 100) == 1);
+	FYAI_TCHECK(!waitpid(member, NULL, WNOHANG));
+	/* The grace time over, the loop kills it. */
+	run_loop(&b, 500);
+	FYAI_TCHECK(ended_by(member) == SIGKILL);
+
+	/* A release ends what a stop and a sweep still wait for. */
+	pid = leave("slow", "trap '' TERM; exec sleep 60");
+	kept = leave("other", "trap '' TERM; exec sleep 60");
+	wait_name(pid, "sleep");
+	wait_name(kept, "sleep");
+	fyai_orphans_track(b.set, fyai_orphan_children(b.gb));
+	FYAI_TCHECK(fyai_orphans_count(b.set) == 2);
+	FYAI_TCHECK(fyai_orphans_stop(b.set, "slow", &member, 0, 60000) == 1);
+	fyai_orphans_sweep(b.set, 60000);
+	/* A second sweep while the first waits ends them now. */
+	fyai_orphans_sweep(b.set, 60000);
+	FYAI_TCHECK(ended_by(pid) == SIGKILL);
+	FYAI_TCHECK(ended_by(kept) == SIGKILL);
+	FYAI_TCHECK(!fyai_orphans_count(b.set));
+
+	/* A release with a timer pending removes it. */
+	pid = leave("pending", "trap '' TERM; exec sleep 60");
+	fyai_orphans_destroy(b.set);
+	b.set = fyai_orphans_create(b.loop, b.diag);
+	wait_name(pid, "sleep");
+	fyai_orphans_track(b.set, fyai_orphan_children(b.gb));
+	fyai_orphans_sweep(b.set, 60000);
+	FYAI_TCHECK(fyai_orphans_count(b.set) == 1);
+	fyai_orphans_release(b.set, 100);
+	FYAI_TCHECK(!fyai_orphans_count(b.set));
+	FYAI_TCHECK(ended_by(pid) == SIGKILL);
+
+	/* Destroy signals nothing. */
+	pid = leave("left", "exec sleep 60");
+	fyai_orphans_track(b.set, fyai_orphan_children(b.gb));
+	orphan_close(&b);
+	FYAI_TCHECK(!waitpid(pid, NULL, WNOHANG));
+	FYAI_TCHECK(!kill(pid, SIGKILL));
+	FYAI_TCHECK(ended_by(pid) == SIGKILL);
 	return 0;
 }
 

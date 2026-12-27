@@ -47,7 +47,7 @@ int sandbox_path_visible(void)
 /* The PATH filter belongs to the Landlock confinement of Linux. */
 int sandbox_path_visible(void)
 {
-	return 0;
+	return FYAI_TEST_SKIP;
 }
 #endif
 
