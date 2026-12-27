@@ -27,7 +27,7 @@ FYAI_TEST_ENTRY(branch_ui, tile_identity, branch_ui_tile_identity)
 FYAI_TEST_ENTRY(branch_ui, unknown_state, branch_ui_unknown_state)
 FYAI_TEST_ENTRY(branch_ui, agent_message_receipt, branch_ui_agent_message_receipt)
 
-static fy_generic serve_agent_control(struct jsonrpc_conn *conn,
+static fy_generic serve_agent_control(struct fyrpc_conn *conn,
 		const char *method, fy_generic params, fy_generic id,
 		void *userdata, fy_generic *errorp)
 {
@@ -50,7 +50,7 @@ int branch_ui_agent_message_receipt(void)
 	struct fyai_ctx child = { .cfg = &cfg, .transient = &(struct fyai_transient){}, .loop = &loop, .link = &(struct fyai_link){ .loop = &loop }, .waitq = &(struct fyai_waitq){}, .out = &(struct fyai_out){}, .uistores = &(struct fyai_uistores){}, .screen = &(struct fyai_screen){}, .jobs = &(struct fyai_jobs){}, .askq = &(struct fyai_askq){},
 		.astate = &(struct fyai_agent_state){ .execution = 1 }, .bstate = &(struct fyai_branch_state){ .agent_branch = "main/agent:worker" }, .arena = &(struct fyai_arena){ .gb = gb } };
 	struct fyai_event_input input;
-	struct jsonrpc_conn *to_child, *to_root;
+	struct fyrpc_conn *to_child, *to_root;
 	fy_generic params, result, error;
 	bool handled, ok;
 	const char *report;
@@ -59,14 +59,14 @@ int branch_ui_agent_message_receipt(void)
 
 	FYAI_TCHECK(gb != NULL);
 	FYAI_TCHECK(!pipe(forward) && !pipe(back));
-	to_child = jsonrpc_conn_stdio(fyai_jsonrpc_cfg(&root), forward[1], back[0], 0,
+	to_child = fyrpc_conn_stdio(fyai_jsonrpc_cfg(&root), forward[1], back[0], 0,
 		"child", NULL);
-	to_root = jsonrpc_conn_stdio(fyai_jsonrpc_cfg(&child), back[1], forward[0], 0,
+	to_root = fyrpc_conn_stdio(fyai_jsonrpc_cfg(&child), back[1], forward[0], 0,
 		"parent", NULL);
 	FYAI_TCHECK(to_child && to_root);
 	child.jobs->rpc = to_root;
-	FYAI_TCHECK(!jsonrpc_conn_serve(to_child, serve_agent_control, &root));
-	FYAI_TCHECK(!jsonrpc_conn_serve(to_root, serve_agent_control, &child));
+	FYAI_TCHECK(!fyrpc_conn_serve(to_child, serve_agent_control, &root));
+	FYAI_TCHECK(!fyrpc_conn_serve(to_root, serve_agent_control, &child));
 	params = fy_mapping(gb, "branch", "main/agent:worker", "parent", 0LL);
 	handled = fyai_agents_serve(&root, to_child, "agent/admit", params,
 		fy_value(1LL), &result, &error);
@@ -101,8 +101,8 @@ int branch_ui_agent_message_receipt(void)
 	FYAI_TCHECK(fy_empty(fyai_agents_message_rows(&root, gb)));
 	fyai_agents_cleanup(&root);
 	fyai_agents_cleanup(&child);
-	jsonrpc_conn_destroy(to_child);
-	jsonrpc_conn_destroy(to_root);
+	fyrpc_conn_destroy(to_child);
+	fyrpc_conn_destroy(to_root);
 	close(forward[0]);
 	close(forward[1]);
 	close(back[0]);
@@ -119,7 +119,7 @@ struct activity_capture {
 	char state[24];
 };
 
-static fy_generic capture_activity(struct jsonrpc_conn *conn, const char *method,
+static fy_generic capture_activity(struct fyrpc_conn *conn, const char *method,
 				   fy_generic params, fy_generic id,
 				   void *userdata, fy_generic *errorp)
 {
@@ -147,7 +147,7 @@ int branch_ui_subscription_activity(void)
 		.cfg = &cfg, .transient = &(struct fyai_transient){}, .astate = &(struct fyai_agent_state){ .execution = 1 }, .loop = &loop, .link = &(struct fyai_link){ .loop = &loop }, .waitq = &(struct fyai_waitq){}, .out = &(struct fyai_out){}, .uistores = &(struct fyai_uistores){}, .screen = &(struct fyai_screen){}, .jobs = &(struct fyai_jobs){}, .askq = &(struct fyai_askq){},
 		.bstate = &(struct fyai_branch_state){ .agent_branch = "main/agent:worker" }, .arena = &(struct fyai_arena){ .gb = gb } };
 	struct activity_capture capture = {};
-	struct jsonrpc_conn *sender, *receiver;
+	struct fyrpc_conn *sender, *receiver;
 	const char *states[] = { "waiting for input", "retrying", "running" };
 	fy_generic params, result, error;
 	int outbound[2], inbound[2], rc;
@@ -159,10 +159,10 @@ int branch_ui_subscription_activity(void)
 	FYAI_TCHECK(!rc);
 	rc = pipe(inbound);
 	FYAI_TCHECK(!rc);
-	sender = jsonrpc_conn_stdio(fyai_jsonrpc_cfg(&ctx), outbound[1], inbound[0], 0, "owner", NULL);
-	receiver = jsonrpc_conn_stdio(fyai_jsonrpc_cfg(&ctx), inbound[1], outbound[0], 0, "observer", NULL);
+	sender = fyrpc_conn_stdio(fyai_jsonrpc_cfg(&ctx), outbound[1], inbound[0], 0, "owner", NULL);
+	receiver = fyrpc_conn_stdio(fyai_jsonrpc_cfg(&ctx), inbound[1], outbound[0], 0, "observer", NULL);
 	FYAI_TCHECK(sender && receiver);
-	rc = jsonrpc_conn_serve(receiver, capture_activity, &capture);
+	rc = fyrpc_conn_serve(receiver, capture_activity, &capture);
 	FYAI_TCHECK(!rc);
 	params = fy_gb_mapping(gb, "execution", 1LL, "action", "subscribe", "enabled", true);
 	handled = fyai_agents_serve(&ctx, NULL, "agent/control", params,
@@ -181,8 +181,8 @@ int branch_ui_subscription_activity(void)
 		FYAI_TCHECK(!strcmp(capture.state, states[i]));
 	}
 	fyai_agents_cleanup(&ctx);
-	jsonrpc_conn_destroy(sender);
-	jsonrpc_conn_destroy(receiver);
+	fyrpc_conn_destroy(sender);
+	fyrpc_conn_destroy(receiver);
 	close(outbound[0]);
 	close(outbound[1]);
 	close(inbound[0]);

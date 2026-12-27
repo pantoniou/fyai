@@ -75,9 +75,9 @@ struct fyrpc_test {
 	struct fyai_transient transient;
 };
 
-static struct jsonrpc_cfg test_jsonrpc_cfg(struct fyrpc_test *t)
+static struct fyrpc_cfg test_jsonrpc_cfg(struct fyrpc_test *t)
 {
-	struct jsonrpc_cfg cfg = {
+	struct fyrpc_cfg cfg = {
 		.diag = t->diag,
 		.loop = t->loop,
 		.transient = &t->transient,
@@ -93,19 +93,19 @@ struct call_result {
 	fy_generic result;
 };
 
-static void on_complete(struct jsonrpc_request *req, void *userdata)
+static void on_complete(struct fyrpc_request *req, void *userdata)
 {
 	struct call_result *cr = userdata;
 
-	FYAI_TCHECK(jsonrpc_request_done(req));
-	cr->ok = jsonrpc_request_ok(req);
-	cr->result = jsonrpc_request_result(req);
+	FYAI_TCHECK(fyrpc_request_done(req));
+	cr->ok = fyrpc_request_ok(req);
+	cr->result = fyrpc_request_result(req);
 	cr->done = true;
 }
 
 /* A client connection whose peer is two pipes the test drives directly. */
 struct peer {
-	struct jsonrpc_conn *conn;
+	struct fyrpc_conn *conn;
 	int to_client;		/* test writes responses here (client stdout) */
 	int from_client;	/* test reads requests here (client stdin) */
 };
@@ -119,14 +119,14 @@ static void peer_open(struct fyrpc_test *t, struct peer *p)
 	/* client writes requests to reqpipe[1], reads responses from resppipe[0]. */
 	p->from_client = reqpipe[0];
 	p->to_client = resppipe[1];
-	p->conn = jsonrpc_conn_stdio(test_jsonrpc_cfg(t), reqpipe[1],
-				     resppipe[0], 1, "peer", NULL);
+	p->conn = fyrpc_conn_stdio(test_jsonrpc_cfg(t), reqpipe[1],
+				   resppipe[0], 1, "peer", NULL);
 	FYAI_TCHECK(p->conn);
 }
 
 static void peer_close(struct peer *p)
 {
-	jsonrpc_conn_destroy(p->conn);
+	fyrpc_conn_destroy(p->conn);
 	close(p->from_client);
 	close(p->to_client);
 }
@@ -193,11 +193,11 @@ static struct fyai_event_loop *loop(struct fyrpc_test *t)
 static void test_request_response(struct fyrpc_test *t)
 {
 	struct call_result cr = {};
-	struct jsonrpc_request *req;
+	struct fyrpc_request *req;
 	struct peer p;
 
 	peer_open(t, &p);
-	req = jsonrpc_request_submit(p.conn, "ping", fy_map_empty, 1, false,
+	req = fyrpc_request_submit(p.conn, "ping", fy_map_empty, 1, false,
 				    on_complete, &cr);
 	FYAI_TCHECK(req);
 	peer_send(&p, "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"value\":42}}");
@@ -205,7 +205,7 @@ static void test_request_response(struct fyrpc_test *t)
 
 	FYAI_TCHECK(cr.ok);
 	FYAI_TCHECK(fy_get(cr.result, "value", 0LL) == 42);
-	jsonrpc_request_destroy(req);
+	fyrpc_request_destroy(req);
 	peer_close(&p);
 	printf("ok - request completes with its matching response\n");
 }
@@ -213,13 +213,13 @@ static void test_request_response(struct fyrpc_test *t)
 static void test_ignores_other_ids(struct fyrpc_test *t)
 {
 	struct call_result cr = {};
-	struct jsonrpc_request *req;
+	struct fyrpc_request *req;
 	struct peer p;
 
 	/* A notification (no id) and a mismatched-id response must be skipped;
 	 * completion waits for the response whose id matches the request. */
 	peer_open(t, &p);
-	req = jsonrpc_request_submit(p.conn, "ping", fy_map_empty, 7, false,
+	req = fyrpc_request_submit(p.conn, "ping", fy_map_empty, 7, false,
 				    on_complete, &cr);
 	FYAI_TCHECK(req);
 	peer_send(&p, "{\"jsonrpc\":\"2.0\",\"method\":\"note\",\"params\":{}}");
@@ -229,7 +229,7 @@ static void test_ignores_other_ids(struct fyrpc_test *t)
 
 	FYAI_TCHECK(cr.ok);
 	FYAI_TCHECK(fy_get(cr.result, "value", 0LL) == 9);
-	jsonrpc_request_destroy(req);
+	fyrpc_request_destroy(req);
 	peer_close(&p);
 	printf("ok - mismatched ids and notifications are ignored\n");
 }
@@ -237,11 +237,11 @@ static void test_ignores_other_ids(struct fyrpc_test *t)
 static void test_error_response(struct fyrpc_test *t)
 {
 	struct call_result cr = {};
-	struct jsonrpc_request *req;
+	struct fyrpc_request *req;
 	struct peer p;
 
 	peer_open(t, &p);
-	req = jsonrpc_request_submit(p.conn, "ping", fy_map_empty, 1, false,
+	req = fyrpc_request_submit(p.conn, "ping", fy_map_empty, 1, false,
 				    on_complete, &cr);
 	FYAI_TCHECK(req);
 	peer_send(&p, "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":"
@@ -249,7 +249,7 @@ static void test_error_response(struct fyrpc_test *t)
 	FYAI_TCHECK(!fyai_event_loop_run_until(loop(t), &cr.done, TEST_BOUND_MS));
 
 	FYAI_TCHECK(!cr.ok);
-	jsonrpc_request_destroy(req);
+	fyrpc_request_destroy(req);
 	peer_close(&p);
 	printf("ok - an error response fails the request\n");
 }
@@ -257,18 +257,18 @@ static void test_error_response(struct fyrpc_test *t)
 static void test_notification(struct fyrpc_test *t)
 {
 	struct call_result cr = {};
-	struct jsonrpc_request *req;
+	struct fyrpc_request *req;
 	struct peer p;
 
 	/* A notification completes once written; no response is expected. */
 	peer_open(t, &p);
-	req = jsonrpc_request_submit(p.conn, "note", fy_map_empty, 0, true,
+	req = fyrpc_request_submit(p.conn, "note", fy_map_empty, 0, true,
 				    on_complete, &cr);
 	FYAI_TCHECK(req);
 	FYAI_TCHECK(!fyai_event_loop_run_until(loop(t), &cr.done, TEST_BOUND_MS));
 
 	FYAI_TCHECK(cr.ok);
-	jsonrpc_request_destroy(req);
+	fyrpc_request_destroy(req);
 	peer_close(&p);
 	printf("ok - a notification completes on write\n");
 }
@@ -276,24 +276,24 @@ static void test_notification(struct fyrpc_test *t)
 static void test_cancel(struct fyrpc_test *t)
 {
 	struct call_result cr = {};
-	struct jsonrpc_request *req;
+	struct fyrpc_request *req;
 	struct peer p;
 
 	peer_open(t, &p);
-	req = jsonrpc_request_submit(p.conn, "ping", fy_map_empty, 1, false,
+	req = fyrpc_request_submit(p.conn, "ping", fy_map_empty, 1, false,
 				    on_complete, &cr);
 	FYAI_TCHECK(req);
 	/* No response ever arrives; cancellation finishes it immediately. */
-	FYAI_TCHECK(!strcmp(jsonrpc_request_state(req), "awaiting"));
-	jsonrpc_request_cancel(req);
-	FYAI_TCHECK(jsonrpc_request_done(req));
-	FYAI_TCHECK(!strcmp(jsonrpc_request_state(req), "cancelled"));
+	FYAI_TCHECK(!strcmp(fyrpc_request_state(req), "awaiting"));
+	fyrpc_request_cancel(req);
+	FYAI_TCHECK(fyrpc_request_done(req));
+	FYAI_TCHECK(!strcmp(fyrpc_request_state(req), "cancelled"));
 	FYAI_TCHECK(cr.done);
 	FYAI_TCHECK(!cr.ok);
 	/* A final state has no way out. */
-	jsonrpc_request_cancel(req);
-	FYAI_TCHECK(!strcmp(jsonrpc_request_state(req), "cancelled"));
-	jsonrpc_request_destroy(req);
+	fyrpc_request_cancel(req);
+	FYAI_TCHECK(!strcmp(fyrpc_request_state(req), "cancelled"));
+	fyrpc_request_destroy(req);
 	peer_close(&p);
 	printf("ok - a pending request can be cancelled\n");
 }
@@ -309,7 +309,7 @@ struct served {
 	bool fail_next;
 };
 
-static fy_generic on_serve(struct jsonrpc_conn *conn, const char *method,
+static fy_generic on_serve(struct fyrpc_conn *conn, const char *method,
 			   fy_generic params, fy_generic id, void *userdata,
 			   fy_generic *errorp)
 {
@@ -354,26 +354,26 @@ static char *peer_recv(struct peer *p, char *buf, size_t cap)
 static void test_cancel_notifies(struct fyrpc_test *t)
 {
 	struct call_result cr = {};
-	struct jsonrpc_request *req;
+	struct fyrpc_request *req;
 	struct peer p;
 	char line[512];
 
 	peer_open(t, &p);
-	jsonrpc_conn_cancel_notify(p.conn, true);
-	req = jsonrpc_request_submit(p.conn, "tools/call", fy_map_empty, 1,
-				     false, on_complete, &cr);
+	fyrpc_conn_cancel_notify(p.conn, true);
+	req = fyrpc_request_submit(p.conn, "tools/call", fy_map_empty, 1,
+				   false, on_complete, &cr);
 	FYAI_TCHECK(req);
 	FYAI_TCHECK(!fyai_event_loop_run_until(loop(t), NULL, 100));
 	peer_recv(&p, line, sizeof(line));
 	FYAI_TCHECK(strstr(line, "tools/call"));
-	jsonrpc_request_cancel(req);
+	fyrpc_request_cancel(req);
 	FYAI_TCHECK(cr.done && !cr.ok);
 	FYAI_TCHECK(!fyai_event_loop_run_until(loop(t), NULL, 100));
 	peer_recv(&p, line, sizeof(line));
 	FYAI_TCHECK(strstr(line, "notifications/cancelled"));
 	FYAI_TCHECK(strstr(line, "requestId"));
 	FYAI_TCHECK(!strstr(line, "\"id\""));
-	jsonrpc_request_destroy(req);
+	fyrpc_request_destroy(req);
 	peer_close(&p);
 	printf("ok - a cancel sends notifications/cancelled when asked\n");
 }
@@ -385,7 +385,7 @@ struct stream_seen {
 	volatile int served;
 };
 
-static void on_stream_message(struct jsonrpc_request *req, fy_generic msg,
+static void on_stream_message(struct fyrpc_request *req, fy_generic msg,
 			      void *userdata)
 {
 	struct stream_seen *ss = userdata;
@@ -395,7 +395,7 @@ static void on_stream_message(struct jsonrpc_request *req, fy_generic msg,
 	ss->owned++;
 }
 
-static fy_generic on_stream_serve(struct jsonrpc_conn *conn, const char *method,
+static fy_generic on_stream_serve(struct fyrpc_conn *conn, const char *method,
 				  fy_generic params, fy_generic id,
 				  void *userdata, fy_generic *errorp)
 {
@@ -409,14 +409,14 @@ static fy_generic on_stream_serve(struct jsonrpc_conn *conn, const char *method,
 static void test_stream_routes(struct fyrpc_test *t)
 {
 	struct stream_seen ss = {};
-	struct jsonrpc_request *req;
+	struct fyrpc_request *req;
 	struct peer p;
 
 	peer_open(t, &p);
-	FYAI_TCHECK(!jsonrpc_conn_serve(p.conn, on_stream_serve, &ss));
-	req = jsonrpc_request_submit_stream(p.conn, "events/stream",
-					    fy_map_empty, 5, on_stream_message,
-					    on_complete, &ss);
+	FYAI_TCHECK(!fyrpc_conn_serve(p.conn, on_stream_serve, &ss));
+	req = fyrpc_request_submit_stream(p.conn, "events/stream",
+					  fy_map_empty, 5, on_stream_message,
+					  on_complete, &ss);
 	FYAI_TCHECK(req);
 	/* By subscription id, by progress token, and two that are not its. */
 	peer_send(&p, "{\"jsonrpc\":\"2.0\",\"method\":\"n\",\"params\":{\"_meta\":"
@@ -434,7 +434,7 @@ static void test_stream_routes(struct fyrpc_test *t)
 	peer_send(&p, "{\"jsonrpc\":\"2.0\",\"id\":5,\"result\":{}}\n");
 	FYAI_TCHECK(!fyai_event_loop_run_until(loop(t), &ss.cr.done, TEST_BOUND_MS));
 	FYAI_TCHECK(ss.cr.ok);
-	jsonrpc_request_destroy(req);
+	fyrpc_request_destroy(req);
 	peer_close(&p);
 	printf("ok - stream notifications go to the owner of the request\n");
 }
@@ -446,26 +446,26 @@ static void test_stream_routes(struct fyrpc_test *t)
 static void test_stream_cancel(struct fyrpc_test *t)
 {
 	struct stream_seen ss = {};
-	struct jsonrpc_request *req;
+	struct fyrpc_request *req;
 	struct peer p;
 
 	peer_open(t, &p);
-	req = jsonrpc_request_submit_stream(p.conn, "events/stream",
-					    fy_map_empty, 5, on_stream_message,
-					    on_complete, &ss);
+	req = fyrpc_request_submit_stream(p.conn, "events/stream",
+					  fy_map_empty, 5, on_stream_message,
+					  on_complete, &ss);
 	FYAI_TCHECK(req);
-	FYAI_TCHECK(!strcmp(jsonrpc_request_state(req), "awaiting"));
+	FYAI_TCHECK(!strcmp(fyrpc_request_state(req), "awaiting"));
 	peer_send(&p, "{\"jsonrpc\":\"2.0\",\"method\":\"n\",\"params\":"
 		      "{\"progressToken\":5}}\n");
-	jsonrpc_request_cancel(req);
-	FYAI_TCHECK(!strcmp(jsonrpc_request_state(req), "cancelled"));
+	fyrpc_request_cancel(req);
+	FYAI_TCHECK(!strcmp(fyrpc_request_state(req), "cancelled"));
 	FYAI_TCHECK(ss.cr.done && !ss.cr.ok);
 	ss.cr.done = false;
 	peer_send(&p, "{\"jsonrpc\":\"2.0\",\"id\":5,\"result\":{}}\n");
 	FYAI_TCHECK(!fyai_event_loop_run_until(loop(t), NULL, 300));
 	FYAI_TCHECK(!ss.owned && !ss.cr.done);
-	FYAI_TCHECK(!strcmp(jsonrpc_request_state(req), "cancelled"));
-	jsonrpc_request_destroy(req);
+	FYAI_TCHECK(!strcmp(fyrpc_request_state(req), "cancelled"));
+	fyrpc_request_destroy(req);
 	peer_close(&p);
 	printf("ok - a cancelled stream completes once\n");
 }
@@ -522,8 +522,8 @@ static void test_cancel_resume(struct fyrpc_test *t)
 	socklen_t len = sizeof(addr);
 	struct fyai_event_source *src;
 	struct call_result cr = {};
-	struct jsonrpc_request *req;
-	struct jsonrpc_conn *conn;
+	struct fyrpc_request *req;
+	struct fyrpc_conn *conn;
 	char url[64];
 
 	FYAI_TCHECK(curl_global_init(CURL_GLOBAL_DEFAULT) == CURLE_OK);
@@ -538,24 +538,24 @@ static void test_cancel_resume(struct fyrpc_test *t)
 	FYAI_TCHECK(!fyai_event_add_fd(loop(t), cs.listener, FYAIEV_READ,
 				       cut_server_accept, &cs, &src));
 
-	conn = jsonrpc_conn_http(test_jsonrpc_cfg(t), t->pump, url, 0, "peer",
-				 NULL, NULL);
+	conn = fyrpc_conn_http(test_jsonrpc_cfg(t), t->pump, url, 0, "peer",
+			       NULL, NULL);
 	FYAI_TCHECK(conn);
-	jsonrpc_conn_resume(conn, true);
-	req = jsonrpc_request_submit(conn, "call", fy_map_empty, 1, false,
+	fyrpc_conn_resume(conn, true);
+	req = fyrpc_request_submit(conn, "call", fy_map_empty, 1, false,
 				    on_complete, &cr);
 	FYAI_TCHECK(req);
 	FYAI_TCHECK(!fyai_event_loop_run_until(loop(t), NULL, 300));
 	FYAI_TCHECK(cs.accepts == 1);
 	FYAI_TCHECK(!cr.done);
-	FYAI_TCHECK(!strcmp(jsonrpc_request_state(req), "streaming"));
+	FYAI_TCHECK(!strcmp(fyrpc_request_state(req), "streaming"));
 
-	jsonrpc_request_cancel(req);
+	fyrpc_request_cancel(req);
 	FYAI_TCHECK(cr.done && !cr.ok);
-	FYAI_TCHECK(!strcmp(jsonrpc_request_state(req), "cancelled"));
+	FYAI_TCHECK(!strcmp(fyrpc_request_state(req), "cancelled"));
 
-	jsonrpc_request_destroy(req);
-	jsonrpc_conn_destroy(conn);
+	fyrpc_request_destroy(req);
+	fyrpc_conn_destroy(conn);
 	fyai_event_source_remove(src);
 	close(cs.listener);
 	fyai_curl_pump_release(t->pump);
@@ -570,7 +570,7 @@ static void test_serve_request(struct fyrpc_test *t)
 	char line[512];
 
 	peer_open(t, &p);
-	FYAI_TCHECK(!jsonrpc_conn_serve(p.conn, on_serve, &sv));
+	FYAI_TCHECK(!fyrpc_conn_serve(p.conn, on_serve, &sv));
 
 	peer_send(&p, "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"ping\","
 		      "\"params\":{\"n\":41}}");
@@ -595,7 +595,7 @@ static void test_serve_notification(struct fyrpc_test *t)
 	struct peer p;
 
 	peer_open(t, &p);
-	FYAI_TCHECK(!jsonrpc_conn_serve(p.conn, on_serve, &sv));
+	FYAI_TCHECK(!fyrpc_conn_serve(p.conn, on_serve, &sv));
 
 	peer_send(&p, "{\"jsonrpc\":\"2.0\",\"method\":\"note\",\"params\":{\"n\":5}}");
 	FYAI_TCHECK(!fyai_event_loop_run_until(loop(t), NULL, 300));
@@ -614,7 +614,7 @@ static void test_serve_error(struct fyrpc_test *t)
 	char line[512];
 
 	peer_open(t, &p);
-	FYAI_TCHECK(!jsonrpc_conn_serve(p.conn, on_serve, &sv));
+	FYAI_TCHECK(!fyrpc_conn_serve(p.conn, on_serve, &sv));
 	peer_send(&p, "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"ping\"}");
 	FYAI_TCHECK(!fyai_event_loop_run_until(loop(t), NULL, 300));
 
@@ -630,26 +630,26 @@ static void test_unserved_request_is_answered(struct fyrpc_test *t)
 {
 	struct peer p;
 	char line[512];
+	struct fyrpc_request *req;
 
 	/* Reject a request when no handler is registered. */
 	peer_open(t, &p);
 	peer_send(&p, "{\"jsonrpc\":\"2.0\",\"method\":\"note\"}");
 	peer_send(&p, "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ping\"}");
-	FYAI_TCHECK(!jsonrpc_conn_serve(p.conn, NULL, NULL));
+	FYAI_TCHECK(!fyrpc_conn_serve(p.conn, NULL, NULL));
 	/* Arm the reader the way an outstanding call would. */
 	{
 		struct call_result cr = {};
-		struct jsonrpc_request *req;
 
-		req = jsonrpc_request_submit(p.conn, "probe", fy_map_empty, 1,
-					     false, on_complete, &cr);
+		req = fyrpc_request_submit(p.conn, "probe", fy_map_empty, 1,
+					   false, on_complete, &cr);
 		FYAI_TCHECK(req);
 		FYAI_TCHECK(!fyai_event_loop_run_until(loop(t), NULL, 300));
 		peer_recv(&p, line, sizeof(line));   /* our own probe */
 		peer_recv(&p, line, sizeof(line));   /* the refusal */
 		FYAI_TCHECK(strstr(line, "-32601"));
-		jsonrpc_request_cancel(req);
-		jsonrpc_request_destroy(req);
+		fyrpc_request_cancel(req);
+		fyrpc_request_destroy(req);
 	}
 	peer_close(&p);
 	printf("ok - a request with no handler is refused, not dropped\n");
@@ -660,13 +660,13 @@ static void test_notification_during_request(struct fyrpc_test *t)
 {
 	struct call_result cr = {};
 	struct served sv = { .t = t };
-	struct jsonrpc_request *req;
+	struct fyrpc_request *req;
 	struct peer p;
 
 	peer_open(t, &p);
-	FYAI_TCHECK(!jsonrpc_conn_serve(p.conn, on_serve, &sv));
-	req = jsonrpc_request_submit(p.conn, "run", fy_map_empty, 11, false,
-				     on_complete, &cr);
+	FYAI_TCHECK(!fyrpc_conn_serve(p.conn, on_serve, &sv));
+	req = fyrpc_request_submit(p.conn, "run", fy_map_empty, 11, false,
+				   on_complete, &cr);
 	FYAI_TCHECK(req);
 
 	peer_send(&p, "{\"jsonrpc\":\"2.0\",\"method\":\"progress\",\"params\":{\"n\":1}}");
@@ -677,7 +677,7 @@ static void test_notification_during_request(struct fyrpc_test *t)
 	FYAI_TCHECK(sv.notifications == 2);
 	FYAI_TCHECK(sv.arg == 2);
 	FYAI_TCHECK(cr.ok);
-	jsonrpc_request_destroy(req);
+	fyrpc_request_destroy(req);
 	peer_close(&p);
 	printf("ok - notifications arrive while a request is outstanding\n");
 }
@@ -690,7 +690,7 @@ static void test_skips_non_frames(struct fyrpc_test *t)
 	struct peer p;
 
 	peer_open(t, &p);
-	FYAI_TCHECK(!jsonrpc_conn_serve(p.conn, on_serve, &sv));
+	FYAI_TCHECK(!fyrpc_conn_serve(p.conn, on_serve, &sv));
 
 	peer_send(&p, "{\"jsonrpc\":\"2.0\",\"method\":\"note\",\"params\":{\"n\":1}}");
 	peer_send(&p, "warning: something wrote to stdout");
@@ -714,7 +714,7 @@ static void test_read_yields(struct fyrpc_test *t)
 	int rc;
 
 	peer_open(t, &p);
-	FYAI_TCHECK(!jsonrpc_conn_serve(p.conn, on_serve, &sv));
+	FYAI_TCHECK(!fyrpc_conn_serve(p.conn, on_serve, &sv));
 	line = malloc(payload_len + 128);
 	FYAI_TCHECK(line);
 	rc = snprintf(line, payload_len + 128,
@@ -741,7 +741,7 @@ static void test_read_yields(struct fyrpc_test *t)
 static void test_malformed_frame_fails_pending(struct fyrpc_test *t)
 {
 	struct call_result cr = {};
-	struct jsonrpc_request *req;
+	struct fyrpc_request *req;
 	struct peer p;
 
 	/*
@@ -751,15 +751,15 @@ static void test_malformed_frame_fails_pending(struct fyrpc_test *t)
 	 * out.
 	 */
 	peer_open(t, &p);
-	req = jsonrpc_request_submit(p.conn, "ping", fy_map_empty, 1, false,
-				     on_complete, &cr);
+	req = fyrpc_request_submit(p.conn, "ping", fy_map_empty, 1, false,
+				   on_complete, &cr);
 	FYAI_TCHECK(req);
 	peer_send(&p, "{\"jsonrpc\":\"2.0\",\"id\":");
 	FYAI_TCHECK(!fyai_event_loop_run_until(loop(t), &cr.done, TEST_BOUND_MS));
 
 	FYAI_TCHECK(cr.done);
 	FYAI_TCHECK(!cr.ok);
-	jsonrpc_request_destroy(req);
+	fyrpc_request_destroy(req);
 	peer_close(&p);
 	printf("ok - an invalid frame settles the pending requests\n");
 }
@@ -767,20 +767,20 @@ static void test_malformed_frame_fails_pending(struct fyrpc_test *t)
 static void test_destroy_settles_pending(struct fyrpc_test *t)
 {
 	struct call_result cr = {};
-	struct jsonrpc_request *req;
+	struct fyrpc_request *req;
 	struct peer p;
 
 	/* Destroying the connection completes its remaining requests. */
 	peer_open(t, &p);
-	req = jsonrpc_request_submit(p.conn, "ping", fy_map_empty, 1, false,
-				     on_complete, &cr);
+	req = fyrpc_request_submit(p.conn, "ping", fy_map_empty, 1, false,
+				   on_complete, &cr);
 	FYAI_TCHECK(req);
-	jsonrpc_conn_destroy(p.conn);
+	fyrpc_conn_destroy(p.conn);
 	p.conn = NULL;
 
 	FYAI_TCHECK(cr.done);
 	FYAI_TCHECK(!cr.ok);
-	jsonrpc_request_destroy(req);
+	fyrpc_request_destroy(req);
 	close(p.from_client);
 	close(p.to_client);
 	printf("ok - destruction settles an outstanding request\n");
@@ -803,17 +803,17 @@ static void test_closed_peer_is_no_error(struct fyrpc_test *t)
 	peer_open(t, &p);
 	close(p.from_client);
 	p.from_client = -1;
-	rc = jsonrpc_notify(p.conn, "tty/resize", fy_map_empty);
+	rc = fyrpc_notify(p.conn, "tty/resize", fy_map_empty);
 	FYAI_TCHECK(!rc);
-	for (i = 0; i < 10 && !jsonrpc_conn_closed(p.conn); i++) {
+	for (i = 0; i < 10 && !fyrpc_conn_closed(p.conn); i++) {
 		rc = fyai_event_loop_step(loop(t), TEST_BOUND_MS);
 		FYAI_TCHECK(rc >= 0);
 	}
-	FYAI_TCHECK(jsonrpc_conn_closed(p.conn));
+	FYAI_TCHECK(fyrpc_conn_closed(p.conn));
 	FYAI_TCHECK(!fyai_diag_got_error(t->diag));
 	/* Nothing is left to wait for: a caller that flushes the connection
 	 * before it exits must not wait for output that cannot be written. */
-	FYAI_TCHECK(!jsonrpc_conn_has_output(p.conn));
+	FYAI_TCHECK(!fyrpc_conn_has_output(p.conn));
 	peer_close(&p);
 	rc = sigaction(SIGPIPE, &old, NULL);
 	FYAI_TCHECK(!rc);
@@ -825,7 +825,7 @@ struct frame_log {
 	char last[256];
 };
 
-static void on_frame(struct jsonrpc_conn *conn, fy_generic frame, void *data)
+static void on_frame(struct fyrpc_conn *conn, fy_generic frame, void *data)
 {
 	struct frame_log *log = data;
 
@@ -847,7 +847,7 @@ static void test_frames(struct fyrpc_test *t)
 
 	/* Each object is a frame; none is answered or read as JSON-RPC. */
 	peer_open(t, &p);
-	rc = jsonrpc_conn_frames(p.conn, on_frame, &log);
+	rc = fyrpc_conn_frames(p.conn, on_frame, &log);
 	FYAI_TCHECK(!rc);
 	peer_send(&p, "{\"type\":\"user\",\"id\":1,\"method\":\"x\"}");
 	while (!log.count) {
@@ -855,10 +855,10 @@ static void test_frames(struct fyrpc_test *t)
 		FYAI_TCHECK(rc > 0);
 	}
 	FYAI_TCHECK(!strcmp(log.last, "user"));
-	rc = jsonrpc_conn_send_frame(p.conn, fy_mapping(t->transient.gb,
+	rc = fyrpc_conn_send_frame(p.conn, fy_mapping(t->transient.gb,
 						"type", "result"));
 	FYAI_TCHECK(!rc);
-	while (jsonrpc_conn_has_output(p.conn)) {
+	while (fyrpc_conn_has_output(p.conn)) {
 		rc = fyai_event_loop_step(loop(t), TEST_BOUND_MS);
 		FYAI_TCHECK(rc > 0);
 	}
@@ -873,26 +873,26 @@ static void test_frames(struct fyrpc_test *t)
 static void test_socket_frames(struct fyrpc_test *t)
 {
 	struct frame_log log = {};
-	struct jsonrpc_conn *conn;
+	struct fyrpc_conn *conn;
 	int fd[2], rc;
 	char buf[256];
 	ssize_t n;
 	const char *request = "{\"type\":\"user\",\"id\":1}\n";
 
 	FYAI_TCHECK(!socketpair(AF_UNIX, SOCK_STREAM, 0, fd));
-	conn = jsonrpc_conn_socket(test_jsonrpc_cfg(t), fd[0], 1, "socket",
-				   NULL);
+	conn = fyrpc_conn_socket(test_jsonrpc_cfg(t), fd[0], 1, "socket",
+				 NULL);
 	FYAI_TCHECK(conn);
-	FYAI_TCHECK(!jsonrpc_conn_frames(conn, on_frame, &log));
+	FYAI_TCHECK(!fyrpc_conn_frames(conn, on_frame, &log));
 	FYAI_TCHECK(write(fd[1], request, strlen(request)) == (ssize_t)strlen(request));
 	while (!log.count) {
 		rc = fyai_event_loop_step(loop(t), TEST_BOUND_MS);
 		FYAI_TCHECK(rc > 0);
 	}
 	FYAI_TCHECK(!strcmp(log.last, "user"));
-	FYAI_TCHECK(!jsonrpc_conn_send_frame(conn, fy_mapping(t->transient.gb,
+	FYAI_TCHECK(!fyrpc_conn_send_frame(conn, fy_mapping(t->transient.gb,
 							   "type", "result")));
-	while (jsonrpc_conn_has_output(conn)) {
+	while (fyrpc_conn_has_output(conn)) {
 		rc = fyai_event_loop_step(loop(t), TEST_BOUND_MS);
 		FYAI_TCHECK(rc > 0);
 	}
@@ -900,7 +900,7 @@ static void test_socket_frames(struct fyrpc_test *t)
 	FYAI_TCHECK(n > 0);
 	buf[n] = 0;
 	FYAI_TCHECK(strstr(buf, "result") && buf[n - 1] == '\n');
-	jsonrpc_conn_destroy(conn);
+	fyrpc_conn_destroy(conn);
 	close(fd[0]);
 	close(fd[1]);
 }
@@ -911,7 +911,7 @@ struct image_log {
 	long long id;
 };
 
-static void on_image_frame(struct jsonrpc_conn *conn, fy_generic frame,
+static void on_image_frame(struct fyrpc_conn *conn, fy_generic frame,
 			   void *data)
 {
 	struct image_log *log = data;
@@ -923,7 +923,7 @@ static void on_image_frame(struct jsonrpc_conn *conn, fy_generic frame,
 	log->count++;
 }
 
-static void image_pair(struct fyrpc_test *t, struct jsonrpc_conn *conn[2],
+static void image_pair(struct fyrpc_test *t, struct fyrpc_conn *conn[2],
 		       int fd[2], struct image_log log[2])
 {
 	int i;
@@ -931,18 +931,18 @@ static void image_pair(struct fyrpc_test *t, struct jsonrpc_conn *conn[2],
 	memset(log, 0, 2 * sizeof(*log));
 	FYAI_TCHECK(!socketpair(AF_UNIX, SOCK_STREAM, 0, fd));
 	for (i = 0; i < 2; i++) {
-		conn[i] = jsonrpc_conn_socket(test_jsonrpc_cfg(t), fd[i], 1,
-					      "image", NULL);
+		conn[i] = fyrpc_conn_socket(test_jsonrpc_cfg(t), fd[i], 1,
+					    "image", NULL);
 		FYAI_TCHECK(conn[i]);
-		FYAI_TCHECK(!jsonrpc_conn_set_image(conn[i]));
-		FYAI_TCHECK(!jsonrpc_conn_frames(conn[i], on_image_frame, &log[i]));
+		FYAI_TCHECK(!fyrpc_conn_set_image(conn[i]));
+		FYAI_TCHECK(!fyrpc_conn_frames(conn[i], on_image_frame, &log[i]));
 	}
 }
 
 static void test_image_frames(struct fyrpc_test *t)
 {
 	struct image_log log[2] = {};
-	struct jsonrpc_conn *conn[2];
+	struct fyrpc_conn *conn[2];
 	struct fy_generic_builder *gb = t->transient.gb;
 	size_t sizes[] = { 1, 5000, 300000 }, i;
 	char *text;
@@ -958,7 +958,7 @@ static void test_image_frames(struct fyrpc_test *t)
 		FYAI_TCHECK(text);
 		memset(text, 'x', sizes[i]);
 		text[sizes[i]] = '\0';
-		FYAI_TCHECK(!jsonrpc_conn_send_frame(conn[0], fy_mapping(gb,
+		FYAI_TCHECK(!fyrpc_conn_send_frame(conn[0], fy_mapping(gb,
 			"type", "t", "id", (long long)i + 1, "data", (const char *)text)));
 		while (log[1].count != (int)i + 1) {
 			rc = fyai_event_loop_step(loop(t), TEST_BOUND_MS);
@@ -967,8 +967,8 @@ static void test_image_frames(struct fyrpc_test *t)
 		FYAI_TCHECK(log[1].length == sizes[i] && log[1].id == (long long)i + 1);
 		free(text);
 	}
-	jsonrpc_conn_destroy(conn[0]);
-	jsonrpc_conn_destroy(conn[1]);
+	fyrpc_conn_destroy(conn[0]);
+	fyrpc_conn_destroy(conn[1]);
 	close(fd[0]);
 	close(fd[1]);
 	printf("ok - frames cross a connection as images\n");
@@ -978,7 +978,7 @@ static void test_image_frames(struct fyrpc_test *t)
 static void test_image_damaged(struct fyrpc_test *t)
 {
 	struct image_log log[2] = {};
-	struct jsonrpc_conn *conn[2];
+	struct fyrpc_conn *conn[2];
 	struct fy_generic_builder *gb = t->transient.gb;
 	unsigned char *image, *frame;
 	size_t size, i, bad = 0;
@@ -989,7 +989,7 @@ static void test_image_damaged(struct fyrpc_test *t)
 		printf("ok - no image mode here\n");
 		return;
 	}
-	image = jsonrpc_image_encode(NULL, fy_mapping(gb, "type", "t", "id", 1LL,
+	image = fyrpc_image_encode(NULL, fy_mapping(gb, "type", "t", "id", 1LL,
 		"data", "a string that is long enough to be out of line",
 		"list", fy_sequence(gb, "x", "another string out of line, too")),
 		&size);
@@ -1006,13 +1006,13 @@ static void test_image_damaged(struct fyrpc_test *t)
 		FYAI_TCHECK(write(fd[1], frame, sizeof(len) + size) ==
 			    (ssize_t)(sizeof(len) + size));
 		/* The frame is read, or refused and the connection ends. */
-		while (!log[0].count && !jsonrpc_conn_closed(conn[0])) {
+		while (!log[0].count && !fyrpc_conn_closed(conn[0])) {
 			rc = fyai_event_loop_step(loop(t), TEST_BOUND_MS);
 			FYAI_TCHECK(rc > 0);
 		}
 		bad += !log[0].count;
-		jsonrpc_conn_destroy(conn[0]);
-		jsonrpc_conn_destroy(conn[1]);
+		fyrpc_conn_destroy(conn[0]);
+		fyrpc_conn_destroy(conn[1]);
 		close(fd[0]);
 		close(fd[1]);
 	}
@@ -1021,17 +1021,17 @@ static void test_image_damaged(struct fyrpc_test *t)
 	len = ~(uint64_t)0;
 	image_pair(t, conn, fd, log);
 	FYAI_TCHECK(write(fd[1], &len, sizeof(len)) == (ssize_t)sizeof(len));
-	while (!jsonrpc_conn_closed(conn[0])) {
+	while (!fyrpc_conn_closed(conn[0])) {
 		rc = fyai_event_loop_step(loop(t), TEST_BOUND_MS);
 		FYAI_TCHECK(rc > 0);
 	}
-	FYAI_TCHECK(jsonrpc_conn_closed(conn[0]) && !log[0].count);
-	jsonrpc_conn_destroy(conn[0]);
-	jsonrpc_conn_destroy(conn[1]);
+	FYAI_TCHECK(fyrpc_conn_closed(conn[0]) && !log[0].count);
+	fyrpc_conn_destroy(conn[0]);
+	fyrpc_conn_destroy(conn[1]);
 	close(fd[0]);
 	close(fd[1]);
 	free(frame);
-	jsonrpc_image_free(image);
+	fyrpc_image_free(image);
 	printf("ok - a damaged image ends the connection\n");
 }
 
@@ -1056,26 +1056,26 @@ static void test_tunnel_request(struct fyrpc_test *t)
 {
 	struct tunnel_log log = {};
 	struct call_result cr = {};
-	struct jsonrpc_request *req;
-	struct jsonrpc_conn *conn;
+	struct fyrpc_request *req;
+	struct fyrpc_conn *conn;
 
 	/* The owner carries the request and hands back the response. */
-	conn = jsonrpc_conn_tunnel(test_jsonrpc_cfg(t), 1, "tunnel", NULL,
-				   tunnel_send, &log);
+	conn = fyrpc_conn_tunnel(test_jsonrpc_cfg(t), 1, "tunnel", NULL,
+				 tunnel_send, &log);
 	FYAI_TCHECK(conn);
-	req = jsonrpc_request_submit(conn, "tools/list", fy_map_empty, 5, false,
-				     on_complete, &cr);
+	req = fyrpc_request_submit(conn, "tools/list", fy_map_empty, 5, false,
+				   on_complete, &cr);
 	FYAI_TCHECK(req);
 	FYAI_TCHECK(log.count == 1 && log.id == 5);
 	FYAI_TCHECK(!strcmp(log.method, "tools/list"));
 	FYAI_TCHECK(!cr.done);
-	jsonrpc_conn_tunnel_receive(conn, fy_mapping(t->transient.gb,
+	fyrpc_conn_tunnel_receive(conn, fy_mapping(t->transient.gb,
 		"jsonrpc", "2.0", "id", 5LL,
 		"result", fy_mapping(t->transient.gb, "value", 7LL)));
 	FYAI_TCHECK(cr.done && cr.ok);
 	FYAI_TCHECK(fy_get(cr.result, "value", 0LL) == 7);
-	jsonrpc_request_destroy(req);
-	jsonrpc_conn_destroy(conn);
+	fyrpc_request_destroy(req);
+	fyrpc_conn_destroy(conn);
 	printf("ok - a tunnel completes a request with its response\n");
 }
 
@@ -1083,17 +1083,17 @@ static void test_tunnel_request(struct fyrpc_test *t)
 static void test_values_outlive_transient(struct fyrpc_test *t)
 {
 	struct call_result ok = {}, failed = {};
-	struct jsonrpc_request *req_ok, *req_failed;
+	struct fyrpc_request *req_ok, *req_failed;
 	fy_generic data;
 	struct peer p;
 
 	peer_open(t, &p);
-	req_ok = jsonrpc_request_submit(p.conn, "ping", fy_map_empty, 1, false,
-					on_complete, &ok);
-	req_failed = jsonrpc_request_submit(p.conn, "ping", fy_map_empty, 2,
-					    false, on_complete, &failed);
+	req_ok = fyrpc_request_submit(p.conn, "ping", fy_map_empty, 1, false,
+				      on_complete, &ok);
+	req_failed = fyrpc_request_submit(p.conn, "ping", fy_map_empty, 2,
+					  false, on_complete, &failed);
 	FYAI_TCHECK(req_ok && req_failed);
-	jsonrpc_request_quiet(req_failed);
+	fyrpc_request_quiet(req_failed);
 	peer_send(&p, "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":"
 		  "{\"text\":\"a result that is not stored inline\"}}");
 	peer_send(&p, "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":"
@@ -1106,18 +1106,18 @@ static void test_values_outlive_transient(struct fyrpc_test *t)
 
 	renew_transient(t);
 
-	FYAI_TCHECK(!strcmp(fy_get(jsonrpc_request_result(req_ok), "text", ""),
+	FYAI_TCHECK(!strcmp(fy_get(fyrpc_request_result(req_ok), "text", ""),
 			    "a result that is not stored inline"));
-	data = jsonrpc_request_error_data(req_failed);
+	data = fyrpc_request_error_data(req_failed);
 	FYAI_TCHECK(!strcmp(fy_get(data, "text", ""),
 			    "error data that is not stored inline"));
-	jsonrpc_request_destroy(req_ok);
-	jsonrpc_request_destroy(req_failed);
+	fyrpc_request_destroy(req_ok);
+	fyrpc_request_destroy(req_failed);
 	peer_close(&p);
 	printf("ok - results and error data belong to their request\n");
 }
 
-static void on_complete_builder(struct jsonrpc_request *req, void *userdata)
+static void on_complete_builder(struct fyrpc_request *req, void *userdata)
 {
 	struct call_result *cr = userdata;
 
@@ -1129,19 +1129,19 @@ static void on_complete_builder(struct jsonrpc_request *req, void *userdata)
 static void test_completion_has_turn_builder(struct fyrpc_test *t)
 {
 	struct call_result cr = { .t = t };
-	struct jsonrpc_request *req;
+	struct fyrpc_request *req;
 	struct peer p;
 
 	peer_open(t, &p);
-	req = jsonrpc_request_submit(p.conn, "ping", fy_map_empty, 1, false,
-				     on_complete_builder, &cr);
+	req = fyrpc_request_submit(p.conn, "ping", fy_map_empty, 1, false,
+				   on_complete_builder, &cr);
 	FYAI_TCHECK(req);
 	/* The turn ends while the request waits. */
 	fyai_transient_cleanup(&t->transient);
 	peer_send(&p, "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}");
 	FYAI_TCHECK(!fyai_event_loop_run_until(loop(t), &cr.done, TEST_BOUND_MS));
 	FYAI_TCHECK(cr.ok);
-	jsonrpc_request_destroy(req);
+	fyrpc_request_destroy(req);
 	peer_close(&p);
 	printf("ok - a completion finds the builder of a turn\n");
 }
@@ -1150,22 +1150,22 @@ static void test_tunnel_notification(struct fyrpc_test *t)
 {
 	struct tunnel_log log = {};
 	struct call_result cr = {};
-	struct jsonrpc_request *req;
-	struct jsonrpc_conn *conn;
+	struct fyrpc_request *req;
+	struct fyrpc_conn *conn;
 
 	/* A notification completes after its submit returns. */
-	conn = jsonrpc_conn_tunnel(test_jsonrpc_cfg(t), 1, "tunnel", NULL,
-				   tunnel_send, &log);
+	conn = fyrpc_conn_tunnel(test_jsonrpc_cfg(t), 1, "tunnel", NULL,
+				 tunnel_send, &log);
 	FYAI_TCHECK(conn);
-	req = jsonrpc_request_submit(conn, "notifications/initialized",
-				     fy_map_empty, 0, true, on_complete, &cr);
+	req = fyrpc_request_submit(conn, "notifications/initialized",
+				   fy_map_empty, 0, true, on_complete, &cr);
 	FYAI_TCHECK(req);
 	FYAI_TCHECK(log.count == 1 && log.id == -1);
 	FYAI_TCHECK(!cr.done);
 	FYAI_TCHECK(!fyai_event_loop_run_until(loop(t), &cr.done, TEST_BOUND_MS));
 	FYAI_TCHECK(cr.ok);
-	jsonrpc_request_destroy(req);
-	jsonrpc_conn_destroy(conn);
+	fyrpc_request_destroy(req);
+	fyrpc_conn_destroy(conn);
 	printf("ok - a tunnel notification completes after its submit\n");
 }
 
@@ -1173,22 +1173,22 @@ static void test_tunnel_close_settles(struct fyrpc_test *t)
 {
 	struct tunnel_log log = {};
 	struct call_result cr = {};
-	struct jsonrpc_request *req;
-	struct jsonrpc_conn *conn;
+	struct fyrpc_request *req;
+	struct fyrpc_conn *conn;
 
 	/* A tunnel whose peer is gone fails what waits for it. */
-	conn = jsonrpc_conn_tunnel(test_jsonrpc_cfg(t), 0, "tunnel", NULL,
-				   tunnel_send, &log);
+	conn = fyrpc_conn_tunnel(test_jsonrpc_cfg(t), 0, "tunnel", NULL,
+				 tunnel_send, &log);
 	FYAI_TCHECK(conn);
-	req = jsonrpc_request_submit(conn, "tools/call", fy_map_empty, 2, false,
-				     on_complete, &cr);
+	req = fyrpc_request_submit(conn, "tools/call", fy_map_empty, 2, false,
+				   on_complete, &cr);
 	FYAI_TCHECK(req);
-	jsonrpc_conn_tunnel_close(conn, "is gone");
+	fyrpc_conn_tunnel_close(conn, "is gone");
 	FYAI_TCHECK(cr.done && !cr.ok);
-	FYAI_TCHECK(!jsonrpc_request_submit(conn, "x", fy_map_empty, 3, false,
-					    on_complete, &cr));
-	jsonrpc_request_destroy(req);
-	jsonrpc_conn_destroy(conn);
+	FYAI_TCHECK(!fyrpc_request_submit(conn, "x", fy_map_empty, 3, false,
+					  on_complete, &cr));
+	fyrpc_request_destroy(req);
+	fyrpc_conn_destroy(conn);
 	printf("ok - closing a tunnel settles its requests\n");
 }
 

@@ -202,7 +202,7 @@ static void test_filtered(void)
 
 	/* A sub-agent context removes agent and parent agent controls. */
 	test_cfg.agent_child = true;
-	test_ctx.jobs->rpc = (struct jsonrpc_conn *)1;
+	test_ctx.jobs->rpc = (struct fyrpc_conn *)1;
 	tools = make_tools_filtered(&test_ctx);
 	has_ask_user = has_ask_parent = has_agent = false;
 	fy_foreach(tool, tools) {
