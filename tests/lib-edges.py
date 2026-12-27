@@ -73,6 +73,10 @@ def main():
 	defined, undefined = {}, {}
 	for rel in sorted(set(sources)):
 		obj = args.objects / (rel + '.o')
+		# The sources of a library are in the target of that library.
+		if rel.startswith('lib/libfy'):
+			name = rel.split('/')[1][len('libfy'):]
+			obj = args.objects.parent / f'fyai_lib{name}.dir' / (rel + '.o')
 		if not obj.exists():
 			sys.exit(f'lib-edges: no object for {rel}; build fyai first')
 		out = subprocess.run([args.nm, '-P', '-g', str(obj)], check=True,
