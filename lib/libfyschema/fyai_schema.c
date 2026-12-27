@@ -92,7 +92,8 @@ static fy_generic schema_resolve_pointer_token(fy_generic current,
 
 	if (fy_is_mapping(current))
 		return fy_get(current, token);
-	if (!fy_is_sequence(current) || !*token)
+	if (!fy_is_sequence(current) || !*token ||
+	    (token[0] == '0' && token[1]))
 		return fy_invalid;
 
 	index = 0;
@@ -504,15 +505,12 @@ static fy_generic schema_validate_const_enum(struct fy_generic_builder *gb,
 	v = fy_get(schema, "enum");
 	if (fy_is_valid(v) && fy_is_sequence(v)) {
 		found = false;
-		if (schema_is_numeric(instance)) {
-			fy_foreach(sub, v) {
-				if (schema_values_equal(sub, instance)) {
-					found = true;
-					break;
-				}
+		/* The same equality as const: 1 and 1.0 match at any depth. */
+		fy_foreach(sub, v) {
+			if (schema_values_equal(sub, instance)) {
+				found = true;
+				break;
 			}
-		} else {
-			found = fy_cast(fy_contains(v, instance), (_Bool)false);
 		}
 		if (!found)
 			problems = schema_problem_add(gb, problems,
