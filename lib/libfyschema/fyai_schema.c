@@ -478,7 +478,6 @@ static fy_generic schema_reject_unsupported(struct fy_generic_builder *gb,
 {
 	static const char * const keywords[] = {
 		"$id", "$anchor", "$dynamicRef", "$dynamicAnchor", "$vocabulary",
-		"unevaluatedProperties", "unevaluatedItems",
 		/* Pre-2020-12 spellings whose semantics are not implemented. */
 		"definitions", "dependencies", "additionalItems",
 	};
@@ -521,7 +520,8 @@ static fy_generic schema_check_supported(struct fy_generic_builder *gb,
 {
 	static const char * const direct[] = {
 		"additionalProperties", "propertyNames", "items", "contains",
-		"not", "if", "then", "else",
+		"not", "if", "then", "else", "unevaluatedProperties",
+		"unevaluatedItems",
 	};
 	static const char * const schema_maps[] = {
 		"properties", "patternProperties", "dependentSchemas", "$defs",
@@ -601,7 +601,8 @@ static fy_generic schema_check_supported(struct fy_generic_builder *gb,
 static fy_generic schema_validate(struct fy_generic_builder *gb,
 					 fy_generic root, fy_generic schema,
 					 fy_generic instance, const char *path,
-					 fy_generic problems, unsigned int depth);
+					 fy_generic problems, unsigned int depth,
+					 unsigned char *seen);
 
 static fy_generic schema_validate_const_enum(struct fy_generic_builder *gb,
 						      fy_generic schema,
@@ -776,7 +777,8 @@ static fy_generic schema_validate_dependent_schemas(
 						struct fy_generic_builder *gb,
 						fy_generic root, fy_generic schema,
 						fy_generic instance, const char *path,
-						fy_generic problems, unsigned int depth)
+						fy_generic problems, unsigned int depth,
+					 unsigned char *seen)
 {
 	fy_generic dependencies, dependency, key;
 
@@ -788,7 +790,7 @@ static fy_generic schema_validate_dependent_schemas(
 			continue;
 		dependency = fy_get(dependencies, key);
 		problems = schema_validate(gb, root, dependency, instance, path,
-			problems, depth + 1);
+			problems, depth + 1, seen);
 	}
 	return problems;
 }
@@ -807,7 +809,7 @@ static fy_generic schema_validate_property_names(
 		return problems;
 	fy_foreach(key, instance) {
 		rep = schema_validate(gb, root, prop_names, key, "<key>",
-			fy_seq_empty, depth + 1);
+			fy_seq_empty, depth + 1, NULL);
 		if (schema_problem_any(rep))
 			problems = schema_problem_add(gb, problems,
 				"%s: key '%s' fails propertyNames",
@@ -822,7 +824,8 @@ static fy_generic schema_validate_object_property(
 						fy_generic pattern_props, fy_generic addl,
 						fy_generic key, fy_generic val,
 						const char *path, const char *cpath,
-						fy_generic problems, unsigned int depth)
+						fy_generic problems, unsigned int depth,
+					 unsigned char *seen)
 {
 	fy_generic prop_schema, pattern_key, pattern_schema;
 	bool property_matched;
@@ -833,7 +836,7 @@ static fy_generic schema_validate_object_property(
 	property_matched = fy_is_valid(prop_schema);
 	if (property_matched)
 		problems = schema_validate(gb, root, prop_schema, val, cpath,
-			problems, depth + 1);
+			problems, depth + 1, NULL);
 
 	if (fy_is_mapping(pattern_props)) {
 		fy_foreach(pattern_key, pattern_props) {
@@ -851,15 +854,19 @@ static fy_generic schema_validate_object_property(
 			property_matched = true;
 			pattern_schema = fy_get(pattern_props, pattern_key);
 			problems = schema_validate(gb, root, pattern_schema, val,
-				cpath, problems, depth + 1);
+				cpath, problems, depth + 1, NULL);
 		}
 	}
+
+	if (seen && (property_matched || fy_is_mapping(addl) ||
+		     fy_generic_is_bool(addl)))
+		*seen = 1;
 
 	if (property_matched || !fy_generic_is_bool(addl)) {
 		if (!property_matched &&
 		    (fy_is_mapping(addl) || fy_generic_is_bool(addl)))
 			problems = schema_validate(gb, root, addl, val, cpath,
-				problems, depth + 1);
+				problems, depth + 1, NULL);
 		return problems;
 	}
 	if (!fy_cast(addl, (_Bool)true))
@@ -873,15 +880,20 @@ static fy_generic schema_validate_object_properties(
 						struct fy_generic_builder *gb,
 						fy_generic root, fy_generic schema,
 						fy_generic instance, const char *path,
-						fy_generic problems, unsigned int depth)
+						fy_generic problems, unsigned int depth,
+					 unsigned char *seen)
 {
 	fy_generic properties, addl, pattern_props, key, val;
 	char *cpath;
+	size_t i = 0;
+	unsigned char *mark;
 
 	properties = fy_get(schema, "properties");
 	addl = fy_get(schema, "additionalProperties");
 	pattern_props = fy_get(schema, "patternProperties");
 	fy_foreach(key, instance) {
+		mark = seen ? &seen[i++] : NULL;
+
 		val = fy_get(instance, key);
 		cpath = schema_path_join(path, fy_castp(&key, ""));
 		if (!cpath) {
@@ -891,7 +903,8 @@ static fy_generic schema_validate_object_properties(
 			continue;
 		}
 		problems = schema_validate_object_property(gb, root, properties,
-			pattern_props, addl, key, val, path, cpath, problems, depth);
+			pattern_props, addl, key, val, path, cpath, problems, depth,
+			mark);
 		free(cpath);
 	}
 	return problems;
@@ -900,7 +913,8 @@ static fy_generic schema_validate_object_properties(
 static fy_generic schema_validate_object(struct fy_generic_builder *gb,
 					 fy_generic root, fy_generic schema,
 					 fy_generic instance, const char *path,
-					 fy_generic problems, unsigned int depth)
+					 fy_generic problems, unsigned int depth,
+					 unsigned char *seen)
 {
 	fy_generic v;
 	size_t n, limit;
@@ -921,18 +935,19 @@ static fy_generic schema_validate_object(struct fy_generic_builder *gb,
 	problems = schema_validate_dependent_required(gb, schema, instance, path,
 		problems);
 	problems = schema_validate_dependent_schemas(gb, root, schema, instance,
-		path, problems, depth);
+		path, problems, depth, seen);
 	problems = schema_validate_property_names(gb, root, schema, instance, path,
 		problems, depth);
 	return schema_validate_object_properties(gb, root, schema, instance, path,
-		problems, depth);
+		problems, depth, seen);
 }
 
 static fy_generic schema_validate_array_prefix_items(
 						struct fy_generic_builder *gb,
 						fy_generic root, fy_generic schema,
 						fy_generic instance, const char *path,
-						fy_generic problems, unsigned int depth)
+						fy_generic problems, unsigned int depth,
+					 unsigned char *seen)
 {
 	fy_generic prefix_items;
 	char *cpath;
@@ -954,8 +969,10 @@ static fy_generic schema_validate_array_prefix_items(
 			continue;
 		}
 		problems = schema_validate(gb, root, fy_get_at(prefix_items, i),
-			fy_get_at(instance, i), cpath, problems, depth + 1);
+			fy_get_at(instance, i), cpath, problems, depth + 1, NULL);
 		free(cpath);
+		if (seen)
+			seen[i] = 1;
 	}
 	return problems;
 }
@@ -963,7 +980,8 @@ static fy_generic schema_validate_array_prefix_items(
 static fy_generic schema_validate_array_items(struct fy_generic_builder *gb,
 					       fy_generic root, fy_generic schema,
 					       fy_generic instance, const char *path,
-					       fy_generic problems, unsigned int depth)
+					       fy_generic problems, unsigned int depth,
+					 unsigned char *seen)
 {
 	fy_generic prefix_items, items, elem;
 	char *cpath;
@@ -985,8 +1003,10 @@ static fy_generic schema_validate_array_items(struct fy_generic_builder *gb,
 			continue;
 		}
 		problems = schema_validate(gb, root, items, elem, cpath, problems,
-			depth + 1);
+			depth + 1, NULL);
 		free(cpath);
+		if (seen)
+			seen[i] = 1;
 	}
 	return problems;
 }
@@ -1039,10 +1059,11 @@ static fy_generic schema_validate_unique_items(struct fy_generic_builder *gb,
 static fy_generic schema_validate_contains(struct fy_generic_builder *gb,
 					   fy_generic root, fy_generic schema,
 					   fy_generic instance, const char *path,
-					   fy_generic problems, unsigned int depth)
+					   fy_generic problems, unsigned int depth,
+					 unsigned char *seen)
 {
 	fy_generic contains, v, rep, elem;
-	size_t limit, contains_count;
+	size_t limit, contains_count, i = 0;
 
 	contains = fy_get(schema, "contains");
 	if (!fy_is_mapping(contains) && !fy_generic_is_bool(contains))
@@ -1050,9 +1071,13 @@ static fy_generic schema_validate_contains(struct fy_generic_builder *gb,
 	contains_count = 0;
 	fy_foreach(elem, instance) {
 		rep = schema_validate(gb, root, contains, elem, path,
-				      fy_seq_empty, depth + 1);
-		if (!schema_problem_any(rep))
+				      fy_seq_empty, depth + 1, NULL);
+		if (!schema_problem_any(rep)) {
 			contains_count++;
+			if (seen)
+				seen[i] = 1;
+		}
+		i++;
 	}
 	limit = 1;
 	v = fy_get(schema, "minContains");
@@ -1072,24 +1097,26 @@ static fy_generic schema_validate_contains(struct fy_generic_builder *gb,
 static fy_generic schema_validate_array(struct fy_generic_builder *gb,
 					fy_generic root, fy_generic schema,
 					fy_generic instance, const char *path,
-					fy_generic problems, unsigned int depth)
+					fy_generic problems, unsigned int depth,
+					 unsigned char *seen)
 {
 	problems = schema_validate_array_prefix_items(gb, root, schema, instance,
-		path, problems, depth);
+		path, problems, depth, seen);
 	problems = schema_validate_array_items(gb, root, schema, instance, path,
-		problems, depth);
+		problems, depth, seen);
 	problems = schema_validate_array_limits(gb, schema, instance, path,
 		problems);
 	problems = schema_validate_unique_items(gb, schema, instance, path,
 		problems);
 	return schema_validate_contains(gb, root, schema, instance, path, problems,
-		depth);
+		depth, seen);
 }
 
 static fy_generic schema_validate_any_of(struct fy_generic_builder *gb,
 					 fy_generic root, fy_generic schema,
 					 fy_generic instance, const char *path,
-					 fy_generic problems, unsigned int depth)
+					 fy_generic problems, unsigned int depth,
+					 unsigned char *seen)
 {
 	fy_generic v, sub, rep;
 	int matches;
@@ -1100,10 +1127,12 @@ static fy_generic schema_validate_any_of(struct fy_generic_builder *gb,
 	matches = 0;
 	fy_foreach(sub, v) {
 		rep = schema_validate(gb, root, sub, instance, path, fy_seq_empty,
-			depth + 1);
+			depth + 1, seen);
 		if (!schema_problem_any(rep)) {
 			matches++;
-			break;
+			/* each branch that holds adds what it evaluated */
+			if (!seen)
+				break;
 		}
 	}
 	if (!matches)
@@ -1115,7 +1144,8 @@ static fy_generic schema_validate_any_of(struct fy_generic_builder *gb,
 static fy_generic schema_validate_all_of(struct fy_generic_builder *gb,
 					 fy_generic root, fy_generic schema,
 					 fy_generic instance, const char *path,
-					 fy_generic problems, unsigned int depth)
+					 fy_generic problems, unsigned int depth,
+					 unsigned char *seen)
 {
 	fy_generic v, sub, rep, p;
 
@@ -1125,7 +1155,7 @@ static fy_generic schema_validate_all_of(struct fy_generic_builder *gb,
 	/* Every branch must hold: say what each one that fails misses. */
 	fy_foreach(sub, v) {
 		rep = schema_validate(gb, root, sub, instance, path, fy_seq_empty,
-			depth + 1);
+			depth + 1, seen);
 		fy_foreach(p, rep)
 			problems = fy_append(gb, problems, p);
 	}
@@ -1135,7 +1165,8 @@ static fy_generic schema_validate_all_of(struct fy_generic_builder *gb,
 static fy_generic schema_validate_one_of(struct fy_generic_builder *gb,
 					 fy_generic root, fy_generic schema,
 					 fy_generic instance, const char *path,
-					 fy_generic problems, unsigned int depth)
+					 fy_generic problems, unsigned int depth,
+					 unsigned char *seen)
 {
 	fy_generic v, sub, rep;
 	int matches;
@@ -1146,7 +1177,7 @@ static fy_generic schema_validate_one_of(struct fy_generic_builder *gb,
 	matches = 0;
 	fy_foreach(sub, v) {
 		rep = schema_validate(gb, root, sub, instance, path, fy_seq_empty,
-			depth + 1);
+			depth + 1, seen);
 		if (!schema_problem_any(rep))
 			matches++;
 	}
@@ -1168,7 +1199,7 @@ static fy_generic schema_validate_not(struct fy_generic_builder *gb,
 	if (!fy_is_mapping(v) && !fy_generic_is_bool(v))
 		return problems;
 	rep = schema_validate(gb, root, v, instance, path, fy_seq_empty,
-		depth + 1);
+		depth + 1, NULL);
 	if (!schema_problem_any(rep))
 		problems = schema_problem_add(gb, problems,
 			"%s: 'not' subschema matched (should not)",
@@ -1179,7 +1210,8 @@ static fy_generic schema_validate_not(struct fy_generic_builder *gb,
 static fy_generic schema_validate_conditional(struct fy_generic_builder *gb,
 						fy_generic root, fy_generic schema,
 						fy_generic instance, const char *path,
-						fy_generic problems, unsigned int depth)
+						fy_generic problems, unsigned int depth,
+					 unsigned char *seen)
 {
 	fy_generic condition, branch, rep;
 
@@ -1188,30 +1220,83 @@ static fy_generic schema_validate_conditional(struct fy_generic_builder *gb,
 	    !fy_generic_is_bool(condition))
 		return problems;
 	rep = schema_validate(gb, root, condition, instance, path, fy_seq_empty,
-		depth + 1);
+		depth + 1, seen);
 	branch = schema_problem_any(rep) ? fy_get(schema, "else") :
 		fy_get(schema, "then");
 	if (fy_is_mapping(branch) || fy_generic_is_bool(branch))
 		problems = schema_validate(gb, root, branch, instance, path, problems,
-			depth + 1);
+			depth + 1, seen);
 	return problems;
 }
 
 static fy_generic schema_validate_combining(struct fy_generic_builder *gb,
 						fy_generic root, fy_generic schema,
 						fy_generic instance, const char *path,
-						fy_generic problems, unsigned int depth)
+						fy_generic problems, unsigned int depth,
+					 unsigned char *seen)
 {
 	problems = schema_validate_any_of(gb, root, schema, instance, path,
-		problems, depth);
+		problems, depth, seen);
 	problems = schema_validate_all_of(gb, root, schema, instance, path,
-		problems, depth);
+		problems, depth, seen);
 	problems = schema_validate_one_of(gb, root, schema, instance, path,
-		problems, depth);
+		problems, depth, seen);
 	problems = schema_validate_not(gb, root, schema, instance, path, problems,
 		depth);
 	return schema_validate_conditional(gb, root, schema, instance, path,
-		problems, depth);
+		problems, depth, seen);
+}
+
+/* The properties or items that no other keyword of @schema evaluated. */
+static fy_generic schema_validate_unevaluated(struct fy_generic_builder *gb,
+					fy_generic root, fy_generic schema,
+					fy_generic instance, const char *path,
+					fy_generic problems, unsigned int depth,
+					unsigned char *seen)
+{
+	bool object = fy_is_mapping(instance), refused;
+	fy_generic key = fy_invalid, val;
+	char *cpath;
+	size_t i, n;
+
+	refused = fy_generic_is_bool(schema) &&
+		  !fy_cast(schema, (_Bool)true);
+	n = fy_len(instance);
+	for (i = 0; i < n; i++) {
+		if (seen[i])
+			continue;
+		seen[i] = 1;
+		if (object) {
+			key = fy_generic_mapping_get_at_key(instance, i);
+			val = fy_get(instance, key);
+		} else
+			val = fy_get_at(instance, i);
+
+		if (refused && object) {
+			problems = schema_problem_add(gb, problems,
+				"%s: unevaluated property '%s' not allowed",
+				path[0] ? path : "<root>", fy_castp(&key, ""));
+			continue;
+		}
+		if (refused) {
+			problems = schema_problem_add(gb, problems,
+				"%s: unevaluated item %zu not allowed",
+				path[0] ? path : "<root>", i);
+			continue;
+		}
+		cpath = object ? schema_path_join(path, fy_castp(&key, "")) :
+				 schema_path_index(path, i);
+		if (!cpath) {
+			problems = schema_problem_add(gb, problems,
+				"%s: unable to construct the path",
+				path[0] ? path : "<root>");
+			continue;
+		}
+		problems = schema_validate(gb, root, schema, val, cpath,
+			problems, depth + 1, NULL);
+		free(cpath);
+	}
+	return problems;
 }
 
 /*
@@ -1222,9 +1307,12 @@ static fy_generic schema_validate_combining(struct fy_generic_builder *gb,
 static fy_generic schema_validate(struct fy_generic_builder *gb,
 					 fy_generic root, fy_generic schema,
 					 fy_generic instance, const char *path,
-					 fy_generic problems, unsigned int depth)
+					 fy_generic problems, unsigned int depth,
+					 unsigned char *seen)
 {
-	fy_generic type, v, resolved;
+	fy_generic type, v, resolved, unevaluated = fy_invalid;
+	unsigned char *mask = NULL;
+	size_t before, i, n = 0;
 	const char *ref;
 
 	if (fy_is_invalid(schema))
@@ -1241,17 +1329,43 @@ static fy_generic schema_validate(struct fy_generic_builder *gb,
 		return problems;
 	}
 
+	/*
+	 * Note the properties or items evaluated here when this schema or one
+	 * that applies it in place has an unevaluated* keyword.
+	 */
+	if (fy_is_mapping(instance))
+		unevaluated = fy_get(schema, "unevaluatedProperties");
+	else if (fy_is_sequence(instance))
+		unevaluated = fy_get(schema, "unevaluatedItems");
+	if ((seen || fy_is_valid(unevaluated)) &&
+	    (fy_is_mapping(instance) || fy_is_sequence(instance)))
+		n = fy_len(instance);
+	if (n) {
+		mask = calloc(n, 1);
+		if (!mask)
+			return schema_problem_add(gb, problems,
+				"%s: unable to track evaluated locations",
+				path[0] ? path : "<root>");
+	}
+	before = fy_len(problems);
+
 	v = fy_get(schema, "$ref");
 	if (fy_is_string(v)) {
 		ref = fy_castp(&v, "");
 		if (ref[0] != '#')
-			return schema_problem_add(gb, problems,
+			{
+			problems = schema_problem_add(gb, problems,
 				"%s: external $ref is unsupported: '%s'",
 				path[0] ? path : "<root>", ref);
+			goto out;
+		}
 		if (ref[1] && ref[1] != '/')
-			return schema_problem_add(gb, problems,
+			{
+			problems = schema_problem_add(gb, problems,
 				"%s: anchor $ref is unsupported: '%s'",
 				path[0] ? path : "<root>", ref);
+			goto out;
+		}
 		resolved = schema_resolve_pointer(root, ref);
 		if (fy_is_invalid(resolved))
 			problems = schema_problem_add(gb, problems,
@@ -1259,13 +1373,16 @@ static fy_generic schema_validate(struct fy_generic_builder *gb,
 				path[0] ? path : "<root>", fy_castp(&v, ""));
 		else
 			problems = schema_validate(gb, root, resolved, instance, path,
-				problems, depth + 1);
+				problems, depth + 1, mask);
 	}
 
 	type = fy_get(schema, "type");
 	if (fy_is_valid(type) && !schema_check_type(type, instance))
-		return schema_problem_add(gb, problems,
+		{
+			problems = schema_problem_add(gb, problems,
 			"%s: type mismatch", path[0] ? path : "<root>");
+			goto out;
+		}
 
 	problems = schema_validate_const_enum(gb, schema, instance, path,
 		problems);
@@ -1275,12 +1392,24 @@ static fy_generic schema_validate(struct fy_generic_builder *gb,
 		problems = schema_validate_numeric(gb, schema, instance, path, problems);
 	if (fy_is_mapping(instance))
 		problems = schema_validate_object(gb, root, schema, instance, path,
-			problems, depth);
+			problems, depth, mask);
 	if (fy_is_sequence(instance))
 		problems = schema_validate_array(gb, root, schema, instance, path,
-			problems, depth);
-	return schema_validate_combining(gb, root, schema, instance, path,
-		problems, depth);
+			problems, depth, mask);
+	problems = schema_validate_combining(gb, root, schema, instance, path,
+		problems, depth, mask);
+	if (fy_is_valid(unevaluated) && mask)
+		problems = schema_validate_unevaluated(gb, root, unevaluated,
+			instance, path, problems, depth, mask);
+
+out:
+	/* A schema that fails gives no annotations to the one that applies it */
+	if (seen && mask && fy_len(problems) == before) {
+		for (i = 0; i < n; i++)
+			seen[i] |= mask[i];
+	}
+	free(mask);
+	return problems;
 }
 
 fy_generic fyai_schema_validate(struct fy_generic_builder *gb,
@@ -1314,7 +1443,7 @@ fy_generic fyai_schema_validate(struct fy_generic_builder *gb,
 	}
 
 	problems = schema_validate(validation_gb, schema, schema, instance, "",
-				   fy_seq_empty, 0);
+				   fy_seq_empty, 0, NULL);
 	if (schema_problem_any(problems))
 		report = fy_mapping(validation_gb, "result", "failed",
 				       "problems", problems);
