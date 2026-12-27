@@ -518,6 +518,32 @@ int schema_numbers(void)
 	expect(gb, "{\"multipleOf\":0.5}", "4", NULL);
 	expect(gb, "{\"multipleOf\":2}", "4.0", NULL);
 	expect(gb, "{\"minimum\":-1.5,\"maximum\":-1.5}", "-1.5", NULL);
+	/* numbers that fit no C int or float are numbers too */
+	expect(gb, "{\"type\":\"integer\"}", "12391239123", NULL);
+	expect(gb, "{\"type\":\"number\"}", "1e308", NULL);
+	expect(gb, "{\"const\":9007199254740992}", "9007199254740992.0", NULL);
+	expect(gb, "{\"const\":9007199254740993}", "9007199254740992",
+	       "<root>: does not match const");
+	expect(gb, "{\"maximum\":9007199254740992}", "9007199254740993",
+	       "<root>: 9.0072e+15 > maximum 9.0072e+15");
+
+	/* "multipleOf" is exact in decimal */
+	expect(gb, "{\"multipleOf\":0.0001}", "0.0075", NULL);
+	expect(gb, "{\"multipleOf\":1e-8}", "12391239123", NULL);
+	expect(gb, "{\"multipleOf\":0.5}", "1e308", NULL);
+	expect(gb, "{\"multipleOf\":1}", "1e-20",
+	       "<root>: 1e-20 is not a multiple of 1");
+	expect(gb, "{\"multipleOf\":0.25}", "8.75000000000001",
+	       "<root>: 8.75 is not a multiple of 0.25");
+	expect(gb, "{\"multipleOf\":9223372036854775807}", "1e19",
+	       "<root>: 1e+19 is not a multiple of 9.22337e+18");
+
+	/* a count may be written with a fraction of zero, and only so */
+	expect(gb, "{\"maxLength\":1.0}", "\"ab\"",
+	       "<root>: string length 2 > maxLength 1");
+	expect(gb, "{\"minItems\":2.0}", "[1]",
+	       "<root>: array length 1 < minItems 2");
+	expect(gb, "{\"maxLength\":1.5}", "\"ab\"", NULL);
 	/* A scheme: a letter, then letters, digits, '+', '-' or '.'. */
 	expect(gb, "{\"format\":\"uri\"}", "\"Ab9+-.:\"", NULL);
 	expect(gb, "{\"format\":\"uri\"}", "\"\"",

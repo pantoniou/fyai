@@ -1,17 +1,5 @@
 # Known failures of the JSON Schema Test Suite: FILE|GROUP|TEST
-const.json|float and integers are equal up to 64-bit representation limits|float is valid
-contains.json|minContains=2 with contains with a decimal value|one element matches, invalid minContains
-contains.json|maxContains with contains, value with a decimal|too many elements match, invalid maxContains
 format-uri.json|uri format annotation|invalid uri string is only an annotation by default
-maxItems.json|maxItems validation with a decimal|too long is invalid
-maxLength.json|maxLength validation with a decimal|too long is invalid
-maxProperties.json|maxProperties validation with a decimal|too long is invalid
-minItems.json|minItems validation with a decimal|too short is invalid
-minLength.json|minLength validation with a decimal|too short is invalid
-minProperties.json|minProperties validation with a decimal|too short is invalid
-multipleOf.json|multipleOf instance very close to a multiple|8.75000000000001 is not multiple of 0.25
-multipleOf.json|small multiple of large integer|any integer is a multiple of 1e-8
-multipleOf.json|multipleOf instance much smaller than the divisor|1e-20 is not a multiple of 1
 optional/bignum.json|integer|a bignum is an integer
 optional/bignum.json|integer|a negative bignum is an integer
 optional/bignum.json|number|a bignum is a number
@@ -25,7 +13,6 @@ optional/bignum.json|enum comparison with high precision|a slightly smaller deci
 optional/bignum.json|enum comparison with high precision|a slightly larger decimal is invalid
 optional/bignum.json|const comparison with high precision|a slightly smaller decimal is invalid
 optional/bignum.json|const comparison with high precision|a slightly larger decimal is invalid
-optional/bignum.json|all integers are multiples of 0.5, if overflow is handled|valid if optional overflow handling is implemented
 optional/bignum.json|uniqueItems comparison with high precision|distinct high-precision decimals are unique
 optional/bignum.json|uniqueItems comparison with high precision|arrays containing distinct decimals are unique
 optional/bignum.json|uniqueItems comparison with high precision|objects containing distinct decimals are unique
@@ -90,7 +77,6 @@ optional/ecmascript-regex.json|patterns always use unicode semantics with patter
 optional/ecmascript-regex.json|patterns always use unicode semantics with patternProperties|unicode character in hex format in string
 optional/ecmascript-regex.json|patternProperties with non-ASCII digits|ascii digits
 optional/ecmascript-regex.json|patternProperties with non-ASCII digits|non-ascii digits (BENGALI DIGIT FOUR, BENGALI DIGIT TWO)
-optional/float-overflow.json|all integers are multiples of 0.5, if overflow is handled|valid if optional overflow handling is implemented
 optional/format-assertion.json|schema that uses custom metaschema with format-assertion: false|format-assertion: false: invalid string
 optional/format-assertion.json|schema that uses custom metaschema with format-assertion: true|format-assertion: true: invalid string
 optional/format-regex.json|\a is not an ECMA 262 control escape|when used as a pattern
