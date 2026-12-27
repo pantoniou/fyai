@@ -1396,6 +1396,11 @@ the sink, the UI adapter and the work stores with hooks. (3) Move the files.
 Open: whether the page engine (`fyai_page.c`) is part of it. The proposal
 leaves it in fyai.
 
+Names that had no prefix now have that of their library: `fyut_`, `fynet_`,
+`fyrpc_` and `fymcp_`, for each function, type, macro and enumerator that other
+code can see. The other names and all file names still start with `fyai_`.
+Private names of a source file did not change.
+
 ### 12.2 Left in the moved components
 
 - **libfydiag:** the common steps (D6). The reader of D3 drops the old number
