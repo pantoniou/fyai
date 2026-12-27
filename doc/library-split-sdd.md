@@ -327,7 +327,7 @@ that defaults to the loop of the context. It becomes required.
   curl pump in `libfynet`. The credential, headers, request cache and Claude
   CLI stay in fyai as the model connection. JSON-RPC takes from the link only
   the pump and the user agent.
-- `append_header()`, `make_header()` and `write_response()` go from `utils` to
+- `fynet_append_header()`, `fynet_make_header()` and `fynet_write_response()` go from `utils` to
   `libfynet`. No other helper needs libcurl.
 - `libfynet` has a build option that omits libcurl, for a user that wants only
   the server. `fyai_net_url_parse()` uses the URL API of libcurl, so it goes
@@ -714,7 +714,7 @@ its library. The names stay until the library is made.
 | `fyai_mkdir_p()` | `fyai_storage.c` | `core/fyai_path.c` | 6 |
 | base64 encode, decode, and the URL forms | `fyai_auth_util.c` | `core/fyai_base64.c` | 12, 8, 6, 4 |
 | `fyai_secret_clear()`, `_clear_and_free()` | `fyai_secret.c` | `core/fyai_mem.c` | 9, 12 |
-| `append_header()`, `make_header()`, `write_response()` | `utils.c` | `net/fyai_httputil.c` | 8, 4, 3 |
+| `fynet_append_header()`, `fynet_make_header()`, `fynet_write_response()` | `utils.c` | `net/fyai_httputil.c` | 8, 4, 3 |
 | `emit_generic_to_sink()`, `_anchored()` | `utils.c` | `front/fyai_sink.c` | 4, 2 |
 | `parse_diag_text()`, `parse_diag_report()` | `utils.c` | `core/fyai_diag.c` | 5 |
 
