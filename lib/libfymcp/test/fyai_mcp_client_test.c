@@ -2,7 +2,7 @@
  * fyai_mcp_client_test.c - tests of the MCP client over HTTP
  *
  * The client runs against the mock server of libfynet, with a host that keeps
- * no credentials, reaches no user and routes no event.
+ * one token record in memory, reaches no user and routes no event.
  *
  * Copyright (c) 2026 Pantelis Antoniou <pantelis.antoniou@konsulko.com>
  * SPDX-License-Identifier: MIT
@@ -16,6 +16,7 @@
 #include "fyai_curl.h"
 #include "fyai_event.h"
 #include "fyai_http_mock.h"
+#include "fyai_jose.h"
 #include "fyai_json.h"
 #include "fyai_loop.h"
 #include "fyai_mcp.h"
@@ -25,10 +26,14 @@
 #include "fyai_transient.h"
 #include "libfydiag.h"
 
+#include "../../libfyauth/test/fyai_jws_test.h"
+
 FYAI_TEST_ENTRY(mcp_client, modern, mcp_client_modern)
 FYAI_TEST_ENTRY(mcp_client, legacy, mcp_client_legacy)
 FYAI_TEST_ENTRY(mcp_client, progress, mcp_client_progress)
 FYAI_TEST_ENTRY(mcp_client, tool_error, mcp_client_tool_error)
+FYAI_TEST_ENTRY(mcp_client, oauth_secret, mcp_client_oauth_secret)
+FYAI_TEST_ENTRY(mcp_client, oauth_key, mcp_client_oauth_key)
 
 #define TEST_BOUND_MS 5000
 
@@ -46,6 +51,11 @@ struct client_test {
 	struct fyai_mcp mcp;
 	struct fyai_http_mock web;
 	bool legacy;			/* the server knows initialize only */
+	/* The server takes a token of its own only; how the client gets one. */
+	enum { OAUTH_NONE, OAUTH_SECRET, OAUTH_KEY } oauth;
+	EVP_PKEY *key;			/* of the client assertion */
+	bool assertion_ok;		/* the server verified it */
+	char *record;			/* the token store of the host */
 	fy_generic servers;
 	unsigned int published;
 	char answer[1024];		/* the body that the server sends */
@@ -246,6 +256,34 @@ static fy_generic host_skills(void *data, struct fy_generic_builder *gb,
 	return list;
 }
 
+static char *host_record_load(void *data, const char *name)
+{
+	struct client_test *t = data;
+
+	(void)name;
+	return t->record ? strdup(t->record) : NULL;
+}
+
+static int host_record_save(void *data, const char *name, const char *json)
+{
+	struct client_test *t = data;
+
+	(void)name;
+	free(t->record);
+	t->record = strdup(json);
+	return t->record ? 0 : -1;
+}
+
+/* The secret of the client: a text, or the PEM of its key. */
+static char *host_secret(void *data, fy_generic ref)
+{
+	struct client_test *t = data;
+
+	(void)ref;
+	return t->oauth == OAUTH_KEY ? fyai_jose_key_pem(t->key) :
+				       strdup("hush");
+}
+
 /* No item of a result is an image. */
 static fy_generic host_image(void *data, struct fy_generic_builder *gb,
 			     fy_generic item)
@@ -257,6 +295,9 @@ static fy_generic host_image(void *data, struct fy_generic_builder *gb,
 /* What needs a user, a store or a child process is not there. */
 static const struct fyai_mcp_host test_host = {
 	.options = host_options,
+	.record_load = host_record_load,
+	.record_save = host_record_save,
+	.secret = host_secret,
 	.rpc_cfg = host_rpc_cfg,
 	.log = host_log,
 	.tools_published = host_published,
@@ -275,6 +316,62 @@ static const struct fyai_mcp_host test_host = {
 
 /* ---- the server ------------------------------------------------------------ */
 
+#define TOKEN "token-1"
+
+/* Whether the form of @body carries an assertion that the client signed. */
+static bool assertion_signed(struct client_test *t, const char *body)
+{
+	const char *at = strstr(body, "client_assertion=");
+	char jwt[1024];
+
+	if (!at)
+		return false;
+	at += strlen("client_assertion=");
+	snprintf(jwt, sizeof(jwt), "%.*s", (int)strcspn(at, "&"), at);
+	return jws_verifies(t->key, jwt);
+}
+
+/* The metadata and the token endpoint; false for a request of MCP. */
+static bool serve_oauth(struct client_test *t, const struct fyai_http_seen *req,
+			struct fyai_http_answer *a)
+{
+	const char *host = t->web.bound;
+
+	a->status = 200;
+	a->body = t->answer;
+	if (strstr(req->target, "oauth-protected-resource")) {
+		snprintf(t->answer, sizeof(t->answer),
+			 "{\"resource\":\"%s\","
+			 "\"authorization_servers\":[\"http://%s\"]}",
+			 t->web.url, host);
+	} else if (strstr(req->target, "oauth-authorization-server")) {
+		snprintf(t->answer, sizeof(t->answer),
+			 "{\"issuer\":\"http://%s\","
+			 "\"authorization_endpoint\":\"http://%s/authorize\","
+			 "\"token_endpoint\":\"http://%s/token\","
+			 "\"code_challenge_methods_supported\":[\"S256\"]}",
+			 host, host, host);
+	} else if (!strcmp(req->target, "/token")) {
+		if (t->oauth == OAUTH_KEY)
+			t->assertion_ok = assertion_signed(t, req->body);
+		snprintf(t->answer, sizeof(t->answer),
+			 "{\"access_token\":\"" TOKEN "\","
+			 "\"token_type\":\"Bearer\",\"expires_in\":3600}");
+	} else if (strcmp(req->bearer, TOKEN)) {
+		a->status = 401;
+		snprintf(t->answer, sizeof(t->answer),
+			 "Content-Type: application/json\r\n"
+			 "WWW-Authenticate: Bearer resource_metadata="
+			 "\"%s.well-known/oauth-protected-resource\"\r\n",
+			 t->web.url);
+		a->headers = t->answer;
+		a->body = "{}";
+	} else {
+		return false;
+	}
+	return true;
+}
+
 static bool serve(void *data, const struct fyai_http_seen *req,
 		  struct fyai_http_answer *a)
 {
@@ -284,6 +381,8 @@ static bool serve(void *data, const struct fyai_http_seen *req,
 	fy_generic frame, id;
 	long long n;
 
+	if (t->oauth != OAUTH_NONE && serve_oauth(t, req, a))
+		return true;
 	a->status = 200;
 	if (strcmp(req->method, "POST")) {
 		/* The end of a legacy session; no stream to listen to. */
@@ -460,10 +559,61 @@ static void test_tool_error(struct client_test *t)
 	FYAI_TCHECK(!ok && result_says(t, result, "it broke"));
 }
 
-/* Run one test with a client that is connected to a server of its own. */
-static int client_run(void (*testfn)(struct client_test *t), bool legacy)
+/* The first request for a token, or NULL. */
+static const struct fyai_http_seen *token_request(const struct client_test *t)
 {
-	struct client_test t = { .legacy = legacy };
+	size_t i;
+
+	for (i = 0; i < t->web.nseen; i++)
+		if (!strcmp(t->web.seen[i].target, "/token"))
+			return &t->web.seen[i];
+	return NULL;
+}
+
+/* A refused client gets a token with its credential and calls a tool. */
+static void test_oauth(struct client_test *t)
+{
+	const struct fyai_http_seen *req = token_request(t);
+	bool ok = false;
+	fy_generic result;
+
+	FYAI_TCHECK(req);
+	FYAI_TCHECK(strstr(req->body, "grant_type=client_credentials"));
+	FYAI_TCHECK(strstr(req->body, "client_id=me"));
+	if (t->oauth == OAUTH_SECRET)
+		FYAI_TCHECK(strstr(req->body, "client_secret=hush"));
+	else
+		FYAI_TCHECK(t->assertion_ok);
+	FYAI_TCHECK(t->record && strstr(t->record, TOKEN));
+
+	result = call(t, "mcp__web__echo", &ok);
+	FYAI_TCHECK(ok && result_says(t, result, "done"));
+	FYAI_TCHECK(!strcmp(t->web.seen[t->web.nseen - 1].bearer, TOKEN));
+}
+
+/* The entry of the server, with the authorization that @t asks for. */
+static fy_generic server_entry(struct client_test *t)
+{
+	struct fy_generic_builder *gb = t->work_gb;
+	fy_generic ref, client;
+
+	if (t->oauth == OAUTH_NONE)
+		return fy_mapping(gb, "endpoint", (const char *)t->web.url);
+	ref = fy_mapping(gb, "type", "env", "value", "SECRET");
+	client = fy_mapping(gb, "id", "me",
+			    t->oauth == OAUTH_KEY ? "private_key" : "secret",
+			    ref);
+	return fy_mapping(gb, "endpoint", (const char *)t->web.url,
+			  "auth", fy_mapping(gb, "type", "oauth",
+					     "grant", "client_credentials",
+					     "dpop", false, "client", client));
+}
+
+/* Run one test with a client that is connected to a server of its own. */
+static int client_run(void (*testfn)(struct client_test *t), bool legacy,
+		      int oauth)
+{
+	struct client_test t = { .legacy = legacy, .oauth = oauth };
 	struct fy_auto_allocator_cfg acfg = {
 		.scenario = FYAST_PER_TAG_FREE_DEDUP,
 	};
@@ -489,8 +639,11 @@ static int client_run(void (*testfn)(struct client_test *t), bool legacy)
 	fyai_http_mock_start(&t.web, loop(&t), t.diag, NULL, 0);
 	t.web.handler = serve;
 	t.web.data = &t;
-	t.servers = fy_mapping(t.work_gb, "web", fy_mapping(t.work_gb,
-		"endpoint", (const char *)t.web.url));
+	if (t.oauth == OAUTH_KEY) {
+		t.key = fyai_jose_key_new();
+		FYAI_TCHECK(t.key);
+	}
+	t.servers = fy_mapping(t.work_gb, "web", server_entry(&t));
 
 	fyai_mcp_state_init(&t.mcp, t.loop, &t.transient, t.diag);
 	fyai_mcp_set_host(&t.mcp, &test_host, &t);
@@ -509,25 +662,37 @@ static int client_run(void (*testfn)(struct client_test *t), bool legacy)
 	fy_generic_builder_destroy(t.work_gb);
 	fy_allocator_destroy(t.work_allocator);
 	curl_global_cleanup();
+	EVP_PKEY_free(t.key);
+	free(t.record);
 	return 0;
 }
 
 int mcp_client_modern(void)
 {
-	return client_run(test_modern, false);
+	return client_run(test_modern, false, OAUTH_NONE);
 }
 
 int mcp_client_legacy(void)
 {
-	return client_run(test_legacy, true);
+	return client_run(test_legacy, true, OAUTH_NONE);
 }
 
 int mcp_client_progress(void)
 {
-	return client_run(test_progress, false);
+	return client_run(test_progress, false, OAUTH_NONE);
 }
 
 int mcp_client_tool_error(void)
 {
-	return client_run(test_tool_error, false);
+	return client_run(test_tool_error, false, OAUTH_NONE);
+}
+
+int mcp_client_oauth_secret(void)
+{
+	return client_run(test_oauth, false, OAUTH_SECRET);
+}
+
+int mcp_client_oauth_key(void)
+{
+	return client_run(test_oauth, false, OAUTH_KEY);
 }
