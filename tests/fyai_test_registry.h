@@ -16,6 +16,9 @@
  * registry and CTest tests. */
 #define FYAI_TEST_ENTRY(suite, name, entry)
 
+/* A test returns this when the host lacks what it needs. */
+#define FYAI_TEST_SKIP 77
+
 struct fyai_test_case {
 	const char *suite;
 	const char *name;

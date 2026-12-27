@@ -47,7 +47,7 @@ static int run_one(const struct fyai_test_case *tc)
 		fflush(stdout);
 		fflush(stderr);
 		fyai_test_scratch_cleanup();
-		_exit(rc ? 1 : 0);
+		_exit(rc == FYAI_TEST_SKIP ? rc : rc ? 1 : 0);
 	}
 
 	if (waitpid(pid, &status, 0) < 0) {
@@ -56,7 +56,8 @@ static int run_one(const struct fyai_test_case *tc)
 	}
 
 	if (WIFEXITED(status))
-		return WEXITSTATUS(status) == 0 ? 0 : 1;
+		return WEXITSTATUS(status) == FYAI_TEST_SKIP ? FYAI_TEST_SKIP :
+		       !!WEXITSTATUS(status);
 
 	if (WIFSIGNALED(status)) {
 		fprintf(stderr, "%s/%s: terminated by signal %d\n",
@@ -81,7 +82,7 @@ static void list_all(void)
 /* Run one test suite. */
 static int run_suite(const char *suite, int *ran)
 {
-	int i, failed = 0;
+	int i, rc, failed = 0;
 	const struct fyai_test_case *tc;
 
 	*ran = 0;
@@ -90,7 +91,10 @@ static int run_suite(const char *suite, int *ran)
 		if (strcmp(tc->suite, suite))
 			continue;
 		(*ran)++;
-		if (run_one(tc)) {
+		rc = run_one(tc);
+		if (rc == FYAI_TEST_SKIP) {
+			printf("SKIP %s/%s\n", tc->suite, tc->name);
+		} else if (rc) {
 			printf("FAIL %s/%s\n", tc->suite, tc->name);
 			failed++;
 		} else {
@@ -102,13 +106,16 @@ static int run_suite(const char *suite, int *ran)
 
 static int run_all(void)
 {
-	int i, failed = 0, total = 0;
+	int i, rc, failed = 0, total = 0;
 	const struct fyai_test_case *tc;
 
 	for (i = 0; i < fyai_test_count(); i++) {
 		tc = fyai_test_at(i);
 		total++;
-		if (run_one(tc)) {
+		rc = run_one(tc);
+		if (rc == FYAI_TEST_SKIP) {
+			printf("SKIP %s/%s\n", tc->suite, tc->name);
+		} else if (rc) {
 			printf("FAIL %s/%s\n", tc->suite, tc->name);
 			failed++;
 		} else {
