@@ -14,6 +14,7 @@
 #endif
 
 #include <stdarg.h>
+#include <ctype.h>
 #include <math.h>
 #include <float.h>
 #include <stdbool.h>
@@ -298,12 +299,126 @@ static bool schema_check_format(fy_generic fmt, fy_generic instance)
 	return true;
 }
 
+/*
+ * Schema patterns are ECMAScript regexes, but regcomp() takes POSIX ERE and
+ * each C library reads the other escapes in its own way. Translate the escapes
+ * that have an ERE form and refuse the rest, so all platforms agree.
+ */
+static int schema_regcomp(regex_t *re, const char *pattern)
+{
+	static const char ctrl_in[] = "tnrfv", ctrl_out[] = "\t\n\r\f\v";
+	const char *p, *rep, *ctrl;
+	bool bracket = false, dash = false;
+	char *ere, *o;
+	int rc;
+
+	/* The longest translation of two bytes is "[^[:space:]]" */
+	ere = malloc(6 * strlen(pattern) + 8);
+	if (!ere)
+		return REG_ESPACE;
+
+	for (p = pattern, o = ere; *p; p++) {
+		if (bracket) {
+			/* copy [:class:] and friends whole */
+			if (*p == '[' && p[1] && strchr(":.=", p[1])) {
+				const char end[] = { p[1], ']', '\0' };
+				const char *e = strstr(p + 2, end);
+
+				if (e) {
+					memcpy(o, p, e + 2 - p);
+					o += e + 2 - p;
+					p = e + 1;
+					continue;
+				}
+			}
+			if (*p == ']') {
+				if (dash)
+					*o++ = '-';
+				*o++ = ']';
+				bracket = dash = false;
+				continue;
+			}
+		} else if (*p == '[') {
+			bracket = true;
+			*o++ = *p;
+			if (p[1] == '^')
+				*o++ = *++p;
+			/* a leading ']' is a member */
+			if (p[1] == ']')
+				*o++ = *++p;
+			continue;
+		}
+		if (*p != '\\') {
+			*o++ = *p;
+			continue;
+		}
+
+		if (!*++p)
+			goto refuse;
+		ctrl = strchr(ctrl_in, *p);
+		if (ctrl) {
+			*o++ = ctrl_out[ctrl - ctrl_in];
+			continue;
+		}
+		switch (*p) {
+		case 'd':
+			rep = bracket ? "0-9" : "[0-9]";
+			break;
+		case 'w':
+			rep = bracket ? "A-Za-z0-9_" : "[A-Za-z0-9_]";
+			break;
+		case 's':
+			rep = bracket ? "[:space:]" : "[[:space:]]";
+			break;
+		case 'D':
+			rep = bracket ? NULL : "[^0-9]";
+			break;
+		case 'W':
+			rep = bracket ? NULL : "[^A-Za-z0-9_]";
+			break;
+		case 'S':
+			rep = bracket ? NULL : "[^[:space:]]";
+			break;
+		default:
+			/* \b, \p, \u, back references and the like */
+			if (isalnum((unsigned char)*p))
+				goto refuse;
+			if (bracket) {
+				if (strchr("[]^", *p))
+					goto refuse;
+				if (*p == '-')
+					dash = true;
+				else
+					*o++ = *p;
+			} else {
+				if (strchr(".[]()*+?{}|^$\\", *p))
+					*o++ = '\\';
+				*o++ = *p;
+			}
+			continue;
+		}
+		if (!rep)
+			goto refuse;
+		o = stpcpy(o, rep);
+	}
+	*o = '\0';
+
+	/* an empty pattern matches all strings, but not every regcomp takes it */
+	rc = regcomp(re, *ere ? ere : ".*", REG_EXTENDED | REG_NOSUB);
+	free(ere);
+	return rc;
+
+refuse:
+	free(ere);
+	return REG_BADPAT;
+}
+
 static int schema_regex_matches(const char *pattern, const char *value)
 {
 	regex_t re;
 	int rc;
 
-	rc = regcomp(&re, pattern, REG_EXTENDED | REG_NOSUB);
+	rc = schema_regcomp(&re, pattern);
 	if (rc)
 		return -1;
 	rc = regexec(&re, value, 0, NULL, 0);
@@ -548,7 +663,7 @@ static fy_generic schema_validate_string(struct fy_generic_builder *gb,
 	v = fy_get(schema, "pattern");
 	if (fy_is_string(v)) {
 		pat = fy_castp(&v, "");
-		rc = regcomp(&re, pat, REG_EXTENDED | REG_NOSUB);
+		rc = schema_regcomp(&re, pat);
 		if (rc) {
 			problems = schema_problem_add(gb, problems,
 				"%s: invalid pattern '%s'",
