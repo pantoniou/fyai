@@ -113,6 +113,8 @@ int diag_pending_levels(void)
 	out = drain(diag);
 	/* No domain gives no prefix. */
 	FYAI_TCHECK(!strncmp(out, "bare 1\n", 7));
+	/* No file gives no origin row. */
+	FYAI_TCHECK(!strstr(out, "  at "));
 	free(out);
 	fyai_diag_destroy(diag);
 	return 0;
