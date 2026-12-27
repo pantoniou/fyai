@@ -48,7 +48,7 @@ final screen when the command ends. The user then sees interpreted text and
 never an escape sequence. Close the live region with
 `fyai_shell_live_close()`.
 
-**Binary output.** Apply `data_is_binary()` to the assembled text and keep the
+**Binary output.** Apply `fyut_data_is_binary()` to the assembled text and keep the
 `binary output: N bytes` summary.
 
 **The result shape.** A native `shell_call` result must carry

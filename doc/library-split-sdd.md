@@ -952,8 +952,8 @@ comes from another process holds its own copy.
 **1b. libfyutil.** It takes `fyai_utf8.c`, `fyai_json.c`, `fyai_hex.c`,
 `fyai_base64.c`, `fyai_mem.c`, and from `fyai_path.c` the functions with two
 users. It has many calls, no state and no design. The
-JSON functions have the most users (`emit_json_string()` in 42 files and
-`parse_json_string()` in 35), so do the rename when few branches are open.
+JSON functions have the most users (`fyut_emit_json_string()` in 42 files and
+`fyut_parse_json_string()` in 35), so do the rename when few branches are open.
 
 **1c. libfybuf.** 151 lines, with libc only.
 
