@@ -20,7 +20,7 @@
 /* A source that the model started holds the scope while it lives. */
 static void mcp_hold(struct fyai_mcp_ctx *mcp, bool hold)
 {
-	struct fyai_mcp *mc = mcp_owner(mcp);
+	struct fyai_mcp *mc = fymcp_owner(mcp);
 
 	if (mcp->held == hold)
 		return;
@@ -30,7 +30,7 @@ static void mcp_hold(struct fyai_mcp_ctx *mcp, bool hold)
 
 void fyai_mcp_source_hold(struct fyai_mcp *mc, const char *name)
 {
-	struct fyai_mcp_ctx *mcp = mcp_find_server(mc, name);
+	struct fyai_mcp_ctx *mcp = fymcp_find_server(mc, name);
 
 	if (mcp)
 		mcp_hold(mcp, true);
@@ -38,7 +38,7 @@ void fyai_mcp_source_hold(struct fyai_mcp *mc, const char *name)
 
 bool fyai_mcp_server_name_valid(const char *name)
 {
-	return mcp_server_name_valid(name);
+	return fymcp_server_name_valid(name);
 }
 
 /*
@@ -50,7 +50,7 @@ static void mcp_remove_keep(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp,
 			    const char *why, bool keep)
 {
 	/* An event that waits for its decision is not taken. */
-	mcp_events_release_keep(mcp, keep);
+	fymcp_events_release_keep(mcp, keep);
 	if (mcp->startup) {
 		if (mcp->startup->timer)
 			fyai_event_source_remove(mcp->startup->timer);
@@ -60,16 +60,16 @@ static void mcp_remove_keep(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp,
 		mcp->startup = NULL;
 	}
 	mcp->removed = true;
-	mcp->state = MCP_SRV_FAILED;
-	if (mcp->transport == MCP_TRANSPORT_TUNNEL)
+	mcp->state = FYMCP_SRV_FAILED;
+	if (mcp->transport == FYMCP_TRANSPORT_TUNNEL)
 		fyrpc_conn_tunnel_close(mcp->conn, why);
 	else
 		fyrpc_conn_shutdown(mcp->conn, why);
-	mcp_teardown_begin(mc, mcp);
+	fymcp_teardown_begin(mc, mcp);
 	mcp_hold(mcp, false);
 	fyai_mcp_publish_tools(mc);
 	(void)mc->host->tools_apply(mc->host_data);
-	mcp_sources_publish(mc);
+	fymcp_sources_publish(mc);
 }
 
 static void mcp_remove(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp,
@@ -81,7 +81,7 @@ static void mcp_remove(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp,
 bool fyai_mcp_source_stop(struct fyai_mcp *mc, const char *name,
 			  const char **whyp)
 {
-	struct fyai_mcp_ctx *mcp = mc ? mcp_find_server(mc, name) : NULL;
+	struct fyai_mcp_ctx *mcp = mc ? fymcp_find_server(mc, name) : NULL;
 
 	*whyp = NULL;
 	if (!mcp || !mcp->events_wanted)
@@ -107,8 +107,8 @@ static enum fyai_event_action mcp_attach_grace_over(const struct fyai_event *ev)
 	if (!mcp->detached)
 		return FYAIEA_CONTINUE;
 	mcp->detached = false;
-	mcp_feed(mcp)->release(mcp->feed);
-	mcp_sources_publish(mcp_owner(mcp));
+	fymcp_feed(mcp)->release(mcp->feed);
+	fymcp_sources_publish(fymcp_owner(mcp));
 	return FYAIEA_CONTINUE;
 }
 
@@ -120,7 +120,7 @@ static void mcp_attach_inherit(struct fyai_mcp_ctx *mcp,
 			       struct fyai_mcp_ctx *old)
 {
 
-	mcp_feed(mcp)->inherit(mcp->feed, old->feed);
+	fymcp_feed(mcp)->inherit(mcp->feed, old->feed);
 	if (old->grace_timer) {
 		fyai_event_source_remove(old->grace_timer);
 		old->grace_timer = NULL;
@@ -152,7 +152,7 @@ int fyai_mcp_attach(struct fyai_mcp *mc, const char *name,
 		    void (*lost)(void *userdata), void *userdata,
 		    const char **whyp)
 {
-	const struct fyai_mcp_options opt = mcp_options(mc);
+	const struct fyai_mcp_options opt = fymcp_options(mc);
 	fy_generic servers = opt.servers, config = fy_map_empty;
 	fy_generic sources = opt.sources;
 	fy_generic entry, listed;
@@ -161,11 +161,11 @@ int fyai_mcp_attach(struct fyai_mcp *mc, const char *name,
 	long long grace, heartbeat;
 
 	*whyp = NULL;
-	if (!mcp_server_name_valid(name)) {
+	if (!fymcp_server_name_valid(name)) {
 		*whyp = "the name of the source is not valid";
 		return -1;
 	}
-	if (mcp_find_server(mc, name)) {
+	if (fymcp_find_server(mc, name)) {
 		*whyp = "a source of that name runs already";
 		return -1;
 	}
@@ -210,27 +210,27 @@ int fyai_mcp_attach(struct fyai_mcp *mc, const char *name,
 		return -1;
 	}
 	mcp->owner = mc;
-	if (mcp_feed_open(mcp)) {
+	if (fymcp_feed_open(mcp)) {
 		*whyp = "out of memory";
 		free(mcp);
 		return -1;
 	}
-	mcp_ctx_init_generics(mcp);
-	mcp->state = MCP_SRV_CONNECTING;
+	fymcp_ctx_init_generics(mcp);
+	mcp->state = FYMCP_SRV_CONNECTING;
 	mcp->pid = -1;
 	mcp->stdin_fd = -1;
 	mcp->stdout_fd = -1;
-	mcp->transport = MCP_TRANSPORT_TUNNEL;
-	mcp->auth_mode = MCP_AUTH_BEARER;
+	mcp->transport = FYMCP_TRANSPORT_TUNNEL;
+	mcp->auth_mode = FYMCP_AUTH_BEARER;
 	mcp->attached = true;
 	mcp->events_wanted = true;
-	mcp->name = fy_gb_intern_string(mcp_gb(mc), name);
-	mcp->protocol_version = fy_gb_intern_string(mcp_gb(mc),
-					mcp_options(mc).protocol_version);
+	mcp->name = fy_gb_intern_string(fymcp_gb(mc), name);
+	mcp->protocol_version = fy_gb_intern_string(fymcp_gb(mc),
+					fymcp_options(mc).protocol_version);
 	mcp->legacy_version = mcp->protocol_version;
-	mcp->proto_mode = MCP_PROTO_MODERN;
-	mcp->era = MCP_ERA_UNKNOWN;
-	mcp->timeout = mcp_options(mc).timeout;
+	mcp->proto_mode = FYMCP_PROTO_MODERN;
+	mcp->era = FYMCP_ERA_UNKNOWN;
+	mcp->timeout = fymcp_options(mc).timeout;
 	grace = fy_get(config, "grace", (long long)MCP_ATTACH_GRACE);
 	heartbeat = fy_get(config, "heartbeat", (long long)MCP_ATTACH_HEARTBEAT);
 	mcp->grace_s = grace < 0 ? 0 : grace;
@@ -238,24 +238,24 @@ int fyai_mcp_attach(struct fyai_mcp *mc, const char *name,
 	mcp->lost = lost;
 	mcp->lost_data = userdata;
 	if (mcp->name && mcp->protocol_version &&
-	    !mcp_feed(mcp)->policy(mcp->feed, config))
+	    !fymcp_feed(mcp)->policy(mcp->feed, config))
 		mcp->conn = fyrpc_conn_tunnel(mc->host->rpc_cfg(mc->host_data),
 				mcp->timeout, mcp->name, "mcp", send, userdata);
-	if (!mcp->conn || fyrpc_conn_serve(mcp->conn, mcp_serve, mcp)) {
+	if (!mcp->conn || fyrpc_conn_serve(mcp->conn, fymcp_serve, mcp)) {
 		*whyp = "the source cannot be set up (see the configuration of "
 			"its route)";
 		fyrpc_conn_destroy(mcp->conn);
-		mcp_channel_destroy(mcp->channel);
-		mcp_feed(mcp)->destroy(mcp->feed);
+		fymcp_channel_destroy(mcp->channel);
+		fymcp_feed(mcp)->destroy(mcp->feed);
 		free(mcp);
 		return -1;
 	}
 	/* Resume state from a detached grace-period entry, or load stored cursor. */
-	old = mcp_find_detached(mc, name);
+	old = fymcp_find_detached(mc, name);
 	if (old)
 		mcp_attach_inherit(mcp, old);
 	else
-		mcp_feed(mcp)->load_cursor(mcp->feed, name);
+		fymcp_feed(mcp)->load_cursor(mcp->feed, name);
 	tail = &mc->conns;
 	while (*tail)
 		tail = &(*tail)->next;
@@ -267,9 +267,9 @@ int fyai_mcp_attach(struct fyai_mcp *mc, const char *name,
 /* Return a heap-allocated copy of @name's current cursor, or NULL. */
 char *fyai_mcp_attach_cursor(struct fyai_mcp *mc, const char *name)
 {
-	struct fyai_mcp_ctx *mcp = mc ? mcp_find_server(mc, name) : NULL;
+	struct fyai_mcp_ctx *mcp = mc ? fymcp_find_server(mc, name) : NULL;
 
-	const char *cursor = mcp ? mcp_feed(mcp)->cursor(mcp->feed) : NULL;
+	const char *cursor = mcp ? fymcp_feed(mcp)->cursor(mcp->feed) : NULL;
 
 	return cursor ? strdup(cursor) : NULL;
 }
@@ -277,18 +277,18 @@ char *fyai_mcp_attach_cursor(struct fyai_mcp *mc, const char *name)
 /* Start the MCP handshake (initialize, then kind discovery) for @name. */
 void fyai_mcp_attach_begin(struct fyai_mcp *mc, const char *name)
 {
-	struct fyai_mcp_ctx *mcp = mcp_find_server(mc, name);
+	struct fyai_mcp_ctx *mcp = fymcp_find_server(mc, name);
 
 	if (!mcp || !mcp->attached || mcp->startup)
 		return;
-	mcp_startup_begin(mcp);
+	fymcp_startup_begin(mcp);
 }
 
 /* Deliver an inbound JSON-RPC frame from attached source @name. */
 void fyai_mcp_attach_receive(struct fyai_mcp *mc, const char *name,
 			     fy_generic frame)
 {
-	struct fyai_mcp_ctx *mcp = mc ? mcp_find_server(mc, name) : NULL;
+	struct fyai_mcp_ctx *mcp = mc ? fymcp_find_server(mc, name) : NULL;
 
 	if (mcp && mcp->attached)
 		fyrpc_conn_tunnel_receive(mcp->conn, frame);
@@ -302,7 +302,7 @@ void fyai_mcp_attach_receive(struct fyai_mcp *mc, const char *name,
  */
 void fyai_mcp_detach(struct fyai_mcp *mc, const char *name)
 {
-	struct fyai_mcp_ctx *mcp = mc ? mcp_find_server(mc, name) : NULL;
+	struct fyai_mcp_ctx *mcp = mc ? fymcp_find_server(mc, name) : NULL;
 	struct fyai_event_loop *el;
 	bool keep;
 
@@ -318,6 +318,6 @@ void fyai_mcp_detach(struct fyai_mcp *mc, const char *name)
 				 mcp_attach_grace_over, mcp,
 				 &mcp->grace_timer)) {
 		mcp->detached = false;
-		mcp_feed(mcp)->release(mcp->feed);
+		fymcp_feed(mcp)->release(mcp->feed);
 	}
 }

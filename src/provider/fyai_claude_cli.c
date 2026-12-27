@@ -350,7 +350,7 @@ static fy_generic ccli_srv_call(void *data, struct fy_generic_builder *gb,
 		u->request_id = strdup(cli->mcp_request_id);
 		u->rpc_id = fy_gb_internalize(cli->gb, id);
 		u->modern = fy_is_valid(fy_get(fy_get(params, "_meta"),
-					       MCP_META_VERSION, fy_invalid));
+					       FYMCP_META_VERSION, fy_invalid));
 		if (!u->request_id || fy_is_invalid(u->rpc_id)) {
 			ccli_fail(cli, FYAI_CLAUDE_CLI_FAILED, 0,
 				  "out of memory");

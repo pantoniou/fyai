@@ -58,62 +58,62 @@
 #include "fyai_ask_types.h"
 #include "fyai_oauth.h"
 
-#define MCP_PREFIX "mcp__"
+#define FYMCP_PREFIX "mcp__"
 
-struct mcp_startup;
-struct mcp_oauth_discovery;
+struct fymcp_startup;
+struct fymcp_oauth_discovery;
 
-struct mcp_elicit;
-struct mcp_ev_stream;
+struct fymcp_elicit;
+struct fymcp_ev_stream;
 
 struct fyai_mcp_oauth_refresh;
 
-enum mcp_transport {
-	MCP_TRANSPORT_HTTP,
-	MCP_TRANSPORT_STDIO,
-	MCP_TRANSPORT_TUNNEL,
+enum fymcp_transport {
+	FYMCP_TRANSPORT_HTTP,
+	FYMCP_TRANSPORT_STDIO,
+	FYMCP_TRANSPORT_TUNNEL,
 };
 
-enum mcp_auth_mode {
-	MCP_AUTH_BEARER,
-	MCP_AUTH_OAUTH,
+enum fymcp_auth_mode {
+	FYMCP_AUTH_BEARER,
+	FYMCP_AUTH_OAUTH,
 };
 
-enum mcp_token_auth_method {
-	MCP_TOKEN_AUTH_NONE,
-	MCP_TOKEN_AUTH_POST,
-	MCP_TOKEN_AUTH_BASIC,
-	MCP_TOKEN_AUTH_AUTO,	/* configured client: the metadata decides */
-	MCP_TOKEN_AUTH_KEY,	/* private_key_jwt */
+enum fymcp_token_auth_method {
+	FYMCP_TOKEN_AUTH_NONE,
+	FYMCP_TOKEN_AUTH_POST,
+	FYMCP_TOKEN_AUTH_BASIC,
+	FYMCP_TOKEN_AUTH_AUTO,	/* configured client: the metadata decides */
+	FYMCP_TOKEN_AUTH_KEY,	/* private_key_jwt */
 };
 
 /* How a token is obtained. Only the first one uses a browser. */
-enum mcp_oauth_grant {
-	MCP_GRANT_CODE,			/* authorization_code with PKCE */
-	MCP_GRANT_CLIENT_CREDENTIALS,
-	MCP_GRANT_JWT_BEARER,		/* the identity of a workload */
-	MCP_GRANT_ENTERPRISE,		/* token exchange, then JWT bearer */
+enum fymcp_oauth_grant {
+	FYMCP_GRANT_CODE,			/* authorization_code with PKCE */
+	FYMCP_GRANT_CLIENT_CREDENTIALS,
+	FYMCP_GRANT_JWT_BEARER,		/* the identity of a workload */
+	FYMCP_GRANT_ENTERPRISE,		/* token exchange, then JWT bearer */
 };
 
 /*
  * Whether tokens are bound to a key of the client (RFC 9449). DISABLED is
  * final; ALLOWED becomes ACTIVE when the authorization server offers it.
  */
-enum mcp_dpop_state {
-	MCP_DPOP_DISABLED,	/* by the configuration */
-	MCP_DPOP_ALLOWED,	/* when the authorization server offers it */
-	MCP_DPOP_ACTIVE,	/* offered: token requests carry a proof */
+enum fymcp_dpop_state {
+	FYMCP_DPOP_DISABLED,	/* by the configuration */
+	FYMCP_DPOP_ALLOWED,	/* when the authorization server offers it */
+	FYMCP_DPOP_ACTIVE,	/* offered: token requests carry a proof */
 };
 
-enum mcp_token_type {
-	MCP_TOKEN_BEARER,
-	MCP_TOKEN_DPOP,
+enum fymcp_token_type {
+	FYMCP_TOKEN_BEARER,
+	FYMCP_TOKEN_DPOP,
 };
 
-enum mcp_server_state {
-	MCP_SRV_CONNECTING,	/* startup handshake in flight */
-	MCP_SRV_READY,		/* initialized and tools discovered */
-	MCP_SRV_FAILED,		/* terminal failure; dropped from the catalogue */
+enum fymcp_server_state {
+	FYMCP_SRV_CONNECTING,	/* startup handshake in flight */
+	FYMCP_SRV_READY,		/* initialized and tools discovered */
+	FYMCP_SRV_FAILED,		/* terminal failure; dropped from the catalogue */
 };
 
 /*
@@ -121,20 +121,20 @@ enum mcp_server_state {
  *   OPEN   -- the window is full    -->  PAUSED
  *   PAUSED -- half of it is free    -->  OPEN
  */
-enum mcp_ev_window {
-	MCP_EVWIN_OPEN,
-	MCP_EVWIN_PAUSED,
+enum fymcp_ev_window {
+	FYMCP_EVWIN_OPEN,
+	FYMCP_EVWIN_PAUSED,
 };
 
 struct fyai_mcp_ctx {
 	struct fyai_mcp_ctx *next;
 	struct fyai_mcp *owner;
 	struct fyrpc_conn *conn;
-	struct mcp_startup *startup;
-	struct mcp_oauth_discovery *oauth_discovery;
+	struct fymcp_startup *startup;
+	struct fymcp_oauth_discovery *oauth_discovery;
 	/* The token refresh: its request, and the startup that waits for it. */
 	struct fyai_mcp_oauth_refresh *oauth_refresh;
-	struct mcp_startup *oauth_refresh_su;
+	struct fymcp_startup *oauth_refresh_su;
 	struct fyai_event_source *oauth_refresh_timer;
 	fy_generic tools;
 	bool resources_supported;
@@ -153,7 +153,7 @@ struct fyai_mcp_ctx {
 	bool events_wanted;
 	bool events_supported;
 	/* A Claude Code channel server, which is a source of one kind. */
-	struct mcp_channel *channel;		/* NULL: none */
+	struct fymcp_channel *channel;		/* NULL: none */
 	struct fyai_event_source *channel_drain; /* empties its backlog */
 	fy_generic channel_config;	/* `channel` of the server entry */
 	/*
@@ -216,9 +216,9 @@ struct fyai_mcp_ctx {
 	 * kind actions.
 	 */
 	fy_generic tools_raw;
-	enum mcp_server_state state;
-	enum mcp_transport transport;
-	enum mcp_auth_mode auth_mode;
+	enum fymcp_server_state state;
+	enum fymcp_transport transport;
+	enum fymcp_auth_mode auth_mode;
 	CURL *curl;
 	pid_t pid;
 	int stdin_fd;
@@ -229,19 +229,19 @@ struct fyai_mcp_ctx {
 	const char *auth_token;
 	const char *protocol_version;
 	/* The era: fixed by the configuration or found by the probe. */
-	enum mcp_proto_mode proto_mode;
-	enum mcp_era era;
+	enum fymcp_proto_mode proto_mode;
+	enum fymcp_era era;
 	const char *legacy_version;	/* what initialize asks for */
 	bool reprobed;			/* the probe already took a version from -32022 */
 	const char *instructions;	/* the server text for the model, or NULL */
 	fy_generic roots;		/* the roots of the configuration, or invalid */
-	struct mcp_elicit *elicits;	/* forms that wait for the user */
+	struct fymcp_elicit *elicits;	/* forms that wait for the user */
 	bool tasks_enabled;		/* declare the tasks extension */
 	bool tasks_offered;		/* the modern server declared it too */
 	bool outcomes_wanted;		/* event_outcomes: offer the delivery extension */
 	bool delivery;			/* the server takes the delivery extension's outcomes */
-	struct mcp_ev_stream *ev_streams;
-	enum mcp_ev_window ev_window;
+	struct fymcp_ev_stream *ev_streams;
+	enum fymcp_ev_window ev_window;
 	char *oauth_resource_metadata;
 	const char *oauth_resource;
 	const char *oauth_issuer;
@@ -259,7 +259,7 @@ struct fyai_mcp_ctx {
 	char *oauth_bearer;
 	const char *oauth_scopes;
 	const char *oauth_client_metadata_url;	/* CIMD client id, or NULL */
-	enum mcp_oauth_grant oauth_grant;
+	enum fymcp_oauth_grant oauth_grant;
 	EVP_PKEY *oauth_client_key;		/* of private_key_jwt */
 	fy_generic oauth_assertion_ref;		/* of the JWT bearer grant */
 	/* The identity provider of an enterprise, for the token exchange. */
@@ -267,8 +267,8 @@ struct fyai_mcp_ctx {
 	const char *oauth_idp_client_id;
 	fy_generic oauth_idp_secret_ref;
 	fy_generic oauth_idp_token_ref;
-	enum mcp_dpop_state dpop;
-	enum mcp_token_type oauth_token_type;
+	enum fymcp_dpop_state dpop;
+	enum fymcp_token_type oauth_token_type;
 	EVP_PKEY *dpop_key;
 	char *dpop_as_nonce;			/* of the authorization server */
 	char *dpop_rs_nonce;			/* of the MCP server */
@@ -279,7 +279,7 @@ struct fyai_mcp_ctx {
 	const char *oauth_prompt;
 	const char *last_error;
 	time_t oauth_expires_at;
-	enum mcp_token_auth_method oauth_token_auth_method;
+	enum fymcp_token_auth_method oauth_token_auth_method;
 	unsigned short oauth_redirect_port;
 	bool oauth_client_configured;
 	bool oauth_allow_browser;
@@ -297,46 +297,46 @@ struct fyai_mcp_ctx {
 	bool term_done;
 };
 
-enum mcp_startup_phase {
-	MCP_SU_PROBE,		/* server/discover, to find the era */
-	MCP_SU_INIT,
-	MCP_SU_NOTIFY,
-	MCP_SU_DISCOVER,
-	MCP_SU_EVENTS,		/* events/list, when the server has events */
-	MCP_SU_SKILLS,		/* skills/list, when the server has skills */
+enum fymcp_startup_phase {
+	FYMCP_SU_PROBE,		/* server/discover, to find the era */
+	FYMCP_SU_INIT,
+	FYMCP_SU_NOTIFY,
+	FYMCP_SU_DISCOVER,
+	FYMCP_SU_EVENTS,		/* events/list, when the server has events */
+	FYMCP_SU_SKILLS,		/* skills/list, when the server has skills */
 };
 
 /* One server's asynchronous startup handshake: initialize, initialized,
  * paginated tools/list, then paginated events/list for an event source.
  * It settles the server READY or FAILED and drives the next step from each
  * request completion. */
-struct mcp_startup {
+struct fymcp_startup {
 	struct fyai_mcp_ctx *mcp;
 	struct fyrpc_request *req;
 	struct fyai_event_source *timer;
 	char *cursor;
 	long long id;			/* current request id, reused across retry */
-	enum mcp_startup_phase phase;
+	enum fymcp_startup_phase phase;
 	int attempt;
 	bool probe_timed_out;		/* the probe waited the whole probe_timeout */
 };
 
 /* How the request of a stream may end, and whether its failure was told. */
-enum mcp_ev_end {
-	MCP_EVEND_OPEN,		/* the request runs, or ended by the server */
-	MCP_EVEND_CANCELLED,	/* fyai cancelled it: its end is no failure */
+enum fymcp_ev_end {
+	FYMCP_EVEND_OPEN,		/* the request runs, or ended by the server */
+	FYMCP_EVEND_CANCELLED,	/* fyai cancelled it: its end is no failure */
 };
 
-enum mcp_ev_report {
-	MCP_EVREP_NONE,
-	MCP_EVREP_TOLD,		/* the refusal was shown; not again */
+enum fymcp_ev_report {
+	FYMCP_EVREP_NONE,
+	FYMCP_EVREP_TOLD,		/* the refusal was shown; not again */
 };
 
 /* One subscription to a type of event: an events/stream, or a poll loop. */
-struct mcp_ev_stream {
-	struct mcp_ev_stream *next;
-	enum mcp_ev_end end;
-	enum mcp_ev_report report;
+struct fymcp_ev_stream {
+	struct fymcp_ev_stream *next;
+	enum fymcp_ev_end end;
+	enum fymcp_ev_report report;
 	struct fyai_mcp_ctx *mcp;
 	struct fyrpc_request *req;
 	char *name;
@@ -350,8 +350,8 @@ struct mcp_ev_stream {
 };
 
 /* A form that a server asked and the user has not answered yet. */
-struct mcp_elicit {
-	struct mcp_elicit *next;
+struct fymcp_elicit {
+	struct fymcp_elicit *next;
 	struct fyai_mcp_ctx *mcp;
 	struct fy_generic_builder *gb;	/* holds @id and @schema */
 	fy_generic id;		/* of the request */
@@ -363,16 +363,16 @@ struct mcp_elicit {
 	char *url;		/* URL mode: the page that the user may open */
 };
 
-enum mcp_oauth_discovery_state {
-	MCP_OD_RESOURCE,
-	MCP_OD_AUTHORIZATION_SERVER,
-	MCP_OD_REGISTER,
-	MCP_OD_AUTHORIZE,
-	MCP_OD_EXCHANGE,	/* the identity provider of an enterprise */
-	MCP_OD_TOKEN,
-	MCP_OD_COMPLETED,
-	MCP_OD_FAILED,
-	MCP_OD_CANCELLED,
+enum fymcp_oauth_discovery_state {
+	FYMCP_OD_RESOURCE,
+	FYMCP_OD_AUTHORIZATION_SERVER,
+	FYMCP_OD_REGISTER,
+	FYMCP_OD_AUTHORIZE,
+	FYMCP_OD_EXCHANGE,	/* the identity provider of an enterprise */
+	FYMCP_OD_TOKEN,
+	FYMCP_OD_COMPLETED,
+	FYMCP_OD_FAILED,
+	FYMCP_OD_CANCELLED,
 };
 
 /*
@@ -387,9 +387,9 @@ enum mcp_oauth_discovery_state {
  * pumps the loop itself. The startup object remains parked while discovery
  * owns the current transfer and resumes only from the completion callback.
  */
-struct mcp_oauth_discovery {
+struct fymcp_oauth_discovery {
 	struct fyai_mcp_ctx *mcp;
-	struct mcp_startup *startup;
+	struct fymcp_startup *startup;
 	struct fyai_curl_transfer *transfer;
 	CURL *curl;
 	struct fyai_buf response;
@@ -402,7 +402,7 @@ struct mcp_oauth_discovery {
 	/* The metadata URLs to try, in order, for the current document. */
 	char *cand[FYAI_MCP_OAUTH_CANDIDATES_MAX];
 	size_t ncand, icand;
-	enum mcp_oauth_discovery_state state;
+	enum fymcp_oauth_discovery_state state;
 	/* The headers of the request in flight, with its DPoP proof. */
 	struct curl_slist *send_headers;
 	bool nonce_retried;	/* use_dpop_nonce was answered once */
@@ -413,7 +413,7 @@ struct mcp_oauth_discovery {
 	bool root_fallback;
 	/* A save that waits for the store lock, and what follows it. */
 	struct fyai_event_source *save_timer;
-	void (*save_next)(struct mcp_oauth_discovery *od);
+	void (*save_next)(struct fymcp_oauth_discovery *od);
 	const char *save_fail;
 };
 
@@ -422,10 +422,10 @@ struct mcp_oauth_discovery {
  *   NONE   -- the call asks for pages -->  ASKING
  *   ASKING -- every page was accepted -->  SENT (final)
  */
-enum mcp_url_retry {
-	MCP_URL_NONE,
-	MCP_URL_ASKING,
-	MCP_URL_SENT,
+enum fymcp_url_retry {
+	FYMCP_URL_NONE,
+	FYMCP_URL_ASKING,
+	FYMCP_URL_SENT,
 };
 
 /*
@@ -493,7 +493,7 @@ struct fyai_mcp_call_request {
 	 * how far the one retry that they allow got.
 	 */
 	fy_generic url_elicits;
-	enum mcp_url_retry url_retry;
+	enum fymcp_url_retry url_retry;
 	int rounds;
 	int pending;
 	/* A task that the server made of the call (extension tasks). */
@@ -504,123 +504,123 @@ struct fyai_mcp_call_request {
 };
 
 /* fyai_mcp.c */
-const char *mcp_transport_name(enum mcp_transport transport);
-const char *mcp_keep(struct fyai_mcp *mc, const char *s);
-void mcp_set_error(struct fyai_mcp_ctx *mcp, const char *fmt, ...);
-bool mcp_server_name_valid(const char *name);
-void mcp_ctx_init_generics(struct fyai_mcp_ctx *mcp);
+const char *fymcp_transport_name(enum fymcp_transport transport);
+const char *fymcp_keep(struct fyai_mcp *mc, const char *s);
+void fymcp_set_error(struct fyai_mcp_ctx *mcp, const char *fmt, ...);
+bool fymcp_server_name_valid(const char *name);
+void fymcp_ctx_init_generics(struct fyai_mcp_ctx *mcp);
 struct fyai_mcp_ctx *
-mcp_find_server(struct fyai_mcp *mc, const char *name);
+fymcp_find_server(struct fyai_mcp *mc, const char *name);
 struct fyai_mcp_ctx *
-mcp_find_detached(struct fyai_mcp *mc, const char *name);
-void mcp_sources_publish(struct fyai_mcp *mc);
-void mcp_teardown_begin(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp);
+fymcp_find_detached(struct fyai_mcp *mc, const char *name);
+void fymcp_sources_publish(struct fyai_mcp *mc);
+void fymcp_teardown_begin(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp);
 
 /* fyai_mcp_conn.c */
-const char *mcp_http_user_agent(void *userdata);
-int mcp_auth_headers(struct fyai_mcp_ctx *mcp, const char *http_method,
+const char *fymcp_http_user_agent(void *userdata);
+int fymcp_auth_headers(struct fyai_mcp_ctx *mcp, const char *http_method,
 			    struct curl_slist **headers);
-bool mcp_http_retry(void *userdata, long status, const char *challenge,
+bool fymcp_http_retry(void *userdata, long status, const char *challenge,
 			   const char *http_method, struct curl_slist **headers);
-int mcp_http_add_headers(void *userdata,
+int fymcp_http_add_headers(void *userdata,
 				const char *method, fy_generic params,
 				struct curl_slist **headers);
-void mcp_http_response_header(void *userdata, const char *line,
+void fymcp_http_response_header(void *userdata, const char *line,
 				     size_t len);
-enum mcp_startup_phase mcp_startup_first(struct fyai_mcp_ctx *mcp);
-void mcp_startup_settle(struct mcp_startup *su,
-			       enum mcp_server_state state);
-fy_generic mcp_client_capabilities(struct fyai_mcp_ctx *mcp,
+enum fymcp_startup_phase fymcp_startup_first(struct fyai_mcp_ctx *mcp);
+void fymcp_startup_settle(struct fymcp_startup *su,
+			       enum fymcp_server_state state);
+fy_generic fymcp_client_capabilities(struct fyai_mcp_ctx *mcp,
 					  struct fy_generic_builder *gb);
-void mcp_startup_collect(struct fyai_mcp_ctx *mcp, fy_generic result);
-int mcp_append_data_text(struct fyai_buf *b, const char *text, size_t n);
-fy_generic mcp_request_params_progress(struct fyai_mcp_ctx *mcp,
+void fymcp_startup_collect(struct fyai_mcp_ctx *mcp, fy_generic result);
+int fymcp_append_data_text(struct fyai_buf *b, const char *text, size_t n);
+fy_generic fymcp_request_params_progress(struct fyai_mcp_ctx *mcp,
 					      struct fy_generic_builder *gb,
 					      fy_generic params,
 					      long long progress);
-fy_generic mcp_request_params(struct fyai_mcp_ctx *mcp,
+fy_generic fymcp_request_params(struct fyai_mcp_ctx *mcp,
 				     struct fy_generic_builder *gb,
 				     fy_generic params);
-void mcp_startup_enter(struct mcp_startup *su,
-			      enum mcp_startup_phase phase);
-void mcp_startup_begin(struct fyai_mcp_ctx *mcp);
-int mcp_stdio_spawn(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp,
+void fymcp_startup_enter(struct fymcp_startup *su,
+			      enum fymcp_startup_phase phase);
+void fymcp_startup_begin(struct fyai_mcp_ctx *mcp);
+int fymcp_stdio_spawn(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp,
 			   fy_generic config);
-struct fyrpc_conn *mcp_stdio_conn(struct fyai_mcp *mc,
+struct fyrpc_conn *fymcp_stdio_conn(struct fyai_mcp *mc,
 					   struct fyai_mcp_ctx *mcp);
 
 /* fyai_mcp_catalog.c */
-void mcp_tools_relist(struct fyai_mcp_ctx *mcp);
+void fymcp_tools_relist(struct fyai_mcp_ctx *mcp);
 
 /* fyai_mcp_authz.c */
-void mcp_oauth_secret_free(char **secretp);
-void mcp_oauth_keys_free(struct fyai_mcp_ctx *mcp);
-void mcp_oauth_refresh_release(struct fyai_mcp_ctx *mcp);
-char *mcp_auth_param(const char *challenge, const char *name);
-const char *mcp_server_auth_token(struct fyai_mcp *mc,
+void fymcp_oauth_secret_free(char **secretp);
+void fymcp_oauth_keys_free(struct fyai_mcp_ctx *mcp);
+void fymcp_oauth_refresh_release(struct fyai_mcp_ctx *mcp);
+char *fymcp_auth_param(const char *challenge, const char *name);
+const char *fymcp_server_auth_token(struct fyai_mcp *mc,
 					 fy_generic config);
-int mcp_server_auth_mode(struct fyai_mcp *mc, fy_generic config,
-				enum mcp_auth_mode *modep);
-int mcp_oauth_configure_client(struct fyai_mcp *mc,
+int fymcp_server_auth_mode(struct fyai_mcp *mc, fy_generic config,
+				enum fymcp_auth_mode *modep);
+int fymcp_oauth_configure_client(struct fyai_mcp *mc,
 				      struct fyai_mcp_ctx *mcp,
 				      fy_generic auth);
-void mcp_oauth_discovery_destroy(struct mcp_oauth_discovery *od);
-void mcp_oauth_hint_union(struct fyai_mcp_ctx *mcp, const char *more);
-void mcp_oauth_hint_set(struct fyai_mcp_ctx *mcp, char *scope);
-char *mcp_oauth_resource_url(const char *endpoint);
-int mcp_oauth_bearer_set(struct fyai_mcp_ctx *mcp, const char *token);
-int mcp_oauth_discovery_start(struct mcp_startup *su);
-int mcp_oauth_recovery_begin(struct fyai_mcp_ctx *mcp);
+void fymcp_oauth_discovery_destroy(struct fymcp_oauth_discovery *od);
+void fymcp_oauth_hint_union(struct fyai_mcp_ctx *mcp, const char *more);
+void fymcp_oauth_hint_set(struct fyai_mcp_ctx *mcp, char *scope);
+char *fymcp_oauth_resource_url(const char *endpoint);
+int fymcp_oauth_bearer_set(struct fyai_mcp_ctx *mcp, const char *token);
+int fymcp_oauth_discovery_start(struct fymcp_startup *su);
+int fymcp_oauth_recovery_begin(struct fyai_mcp_ctx *mcp);
 
 /* fyai_mcp_events.c */
-void mcp_events_subscribe(struct fyai_mcp_ctx *mcp);
-void mcp_ev_streams_release(struct fyai_mcp_ctx *mcp);
-void mcp_listen_release(struct fyai_mcp_ctx *mcp);
-void mcp_subscribe(struct fyai_mcp_ctx *mcp);
-void mcp_channel_configure(struct fyai_mcp_ctx *mcp, fy_generic config);
-void mcp_channel_negotiated(struct fyai_mcp_ctx *mcp, fy_generic result);
-void mcp_channel_message(struct fyai_mcp_ctx *mcp, fy_generic params);
-void mcp_events_negotiated(struct fyai_mcp_ctx *mcp);
-fy_generic mcp_events_collect(struct fyai_mcp_ctx *mcp,
+void fymcp_events_subscribe(struct fyai_mcp_ctx *mcp);
+void fymcp_ev_streams_release(struct fyai_mcp_ctx *mcp);
+void fymcp_listen_release(struct fyai_mcp_ctx *mcp);
+void fymcp_subscribe(struct fyai_mcp_ctx *mcp);
+void fymcp_channel_configure(struct fyai_mcp_ctx *mcp, fy_generic config);
+void fymcp_channel_negotiated(struct fyai_mcp_ctx *mcp, fy_generic result);
+void fymcp_channel_message(struct fyai_mcp_ctx *mcp, fy_generic params);
+void fymcp_events_negotiated(struct fyai_mcp_ctx *mcp);
+fy_generic fymcp_events_collect(struct fyai_mcp_ctx *mcp,
 				     fy_generic kinds, fy_generic result);
-void mcp_events_relist(struct fyai_mcp_ctx *mcp);
-void mcp_events_release_keep(struct fyai_mcp_ctx *mcp, bool keep);
-void mcp_events_release(struct fyai_mcp_ctx *mcp);
-bool mcp_action_bound(struct fyai_mcp_ctx *mcp, const char *tool);
-void mcp_actions_apply(struct fyai_mcp_ctx *mcp);
-fy_generic mcp_action_args(struct fyai_mcp_ctx *mcp,
+void fymcp_events_relist(struct fyai_mcp_ctx *mcp);
+void fymcp_events_release_keep(struct fyai_mcp_ctx *mcp, bool keep);
+void fymcp_events_release(struct fyai_mcp_ctx *mcp);
+bool fymcp_action_bound(struct fyai_mcp_ctx *mcp, const char *tool);
+void fymcp_actions_apply(struct fyai_mcp_ctx *mcp);
+fy_generic fymcp_action_args(struct fyai_mcp_ctx *mcp,
 				  struct fy_generic_builder *gb,
 				  const char *tool, fy_generic args,
 				  const char **idp, char **whyp);
-void mcp_event_answered(struct fyai_mcp *mc, const char *server,
+void fymcp_event_answered(struct fyai_mcp *mc, const char *server,
 			       const char *id);
 
 /* fyai_mcp_host.c */
-fy_generic mcp_roots(struct fyai_mcp_ctx *mcp,
+fy_generic fymcp_roots(struct fyai_mcp_ctx *mcp,
 			    struct fy_generic_builder *gb);
-struct fy_generic_builder *mcp_object_builder(struct fyai_mcp *mc);
-void mcp_elicit_release(struct fyai_mcp_ctx *mcp);
-void mcp_elicit_close_for(struct fyai_mcp_ctx *mcp, void *cbdata);
-fy_generic mcp_elicit_create(struct fyai_mcp_ctx *mcp, fy_generic params,
+struct fy_generic_builder *fymcp_object_builder(struct fyai_mcp *mc);
+void fymcp_elicit_release(struct fyai_mcp_ctx *mcp);
+void fymcp_elicit_close_for(struct fyai_mcp_ctx *mcp, void *cbdata);
+fy_generic fymcp_elicit_create(struct fyai_mcp_ctx *mcp, fy_generic params,
 				    fy_generic id, struct fy_generic_builder *gb,
 				    void (*cb)(void *, const char *, fy_generic),
 				    void *cbdata, const char *key);
-fy_generic mcp_serve(struct fyrpc_conn *conn, const char *method,
+fy_generic fymcp_serve(struct fyrpc_conn *conn, const char *method,
 			    fy_generic params, fy_generic id, void *userdata,
 			    fy_generic *errorp);
 
 /* fyai_mcp_call.c */
-fy_generic mcp_task_ids(struct fyai_mcp_ctx *mcp,
+fy_generic fymcp_task_ids(struct fyai_mcp_ctx *mcp,
 			       struct fy_generic_builder *gb);
-void mcp_task_notified(struct fyai_mcp_ctx *mcp, const char *task_id);
+void fymcp_task_notified(struct fyai_mcp_ctx *mcp, const char *task_id);
 
 /* The component that a connection stands on; many connections stand on one. */
-static inline struct fyai_mcp *mcp_owner(const struct fyai_mcp_ctx *mcp)
+static inline struct fyai_mcp *fymcp_owner(const struct fyai_mcp_ctx *mcp)
 {
 	return mcp->owner;
 }
 
-static inline struct fyai_mcp_options mcp_options(const struct fyai_mcp *mc)
+static inline struct fyai_mcp_options fymcp_options(const struct fyai_mcp *mc)
 {
 	struct fyai_mcp_options options;
 
@@ -629,29 +629,29 @@ static inline struct fyai_mcp_options mcp_options(const struct fyai_mcp *mc)
 }
 
 /* The builder of what stays for the session. */
-static inline struct fy_generic_builder *mcp_gb(const struct fyai_mcp *mc)
+static inline struct fy_generic_builder *fymcp_gb(const struct fyai_mcp *mc)
 {
-	return mcp_options(mc).gb;
+	return fymcp_options(mc).gb;
 }
 
 /* The builder of the tools and kinds. */
-static inline struct fy_generic_builder *mcp_arena_gb(const struct fyai_mcp *mc)
+static inline struct fy_generic_builder *fymcp_arena_gb(const struct fyai_mcp *mc)
 {
-	return mcp_options(mc).arena;
+	return fymcp_options(mc).arena;
 }
 
 /* The feed of a server is of the host of its component. */
 static inline const struct fyai_mcp_feed_ops *
-mcp_feed(const struct fyai_mcp_ctx *mcp)
+fymcp_feed(const struct fyai_mcp_ctx *mcp)
 {
 	return mcp->owner->host->feed;
 }
 
-static inline fy_generic mcp_kinds(const struct fyai_mcp_ctx *mcp)
+static inline fy_generic fymcp_kinds(const struct fyai_mcp_ctx *mcp)
 {
-	return mcp_feed(mcp)->kinds(mcp->feed);
+	return fymcp_feed(mcp)->kinds(mcp->feed);
 }
 
-int mcp_feed_open(struct fyai_mcp_ctx *mcp);
+int fymcp_feed_open(struct fyai_mcp_ctx *mcp);
 
 #endif

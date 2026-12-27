@@ -16,8 +16,8 @@ static bool mcp_tools_relist_submit(struct fyai_mcp_ctx *mcp,
 
 bool fyai_mcp_tool_name(const char *name)
 {
-	return name && !strncmp(name, MCP_PREFIX, sizeof(MCP_PREFIX) - 1) &&
-		strstr(name + sizeof(MCP_PREFIX) - 1, "__");
+	return name && !strncmp(name, FYMCP_PREFIX, sizeof(FYMCP_PREFIX) - 1) &&
+		strstr(name + sizeof(FYMCP_PREFIX) - 1, "__");
 }
 
 fy_generic fyai_mcp_tools(struct fyai_mcp *mc)
@@ -27,7 +27,7 @@ fy_generic fyai_mcp_tools(struct fyai_mcp *mc)
 
 bool fyai_mcp_enabled(const struct fyai_mcp *mc)
 {
-	return mcp_options(mc).enabled || mc->invocation;
+	return fymcp_options(mc).enabled || mc->invocation;
 }
 
 bool fyai_mcp_deferred(struct fyai_mcp *mc)
@@ -59,7 +59,7 @@ static void mcp_tools_relist_collect(struct fyai_mcp_ctx *mcp,
 
 	mcp->tools = mcp->tools_new;
 	mcp->tools_raw = mcp->tools_raw_new;
-	mcp_startup_collect(mcp, result);
+	fymcp_startup_collect(mcp, result);
 	mcp->tools_new = mcp->tools;
 	mcp->tools_raw_new = mcp->tools_raw;
 	mcp->tools = tools;
@@ -69,7 +69,7 @@ static void mcp_tools_relist_collect(struct fyai_mcp_ctx *mcp,
 static void mcp_tools_relist_done(struct fyrpc_request *req, void *userdata)
 {
 	struct fyai_mcp_ctx *mcp = userdata;
-	struct fyai_mcp *mc = mcp_owner(mcp);
+	struct fyai_mcp *mc = fymcp_owner(mcp);
 	fy_generic result = fyrpc_request_result(req);
 	bool ok = fyrpc_request_ok(req), more = false;
 	char *cursor = NULL;
@@ -92,8 +92,8 @@ static void mcp_tools_relist_done(struct fyrpc_request *req, void *userdata)
 		mcp->tools = mcp->tools_new;
 		mcp->tools_raw = mcp->tools_raw_new;
 		if (mcp->events_supported)
-			mcp_actions_apply(mcp);
-		if (mcp_options(mc).logging)
+			fymcp_actions_apply(mcp);
+		if (fymcp_options(mc).logging)
 			mc->host->log(mc->host_data,
 				fy_mapping("event", "tools_changed", "server",
 					   mcp->name, "tools",
@@ -107,20 +107,20 @@ static void mcp_tools_relist_done(struct fyrpc_request *req, void *userdata)
 			       mcp->name);
 	mcp->tools_new = mcp->tools_raw_new = fy_invalid;
 	if (mcp->tools_dirty)
-		mcp_tools_relist(mcp);
+		fymcp_tools_relist(mcp);
 }
 
 static bool mcp_tools_relist_submit(struct fyai_mcp_ctx *mcp,
 				    const char *cursor)
 {
-	struct fyai_mcp *mc = mcp_owner(mcp);
+	struct fyai_mcp *mc = fymcp_owner(mcp);
 	struct fy_generic_builder *gb = fyai_transient_get(mc->transient);
 	fy_generic params;
 
 	if (!gb)
 		return false;
 	params = cursor ? fy_mapping(gb, "cursor", cursor) : fy_map_empty;
-	params = mcp_request_params(mcp, gb, params);
+	params = fymcp_request_params(mcp, gb, params);
 	mcp->tools_relist = fyrpc_request_submit(mcp->conn, "tools/list",
 		params, fyrpc_conn_next_id(mcp->conn), false,
 		mcp_tools_relist_done, mcp);
@@ -128,9 +128,9 @@ static bool mcp_tools_relist_submit(struct fyai_mcp_ctx *mcp,
 }
 
 /* The server changed its tools: list them again, from the first page. */
-void mcp_tools_relist(struct fyai_mcp_ctx *mcp)
+void fymcp_tools_relist(struct fyai_mcp_ctx *mcp)
 {
-	if (mcp->state != MCP_SRV_READY)
+	if (mcp->state != FYMCP_SRV_READY)
 		return;
 	/* The pages in flight can be of the list before this change. */
 	mcp->tools_dirty = mcp->tools_relist != NULL;
@@ -139,7 +139,7 @@ void mcp_tools_relist(struct fyai_mcp_ctx *mcp)
 	mcp->tools_new = fy_seq_empty;
 	mcp->tools_raw_new = fy_invalid;
 	if (!mcp_tools_relist_submit(mcp, NULL))
-		fyai_diag_type(mcp_owner(mcp)->diag, FYAIET_WARNING,
+		fyai_diag_type(fymcp_owner(mcp)->diag, FYAIET_WARNING,
 			       "MCP server '%s' changed its tools, but they "
 			       "could not be listed; the old ones stay",
 			       mcp->name);
@@ -150,14 +150,14 @@ bool fyai_mcp_has_resources(struct fyai_mcp *mc)
 	const struct fyai_mcp_ctx *mcp;
 
 	for (mcp = mc->conns; mcp; mcp = mcp->next)
-		if (mcp->state == MCP_SRV_READY && mcp->resources_supported)
+		if (mcp->state == FYMCP_SRV_READY && mcp->resources_supported)
 			return true;
 	return false;
 }
 
 void fyai_mcp_tool_activate(struct fyai_mcp *mc, const char *name)
 {
-	struct fy_generic_builder *gb = mcp_arena_gb(mc);
+	struct fy_generic_builder *gb = fymcp_arena_gb(mc);
 
 	if (fyai_mcp_tool_active(mc, name))
 		return;

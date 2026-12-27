@@ -13,27 +13,27 @@
 
 static void mcp_stdio_stop(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp);
 
-const char *mcp_transport_name(enum mcp_transport transport)
+const char *fymcp_transport_name(enum fymcp_transport transport)
 {
-	return transport == MCP_TRANSPORT_STDIO ? "stdio" :
-	       transport == MCP_TRANSPORT_TUNNEL ? "tunnel" : "http";
+	return transport == FYMCP_TRANSPORT_STDIO ? "stdio" :
+	       transport == FYMCP_TRANSPORT_TUNNEL ? "tunnel" : "http";
 }
 
 /* Keep @s for the life of the process, in the builder of the configuration. */
-const char *mcp_keep(struct fyai_mcp *mc, const char *s)
+const char *fymcp_keep(struct fyai_mcp *mc, const char *s)
 {
 	const char *kept;
 
 	if (!s)
 		return NULL;
-	kept = fy_gb_intern_string(mcp_gb(mc), s);
+	kept = fy_gb_intern_string(fymcp_gb(mc), s);
 	fyai_diag_check(mc->diag, kept, err_out, "cannot keep '%s'", s);
 	return kept;
 err_out:
 	return NULL;
 }
 
-void mcp_set_error(struct fyai_mcp_ctx *mcp, const char *fmt, ...)
+void fymcp_set_error(struct fyai_mcp_ctx *mcp, const char *fmt, ...)
 {
 	va_list ap;
 	char *message;
@@ -41,10 +41,10 @@ void mcp_set_error(struct fyai_mcp_ctx *mcp, const char *fmt, ...)
 	va_start(ap, fmt);
 	message = fy_vsprintfa(fmt, ap);
 	va_end(ap);
-	mcp->last_error = fy_gb_intern_string(mcp_gb(mcp_owner(mcp)), message);
+	mcp->last_error = fy_gb_intern_string(fymcp_gb(fymcp_owner(mcp)), message);
 }
 
-bool mcp_server_name_valid(const char *name)
+bool fymcp_server_name_valid(const char *name)
 {
 	const unsigned char *p = (const unsigned char *)name;
 
@@ -60,7 +60,7 @@ bool mcp_server_name_valid(const char *name)
  * Set each generic of a new server context: zero memory is an empty
  * sequence, not fy_invalid.
  */
-void mcp_ctx_init_generics(struct fyai_mcp_ctx *mcp)
+void fymcp_ctx_init_generics(struct fyai_mcp_ctx *mcp)
 {
 	mcp->tools = fy_seq_empty;
 	mcp->tools_raw = fy_invalid;
@@ -87,7 +87,7 @@ void mcp_ctx_init_generics(struct fyai_mcp_ctx *mcp)
 static fy_generic mcp_lines_config(struct fyai_mcp *mc, const char *name,
 				   fy_generic config)
 {
-	struct fy_generic_builder *gb = mcp_gb(mc);
+	struct fy_generic_builder *gb = fymcp_gb(mc);
 	fy_generic args, schema, v, ptr;
 	const char *s;
 	char exe[PATH_MAX];
@@ -146,18 +146,19 @@ static int mcp_create_server(struct fyai_mcp *mc, const char *server_name,
 			     fy_generic config)
 {
 	struct fyai_mcp_ctx *mcp = NULL, **tail, *prev;
-	enum mcp_auth_mode auth_mode;
+	enum fymcp_auth_mode auth_mode;
 	fy_generic auth_ref, auth;
 	const char *endpoint, *protocol, *token, *transport, *command;
 	bool enabled;
 	long long window, hb;
 	int rc;
+	struct fyrpc_http_hooks hooks;
 
 	enabled = fy_get(config, "enabled", true);
 	if (!enabled)
 		return 0;
 
-	fyai_diag_check(mc->diag, mcp_server_name_valid(server_name), err_out,
+	fyai_diag_check(mc->diag, fymcp_server_name_valid(server_name), err_out,
 			 "invalid MCP server name '%s'", server_name);
 	if (fy_is_valid(fy_get(config, "lines", fy_invalid))) {
 		fyai_diag_check(mc->diag,
@@ -180,23 +181,23 @@ static int mcp_create_server(struct fyai_mcp *mc, const char *server_name,
 	endpoint = fy_get(config, "endpoint", "");
 	fyai_diag_check(mc->diag, !strcmp(transport, "stdio") || *endpoint, err_out,
 			 "MCP HTTP server '%s' has no endpoint", server_name);
-	rc = mcp_server_auth_mode(mc, config, &auth_mode);
+	rc = fymcp_server_auth_mode(mc, config, &auth_mode);
 	fyai_diag_check(mc->diag, !rc, err_out,
 			 "MCP server '%s' has invalid auth configuration",
 			 server_name);
 	fyai_diag_check(mc->diag, strcmp(transport, "stdio") ||
-			 auth_mode == MCP_AUTH_BEARER, err_out,
+			 auth_mode == FYMCP_AUTH_BEARER, err_out,
 			 "MCP stdio server '%s' cannot use OAuth",
 			 server_name);
 	protocol = fy_get(config, "protocol_version",
-			  mcp_options(mc).protocol_version);
+			  fymcp_options(mc).protocol_version);
 	auth_ref = fy_get(config, "auth_token", fy_invalid);
 	auth = fy_get(config, "auth", fy_invalid);
 	token = !strcmp(transport, "stdio") ||
-		auth_mode == MCP_AUTH_OAUTH ? NULL :
-		mcp_server_auth_token(mc, config);
+		auth_mode == FYMCP_AUTH_OAUTH ? NULL :
+		fymcp_server_auth_token(mc, config);
 	fyai_diag_check(mc->diag, !strcmp(transport, "stdio") ||
-			 auth_mode == MCP_AUTH_OAUTH ||
+			 auth_mode == FYMCP_AUTH_OAUTH ||
 			 fy_is_invalid(auth_ref) || token ||
 			 fy_equal(fy_get(auth_ref, "type"), "auto"), err_out,
 			 "MCP server '%s' could not resolve auth token", server_name);
@@ -205,75 +206,75 @@ static int mcp_create_server(struct fyai_mcp *mc, const char *server_name,
 	fyai_diag_check(mc->diag, mcp, err_out,
 			 "MCP server '%s' could not allocate context", server_name);
 	mcp->owner = mc;
-	fyai_diag_check(mc->diag, !mcp_feed_open(mcp), err_out,
+	fyai_diag_check(mc->diag, !fymcp_feed_open(mcp), err_out,
 			"MCP server '%s' could not keep its events",
 			server_name);
-	mcp_ctx_init_generics(mcp);
-	mcp->state = MCP_SRV_CONNECTING;
+	fymcp_ctx_init_generics(mcp);
+	mcp->state = FYMCP_SRV_CONNECTING;
 	mcp->pid = -1;
 	mcp->stdin_fd = -1;
 	mcp->stdout_fd = -1;
-	mcp->transport = !strcmp(transport, "stdio") ? MCP_TRANSPORT_STDIO :
-		MCP_TRANSPORT_HTTP;
+	mcp->transport = !strcmp(transport, "stdio") ? FYMCP_TRANSPORT_STDIO :
+		FYMCP_TRANSPORT_HTTP;
 	mcp->auth_mode = auth_mode;
-	mcp->oauth_allow_browser = auth_mode == MCP_AUTH_OAUTH &&
+	mcp->oauth_allow_browser = auth_mode == FYMCP_AUTH_OAUTH &&
 		fy_get(auth, "allow_browser", false);
-	mcp->name = fy_gb_intern_string(mcp_gb(mc), server_name);
+	mcp->name = fy_gb_intern_string(fymcp_gb(mc), server_name);
 	if (*endpoint)
-		mcp->endpoint = fy_gb_intern_string(mcp_gb(mc), endpoint);
-	mcp->protocol_version = fy_gb_intern_string(mcp_gb(mc),
+		mcp->endpoint = fy_gb_intern_string(fymcp_gb(mc), endpoint);
+	mcp->protocol_version = fy_gb_intern_string(fymcp_gb(mc),
 						 protocol);
 	mcp->legacy_version = mcp->protocol_version;
 	mcp->tasks_enabled = fy_get(config, "tasks", true);
-	mcp->skills_config = fy_gb_internalize(mcp_gb(mc),
-		fy_get(config, "skills", fy_value(mcp_gb(mc), true)));
+	mcp->skills_config = fy_gb_internalize(fymcp_gb(mc),
+		fy_get(config, "skills", fy_value(fymcp_gb(mc), true)));
 	mcp->roots = fy_get(config, "roots", fy_invalid);
 	fyai_diag_check(mc->diag, fy_is_invalid(mcp->roots) ||
 			fy_is_sequence(mcp->roots), err_out,
 			"MCP server '%s': roots must be a sequence of paths",
 			server_name);
 	mcp->roots = fy_is_sequence(mcp->roots) ?
-		fy_gb_internalize(mcp_gb(mc), mcp->roots) : fy_invalid;
-	protocol = fy_get(config, "protocol", mcp_options(mc).protocol);
-	rc = mcp_proto_mode_parse(protocol, &mcp->proto_mode) ? 0 : -1;
+		fy_gb_internalize(fymcp_gb(mc), mcp->roots) : fy_invalid;
+	protocol = fy_get(config, "protocol", fymcp_options(mc).protocol);
+	rc = fymcp_proto_mode_parse(protocol, &mcp->proto_mode) ? 0 : -1;
 	fyai_diag_check(mc->diag, !rc, err_out,
 			"MCP server '%s': protocol must be auto, modern or "
 			"legacy, not '%s'", server_name, protocol);
-	if (mcp->proto_mode == MCP_PROTO_LEGACY)
-		mcp->era = MCP_ERA_LEGACY;
-	rc = token ? mcp_oauth_bearer_set(mcp, token) : 0;
+	if (mcp->proto_mode == FYMCP_PROTO_LEGACY)
+		mcp->era = FYMCP_ERA_LEGACY;
+	rc = token ? fymcp_oauth_bearer_set(mcp, token) : 0;
 	fyai_diag_check(mc->diag, !rc, err_out,
 			 "MCP server '%s' could not keep its token", server_name);
-	rc = auth_mode == MCP_AUTH_OAUTH ?
-		mcp_oauth_configure_client(mc, mcp, auth) : 0;
+	rc = auth_mode == FYMCP_AUTH_OAUTH ?
+		fymcp_oauth_configure_client(mc, mcp, auth) : 0;
 	fyai_diag_check(mc->diag, !rc, err_out,
 			 "MCP server '%s' has invalid OAuth client",
 			 server_name);
-	mcp->timeout = fy_get(config, "timeout", mcp_options(mc).timeout);
+	mcp->timeout = fy_get(config, "timeout", fymcp_options(mc).timeout);
 	if (mcp->timeout <= 0)
-		mcp->timeout = mcp_options(mc).timeout;
+		mcp->timeout = fymcp_options(mc).timeout;
 	mcp->events_wanted = fy_get(config, "events", false);
-	mcp_channel_configure(mcp, config);
+	fymcp_channel_configure(mcp, config);
 	mcp->outcomes_wanted = fy_get(config, "event_outcomes", true);
 	window = fy_get(config, "event_window", 0LL);
-	mcp_feed(mcp)->set_window(mcp->feed, window);
-	mcp->event_policy = fy_gb_internalize(mcp_gb(mc),
+	fymcp_feed(mcp)->set_window(mcp->feed, window);
+	mcp->event_policy = fy_gb_internalize(fymcp_gb(mc),
 		fy_get(config, "event_policy", fy_map_empty));
 	hb = fy_get(config, "heartbeat", 0LL);
 	mcp->heartbeat_s = hb > 0 ? hb : 0;
 	mcp->by_model = fy_get(config, "_fyai_by_model", false);
-	rc = mcp_feed(mcp)->policy(mcp->feed, config);
+	rc = fymcp_feed(mcp)->policy(mcp->feed, config);
 	fyai_diag_check(mc->diag, !rc, err_out,
 			 "MCP server '%s' has an invalid event route",
 			 server_name);
 	/* A channel that names no sender cannot say whom it speaks for. */
-	if (mcp_channel_configured(mcp->channel) &&
+	if (fymcp_channel_configured(mcp->channel) &&
 	    fy_is_invalid(fy_get(mcp->channel_config, "principal",
 				 fy_invalid)) &&
 	    fy_is_invalid(fy_get(config, "trust", fy_invalid)))
-		mcp_feed(mcp)->distrust(mcp->feed);
+		fymcp_feed(mcp)->distrust(mcp->feed);
 
-	if (mcp->transport == MCP_TRANSPORT_HTTP)
+	if (mcp->transport == FYMCP_TRANSPORT_HTTP)
 		mcp->curl = curl_easy_init();
 	/* Reserve SIGALRM for the watchdog. */
 	curl_easy_setopt(mcp->curl, CURLOPT_NOSIGNAL, 1L);
@@ -281,39 +282,39 @@ static int mcp_create_server(struct fyai_mcp *mc, const char *server_name,
 
 	fyai_diag_check(mc->diag, mcp->name && mcp->protocol_version &&
 			 (!token || mcp->oauth_bearer) &&
-			 (mcp->transport != MCP_TRANSPORT_HTTP ||
+			 (mcp->transport != FYMCP_TRANSPORT_HTTP ||
 			  (mcp->endpoint && mcp->curl)), err_out,
 			 "MCP server '%s' could not initialize context", server_name);
 
-	rc = mcp->transport == MCP_TRANSPORT_STDIO ?
-		mcp_stdio_spawn(mc, mcp, config) : 0;
+	rc = mcp->transport == FYMCP_TRANSPORT_STDIO ?
+		fymcp_stdio_spawn(mc, mcp, config) : 0;
 	fyai_diag_check(mc->diag, !rc, err_out,
 			 "MCP stdio server '%s' could not start", server_name);
 
-	if (mcp->transport == MCP_TRANSPORT_STDIO) {
+	if (mcp->transport == FYMCP_TRANSPORT_STDIO) {
 		/* A configured source starts again when its process ends. */
 		if (mcp->events_wanted && !mcp->by_model) {
-			mcp->spawn_config = fy_gb_internalize(mcp_gb(mc), config);
+			mcp->spawn_config = fy_gb_internalize(fymcp_gb(mc), config);
 			fyai_diag_check(mc->diag, fy_is_mapping(mcp->spawn_config),
 					err_out, "MCP server '%s' could not keep "
 					"its configuration", server_name);
 		}
-		mcp->conn = mcp_stdio_conn(mc, mcp);
+		mcp->conn = fymcp_stdio_conn(mc, mcp);
 	} else {
-		struct fyrpc_http_hooks hooks = {
+		hooks = (struct fyrpc_http_hooks) {
 			.userdata = mcp,
-			.user_agent = mcp_http_user_agent,
-			.add_headers = mcp_http_add_headers,
-			.response_header = mcp_http_response_header,
-			.retry = mcp_http_retry,
+			.user_agent = fymcp_http_user_agent,
+			.add_headers = fymcp_http_add_headers,
+			.response_header = fymcp_http_response_header,
+			.retry = fymcp_http_retry,
 		};
-		mcp->conn = fyrpc_conn_http(mc->host->rpc_cfg(mc->host_data), mcp_options(mc).pump,
+		mcp->conn = fyrpc_conn_http(mc->host->rpc_cfg(mc->host_data), fymcp_options(mc).pump,
 				mcp->endpoint, mcp->timeout,
 				mcp->name, "mcp", &hooks);
 		/* A server can send messages within its answers too. */
 		if (mcp->conn)
-			(void)fyrpc_conn_serve(mcp->conn, mcp_serve, mcp);
-		if (mcp->conn && mcp->era == MCP_ERA_LEGACY) {
+			(void)fyrpc_conn_serve(mcp->conn, fymcp_serve, mcp);
+		if (mcp->conn && mcp->era == FYMCP_ERA_LEGACY) {
 			fyrpc_conn_cancel_post(mcp->conn, true);
 			fyrpc_conn_resume(mcp->conn, true);
 		}
@@ -327,12 +328,12 @@ static int mcp_create_server(struct fyai_mcp *mc, const char *server_name,
 		tail = &(*tail)->next;
 	*tail = mcp;
 
-	if (mcp_options(mc).logging)
+	if (fymcp_options(mc).logging)
 		mc->host->log(mc->host_data, fy_mapping(
 			"event", "connect", "server", mcp->name,
-			"transport", mcp->transport == MCP_TRANSPORT_HTTP ?
+			"transport", mcp->transport == FYMCP_TRANSPORT_HTTP ?
 				"streamable-http" :
-				mcp_transport_name(mcp->transport)));
+				fymcp_transport_name(mcp->transport)));
 
 	return 0;
 
@@ -348,24 +349,24 @@ err_out:
 		if (prev)
 			prev->next = mcp->next;
 	}
-	mcp_events_release(mcp);
-	mcp_elicit_release(mcp);
+	fymcp_events_release(mcp);
+	fymcp_elicit_release(mcp);
 	fyrpc_conn_destroy(mcp->conn);
 	if (mcp->curl)
 		curl_easy_cleanup(mcp->curl);
 	mcp_stdio_stop(mc, mcp);
-	mcp_oauth_discovery_destroy(mcp->oauth_discovery);
-	mcp_oauth_refresh_release(mcp);
+	fymcp_oauth_discovery_destroy(mcp->oauth_discovery);
+	fymcp_oauth_refresh_release(mcp);
 	free(mcp->oauth_resource_metadata);
 	free(mcp->oauth_scope_hint);
 	free(mcp->oauth_stepup);
-	mcp_oauth_secret_free(&mcp->oauth_client_secret);
-	mcp_oauth_secret_free(&mcp->oauth_access_token);
-	mcp_oauth_secret_free(&mcp->oauth_refresh_token);
-	mcp_oauth_secret_free(&mcp->oauth_bearer);
-	mcp_oauth_keys_free(mcp);
-	mcp_channel_destroy(mcp->channel);
-	mcp_feed(mcp)->destroy(mcp->feed);
+	fymcp_oauth_secret_free(&mcp->oauth_client_secret);
+	fymcp_oauth_secret_free(&mcp->oauth_access_token);
+	fymcp_oauth_secret_free(&mcp->oauth_refresh_token);
+	fymcp_oauth_secret_free(&mcp->oauth_bearer);
+	fymcp_oauth_keys_free(mcp);
+	fymcp_channel_destroy(mcp->channel);
+	fymcp_feed(mcp)->destroy(mcp->feed);
 	free(mcp);
 	return -1;
 }
@@ -376,7 +377,7 @@ bool fyai_mcp_settled(struct fyai_mcp *mc)
 	struct fyai_mcp_ctx *mcp;
 
 	for (mcp = mc->conns; mcp; mcp = mcp->next)
-		if (mcp->state == MCP_SRV_CONNECTING)
+		if (mcp->state == FYMCP_SRV_CONNECTING)
 			return false;
 	return true;
 }
@@ -389,15 +390,15 @@ void fyai_mcp_publish_tools(struct fyai_mcp *mc)
 	fy_generic out = fy_seq_empty;
 
 	for (mcp = mc->conns; mcp; mcp = mcp->next)
-		if (mcp->state == MCP_SRV_READY && !mcp->removed &&
+		if (mcp->state == FYMCP_SRV_READY && !mcp->removed &&
 		    fy_is_valid(mcp->tools))
-			out = fy_concat(mcp_arena_gb(mc), out, mcp->tools);
-	mc->tools = fy_gb_internalize(mcp_arena_gb(mc), out);
+			out = fy_concat(fymcp_arena_gb(mc), out, mcp->tools);
+	mc->tools = fy_gb_internalize(fymcp_arena_gb(mc), out);
 	mc->host->tools_published(mc->host_data);
 }
 
 struct fyai_mcp_ctx *
-mcp_find_server(struct fyai_mcp *mc, const char *name)
+fymcp_find_server(struct fyai_mcp *mc, const char *name)
 {
 	struct fyai_mcp_ctx *mcp;
 
@@ -409,7 +410,7 @@ mcp_find_server(struct fyai_mcp *mc, const char *name)
 
 /* Find detached source @name still within its grace period, or NULL. */
 struct fyai_mcp_ctx *
-mcp_find_detached(struct fyai_mcp *mc, const char *name)
+fymcp_find_detached(struct fyai_mcp *mc, const char *name)
 {
 	struct fyai_mcp_ctx *mcp;
 
@@ -431,15 +432,15 @@ static void mcp_oauth_operation_cancel(struct fyai_mcp_ctx *mcp)
 		return;
 	/* A login or logout supersedes a refresh: its answer is not wanted. */
 	if (mcp->oauth_refresh) {
-		mcp_owner(mcp)->host->refresh_abort(mcp->oauth_refresh);
+		fymcp_owner(mcp)->host->refresh_abort(mcp->oauth_refresh);
 		mcp->oauth_refresh = NULL;
 		mcp->oauth_refresh_su = NULL;
 	}
-	mcp_oauth_discovery_destroy(mcp->oauth_discovery);
+	fymcp_oauth_discovery_destroy(mcp->oauth_discovery);
 	mcp->recovering = false;
 	mcp->oauth_force_login = false;
 	mcp->oauth_force_refresh = false;
-	mcp->state = MCP_SRV_FAILED;
+	mcp->state = FYMCP_SRV_FAILED;
 }
 
 /* The characters of a tool description that a row of /mcp tools shows. */
@@ -506,10 +507,10 @@ fy_generic fyai_mcp_status_data(struct fyai_mcp *mc,
 	rows = fy_seq_empty;
 	for (mcp = mc->conns; mcp; mcp = mcp->next) {
 		state = mcp->detached ? "detached" :
-			mcp->state == MCP_SRV_READY ? "ready" :
-			mcp->state == MCP_SRV_CONNECTING ?
+			mcp->state == FYMCP_SRV_READY ? "ready" :
+			mcp->state == FYMCP_SRV_CONNECTING ?
 			"connecting" : "failed";
-		if (mcp->auth_mode != MCP_AUTH_OAUTH)
+		if (mcp->auth_mode != FYMCP_AUTH_OAUTH)
 			oauth = mcp->auth_token ? "bearer" : "none";
 		else if (mcp->oauth_discovery || mcp->oauth_refresh)
 			oauth = "authorizing";
@@ -518,23 +519,23 @@ fy_generic fyai_mcp_status_data(struct fyai_mcp *mc,
 		else
 			oauth = "logged-out";
 		expires_in = 0;
-		if (mcp->auth_mode == MCP_AUTH_OAUTH &&
+		if (mcp->auth_mode == FYMCP_AUTH_OAUTH &&
 		    mcp->oauth_expires_at)
 			expires_in = (long long)mcp->oauth_expires_at -
 				(long long)time(NULL);
 		rows = fy_append(gb, rows, fy_null_filtered_mapping(gb,
 			"server", mcp->name,
 			"state", state,
-			"transport", mcp_transport_name(mcp->transport),
+			"transport", fymcp_transport_name(mcp->transport),
 			"auth", oauth,
 			"tools", (long long)(
 				fy_is_valid(mcp->tools) ?
 				fy_len(mcp->tools) : 0),
-			"channel", mcp_channel_state_get(mcp->channel) == MCP_CHAN_ACTIVE ?
+			"channel", fymcp_channel_state_get(mcp->channel) == FYMCP_CHAN_ACTIVE ?
 				fy_value(gb, "on") :
-				mcp_channel_state_get(mcp->channel) == MCP_CHAN_OFFERED ?
+				fymcp_channel_state_get(mcp->channel) == FYMCP_CHAN_OFFERED ?
 				fy_value(gb, "not enabled") :
-				mcp_channel_state_get(mcp->channel) == MCP_CHAN_WANTED ?
+				fymcp_channel_state_get(mcp->channel) == FYMCP_CHAN_WANTED ?
 				fy_value(gb, "not offered") : fy_null,
 			"expires", expires_in ?
 				fy_stringf(gb, "%llds", expires_in) : fy_null,
@@ -551,9 +552,9 @@ static const char *mcp_source_state(const struct fyai_mcp_ctx *mcp)
 {
 	if (mcp->detached)
 		return "detached";
-	if (mcp->state == MCP_SRV_CONNECTING)
+	if (mcp->state == FYMCP_SRV_CONNECTING)
 		return "starting";
-	if (mcp->state == MCP_SRV_FAILED)
+	if (mcp->state == FYMCP_SRV_FAILED)
 		return "failed";
 	if (mcp->restart_timer)
 		return "restarting";
@@ -574,8 +575,8 @@ fy_generic fyai_mcp_sources_rows(struct fyai_mcp *mc,
 	for (mcp = mc ? mc->conns : NULL; mcp; mcp = mcp->next) {
 		if (!mcp->events_wanted || (mcp->removed && !mcp->detached))
 			continue;
-		mcp_feed(mcp)->stats(mcp->feed, &st);
-		kinds = mcp_kinds(mcp);
+		fymcp_feed(mcp)->stats(mcp->feed, &st);
+		kinds = fymcp_kinds(mcp);
 		rows = fy_append(gb, rows, fy_null_filtered_mapping(gb,
 			"name", mcp->name,
 			"state", mcp_source_state(mcp),
@@ -589,11 +590,11 @@ fy_generic fyai_mcp_sources_rows(struct fyai_mcp *mc,
 			"superseded", (long long)st.superseded,
 			"paused", (long long)st.paused,
 			"expired", (long long)st.expired,
-			"waiting", mcp_channel_queued(mcp->channel) ?
-				fy_value(gb, (long long)mcp_channel_queued(mcp->channel)) :
+			"waiting", fymcp_channel_queued(mcp->channel) ?
+				fy_value(gb, (long long)fymcp_channel_queued(mcp->channel)) :
 				fy_null,
-			"lost", mcp_channel_lost(mcp->channel) ?
-				fy_value(gb, (long long)mcp_channel_lost(mcp->channel)) :
+			"lost", fymcp_channel_lost(mcp->channel) ?
+				fy_value(gb, (long long)fymcp_channel_lost(mcp->channel)) :
 				fy_null,
 			"decided", (long long)st.decided,
 			"deciding", (long long)st.deciding,
@@ -606,19 +607,19 @@ fy_generic fyai_mcp_sources_rows(struct fyai_mcp *mc,
 
 bool fyai_mcp_source_known(struct fyai_mcp *mc, const char *name)
 {
-	struct fyai_mcp_ctx *mcp = mc ? mcp_find_server(mc, name) : NULL;
+	struct fyai_mcp_ctx *mcp = mc ? fymcp_find_server(mc, name) : NULL;
 
 	return mcp && mcp->events_wanted;
 }
 
 bool fyai_mcp_source_up(struct fyai_mcp *mc, const char *name)
 {
-	struct fyai_mcp_ctx *mcp = mc ? mcp_find_server(mc, name) : NULL;
+	struct fyai_mcp_ctx *mcp = mc ? fymcp_find_server(mc, name) : NULL;
 
 	if (!mcp || !mcp->events_wanted)
 		return false;
 	/* Event waits stay active while the source reconnects. */
-	return mcp->state == MCP_SRV_CONNECTING || mcp->restart_timer ||
+	return mcp->state == FYMCP_SRV_CONNECTING || mcp->restart_timer ||
 	       !strcmp(mcp_source_state(mcp), "up");
 }
 
@@ -637,7 +638,7 @@ fy_generic fyai_mcp_live_rows(struct fyai_mcp *mc,
 		title = fy_sprintfa("**%s** `%s`",
 				    mcp->events_wanted ? "source" : "mcp",
 				    mcp->name);
-		if (mcp->state == MCP_SRV_CONNECTING) {
+		if (mcp->state == FYMCP_SRV_CONNECTING) {
 			mark = "running";
 			last = "starting";
 		} else if (!strcmp(state, "restarting")) {
@@ -651,7 +652,7 @@ fy_generic fyai_mcp_live_rows(struct fyai_mcp *mc,
 		} else if (mcp->events_wanted && sources) {
 			/* A source that is up shows only when asked. */
 			mark = "ok";
-			mcp_feed(mcp)->stats(mcp->feed, &st);
+			fymcp_feed(mcp)->stats(mcp->feed, &st);
 			last = fy_sprintfa("%lu in, %lu done, %lu rejected%s%s",
 				st.received, st.delivered, st.rejected,
 				st.last ? " \u00b7 " : "",
@@ -674,7 +675,7 @@ fy_generic fyai_mcp_live_rows(struct fyai_mcp *mc,
  * model and not the connections. A source that is up is there too, marked
  * "quiet", and the display shows it when display/live_sources asks.
  */
-void mcp_sources_publish(struct fyai_mcp *mc)
+void fymcp_sources_publish(struct fyai_mcp *mc)
 {
 	struct fy_generic_builder *gb = mc->host->rows_begin(mc->host_data);
 
@@ -689,11 +690,11 @@ int fyai_mcp_login(struct fyai_mcp *mc, const char *name)
 	char *resource;
 	int rc;
 
-	mcp = mcp_find_server(mc, name);
+	mcp = fymcp_find_server(mc, name);
 	fyai_diag_check(mc->diag, mcp, err_out,
 			 "MCP server '%s' is not active", name);
-	fyai_diag_check(mc->diag, mcp->transport == MCP_TRANSPORT_HTTP &&
-			 mcp->auth_mode == MCP_AUTH_OAUTH, err_out,
+	fyai_diag_check(mc->diag, mcp->transport == FYMCP_TRANSPORT_HTTP &&
+			 mcp->auth_mode == FYMCP_AUTH_OAUTH, err_out,
 			 "MCP server '%s' does not use HTTP OAuth", name);
 	fyai_diag_check(mc->diag, mcp->oauth_allow_browser, err_out,
 			 "MCP server '%s' needs auth.allow_browser=true",
@@ -702,7 +703,7 @@ int fyai_mcp_login(struct fyai_mcp *mc, const char *name)
 			 "MCP server '%s' is starting", name);
 	mcp_oauth_operation_cancel(mcp);
 	if (!mcp->oauth_resource_metadata) {
-		resource = mcp_oauth_resource_url(mcp->endpoint);
+		resource = fymcp_oauth_resource_url(mcp->endpoint);
 		fyai_diag_check(mc->diag, resource, err_out,
 				 "could not derive OAuth metadata for '%s'",
 				 name);
@@ -710,7 +711,7 @@ int fyai_mcp_login(struct fyai_mcp *mc, const char *name)
 	}
 	mcp->last_error = NULL;
 	mcp->oauth_force_login = true;
-	rc = mcp_oauth_recovery_begin(mcp);
+	rc = fymcp_oauth_recovery_begin(mcp);
 	fyai_diag_check(mc->diag, !rc, err_out,
 			 "could not start OAuth login for '%s'", name);
 	return 0;
@@ -725,10 +726,10 @@ int fyai_mcp_logout(struct fyai_mcp *mc, const char *name)
 	const char *store_name;
 	int rc;
 
-	mcp = mcp_find_server(mc, name);
+	mcp = fymcp_find_server(mc, name);
 	fyai_diag_check(mc->diag, mcp, err_out,
 			 "MCP server '%s' is not active", name);
-	fyai_diag_check(mc->diag, mcp->auth_mode == MCP_AUTH_OAUTH, err_out,
+	fyai_diag_check(mc->diag, mcp->auth_mode == FYMCP_AUTH_OAUTH, err_out,
 			 "MCP server '%s' does not use OAuth", name);
 	fyai_diag_check(mc->diag, !mcp->startup, err_out,
 			 "MCP server '%s' is starting", name);
@@ -743,8 +744,8 @@ int fyai_mcp_logout(struct fyai_mcp *mc, const char *name)
 		fyai_event_source_remove(mcp->oauth_refresh_timer);
 		mcp->oauth_refresh_timer = NULL;
 	}
-	mcp_oauth_secret_free(&mcp->oauth_access_token);
-	mcp_oauth_secret_free(&mcp->oauth_refresh_token);
+	fymcp_oauth_secret_free(&mcp->oauth_access_token);
+	fymcp_oauth_secret_free(&mcp->oauth_refresh_token);
 	/*
 	 * A dynamically registered client is bound to the exact ephemeral
 	 * loopback redirect used during registration. The next login opens a new
@@ -754,12 +755,12 @@ int fyai_mcp_logout(struct fyai_mcp *mc, const char *name)
 	 */
 	if (!mcp->oauth_client_configured) {
 		mcp->oauth_client_id = NULL;
-		mcp_oauth_secret_free(&mcp->oauth_client_secret);
+		fymcp_oauth_secret_free(&mcp->oauth_client_secret);
 	}
 	mcp->oauth_expires_at = 0;
 	mcp->auth_token = NULL;
-	mcp_oauth_secret_free(&mcp->oauth_bearer);
-	mcp_oauth_keys_free(mcp);
+	fymcp_oauth_secret_free(&mcp->oauth_bearer);
+	fymcp_oauth_keys_free(mcp);
 	mcp->oauth_force_login = false;
 	mcp->oauth_force_refresh = false;
 	return 0;
@@ -776,7 +777,7 @@ err_out:
  */
 int fyai_mcp_start(struct fyai_mcp *mc)
 {
-	fy_generic servers = mcp_options(mc).servers;
+	fy_generic servers = fymcp_options(mc).servers;
 	struct fy_generic_builder *gb;
 	fy_generic key, config, v;
 	struct fyai_mcp_ctx *mcp;
@@ -799,7 +800,7 @@ int fyai_mcp_start(struct fyai_mcp *mc)
 			 * Skip servers overridden by the worker controller
 			 * (--mcp-config).
 			 */
-			if (fy_is_valid(fy_get(mcp_options(mc).controller, name,
+			if (fy_is_valid(fy_get(fymcp_options(mc).controller, name,
 					       fy_invalid)))
 				continue;
 			/*
@@ -820,16 +821,16 @@ int fyai_mcp_start(struct fyai_mcp *mc)
 				continue;
 			(void)mcp_create_server(mc, name, config);
 		}
-	} else if (mcp_options(mc).endpoint && *mcp_options(mc).endpoint) {
+	} else if (fymcp_options(mc).endpoint && *fymcp_options(mc).endpoint) {
 		gb = fyai_transient_get(mc->transient);
 		if (!gb) {
 			fyai_diag_type(mc->diag, FYAIET_ERROR, "could not acquire transient storage");
 			return -1;
 		}
 		config = fy_mapping(gb,
-			"endpoint", mcp_options(mc).endpoint,
-			"protocol_version", mcp_options(mc).protocol_version,
-			"timeout", mcp_options(mc).timeout);
+			"endpoint", fymcp_options(mc).endpoint,
+			"protocol_version", fymcp_options(mc).protocol_version,
+			"timeout", fymcp_options(mc).timeout);
 		(void)mcp_create_server(mc, "default", config);
 	} else {
 		fyai_diag_type(mc->diag, FYAIET_ERROR, "MCP is enabled but no servers are configured");
@@ -837,7 +838,7 @@ int fyai_mcp_start(struct fyai_mcp *mc)
 	}
 
 	for (mcp = mc->conns; mcp; mcp = mcp->next)
-		mcp_startup_begin(mcp);
+		fymcp_startup_begin(mcp);
 	return 0;
 }
 
@@ -887,12 +888,12 @@ char *fyai_mcp_source_config(const struct fyai_mcp *mc)
 
 bool fyai_mcp_has_server(struct fyai_mcp *mc, const char *name)
 {
-	return mcp_find_server(mc, name) != NULL;
+	return fymcp_find_server(mc, name) != NULL;
 }
 
 bool fyai_mcp_is_source(struct fyai_mcp *mc, const char *name)
 {
-	const struct fyai_mcp_ctx *mcp = mcp_find_server(mc, name);
+	const struct fyai_mcp_ctx *mcp = fymcp_find_server(mc, name);
 
 	return mcp && mcp->events_wanted;
 }
@@ -901,13 +902,13 @@ int fyai_mcp_event_inject(struct fyai_mcp *mc, const char *name,
 			  const char *kind, const char *id, fy_generic data,
 			  const char **idp)
 {
-	struct fyai_mcp_ctx *mcp = mcp_find_server(mc, name);
+	struct fyai_mcp_ctx *mcp = fymcp_find_server(mc, name);
 	struct fy_generic_builder *gb = fyai_transient_get(mc->transient);
 
-	fyai_diag_check(mc->diag, mcp && mcp_feed(mcp)->listed(mcp->feed), err,
+	fyai_diag_check(mc->diag, mcp && fymcp_feed(mcp)->listed(mcp->feed), err,
 			 "mcp: '%s' is no event source that runs", name);
 	fyai_diag_check(mc->diag, gb, err, "mcp: cannot make the event");
-	return mcp_feed(mcp)->inject(mcp->feed, gb, kind, id, data, idp);
+	return fymcp_feed(mcp)->inject(mcp->feed, gb, kind, id, data, idp);
 err:
 	return -1;
 }
@@ -935,7 +936,7 @@ fy_generic fyai_mcp_server_tools(struct fyai_mcp *mc,
 	const char *full;
 	size_t plen;
 
-	plen = snprintf(prefix, sizeof(prefix), MCP_PREFIX "%s__", name);
+	plen = snprintf(prefix, sizeof(prefix), FYMCP_PREFIX "%s__", name);
 	if (plen >= sizeof(prefix))
 		return out;
 	fy_foreach(tool, fyai_mcp_tools(mc)) {
@@ -958,15 +959,15 @@ int fyai_mcp_add(struct fyai_mcp *mc, const char *name, fy_generic config)
 	struct fyai_mcp_ctx *mcp;
 	int rc;
 
-	fyai_diag_check(mc->diag, !mcp_find_server(mc, name), err,
+	fyai_diag_check(mc->diag, !fymcp_find_server(mc, name), err,
 			 "MCP server '%s' exists already", name);
 	rc = mcp_create_server(mc, name, config);
 	if (rc)		/* mcp_create_server() says why */
 		goto err;
-	mcp = mcp_find_server(mc, name);
+	mcp = fymcp_find_server(mc, name);
 	fyai_diag_check(mc->diag, mcp, err, "MCP server '%s' did not start", name);
 	mc->invocation = true;
-	mcp_startup_begin(mcp);
+	fymcp_startup_begin(mcp);
 	return 0;
 err:
 	return -1;
@@ -979,45 +980,45 @@ int fyai_mcp_add_tunnel(struct fyai_mcp *mc, const char *name,
 	struct fyai_mcp_ctx *mcp, **tail;
 
 	*connp = NULL;
-	fyai_diag_check(mc->diag, mcp_server_name_valid(name), err,
+	fyai_diag_check(mc->diag, fymcp_server_name_valid(name), err,
 			 "invalid MCP server name '%s'", name);
-	fyai_diag_check(mc->diag, !mcp_find_server(mc, name), err,
+	fyai_diag_check(mc->diag, !fymcp_find_server(mc, name), err,
 			 "MCP server '%s' exists already", name);
 	mcp = calloc(1, sizeof(*mcp));
 	fyai_diag_check(mc->diag, mcp, err,
 			 "MCP server '%s' could not allocate context", name);
 	mcp->owner = mc;
-	if (mcp_feed_open(mcp)) {
+	if (fymcp_feed_open(mcp)) {
 		fyai_diag_type(mc->diag, FYAIET_ERROR,
 			       "MCP server '%s' could not keep its events",
 			       name);
-		mcp_feed(mcp)->destroy(mcp->feed);
+		fymcp_feed(mcp)->destroy(mcp->feed);
 		free(mcp);
 		goto err;
 	}
-	mcp_ctx_init_generics(mcp);
-	mcp->state = MCP_SRV_CONNECTING;
+	fymcp_ctx_init_generics(mcp);
+	mcp->state = FYMCP_SRV_CONNECTING;
 	mcp->pid = -1;
 	mcp->stdin_fd = -1;
 	mcp->stdout_fd = -1;
-	mcp->transport = MCP_TRANSPORT_TUNNEL;
-	mcp->auth_mode = MCP_AUTH_BEARER;
-	mcp->name = fy_gb_intern_string(mcp_gb(mc), name);
-	mcp->protocol_version = fy_gb_intern_string(mcp_gb(mc),
-					mcp_options(mc).protocol_version);
+	mcp->transport = FYMCP_TRANSPORT_TUNNEL;
+	mcp->auth_mode = FYMCP_AUTH_BEARER;
+	mcp->name = fy_gb_intern_string(fymcp_gb(mc), name);
+	mcp->protocol_version = fy_gb_intern_string(fymcp_gb(mc),
+					fymcp_options(mc).protocol_version);
 	/* The servers that fyai hosts speak the legacy era only, for now. */
 	mcp->legacy_version = mcp->protocol_version;
-	mcp->proto_mode = MCP_PROTO_LEGACY;
-	mcp->era = MCP_ERA_LEGACY;
-	mcp->timeout = mcp_options(mc).timeout;
+	mcp->proto_mode = FYMCP_PROTO_LEGACY;
+	mcp->era = FYMCP_ERA_LEGACY;
+	mcp->timeout = fymcp_options(mc).timeout;
 	mcp->conn = mcp->name ? fyrpc_conn_tunnel(mc->host->rpc_cfg(mc->host_data), mcp->timeout,
 					mcp->name, "mcp", send, userdata) : NULL;
 	if (!mcp->conn || !mcp->protocol_version) {
 		fyai_diag_type(mc->diag, FYAIET_ERROR, "MCP server '%s' could not create connection",
 			   name);
 		fyrpc_conn_destroy(mcp->conn);
-		mcp_channel_destroy(mcp->channel);
-		mcp_feed(mcp)->destroy(mcp->feed);
+		fymcp_channel_destroy(mcp->channel);
+		fymcp_feed(mcp)->destroy(mcp->feed);
 		free(mcp);
 		goto err;
 	}
@@ -1028,7 +1029,7 @@ int fyai_mcp_add_tunnel(struct fyai_mcp *mc, const char *name,
 	*tail = mcp;
 	mc->invocation = true;
 	*connp = mcp->conn;
-	mcp_startup_begin(mcp);
+	fymcp_startup_begin(mcp);
 	return 0;
 err:
 	return -1;
@@ -1043,7 +1044,7 @@ int fyai_mcp_refresh(struct fyai_mcp *mc)
 	struct fyai_event_loop *el;
 
 	if (mc->conns && fy_is_valid(mc->tools)) {
-		if (mcp_options(mc).logging)
+		if (fymcp_options(mc).logging)
 			mc->host->log(mc->host_data, fy_mapping(
 				"event", "reuse", "tools",
 				(long long)fy_len(mc->tools)));
@@ -1064,7 +1065,7 @@ int fyai_mcp_refresh(struct fyai_mcp *mc)
 static void mcp_delete_complete(struct fyai_curl_transfer *xfer, void *userdata)
 {
 	struct fyai_mcp_ctx *mcp = userdata;
-	struct fyai_mcp *mc = mcp_owner(mcp);
+	struct fyai_mcp *mc = fymcp_owner(mcp);
 	CURLcode rc = fyai_curl_collect(xfer);
 	long status = 0;
 
@@ -1075,7 +1076,7 @@ static void mcp_delete_complete(struct fyai_curl_transfer *xfer, void *userdata)
 	if (rc != CURLE_OK || status < 200 || status >= 300)
 		fyai_diag_type(mc->diag, FYAIET_WARNING, "MCP %s session delete failed: %s (HTTP %ld)",
 			     mcp->name, curl_easy_strerror(rc), status);
-	if (mcp_options(mc).logging)
+	if (fymcp_options(mc).logging)
 		mc->host->log(mc->host_data, fy_mapping(
 			"event", "session_delete", "server", mcp->name,
 			"http_status", status, "curl_code", (long long)rc));
@@ -1098,7 +1099,7 @@ static bool mcp_delete_session_begin(struct fyai_mcp *mc,
 		fynet_append_header(&mcp->del_headers, version);
 	if (session)
 		fynet_append_header(&mcp->del_headers, session);
-	(void)mcp_auth_headers(mcp, "DELETE", &mcp->del_headers);
+	(void)fymcp_auth_headers(mcp, "DELETE", &mcp->del_headers);
 	free(version);
 	free(session);
 	curl_easy_setopt(mcp->curl, CURLOPT_URL, mcp->endpoint);
@@ -1112,7 +1113,7 @@ static bool mcp_delete_session_begin(struct fyai_mcp *mc,
 	curl_easy_setopt(mcp->curl, CURLOPT_HEADERDATA, NULL);
 	curl_easy_setopt(mcp->curl, CURLOPT_TIMEOUT,
 			 (long)(mcp->timeout < 5 ? mcp->timeout : 5));
-	mcp->del_xfer = fyai_curl_submit(mcp_options(mc).pump, mcp->curl, mcp_delete_complete,
+	mcp->del_xfer = fyai_curl_submit(fymcp_options(mc).pump, mcp->curl, mcp_delete_complete,
 					 mcp);
 	return mcp->del_xfer != NULL;
 }
@@ -1131,7 +1132,7 @@ static enum fyai_event_action mcp_term_complete(const struct fyai_event *ev)
 /* Begin a server's asynchronous teardown: session DELETE for HTTP, the
  * SIGTERM->SIGKILL child ladder for stdio. Both are optional; whichever is not
  * needed is marked done immediately. */
-void mcp_teardown_begin(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp)
+void fymcp_teardown_begin(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp)
 {
 	struct fyai_event_loop *el = fyai_loop_get(mc->loop);
 	int status;
@@ -1217,6 +1218,7 @@ static void mcp_stdio_stop(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp)
 int fyai_mcp_stop(struct fyai_mcp *mc)
 {
 	struct fyai_mcp_ctx *mcp;
+	struct fymcp_startup *su;
 
 	if (!mc || !mc->conns)
 		return 0;
@@ -1239,10 +1241,10 @@ int fyai_mcp_stop(struct fyai_mcp *mc)
 			fyai_event_source_remove(mcp->oauth_refresh_timer);
 			mcp->oauth_refresh_timer = NULL;
 		}
-		mcp_oauth_discovery_destroy(mcp->oauth_discovery);
-		mcp_oauth_refresh_release(mcp);
+		fymcp_oauth_discovery_destroy(mcp->oauth_discovery);
+		fymcp_oauth_refresh_release(mcp);
 		if (mcp->startup) {
-			struct mcp_startup *su = mcp->startup;
+			su = mcp->startup;
 
 			if (su->timer)
 				fyai_event_source_remove(su->timer);
@@ -1251,7 +1253,7 @@ int fyai_mcp_stop(struct fyai_mcp *mc)
 			free(su);
 			mcp->startup = NULL;
 		}
-		mcp_teardown_begin(mc, mcp);
+		fymcp_teardown_begin(mc, mcp);
 	}
 	return 0;
 }
@@ -1271,25 +1273,25 @@ void fyai_mcp_stop_finish(struct fyai_mcp *mc)
 		return;
 	for (mcp = mc->conns; mcp; mcp = next) {
 		next = mcp->next;
-		if (mcp_options(mc).logging)
+		if (fymcp_options(mc).logging)
 			mc->host->log(mc->host_data, fy_mapping(
 				"event", "disconnect", "server", mcp->name));
 		curl_slist_free_all(mcp->del_headers);
 		free(mcp->del_resp.data);
-		mcp_events_release(mcp);
+		fymcp_events_release(mcp);
 		fyrpc_conn_destroy(mcp->conn);
 		if (mcp->curl)
 			curl_easy_cleanup(mcp->curl);
 		free(mcp->oauth_resource_metadata);
 		free(mcp->oauth_scope_hint);
 		free(mcp->oauth_stepup);
-		mcp_oauth_secret_free(&mcp->oauth_client_secret);
-		mcp_oauth_secret_free(&mcp->oauth_access_token);
-		mcp_oauth_secret_free(&mcp->oauth_refresh_token);
-		mcp_oauth_secret_free(&mcp->oauth_bearer);
-		mcp_oauth_keys_free(mcp);
-		mcp_channel_destroy(mcp->channel);
-		mcp_feed(mcp)->destroy(mcp->feed);
+		fymcp_oauth_secret_free(&mcp->oauth_client_secret);
+		fymcp_oauth_secret_free(&mcp->oauth_access_token);
+		fymcp_oauth_secret_free(&mcp->oauth_refresh_token);
+		fymcp_oauth_secret_free(&mcp->oauth_bearer);
+		fymcp_oauth_keys_free(mcp);
+		fymcp_channel_destroy(mcp->channel);
+		fymcp_feed(mcp)->destroy(mcp->feed);
 		free(mcp);
 	}
 	mc->conns = NULL;
@@ -1315,11 +1317,11 @@ void fyai_mcp_cleanup(struct fyai_mcp *mc)
 }
 
 /* Give @mcp the events that the host keeps for it. */
-int mcp_feed_open(struct fyai_mcp_ctx *mcp)
+int fymcp_feed_open(struct fyai_mcp_ctx *mcp)
 {
-	struct fyai_mcp *mc = mcp_owner(mcp);
+	struct fyai_mcp *mc = fymcp_owner(mcp);
 
-	mcp->feed = mcp_feed(mcp)->create(mc->host_data, mc, mcp);
+	mcp->feed = fymcp_feed(mcp)->create(mc->host_data, mc, mcp);
 	return mcp->feed ? 0 : -1;
 }
 

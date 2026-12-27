@@ -86,9 +86,9 @@ static fy_generic elicit_free_options(struct fy_generic_builder *gb,
 					       "Leave it unset"));
 }
 
-fy_generic mcp_elicit_questions(struct fy_generic_builder *gb,
-				const char *server, const char *message,
-				fy_generic schema, char *why, size_t why_size)
+fy_generic fymcp_elicit_questions(struct fy_generic_builder *gb,
+				  const char *server, const char *message,
+				  fy_generic schema, char *why, size_t why_size)
 {
 	fy_generic props = fy_get(schema, "properties", fy_invalid);
 	fy_generic required = fy_get(schema, "required", fy_seq_empty);
@@ -223,9 +223,9 @@ static fy_generic elicit_value(struct fy_generic_builder *gb, fy_generic prop,
 	}
 }
 
-fy_generic mcp_elicit_result(struct fy_generic_builder *gb, fy_generic schema,
-			     const struct fyai_ask_reply *replies, size_t n,
-			     char *why, size_t why_size)
+fy_generic fymcp_elicit_result(struct fy_generic_builder *gb, fy_generic schema,
+			       const struct fyai_ask_reply *replies, size_t n,
+			       char *why, size_t why_size)
 {
 	fy_generic props = fy_get(schema, "properties", fy_map_empty);
 	fy_generic key, prop, content = fy_map_empty, v, report;
@@ -235,7 +235,7 @@ fy_generic mcp_elicit_result(struct fy_generic_builder *gb, fy_generic schema,
 	char *text;
 
 	why[0] = '\0';
-	questions = mcp_elicit_questions(gb, "", "", schema, why, why_size);
+	questions = fymcp_elicit_questions(gb, "", "", schema, why, why_size);
 	if (fy_is_invalid(questions) || fy_len(questions) != n)
 		goto decline;
 	fy_foreach_key_value(key, prop, props) {

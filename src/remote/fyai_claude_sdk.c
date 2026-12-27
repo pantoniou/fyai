@@ -3496,7 +3496,7 @@ static fy_generic sdk_conv_tool_call(void *data, struct fy_generic_builder *gb,
 		call->rid = strdup(fy_castp(&q->rid, ""));
 		call->rpc_id = json ? strdup(json) : NULL;
 		call->modern = fy_is_valid(fy_get(fy_get(params, "_meta"),
-						  MCP_META_VERSION, fy_invalid));
+						  FYMCP_META_VERSION, fy_invalid));
 	}
 	if (call && call->rid && call->rpc_id)
 		call->req = fyai_mcp_call_submit(ctx->mcp, full, args,

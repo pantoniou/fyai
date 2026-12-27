@@ -13,7 +13,7 @@
  * The roots of a server: the paths of its configuration, or the directory
  * that fyai runs in. Each one is a file: URI of the absolute path.
  */
-fy_generic mcp_roots(struct fyai_mcp_ctx *mcp,
+fy_generic fymcp_roots(struct fyai_mcp_ctx *mcp,
 			    struct fy_generic_builder *gb)
 {
 	fy_generic list = fy_seq_empty, item;
@@ -42,7 +42,7 @@ fy_generic mcp_roots(struct fyai_mcp_ctx *mcp,
 }
 
 /* A builder for what one object keeps across turns of the loop. */
-struct fy_generic_builder *mcp_object_builder(struct fyai_mcp *mc)
+struct fy_generic_builder *fymcp_object_builder(struct fyai_mcp *mc)
 {
 	struct fy_generic_builder_cfg cfg = {
 		.flags = FYGBCF_SCOPE_LEADER | FYGBCF_DEDUP_ENABLED,
@@ -57,7 +57,7 @@ err:
 	return NULL;
 }
 
-static void mcp_elicit_free(struct mcp_elicit *e)
+static void mcp_elicit_free(struct fymcp_elicit *e)
 {
 	if (e->gb)
 		fy_generic_builder_destroy(e->gb);
@@ -67,11 +67,11 @@ static void mcp_elicit_free(struct mcp_elicit *e)
 }
 
 /* A waiting elicitation of the request @id, or NULL with a diagnostic. */
-static struct mcp_elicit *mcp_elicit_new(struct fyai_mcp_ctx *mcp,
-					 fy_generic id, const char *key)
+static struct fymcp_elicit *mcp_elicit_new(struct fyai_mcp_ctx *mcp,
+					   fy_generic id, const char *key)
 {
-	struct fyai_mcp *mc = mcp_owner(mcp);
-	struct mcp_elicit *e;
+	struct fyai_mcp *mc = fymcp_owner(mcp);
+	struct fymcp_elicit *e;
 
 	e = calloc(1, sizeof(*e));
 	fyai_diag_check(mc->diag, e, err,
@@ -80,7 +80,7 @@ static struct mcp_elicit *mcp_elicit_new(struct fyai_mcp_ctx *mcp,
 	e->mcp = mcp;
 	e->id = fy_invalid;
 	e->schema = fy_invalid;
-	e->gb = mcp_object_builder(mc);
+	e->gb = fymcp_object_builder(mc);
 	if (!e->gb)
 		goto err;
 	if (fy_is_valid(id))
@@ -98,9 +98,9 @@ err:
 	return NULL;
 }
 
-static void mcp_elicit_unlink(struct mcp_elicit *e)
+static void mcp_elicit_unlink(struct fymcp_elicit *e)
 {
-	struct mcp_elicit **link;
+	struct fymcp_elicit **link;
 
 	for (link = &e->mcp->elicits; *link; link = &(*link)->next)
 		if (*link == e) {
@@ -165,9 +165,9 @@ static fy_generic mcp_url_result(struct fyai_mcp *mc,
 static void mcp_elicit_done(void *user, const struct fyai_ask_reply *replies,
 			    size_t n)
 {
-	struct mcp_elicit *e = user;
+	struct fymcp_elicit *e = user;
 	struct fyai_mcp_ctx *mcp = e->mcp;
-	struct fyai_mcp *mc = mcp_owner(mcp);
+	struct fyai_mcp *mc = fymcp_owner(mcp);
 	struct fy_generic_builder *gb = fyai_transient_get(mc->transient);
 	char why[256];
 	fy_generic result;
@@ -181,7 +181,7 @@ static void mcp_elicit_done(void *user, const struct fyai_ask_reply *replies,
 		if (e->url)
 			result = mcp_url_result(mc, gb, e->url, replies, n, true);
 		else
-			result = replies ? mcp_elicit_result(gb, e->schema,
+			result = replies ? fymcp_elicit_result(gb, e->schema,
 					replies, n, why, sizeof(why)) :
 				 fy_mapping(gb, "action", "decline");
 		if (*why)
@@ -208,10 +208,10 @@ static void mcp_elicit_done(void *user, const struct fyai_ask_reply *replies,
 }
 
 /* Take back the forms of a server that goes away. */
-void mcp_elicit_release(struct fyai_mcp_ctx *mcp)
+void fymcp_elicit_release(struct fyai_mcp_ctx *mcp)
 {
-	struct fyai_mcp *mc = mcp_owner(mcp);
-	struct mcp_elicit *e;
+	struct fyai_mcp *mc = fymcp_owner(mcp);
+	struct fymcp_elicit *e;
 
 	while ((e = mcp->elicits)) {
 		mcp->elicits = e->next;
@@ -221,10 +221,10 @@ void mcp_elicit_release(struct fyai_mcp_ctx *mcp)
 }
 
 /* Take back the forms that the call @cbdata waits for. */
-void mcp_elicit_close_for(struct fyai_mcp_ctx *mcp, void *cbdata)
+void fymcp_elicit_close_for(struct fyai_mcp_ctx *mcp, void *cbdata)
 {
-	struct fyai_mcp *mc = mcp_owner(mcp);
-	struct mcp_elicit **link = &mcp->elicits, *e;
+	struct fyai_mcp *mc = fymcp_owner(mcp);
+	struct fymcp_elicit **link = &mcp->elicits, *e;
 
 	while ((e = *link)) {
 		if (e->cbdata != cbdata || !e->cb) {
@@ -245,7 +245,7 @@ static fy_generic mcp_elicit_canned(struct fyai_mcp_ctx *mcp, fy_generic schema,
 				    fy_generic questions,
 				    struct fy_generic_builder *gb)
 {
-	struct fyai_mcp *mc = mcp_owner(mcp);
+	struct fyai_mcp *mc = fymcp_owner(mcp);
 	struct fyai_ask_reply replies[FYAI_ASK_FORM_MAX] = { 0 };
 	fy_generic question, result;
 	const char *notice;
@@ -267,7 +267,7 @@ static fy_generic mcp_elicit_canned(struct fyai_mcp_ctx *mcp, fy_generic schema,
 		mc->host->replies_free(replies, n);
 		return fy_mapping(gb, "action", "decline");
 	}
-	result = mcp_elicit_result(gb, schema, replies, n, why, sizeof(why));
+	result = fymcp_elicit_result(gb, schema, replies, n, why, sizeof(why));
 	mc->host->replies_free(replies, n);
 	if (*why)
 		fyai_diag_type(mc->diag, FYAIET_WARNING,
@@ -282,12 +282,12 @@ static fy_generic mcp_elicit_url(struct fyai_mcp_ctx *mcp, fy_generic params,
 				 void (*cb)(void *, const char *, fy_generic),
 				 void *cbdata, const char *key)
 {
-	struct fyai_mcp *mc = mcp_owner(mcp);
+	struct fyai_mcp *mc = fymcp_owner(mcp);
 	const char *url = fy_get(params, "url", "");
 	const char *message = fy_get(params, "message", "");
 	struct fyai_ask_reply reply = { 0 };
 	fy_generic questions, result;
-	struct mcp_elicit *e;
+	struct fymcp_elicit *e;
 	const char *notice;
 	fy_generic open, decline, options;
 
@@ -347,16 +347,16 @@ static fy_generic mcp_elicit_url(struct fyai_mcp_ctx *mcp, fy_generic params,
  * ask_user. When nobody can answer (no display, a sub-agent), the answer is
  * decline. Returns invalid when the answer comes later.
  */
-fy_generic mcp_elicit_create(struct fyai_mcp_ctx *mcp, fy_generic params,
+fy_generic fymcp_elicit_create(struct fyai_mcp_ctx *mcp, fy_generic params,
 				    fy_generic id, struct fy_generic_builder *gb,
 				    void (*cb)(void *, const char *, fy_generic),
 				    void *cbdata, const char *key)
 {
-	struct fyai_mcp *mc = mcp_owner(mcp);
+	struct fyai_mcp *mc = fymcp_owner(mcp);
 	const char *mode = fy_get(params, "mode", "form");
 	fy_generic schema = fy_get(params, "requestedSchema", fy_invalid);
 	fy_generic questions;
-	struct mcp_elicit *e;
+	struct fymcp_elicit *e;
 	char why[256];
 
 	if (!mc->host->may_ask(mc->host_data) ||
@@ -364,7 +364,7 @@ fy_generic mcp_elicit_create(struct fyai_mcp_ctx *mcp, fy_generic params,
 		return fy_mapping(gb, "action", "decline");
 	if (!strcmp(mode, "url"))
 		return mcp_elicit_url(mcp, params, id, gb, cb, cbdata, key);
-	questions = mcp_elicit_questions(gb, mcp->name,
+	questions = fymcp_elicit_questions(gb, mcp->name,
 			fy_get(params, "message", ""), schema, why, sizeof(why));
 	if (fy_is_invalid(questions)) {
 		fyai_diag_type(mc->diag, FYAIET_WARNING,
@@ -398,9 +398,9 @@ fy_generic mcp_elicit_create(struct fyai_mcp_ctx *mcp, fy_generic params,
 /* A progress notice of a call: logged; it does not extend the deadline. */
 static void mcp_progress(struct fyai_mcp_ctx *mcp, fy_generic params)
 {
-	struct fyai_mcp *mc = mcp_owner(mcp);
+	struct fyai_mcp *mc = fymcp_owner(mcp);
 
-	if (mcp_options(mc).logging)
+	if (fymcp_options(mc).logging)
 		mc->host->log(mc->host_data,
 			fy_null_filtered_mapping("event", "progress",
 				"server", mcp->name,
@@ -410,23 +410,23 @@ static void mcp_progress(struct fyai_mcp_ctx *mcp, fy_generic params)
 }
 
 /* What a stdio server sends fyai unasked: events, their kinds, and ping. */
-fy_generic mcp_serve(struct fyrpc_conn *conn, const char *method,
+fy_generic fymcp_serve(struct fyrpc_conn *conn, const char *method,
 			    fy_generic params, fy_generic id, void *userdata,
 			    fy_generic *errorp)
 {
 	struct fyai_mcp_ctx *mcp = userdata;
-	struct fyai_mcp *mc = mcp_owner(mcp);
+	struct fyai_mcp *mc = fymcp_owner(mcp);
 	struct fy_generic_builder *gb = fyai_transient_get(mc->transient);
 
 	(void)conn;
 	if (!strcmp(method, "ping"))
 		return fy_map_empty;
-	if (!strcmp(method, MCP_CHANNEL_NOTIFY) && fy_is_invalid(id)) {
-		mcp_channel_message(mcp, params);
+	if (!strcmp(method, FYMCP_CHANNEL_NOTIFY) && fy_is_invalid(id)) {
+		fymcp_channel_message(mcp, params);
 		return fy_invalid;
 	}
 	if (!strcmp(method, "notifications/tools/list_changed")) {
-		mcp_tools_relist(mcp);
+		fymcp_tools_relist(mcp);
 		return fy_invalid;
 	}
 	if (!strcmp(method, "notifications/progress")) {
@@ -434,13 +434,13 @@ fy_generic mcp_serve(struct fyrpc_conn *conn, const char *method,
 		return fy_invalid;
 	}
 	if (gb && !strcmp(method, "roots/list"))
-		return fy_mapping(gb, "roots", mcp_roots(mcp, gb));
+		return fy_mapping(gb, "roots", fymcp_roots(mcp, gb));
 	if (gb && !strcmp(method, "elicitation/create") && fy_is_valid(id))
-		return mcp_elicit_create(mcp, params, id, gb, NULL, NULL, NULL);
+		return fymcp_elicit_create(mcp, params, id, gb, NULL, NULL, NULL);
 	/* A channel has no events/ methods, whatever it sends. */
-	if (mcp->events_supported && !mcp_channel_active(mcp->channel) &&
+	if (mcp->events_supported && !fymcp_channel_active(mcp->channel) &&
 	    !strcmp(method, "notifications/events/list_changed")) {
-		mcp_events_relist(mcp);
+		fymcp_events_relist(mcp);
 		return fy_invalid;
 	}
 	/* Any other notification is ignored; any other request is unknown. */

@@ -22,8 +22,8 @@ struct mcp_channel_msg {
 	char json[];		/* the record */
 };
 
-struct mcp_channel {
-	enum mcp_channel_state state;
+struct fymcp_channel {
+	enum fymcp_channel_state state;
 	long long epoch;	/* of the connection, in the ids */
 	unsigned long long seq;
 	struct mcp_channel_msg *head, *tail;
@@ -31,66 +31,66 @@ struct mcp_channel {
 	unsigned long lost;	/* not enabled, not valid, or no room */
 };
 
-struct mcp_channel *mcp_channel_create(void)
+struct fymcp_channel *fymcp_channel_create(void)
 {
-	return calloc(1, sizeof(struct mcp_channel));
+	return calloc(1, sizeof(struct fymcp_channel));
 }
 
-void mcp_channel_destroy(struct mcp_channel *ch)
+void fymcp_channel_destroy(struct fymcp_channel *ch)
 {
 	if (!ch)
 		return;
-	mcp_channel_release(ch);
+	fymcp_channel_release(ch);
 	free(ch);
 }
 
-enum mcp_channel_state mcp_channel_state_get(const struct mcp_channel *ch)
+enum fymcp_channel_state fymcp_channel_state_get(const struct fymcp_channel *ch)
 {
-	return ch ? ch->state : MCP_CHAN_NONE;
+	return ch ? ch->state : FYMCP_CHAN_NONE;
 }
 
-void mcp_channel_state_set(struct mcp_channel *ch, enum mcp_channel_state state)
+void fymcp_channel_state_set(struct fymcp_channel *ch, enum fymcp_channel_state state)
 {
 	if (ch)
 		ch->state = state;
 }
 
-void mcp_channel_set_epoch(struct mcp_channel *ch, long long epoch)
+void fymcp_channel_set_epoch(struct fymcp_channel *ch, long long epoch)
 {
 	if (ch)
 		ch->epoch = epoch;
 }
 
-void mcp_channel_lose(struct mcp_channel *ch)
+void fymcp_channel_lose(struct fymcp_channel *ch)
 {
 	if (ch)
 		ch->lost++;
 }
 
-unsigned long mcp_channel_lost(const struct mcp_channel *ch)
+unsigned long fymcp_channel_lost(const struct fymcp_channel *ch)
 {
 	return ch ? ch->lost : 0;
 }
 
-unsigned int mcp_channel_queued(const struct mcp_channel *ch)
+unsigned int fymcp_channel_queued(const struct fymcp_channel *ch)
 {
 	return ch ? ch->queued : 0;
 }
 
-bool mcp_channel_configured(const struct mcp_channel *ch)
+bool fymcp_channel_configured(const struct fymcp_channel *ch)
 {
-	enum mcp_channel_state state = mcp_channel_state_get(ch);
+	enum fymcp_channel_state state = fymcp_channel_state_get(ch);
 
-	return state == MCP_CHAN_WANTED || state == MCP_CHAN_ACTIVE;
+	return state == FYMCP_CHAN_WANTED || state == FYMCP_CHAN_ACTIVE;
 }
 
-bool mcp_channel_active(const struct mcp_channel *ch)
+bool fymcp_channel_active(const struct fymcp_channel *ch)
 {
-	return mcp_channel_state_get(ch) == MCP_CHAN_ACTIVE;
+	return fymcp_channel_state_get(ch) == FYMCP_CHAN_ACTIVE;
 }
 
-fy_generic mcp_channel_kind(struct fy_generic_builder *gb, fy_generic config,
-			    fy_generic policy)
+fy_generic fymcp_channel_kind(struct fy_generic_builder *gb, fy_generic config,
+			      fy_generic policy)
 {
 	static const char *const keys[] = {
 		"principal", "conversation", "actions", "render", "durable",
@@ -105,7 +105,7 @@ fy_generic mcp_channel_kind(struct fy_generic_builder *gb, fy_generic config,
 			    "required", fy_sequence(gb, "content"),
 			    "properties", props);
 	/* Durable: what is lost here cannot be sent again. */
-	kind = fy_mapping(gb, "name", MCP_CHANNEL_KIND, "schema", schema,
+	kind = fy_mapping(gb, "name", FYMCP_CHANNEL_KIND, "schema", schema,
 			  "durable", true,
 			  "render", fy_mapping(gb, "text", "content"));
 	for (i = 0; i < ARRAY_SIZE(keys); i++) {
@@ -132,9 +132,9 @@ static bool channel_meta_key(const char *s)
 	return true;
 }
 
-fy_generic mcp_channel_record(struct mcp_channel *ch,
-			      struct fy_generic_builder *gb, fy_generic params,
-			      bool *cut)
+fy_generic fymcp_channel_record(struct fymcp_channel *ch,
+				struct fy_generic_builder *gb, fy_generic params,
+				bool *cut)
 {
 	fy_generic content, meta, kept, key, val, data;
 	const char *text;
@@ -146,8 +146,8 @@ fy_generic mcp_channel_record(struct mcp_channel *ch,
 		return fy_invalid;
 	text = fy_castp(&content, "");
 	len = strlen(text);
-	if (len > MCP_CHANNEL_CONTENT_MAX) {
-		len = MCP_CHANNEL_CONTENT_MAX;
+	if (len > FYMCP_CHANNEL_CONTENT_MAX) {
+		len = FYMCP_CHANNEL_CONTENT_MAX;
 		/* Not within a UTF-8 sequence. */
 		while (len && ((unsigned char)text[len] & 0xc0) == 0x80)
 			len--;
@@ -163,19 +163,19 @@ fy_generic mcp_channel_record(struct mcp_channel *ch,
 				kept = fy_assoc(gb, kept, key, val);
 	data = fy_mapping(gb, "content", content, "meta", kept);
 	return fy_mapping(gb,
-		"kind", MCP_CHANNEL_KIND,
+		"kind", FYMCP_CHANNEL_KIND,
 		"id", fy_stringf(gb, "ch-%lld-%llu", ch->epoch, ++ch->seq),
 		"data", data);
 }
 
-int mcp_channel_push(struct mcp_channel *ch, struct fy_generic_builder *gb,
-		     fy_generic record)
+int fymcp_channel_push(struct fymcp_channel *ch, struct fy_generic_builder *gb,
+		       fy_generic record)
 {
 	struct mcp_channel_msg *m;
 	const char *json;
 	size_t len;
 
-	if (ch->queued >= MCP_CHANNEL_BACKLOG_MAX)
+	if (ch->queued >= FYMCP_CHANNEL_BACKLOG_MAX)
 		return 1;
 	json = fyut_emit_json_string(gb, record);
 	if (!json)
@@ -195,8 +195,8 @@ int mcp_channel_push(struct mcp_channel *ch, struct fy_generic_builder *gb,
 	return 0;
 }
 
-fy_generic mcp_channel_pop(struct mcp_channel *ch,
-			   struct fy_generic_builder *gb)
+fy_generic fymcp_channel_pop(struct fymcp_channel *ch,
+			     struct fy_generic_builder *gb)
 {
 	struct mcp_channel_msg *m = ch->head;
 	fy_generic record;
@@ -212,7 +212,7 @@ fy_generic mcp_channel_pop(struct mcp_channel *ch,
 	return record;
 }
 
-void mcp_channel_release(struct mcp_channel *ch)
+void fymcp_channel_release(struct fymcp_channel *ch)
 {
 	struct mcp_channel_msg *m;
 

@@ -18,7 +18,7 @@ struct fyai_mcp_server {
 	void *data;
 };
 
-static const char *const server_modern[] = { MCP_VERSION_MODERN };
+static const char *const server_modern[] = { FYMCP_VERSION_MODERN };
 
 struct fyai_mcp_server *
 fyai_mcp_server_create(const char *name, const char *version,
@@ -103,7 +103,7 @@ static fy_generic server_discover(struct fyai_mcp_server *srv,
 		       fy_sequence(gb, server_modern[0]),
 		       "capabilities", server_capabilities(srv, gb),
 		       "serverInfo", server_info(srv, gb));
-	meta = fy_mapping(gb, MCP_META_SERVER, server_info(srv, gb));
+	meta = fy_mapping(gb, FYMCP_META_SERVER, server_info(srv, gb));
 	r = fy_assoc(gb, r, "_meta", meta);
 	if (srv->instructions)
 		r = fy_assoc(gb, r, "instructions", srv->instructions);
@@ -118,8 +118,8 @@ static fy_generic server_initialize(struct fyai_mcp_server *srv,
 	const char *version = fy_get(params, "protocolVersion", "");
 	fy_generic r;
 
-	if (!mcp_legacy_version_supported(version))
-		version = MCP_VERSION_LEGACY;
+	if (!fymcp_legacy_version_supported(version))
+		version = FYMCP_VERSION_LEGACY;
 	r = fy_mapping(gb, "protocolVersion", version,
 		       "capabilities", server_capabilities(srv, gb),
 		       "serverInfo", server_info(srv, gb));
@@ -144,7 +144,7 @@ fy_generic fyai_mcp_server_handle(struct fyai_mcp_server *srv,
 	if (fy_is_invalid(id))
 		return fy_invalid;
 
-	version_v = fy_get(meta, MCP_META_VERSION, fy_invalid);
+	version_v = fy_get(meta, FYMCP_META_VERSION, fy_invalid);
 	modern = fy_is_valid(version_v);
 
 	if (!strcmp(method, "server/discover"))
@@ -152,12 +152,12 @@ fy_generic fyai_mcp_server_handle(struct fyai_mcp_server *srv,
 					      server_discover(srv, gb), true);
 	if (modern) {
 		version = fy_is_string(version_v) ? fy_castp(&version_v, "") : "";
-		if (!mcp_modern_version_supported(version))
+		if (!fymcp_modern_version_supported(version))
 			return server_error_data(gb, id,
-				MCP_ERR_UNSUPPORTED_VERSION,
+				FYMCP_ERR_UNSUPPORTED_VERSION,
 				"unsupported protocol version",
 				fy_mapping(gb, "supported",
-					   fy_sequence(gb, MCP_VERSION_MODERN)));
+					   fy_sequence(gb, FYMCP_VERSION_MODERN)));
 	}
 	if (!strcmp(method, "initialize")) {
 		if (modern)

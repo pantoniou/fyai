@@ -41,7 +41,7 @@ mcp_find_tool_server(struct fyai_mcp *mc, const char *name,
 	const char *sep;
 	size_t server_len;
 
-	server_name = name + sizeof(MCP_PREFIX) - 1;
+	server_name = name + sizeof(FYMCP_PREFIX) - 1;
 	sep = strstr(server_name, "__");
 	if (!sep)
 		return NULL;
@@ -112,7 +112,7 @@ static const char *mcp_item_text(struct fy_generic_builder *gb, fy_generic item)
 			text = fy_get(item, "text", "");
 			if (!fyai_buf_appendf(&b, "<resource uri=\"%s\">",
 					      uri) &&
-			    !mcp_append_data_text(&b, text, strlen(text)) &&
+			    !fymcp_append_data_text(&b, text, strlen(text)) &&
 			    !fyai_buf_append(&b, "</resource>"))
 				out = fy_gb_intern_string(gb, b.data);
 			free(b.data);
@@ -205,8 +205,8 @@ fyai_mcp_call_finish(struct fyai_mcp_call_request *request,
 	request->result_ok = ok;
 	mcp_task_untrack(request);
 	if (state == FYAIMCS_COMPLETED && ok && request->event_id)
-		mcp_event_answered(request->owner, request->mcp->name,
-				   request->event_id);
+		fymcp_event_answered(request->owner, request->mcp->name,
+				     request->event_id);
 	if (request->complete)
 		request->complete(request, request->userdata);
 }
@@ -217,7 +217,7 @@ static void mcp_call_input_resume(struct fyai_mcp_call_request *request)
 	struct fyai_mcp *mc = fyai_mcp_call_request_owner(request);
 	fy_generic key, answer;
 
-	if (request->url_retry == MCP_URL_ASKING) {
+	if (request->url_retry == FYMCP_URL_ASKING) {
 		/* Every page must be accepted; the call has no answers. */
 		fy_foreach_key_value(key, answer, request->input_responses)
 			if (strcmp(fy_get(answer, "action", ""), "accept")) {
@@ -229,7 +229,7 @@ static void mcp_call_input_resume(struct fyai_mcp_call_request *request)
 				return;
 			}
 		request->input_responses = fy_invalid;
-		request->url_retry = MCP_URL_SENT;
+		request->url_retry = FYMCP_URL_SENT;
 	}
 
 	if (request->task_id) {
@@ -253,7 +253,7 @@ static void mcp_call_input_put(struct fyai_mcp_call_request *request,
 	struct fy_generic_builder *gb;
 
 	if (!request->gb)
-		request->gb = mcp_object_builder(mc);
+		request->gb = fymcp_object_builder(mc);
 	gb = request->gb;
 	if (!gb)
 		return;
@@ -288,9 +288,9 @@ static void mcp_call_input(struct fyai_mcp_call_request *request,
 	fy_generic key, ir, answer;
 	const char *k, *method, *rs;
 
-	if (++request->rounds > mcp_options(mc).mrtr_rounds || !fy_is_mapping(inputs)) {
+	if (++request->rounds > fymcp_options(mc).mrtr_rounds || !fy_is_mapping(inputs)) {
 		fyai_mcp_call_finish(request, FYAIMCS_FAILED,
-			fy_value(gb, request->rounds > mcp_options(mc).mrtr_rounds ?
+			fy_value(gb, request->rounds > fymcp_options(mc).mrtr_rounds ?
 				 "tool error: MCP server asked for input too "
 				 "many times" :
 				 "tool error: MCP server sent input_required "
@@ -307,10 +307,10 @@ static void mcp_call_input(struct fyai_mcp_call_request *request,
 		k = fy_gb_intern_string(gb, fy_castp(&key, ""));
 		method = fy_get(ir, "method", "");
 		if (!strcmp(method, "roots/list")) {
-			answer = fy_mapping(gb, "roots", mcp_roots(mcp, gb));
+			answer = fy_mapping(gb, "roots", fymcp_roots(mcp, gb));
 		} else if (!strcmp(method, "elicitation/create")) {
 			request->pending++;
-			answer = mcp_elicit_create(mcp, fy_get(ir, "params",
+			answer = fymcp_elicit_create(mcp, fy_get(ir, "params",
 					fy_map_empty), fy_invalid, gb,
 					mcp_call_input_answer, request, k);
 			if (fy_is_invalid(answer))
@@ -347,7 +347,7 @@ static void mcp_call_url_elicit(struct fyai_mcp_call_request *request)
 		inputs = fy_assoc(gb, inputs, fy_sprintfa("u%d", n++), input);
 	}
 	request->url_elicits = fy_invalid;
-	request->url_retry = MCP_URL_ASKING;
+	request->url_retry = FYMCP_URL_ASKING;
 	mcp_call_input(request, fy_mapping(gb, "inputRequests", inputs));
 }
 
@@ -369,7 +369,7 @@ fyai_mcp_call_submit_phase(struct fyai_mcp_call_request *request)
 						request->params_text);
 		if (fy_is_valid(params) &&
 		    fy_is_mapping(request->input_responses) &&
-		    request->url_retry != MCP_URL_ASKING) {
+		    request->url_retry != FYMCP_URL_ASKING) {
 			params = fy_assoc(mc->transient->gb, params,
 					  "inputResponses",
 					  request->input_responses);
@@ -380,7 +380,7 @@ fyai_mcp_call_submit_phase(struct fyai_mcp_call_request *request)
 		}
 		/* A server may report progress against the id of a call. */
 		if (fy_is_valid(params))
-			params = mcp_request_params_progress(request->mcp,
+			params = fymcp_request_params_progress(request->mcp,
 				mc->transient->gb, params,
 				!strcmp(method, "tools/call") ? id : -1);
 		break;
@@ -389,7 +389,7 @@ fyai_mcp_call_submit_phase(struct fyai_mcp_call_request *request)
 		id = fyrpc_conn_next_id(request->mcp->conn);
 		params = fy_mapping(mc->transient->gb,
 			"protocolVersion", request->mcp->protocol_version,
-			"capabilities", mcp_client_capabilities(request->mcp,
+			"capabilities", fymcp_client_capabilities(request->mcp,
 						mc->transient->gb),
 			"clientInfo", fy_mapping("name", "fyai",
 						 "version", VERSION));
@@ -403,13 +403,13 @@ fyai_mcp_call_submit_phase(struct fyai_mcp_call_request *request)
 	case FYAIMCS_TASK_POLL:
 		method = "tasks/get";
 		id = fyrpc_conn_next_id(request->mcp->conn);
-		params = mcp_request_params(request->mcp, mc->transient->gb,
+		params = fymcp_request_params(request->mcp, mc->transient->gb,
 			fy_mapping(mc->transient->gb, "taskId", request->task_id));
 		break;
 	case FYAIMCS_TASK_UPDATE:
 		method = "tasks/update";
 		id = fyrpc_conn_next_id(request->mcp->conn);
-		params = mcp_request_params(request->mcp, mc->transient->gb,
+		params = fymcp_request_params(request->mcp, mc->transient->gb,
 			fy_mapping(mc->transient->gb, "taskId", request->task_id,
 				   "inputResponses", request->input_responses));
 		break;
@@ -467,7 +467,7 @@ fyai_mcp_call_wait_tick(const struct fyai_event *ev)
 		return FYAIEA_CONTINUE;
 	}
 	switch (request->mcp->state) {
-	case MCP_SRV_READY:
+	case FYMCP_SRV_READY:
 		fyai_mcp_call_wait_disarm(request);
 		request->state = FYAIMCS_PRIMARY;
 		if (fyai_mcp_call_submit_phase(request))
@@ -476,7 +476,7 @@ fyai_mcp_call_wait_tick(const struct fyai_event *ev)
 					 "tool error: MCP call failed"),
 				false);
 		break;
-	case MCP_SRV_FAILED:
+	case FYMCP_SRV_FAILED:
 		fyai_mcp_call_wait_disarm(request);
 		snprintf(msg, sizeof(msg),
 			 "tool error: MCP server '%s' is unavailable",
@@ -484,7 +484,7 @@ fyai_mcp_call_wait_tick(const struct fyai_event *ev)
 		fyai_mcp_call_finish(request, FYAIMCS_FAILED,
 				     fy_value(mc->transient->gb, msg), false);
 		break;
-	case MCP_SRV_CONNECTING:
+	case FYMCP_SRV_CONNECTING:
 		request->wait_remaining_ms -= FYAI_MCP_CALL_WAIT_TICK_MS;
 		if (request->wait_remaining_ms <= 0) {
 			fyai_mcp_call_wait_disarm(request);
@@ -506,7 +506,7 @@ static int fyai_mcp_call_gate(struct fyai_mcp_call_request *request)
 	struct fyai_event_loop *el;
 	int rc;
 
-	if (request->mcp->state == MCP_SRV_READY && !request->bind_error) {
+	if (request->mcp->state == FYMCP_SRV_READY && !request->bind_error) {
 		request->state = FYAIMCS_PRIMARY;
 		return fyai_mcp_call_submit_phase(request);
 	}
@@ -599,11 +599,11 @@ static void mcp_task_wait(struct fyai_mcp_call_request *request, long long ms)
 /* The listen stream is sent again with the tasks that calls wait on. */
 static void mcp_listen_restart(struct fyai_mcp_ctx *mcp)
 {
-	mcp_listen_release(mcp);
-	mcp_subscribe(mcp);
+	fymcp_listen_release(mcp);
+	fymcp_subscribe(mcp);
 }
 
-fy_generic mcp_task_ids(struct fyai_mcp_ctx *mcp,
+fy_generic fymcp_task_ids(struct fyai_mcp_ctx *mcp,
 			       struct fy_generic_builder *gb)
 {
 	struct fyai_mcp_call_request *r;
@@ -619,7 +619,7 @@ static void mcp_task_track(struct fyai_mcp_call_request *request)
 {
 	struct fyai_mcp_ctx *mcp = request->mcp;
 
-	if (request->task_tracked || mcp->era != MCP_ERA_MODERN)
+	if (request->task_tracked || mcp->era != FYMCP_ERA_MODERN)
 		return;
 	request->task_tracked = true;
 	request->task_next = mcp->task_calls;
@@ -645,7 +645,7 @@ static void mcp_task_untrack(struct fyai_mcp_call_request *request)
 }
 
 /* A task of the server changed: poll it now, not at the next interval. */
-void mcp_task_notified(struct fyai_mcp_ctx *mcp, const char *task_id)
+void fymcp_task_notified(struct fyai_mcp_ctx *mcp, const char *task_id)
 {
 	struct fyai_mcp_call_request *r;
 
@@ -660,7 +660,7 @@ void mcp_task_notified(struct fyai_mcp_ctx *mcp, const char *task_id)
 		r->state = FYAIMCS_TASK_POLL;
 		if (fyai_mcp_call_submit_phase(r))
 			fyai_mcp_call_finish(r, FYAIMCS_FAILED,
-				fy_value(mcp_owner(mcp)->transient->gb,
+				fy_value(fymcp_owner(mcp)->transient->gb,
 					 "tool error: the task could not be "
 					 "polled"), false);
 		return;
@@ -676,7 +676,7 @@ static void mcp_task_begin(struct fyai_mcp_call_request *request,
 	const char *id = fy_get(result, "taskId", "");
 
 	/* No tasks/ request goes to a server without the extension. */
-	if (!*id || !mcp->tasks_enabled || mcp->era != MCP_ERA_MODERN ||
+	if (!*id || !mcp->tasks_enabled || mcp->era != FYMCP_ERA_MODERN ||
 	    !mcp->tasks_offered) {
 		fyai_mcp_call_finish(request, FYAIMCS_FAILED,
 			fy_value(mc->transient->gb,
@@ -730,7 +730,7 @@ static void mcp_task_cancel(struct fyai_mcp_call_request *request)
 
 	if (!request->task_id || !request->mcp->conn)
 		return;
-	params = mcp_request_params(request->mcp, mc->transient->gb,
+	params = fymcp_request_params(request->mcp, mc->transient->gb,
 		fy_mapping(mc->transient->gb, "taskId", request->task_id));
 	r = fyrpc_request_submit(request->mcp->conn, "tasks/cancel", params,
 		fyrpc_conn_next_id(request->mcp->conn), false,
@@ -752,23 +752,24 @@ static void fyai_mcp_call_req_done(struct fyrpc_request *req, void *userdata)
 	const char *response_body;
 	const char *tool_error;
 	const char *kind;
+	char *err;
 
 	challenge = fyrpc_request_response_header(req, "WWW-Authenticate");
 	response_body = fyrpc_request_response_body(req);
 	free(request->stepup_scope);
 	request->stepup_scope = NULL;
 	if (status == 403 && challenge) {
-		char *err = mcp_auth_param(challenge, "error");
+		err = fymcp_auth_param(challenge, "error");
 
 		if (err && !strcmp(err, "insufficient_scope"))
-			request->stepup_scope = mcp_auth_param(challenge, "scope");
+			request->stepup_scope = fymcp_auth_param(challenge, "scope");
 		free(err);
 	}
 	request->url_elicits = fy_invalid;
-	if (!ok && request->state == FYAIMCS_PRIMARY && request->url_retry == MCP_URL_NONE &&
-	    fyrpc_request_error_code(req) == MCP_ERR_URL_ELICITATION) {
+	if (!ok && request->state == FYAIMCS_PRIMARY && request->url_retry == FYMCP_URL_NONE &&
+	    fyrpc_request_error_code(req) == FYMCP_ERR_URL_ELICITATION) {
 		if (!request->gb)
-			request->gb = mcp_object_builder(mc);
+			request->gb = fymcp_object_builder(mc);
 		if (request->gb)
 			request->url_elicits = fy_gb_internalize(request->gb,
 				fy_get(fyrpc_request_error_data(req),
@@ -776,26 +777,26 @@ static void fyai_mcp_call_req_done(struct fyrpc_request *req, void *userdata)
 	}
 	if (status == 401 && challenge) {
 		free(request->mcp->oauth_resource_metadata);
-		request->mcp->oauth_resource_metadata = mcp_auth_param(
+		request->mcp->oauth_resource_metadata = fymcp_auth_param(
 			challenge, "resource_metadata");
-		mcp_oauth_hint_set(request->mcp,
-				   mcp_auth_param(challenge, "scope"));
+		fymcp_oauth_hint_set(request->mcp,
+				     fymcp_auth_param(challenge, "scope"));
 	}
 	if (!ok) {
 		if (response_body && *response_body)
-			mcp_set_error(request->mcp,
-				      "%s failed (HTTP %ld): %.512s",
-				      request->method, status, response_body);
+			fymcp_set_error(request->mcp,
+					"%s failed (HTTP %ld): %.512s",
+					request->method, status, response_body);
 		else if (status || code != CURLE_OK)
-			mcp_set_error(request->mcp,
-				      "%s failed: %s (HTTP %ld)",
-				      request->method, curl_easy_strerror(code),
-				      status);
+			fymcp_set_error(request->mcp,
+					"%s failed: %s (HTTP %ld)",
+					request->method, curl_easy_strerror(code),
+					status);
 		else
-			mcp_set_error(request->mcp,
-				      "%s failed: %s transport error",
-				      request->method,
-				      mcp_transport_name(request->mcp->transport));
+			fymcp_set_error(request->mcp,
+					"%s failed: %s transport error",
+					request->method,
+					fymcp_transport_name(request->mcp->transport));
 	}
 	/* The answer goes with the request: copy what is read after it. */
 	result = fy_gb_internalize(mc->transient->gb, result);
@@ -845,7 +846,7 @@ static void fyai_mcp_call_req_done(struct fyrpc_request *req, void *userdata)
 			return;
 		case FYAIMCS_RECOVER_INITIALIZE:
 			protocol = fy_get(result, "protocolVersion", "");
-			if (!fy_str_empty(protocol) && !mcp_legacy_version_supported(protocol)) {
+			if (!fy_str_empty(protocol) && !fymcp_legacy_version_supported(protocol)) {
 				fyai_diag_type(mc->diag, FYAIET_ERROR,
 					   "MCP server '%s' answered with the "
 					   "unsupported protocol version '%s'",
@@ -853,7 +854,7 @@ static void fyai_mcp_call_req_done(struct fyrpc_request *req, void *userdata)
 				goto failed;
 			}
 			if (!fy_str_empty(protocol)) {
-				protocol = fy_gb_intern_string(mcp_gb(mc),
+				protocol = fy_gb_intern_string(fymcp_gb(mc),
 							       protocol);
 				if (!protocol)
 					goto failed;
@@ -873,7 +874,7 @@ static void fyai_mcp_call_req_done(struct fyrpc_request *req, void *userdata)
 		}
 	}
 	if (request->state == FYAIMCS_PRIMARY && status == 401 &&
-	    request->mcp->auth_mode == MCP_AUTH_OAUTH &&
+	    request->mcp->auth_mode == FYMCP_AUTH_OAUTH &&
 	    !request->auth_retry_done) {
 		request->auth_retry_done = true;
 		fyai_diag_reset(mc->diag);
@@ -883,9 +884,9 @@ static void fyai_mcp_call_req_done(struct fyrpc_request *req, void *userdata)
 				request->mcp->oauth_refresh_timer);
 			request->mcp->oauth_refresh_timer = NULL;
 		}
-		mcp_oauth_refresh_release(request->mcp);
+		fymcp_oauth_refresh_release(request->mcp);
 		if (!request->mcp->startup) {
-			code = mcp_oauth_recovery_begin(request->mcp);
+			code = fymcp_oauth_recovery_begin(request->mcp);
 			if (code)
 				goto failed;
 		}
@@ -893,24 +894,24 @@ static void fyai_mcp_call_req_done(struct fyrpc_request *req, void *userdata)
 			return;
 	}
 	if (request->state == FYAIMCS_PRIMARY && status == 403 &&
-	    request->mcp->auth_mode == MCP_AUTH_OAUTH && request->stepup_scope &&
+	    request->mcp->auth_mode == FYMCP_AUTH_OAUTH && request->stepup_scope &&
 	    request->stepups < MCP_OAUTH_STEPUPS_MAX) {
 		if (request->mcp->oauth_allow_browser && !request->mcp->startup) {
 			/* Ask for the scopes that we had and the ones it names. */
-			mcp_oauth_hint_union(request->mcp, request->stepup_scope);
+			fymcp_oauth_hint_union(request->mcp, request->stepup_scope);
 			request->stepups++;
 			fyai_diag_reset(mc->diag);
 			request->mcp->oauth_force_login = true;
-			mcp_oauth_refresh_release(request->mcp);
-			code = mcp_oauth_recovery_begin(request->mcp);
+			fymcp_oauth_refresh_release(request->mcp);
+			code = fymcp_oauth_recovery_begin(request->mcp);
 			if (code)
 				goto failed;
 			if (!fyai_mcp_call_gate(request))
 				return;
 		} else {
-			mcp_set_error(request->mcp, "%s needs scope %s: run "
-				      "/mcp login %s", request->mcp->name,
-				      request->stepup_scope, request->mcp->name);
+			fymcp_set_error(request->mcp, "%s needs scope %s: run "
+					"/mcp login %s", request->mcp->name,
+					request->stepup_scope, request->mcp->name);
 			goto failed;
 		}
 	}
@@ -921,7 +922,7 @@ static void fyai_mcp_call_req_done(struct fyrpc_request *req, void *userdata)
 		if (!fyai_mcp_call_submit_phase(request))
 			return;
 	}
-	if (request->mcp->transport == MCP_TRANSPORT_HTTP)
+	if (request->mcp->transport == FYMCP_TRANSPORT_HTTP)
 		fyai_diag_type(mc->diag, FYAIET_ERROR, "MCP %s failed: %s",
 			   request->mcp->name,
 			   request->mcp->last_error ?
@@ -955,9 +956,9 @@ fyai_mcp_call_submit(struct fyai_mcp *mc, const char *name,
 		return NULL;
 	if (fyai_mcp_deferred(mc) && !fyai_mcp_tool_active(mc, name))
 		return NULL;
-	if (mcp_action_bound(mcp, tool_name)) {
-		bound = mcp_action_args(mcp, mc->transient->gb, tool_name,
-					args, &event_id, &bind_error);
+	if (fymcp_action_bound(mcp, tool_name)) {
+		bound = fymcp_action_args(mcp, mc->transient->gb, tool_name,
+					  args, &event_id, &bind_error);
 		if (fy_is_valid(bound))
 			args = bound;
 	}
@@ -986,7 +987,7 @@ fyai_mcp_call_submit(struct fyai_mcp *mc, const char *name,
 	fyai_diag_check(mc->diag, request->tool_name && request->params_text &&
 			 (!event_id || request->event_id),
 			 err_free, "out of memory");
-	if (mcp_options(mc).logging)
+	if (fymcp_options(mc).logging)
 		mc->host->log(mc->host_data, fy_mapping(
 			"event", "tool_call", "server", mcp->name,
 			"tool", tool_name));
@@ -1008,7 +1009,7 @@ void fyai_mcp_call_cancel(struct fyai_mcp_call_request *request)
 		return;
 	if (request->state == FYAIMCS_INPUT) {
 		/* Nothing is in flight: take the forms back and end. */
-		mcp_elicit_close_for(request->mcp, request);
+		fymcp_elicit_close_for(request->mcp, request);
 		mcp_task_cancel(request);
 		fyai_mcp_call_finish(request, FYAIMCS_CANCELLED,
 			fy_value(request->owner->transient->gb,
@@ -1052,7 +1053,7 @@ void fyai_mcp_call_destroy(struct fyai_mcp_call_request *request)
 		return;
 	fyai_mcp_call_wait_disarm(request);
 	if (request->state == FYAIMCS_INPUT)
-		mcp_elicit_close_for(request->mcp, request);
+		fymcp_elicit_close_for(request->mcp, request);
 	if (request->task_timer)
 		fyai_event_source_remove(request->task_timer);
 	free(request->task_id);
@@ -1109,8 +1110,8 @@ fyai_mcp_request_submit(struct fyai_mcp *mc, const char *server,
 {
 	struct fyai_mcp_ctx *mcp;
 
-	mcp = mcp_find_server(mc, server);
-	if (!mcp || mcp->state == MCP_SRV_FAILED || !mcp->skills_supported)
+	mcp = fymcp_find_server(mc, server);
+	if (!mcp || mcp->state == FYMCP_SRV_FAILED || !mcp->skills_supported)
 		return NULL;
 	return mcp_raw_submit(mc, mcp, method, params, max, complete, userdata);
 }
@@ -1122,7 +1123,7 @@ fy_generic fyai_mcp_skill_servers(struct fyai_mcp *mc,
 	fy_generic out = fy_seq_empty;
 
 	for (mcp = mc->conns; mcp; mcp = mcp->next) {
-		if (mcp->removed || mcp->state != MCP_SRV_READY ||
+		if (mcp->removed || mcp->state != FYMCP_SRV_READY ||
 		    !mcp->skills_supported || fy_empty(mcp->skills))
 			continue;
 		out = fy_append(gb, out, fy_mapping(gb,
@@ -1147,8 +1148,8 @@ fyai_mcp_resource_submit(struct fyai_mcp *mc, fy_generic args,
 	const char *cursor = fy_get(args, "cursor", "");
 	const char *method;
 
-	mcp = mcp_find_server(mc, server);
-	if (!mcp || mcp->state == MCP_SRV_FAILED ||
+	mcp = fymcp_find_server(mc, server);
+	if (!mcp || mcp->state == FYMCP_SRV_FAILED ||
 	    !mcp->resources_supported)
 		return NULL;
 	if (!strcmp(operation, "list"))

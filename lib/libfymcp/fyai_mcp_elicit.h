@@ -25,18 +25,18 @@
  * writes the cause in @why for a form that fyai cannot show: more than
  * FYAI_ASK_FORM_MAX properties, or a property that is not a primitive.
  */
-fy_generic mcp_elicit_questions(struct fy_generic_builder *gb,
-				const char *server, const char *message,
-				fy_generic schema, char *why, size_t why_size);
+fy_generic fymcp_elicit_questions(struct fy_generic_builder *gb,
+				  const char *server, const char *message,
+				  fy_generic schema, char *why, size_t why_size);
 
 /*
  * Make the result of elicitation/create from the @n replies to the questions
- * of mcp_elicit_questions(). Returns a mapping {action, content?}. A value
+ * of fymcp_elicit_questions(). Returns a mapping {action, content?}. A value
  * that does not fit its type, or a missing required property, gives
  * {action: "decline"} and the cause in @why.
  */
-fy_generic mcp_elicit_result(struct fy_generic_builder *gb, fy_generic schema,
-			     const struct fyai_ask_reply *replies, size_t n,
-			     char *why, size_t why_size);
+fy_generic fymcp_elicit_result(struct fy_generic_builder *gb, fy_generic schema,
+			       const struct fyai_ask_reply *replies, size_t n,
+			       char *why, size_t why_size);
 
 #endif

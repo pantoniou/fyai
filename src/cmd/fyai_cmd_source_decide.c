@@ -220,7 +220,7 @@ static void proxy_decided(struct source_proxy *p, const char *line)
 		outcome = fy_mapping(p->gb, "eventId", event_id, "name", name,
 				     "outcome", "dropped", "reason", "decider");
 		(void)proxy_write_frame(p, p->source.to_fd, fy_mapping(p->gb,
-			"method", MCP_NOTIFY_OUTCOME, "params", outcome));
+			"method", FYMCP_NOTIFY_OUTCOME, "params", outcome));
 		p->dropped++;
 	} else if (fy_is_string(choice) && fy_is_mapping(params)) {
 		meta = fy_get(params, "_meta", fy_map_empty);
@@ -230,7 +230,7 @@ static void proxy_decided(struct source_proxy *p, const char *line)
 		decision = fy_mapping(p->gb, "decider", p->decider,
 				      "decision", choice,
 				      "arguments", arguments);
-		meta = fy_assoc(p->gb, meta, MCP_META_DECISION, decision);
+		meta = fy_assoc(p->gb, meta, FYMCP_META_DECISION, decision);
 		params = fy_assoc(p->gb, params, "_meta", meta);
 		(void)proxy_write_frame(p, STDOUT_FILENO,
 			fy_assoc(p->gb, frame, "params", params));

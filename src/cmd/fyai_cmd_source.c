@@ -235,7 +235,7 @@ static void source_line(struct source_lines *s, const char *line, size_t len,
 		"timestamp", stamp,
 		"cursor", fy_stringf(s->gb, "%lld", next),
 		"data", data,
-		"_meta", fy_mapping(s->gb, MCP_META_SUBSCRIPTION,
+		"_meta", fy_mapping(s->gb, FYMCP_META_SUBSCRIPTION,
 				    s->stream_id)));
 	s->credits--;
 }
@@ -321,8 +321,8 @@ static fy_generic source_capabilities(void *data, struct fy_generic_builder *gb)
 
 	(void)data;
 	events = fy_mapping(gb, "listChanged", fy_false);
-	extensions = fy_mapping(gb, MCP_EXT_EVENTS, events,
-				MCP_EXT_DELIVERY, fy_map_empty);
+	extensions = fy_mapping(gb, FYMCP_EXT_EVENTS, events,
+				FYMCP_EXT_DELIVERY, fy_map_empty);
 	return fy_mapping(gb, "tools", fy_map_empty, "extensions", extensions);
 }
 
@@ -340,7 +340,7 @@ static fy_generic source_types(struct source_lines *s,
 		"payloadSchema", s->schema);
 	if (fy_is_sequence(s->conversation)) {
 		kind = fy_mapping(gb, "conversation", s->conversation);
-		meta = fy_mapping(gb, MCP_META_KIND, kind);
+		meta = fy_mapping(gb, FYMCP_META_KIND, kind);
 		type = fy_assoc(gb, type, "_meta", meta);
 	}
 	return fy_mapping(gb, "events", fy_sequence(gb, type));
@@ -408,10 +408,10 @@ static void source_stream_start(struct source_lines *s, fy_generic id,
 	s->stream_id = fy_gb_internalize(s->keep, id);
 	s->heartbeat_ms = hb >= 1000 ? hb : SOURCE_HEARTBEAT_MS;
 	caps = fy_get(fy_get(params, "_meta", fy_map_empty),
-		      MCP_META_CAPS, fy_map_empty);
+		      FYMCP_META_CAPS, fy_map_empty);
 	exts = fy_get(caps, "extensions", fy_map_empty);
 	/* Pace only a client that reports outcomes; others get all. */
-	s->credits = fy_is_mapping(fy_get(exts, MCP_EXT_DELIVERY, fy_invalid)) ?
+	s->credits = fy_is_mapping(fy_get(exts, FYMCP_EXT_DELIVERY, fy_invalid)) ?
 		     SOURCE_WINDOW : ~0ULL;
 	if (source_spawn(s)) {
 		fyai_warning(source_lines_ctx(s), "source: cannot start %s: %s",
@@ -425,7 +425,7 @@ static void source_stream_start(struct source_lines *s, fy_generic id,
 	source_notify(s, "notifications/events/active", fy_mapping(s->gb,
 		"cursor", fy_stringf(s->gb, "%lld", s->skip),
 		"truncated", fy_false, "heartbeatMs", s->heartbeat_ms,
-		"_meta", fy_mapping(s->gb, MCP_META_SUBSCRIPTION, id)));
+		"_meta", fy_mapping(s->gb, FYMCP_META_SUBSCRIPTION, id)));
 }
 
 /* An outcome of the delivery extension: one more event may go out. */
@@ -448,7 +448,7 @@ static void source_heartbeat(struct source_lines *s)
 	source_notify(s, "notifications/events/heartbeat", fy_mapping(s->gb,
 		"cursor", fy_stringf(s->gb, "%lld", s->consumed > s->skip ?
 				     s->consumed : s->skip),
-		"_meta", fy_mapping(s->gb, MCP_META_SUBSCRIPTION,
+		"_meta", fy_mapping(s->gb, FYMCP_META_SUBSCRIPTION,
 				    s->stream_id)));
 }
 
@@ -498,7 +498,7 @@ static void source_frame(struct source_lines *s, const char *line, size_t len)
 	params = fy_get(doc, "params", fy_map_empty);
 	if (!*method)
 		return;		/* a reply: the verb asks nothing */
-	if (!strcmp(method, MCP_NOTIFY_OUTCOME)) {
+	if (!strcmp(method, FYMCP_NOTIFY_OUTCOME)) {
 		source_outcome(s, params);
 		return;
 	}
