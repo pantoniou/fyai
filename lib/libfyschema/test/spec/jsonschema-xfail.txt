@@ -1,0 +1,500 @@
+# Known failures of the JSON Schema Test Suite: FILE|GROUP|TEST
+anchor.json|Location-independent identifier|match
+anchor.json|Location-independent identifier|mismatch
+anchor.json|Location-independent identifier with absolute URI|match
+anchor.json|Location-independent identifier with absolute URI|mismatch
+anchor.json|Location-independent identifier with base URI change in subschema|match
+anchor.json|Location-independent identifier with base URI change in subschema|mismatch
+anchor.json|same $anchor with different base uri|$ref resolves to /$defs/A/allOf/1
+anchor.json|same $anchor with different base uri|$ref does not resolve to /$defs/A/allOf/0
+anchor.json|Reference an anchor with a non-relative URI|match
+anchor.json|Reference an anchor with a non-relative URI|mismatch
+anchor.json|URN base URI with URN and anchor ref|a string is valid
+anchor.json|URN base URI with URN and anchor ref|a non-string is invalid
+anchor.json|anchor within remote ref|remote anchor valid
+anchor.json|anchor within remote ref|remote anchor invalid
+anchor.json|Location-independent identifier in remote ref|integer is valid
+anchor.json|Location-independent identifier in remote ref|string is invalid
+anchor.json|$ref to $ref finds detached $anchor|number is valid
+anchor.json|$ref to $ref finds detached $anchor|non-number is invalid
+const.json|float and integers are equal up to 64-bit representation limits|float is valid
+contains.json|minContains=2 with contains with a decimal value|one element matches, invalid minContains
+contains.json|maxContains with contains, value with a decimal|too many elements match, invalid maxContains
+dynamicRef.json|A $dynamicRef to a $dynamicAnchor in the same schema resource behaves like a normal $ref to an $anchor (2020)|An array of strings is valid
+dynamicRef.json|A $dynamicRef to a $dynamicAnchor in the same schema resource behaves like a normal $ref to an $anchor (2020)|An array containing non-strings is invalid
+dynamicRef.json|A $dynamicRef resolves to the first $dynamicAnchor still in scope that is encountered when the schema is evaluated (2020)|An array of strings is valid
+dynamicRef.json|A $dynamicRef resolves to the first $dynamicAnchor still in scope that is encountered when the schema is evaluated (2020)|An array containing non-strings is invalid
+dynamicRef.json|A $dynamicRef with intermediate scopes that don't include a matching $dynamicAnchor does not affect dynamic scope resolution (2020)|An array of strings is valid
+dynamicRef.json|A $dynamicRef with intermediate scopes that don't include a matching $dynamicAnchor does not affect dynamic scope resolution (2020)|An array containing non-strings is invalid
+dynamicRef.json|An $anchor with the same name as a $dynamicAnchor is not used for dynamic scope resolution (2020)|Any array is valid
+dynamicRef.json|after leaving a dynamic scope, it is not used by a $dynamicRef (2020)|string matches /$defs/thingy, but the $dynamicRef does not stop here
+dynamicRef.json|after leaving a dynamic scope, it is not used by a $dynamicRef (2020)|first_scope is not in dynamic scope for the $dynamicRef
+dynamicRef.json|after leaving a dynamic scope, it is not used by a $dynamicRef (2020)|/then/$defs/thingy is the final stop for the $dynamicRef
+dynamicRef.json|strict-tree schema, guards against misspelled properties (2020)|instance with misspelled field
+dynamicRef.json|strict-tree schema, guards against misspelled properties (2020)|instance with correct field
+dynamicRef.json|tests for implementation dynamic anchor and reference link (2020)|incorrect parent schema
+dynamicRef.json|tests for implementation dynamic anchor and reference link (2020)|incorrect extended schema
+dynamicRef.json|tests for implementation dynamic anchor and reference link (2020)|correct extended schema
+dynamicRef.json|$ref and $dynamicAnchor are independent of order - $defs first (2020)|incorrect parent schema
+dynamicRef.json|$ref and $dynamicAnchor are independent of order - $defs first (2020)|incorrect extended schema
+dynamicRef.json|$ref and $dynamicAnchor are independent of order - $defs first (2020)|correct extended schema
+dynamicRef.json|$ref and $dynamicAnchor are independent of order - $ref first (2020)|incorrect parent schema
+dynamicRef.json|$ref and $dynamicAnchor are independent of order - $ref first (2020)|incorrect extended schema
+dynamicRef.json|$ref and $dynamicAnchor are independent of order - $ref first (2020)|correct extended schema
+dynamicRef.json|$ref to $dynamicRef finds detached $dynamicAnchor (2020)|number is valid
+dynamicRef.json|$ref to $dynamicRef finds detached $dynamicAnchor (2020)|non-number is invalid
+dynamicRef.json|$dynamicRef skips over intermediate resources - direct reference (2020)|integer property passes
+dynamicRef.json|$dynamicRef skips over intermediate resources - direct reference (2020)|string property fails
+dynamicRef.json|$dynamicRef avoids the root of each schema, but scopes are still registered (2020)|data is sufficient for schema at second#/$defs/length
+dynamicRef.json|$dynamicRef avoids the root of each schema, but scopes are still registered (2020)|data is not sufficient for schema at second#/$defs/length
+dynamicRef.json|A $dynamicRef to an $anchor in the same schema resource behaves like a normal $ref to an $anchor|An array of strings is valid
+dynamicRef.json|A $dynamicRef to an $anchor in the same schema resource behaves like a normal $ref to an $anchor|An array containing non-strings is invalid
+dynamicRef.json|A $ref to a $dynamicAnchor in the same schema resource behaves like a normal $ref to an $anchor|An array of strings is valid
+dynamicRef.json|A $ref to a $dynamicAnchor in the same schema resource behaves like a normal $ref to an $anchor|An array containing non-strings is invalid
+dynamicRef.json|A $ref to a $dynamicAnchor ignores a $dynamicAnchor of the same name in the dynamic scope|A string is valid
+dynamicRef.json|A $ref to a $dynamicAnchor ignores a $dynamicAnchor of the same name in the dynamic scope|Null is invalid
+dynamicRef.json|A $dynamicRef without anchor in fragment behaves identical to $ref|An array of strings is invalid
+dynamicRef.json|A $dynamicRef without anchor in fragment behaves identical to $ref|An array of numbers is valid
+dynamicRef.json|A $dynamicRef without a matching $dynamicAnchor in the same schema resource behaves like a normal $ref to $anchor|Any array is valid
+dynamicRef.json|A $dynamicRef with a non-matching $dynamicAnchor in the same schema resource behaves like a normal $ref to $anchor|Any array is valid
+dynamicRef.json|A $dynamicRef that initially resolves to a schema with a matching $dynamicAnchor resolves to the first $dynamicAnchor in the dynamic scope|The recursive part is valid against the root
+dynamicRef.json|A $dynamicRef that initially resolves to a schema with a matching $dynamicAnchor resolves to the first $dynamicAnchor in the dynamic scope|The recursive part is not valid against the root
+dynamicRef.json|A $dynamicRef that initially resolves to a schema without a matching $dynamicAnchor behaves like a normal $ref to $anchor|The recursive part doesn't need to validate against the root
+dynamicRef.json|multiple dynamic paths to the $dynamicRef keyword (2020)|number list with number values
+dynamicRef.json|multiple dynamic paths to the $dynamicRef keyword (2020)|number list with string values
+dynamicRef.json|multiple dynamic paths to the $dynamicRef keyword (2020)|string list with number values
+dynamicRef.json|multiple dynamic paths to the $dynamicRef keyword (2020)|string list with string values
+dynamicRef.json|$dynamicRef points to a boolean schema|follow $dynamicRef to a true schema
+dynamicRef.json|$dynamicRef points to a boolean schema|follow $dynamicRef to a false schema
+dynamicRef.json|$dynamicRef alongside $ref (2020)|a value valid against both is valid
+dynamicRef.json|$dynamicRef alongside $ref (2020)|a value valid only against $ref is invalid
+format-uri.json|uri format annotation|invalid uri string is only an annotation by default
+id.json|base URI change|base URI change ref valid
+id.json|base URI change|base URI change ref invalid
+id.json|base URI change - change folder|number is valid
+id.json|base URI change - change folder|string is invalid
+id.json|base URI change - change folder in subschema|number is valid
+id.json|base URI change - change folder in subschema|string is invalid
+id.json|refs with relative uris and defs|invalid on inner field
+id.json|refs with relative uris and defs|invalid on outer field
+id.json|refs with relative uris and defs|valid on both fields
+id.json|relative refs with absolute uris and defs|invalid on inner field
+id.json|relative refs with absolute uris and defs|invalid on outer field
+id.json|relative refs with absolute uris and defs|valid on both fields
+id.json|$id must be resolved against nearest parent, not just immediate parent|number is valid
+id.json|$id must be resolved against nearest parent, not just immediate parent|non-number is invalid
+id.json|order of evaluation: $id and $ref|data is valid against first definition
+id.json|order of evaluation: $id and $ref|data is invalid against first definition
+id.json|order of evaluation: $id and $anchor and $ref|data is valid against first definition
+id.json|order of evaluation: $id and $anchor and $ref|data is invalid against first definition
+id.json|order of evaluation: $id and $ref on nested schema|data is valid against nested sibling
+id.json|order of evaluation: $id and $ref on nested schema|data is invalid against nested sibling
+id.json|simple URN base URI with $ref via the URN|valid under the URN IDed schema
+id.json|simple URN base URI with $ref via the URN|invalid under the URN IDed schema
+id.json|simple tag URI base URI with $ref via the tag URI|valid under the tag URI IDed schema
+id.json|simple tag URI base URI with $ref via the tag URI|invalid under the tag URI IDed schema
+id.json|simple base URI using an arbitrary URI scheme with $ref to that URI|valid under the arbitrary scheme IDed schema
+id.json|simple base URI using an arbitrary URI scheme with $ref to that URI|invalid under the arbitrary scheme IDed schema
+id.json|simple URN base URI with JSON pointer|a string is valid
+id.json|simple URN base URI with JSON pointer|a non-string is invalid
+id.json|URN base URI with NSS|a string is valid
+id.json|URN base URI with NSS|a non-string is invalid
+id.json|URN base URI with r-component|a string is valid
+id.json|URN base URI with r-component|a non-string is invalid
+id.json|URN base URI with q-component|a string is valid
+id.json|URN base URI with q-component|a non-string is invalid
+id.json|URN base URI with URN and JSON pointer ref|a string is valid
+id.json|URN base URI with URN and JSON pointer ref|a non-string is invalid
+id.json|ref with absolute-path-reference|a string is valid
+id.json|ref with absolute-path-reference|an integer is invalid
+id.json|$id with file URI still resolves pointers - *nix|number is valid
+id.json|$id with file URI still resolves pointers - *nix|non-number is invalid
+id.json|$id with file URI still resolves pointers - windows|number is valid
+id.json|$id with file URI still resolves pointers - windows|non-number is invalid
+id.json|URN ref with nested pointer ref|a string is valid
+id.json|URN ref with nested pointer ref|a non-string is invalid
+id.json|retrieved nested refs resolve relative to their URI not $id|number is invalid
+id.json|retrieved nested refs resolve relative to their URI not $id|string is valid
+id.json|remote HTTP ref with different $id|number is invalid
+id.json|remote HTTP ref with different $id|string is valid
+id.json|remote HTTP ref with different URN $id|number is invalid
+id.json|remote HTTP ref with different URN $id|string is valid
+id.json|remote HTTP ref with nested absolute ref|number is invalid
+id.json|remote HTTP ref with nested absolute ref|string is valid
+id.json|$ref with a parent directory segment|a string is valid
+id.json|$ref with a parent directory segment|a non-string is invalid
+id.json|$ref with two parent directory segments|a string is valid
+id.json|$ref with two parent directory segments|a non-string is invalid
+id.json|$ref ending in a parent directory segment|a string is valid
+id.json|$ref ending in a parent directory segment|a non-string is invalid
+id.json|$ref ending in a current directory segment|a string is valid
+id.json|$ref ending in a current directory segment|a non-string is invalid
+id.json|$ref with only a query|a string is valid
+id.json|$ref with only a query|a non-string is invalid
+id.json|$ref with a network-path reference|a string is valid
+id.json|$ref with a network-path reference|a non-string is invalid
+id.json|$ref against a base URI with an authority and an empty path|a string is valid
+id.json|$ref against a base URI with an authority and an empty path|a non-string is invalid
+maxItems.json|maxItems validation with a decimal|too long is invalid
+maxLength.json|maxLength validation with a decimal|too long is invalid
+maxProperties.json|maxProperties validation with a decimal|too long is invalid
+minItems.json|minItems validation with a decimal|too short is invalid
+minLength.json|minLength validation with a decimal|too short is invalid
+minProperties.json|minProperties validation with a decimal|too short is invalid
+multipleOf.json|multipleOf instance very close to a multiple|8.75000000000001 is not multiple of 0.25
+multipleOf.json|small multiple of large integer|any integer is a multiple of 1e-8
+multipleOf.json|multipleOf instance much smaller than the divisor|1e-20 is not a multiple of 1
+not.json|collect annotations inside a 'not', even if collection is disabled|unevaluated property
+not.json|collect annotations inside a 'not', even if collection is disabled|annotations are still collected inside a 'not'
+optional/bignum.json|integer|a bignum is an integer
+optional/bignum.json|integer|a negative bignum is an integer
+optional/bignum.json|number|a bignum is a number
+optional/bignum.json|number|a negative bignum is a number
+optional/bignum.json|string|a bignum is not a string
+optional/bignum.json|maximum integer comparison|just above the maximum is invalid
+optional/bignum.json|float comparison with high precision|below the exclusive maximum is valid
+optional/bignum.json|minimum integer comparison|just below the minimum is invalid
+optional/bignum.json|float comparison with high precision on negative numbers|above the exclusive minimum is valid
+optional/bignum.json|enum comparison with high precision|a slightly smaller decimal is invalid
+optional/bignum.json|enum comparison with high precision|a slightly larger decimal is invalid
+optional/bignum.json|const comparison with high precision|a slightly smaller decimal is invalid
+optional/bignum.json|const comparison with high precision|a slightly larger decimal is invalid
+optional/bignum.json|all integers are multiples of 0.5, if overflow is handled|valid if optional overflow handling is implemented
+optional/bignum.json|uniqueItems comparison with high precision|distinct high-precision decimals are unique
+optional/bignum.json|uniqueItems comparison with high precision|arrays containing distinct decimals are unique
+optional/bignum.json|uniqueItems comparison with high precision|objects containing distinct decimals are unique
+optional/bignum.json|multipleOf with integers above 2^53|1e20 is not multiple of 3
+optional/cross-draft.json|refs to historic drafts are processed as historic drafts (7)|missing bar is valid
+optional/cross-draft.json|refs to historic drafts are processed as historic drafts (2019)|first item not a string is valid
+optional/dependencies-compatibility.json|single dependency|neither
+optional/dependencies-compatibility.json|single dependency|nondependant
+optional/dependencies-compatibility.json|single dependency|with dependency
+optional/dependencies-compatibility.json|single dependency|missing dependency
+optional/dependencies-compatibility.json|single dependency|ignores arrays
+optional/dependencies-compatibility.json|single dependency|ignores strings
+optional/dependencies-compatibility.json|single dependency|ignores other non-objects
+optional/dependencies-compatibility.json|empty dependents|empty object
+optional/dependencies-compatibility.json|empty dependents|object with one property
+optional/dependencies-compatibility.json|empty dependents|non-object is valid
+optional/dependencies-compatibility.json|multiple dependents required|neither
+optional/dependencies-compatibility.json|multiple dependents required|nondependants
+optional/dependencies-compatibility.json|multiple dependents required|with dependencies
+optional/dependencies-compatibility.json|multiple dependents required|missing dependency
+optional/dependencies-compatibility.json|multiple dependents required|missing other dependency
+optional/dependencies-compatibility.json|multiple dependents required|missing both dependencies
+optional/dependencies-compatibility.json|dependencies with escaped characters|CRLF
+optional/dependencies-compatibility.json|dependencies with escaped characters|quoted quotes
+optional/dependencies-compatibility.json|dependencies with escaped characters|CRLF missing dependent
+optional/dependencies-compatibility.json|dependencies with escaped characters|quoted quotes missing dependent
+optional/dependencies-compatibility.json|single schema dependency|valid
+optional/dependencies-compatibility.json|single schema dependency|no dependency
+optional/dependencies-compatibility.json|single schema dependency|wrong type
+optional/dependencies-compatibility.json|single schema dependency|wrong type other
+optional/dependencies-compatibility.json|single schema dependency|wrong type both
+optional/dependencies-compatibility.json|single schema dependency|ignores arrays
+optional/dependencies-compatibility.json|single schema dependency|ignores strings
+optional/dependencies-compatibility.json|single schema dependency|ignores other non-objects
+optional/dependencies-compatibility.json|boolean subschemas|object with property having schema true is valid
+optional/dependencies-compatibility.json|boolean subschemas|object with property having schema false is invalid
+optional/dependencies-compatibility.json|boolean subschemas|object with both properties is invalid
+optional/dependencies-compatibility.json|boolean subschemas|empty object is valid
+optional/dependencies-compatibility.json|schema dependencies with escaped characters|quoted tab
+optional/dependencies-compatibility.json|schema dependencies with escaped characters|quoted quote
+optional/dependencies-compatibility.json|schema dependencies with escaped characters|quoted tab invalid under dependent schema
+optional/dependencies-compatibility.json|schema dependencies with escaped characters|quoted quote invalid under dependent schema
+optional/dynamicRef.json|$dynamicRef skips over intermediate resources - pointer reference across resource boundary (2020)|integer property passes
+optional/dynamicRef.json|$dynamicRef skips over intermediate resources - pointer reference across resource boundary (2020)|string property fails
+optional/ecmascript-regex.json|ECMA 262 regex . does not match line terminators|line feed does not match
+optional/ecmascript-regex.json|ECMA 262 regex . does not match line terminators|carriage return does not match
+optional/ecmascript-regex.json|ECMA 262 regex converts \t to horizontal tab|matches
+optional/ecmascript-regex.json|ECMA 262 regex escapes control codes with \c and upper letter|matches
+optional/ecmascript-regex.json|ECMA 262 regex escapes control codes with \c and lower letter|matches
+optional/ecmascript-regex.json|ECMA 262 \d matches ascii digits only|ASCII zero matches
+optional/ecmascript-regex.json|ECMA 262 \D matches everything but ascii digits|NKO DIGIT ZERO matches (unlike e.g. Python)
+optional/ecmascript-regex.json|ECMA 262 \D matches everything but ascii digits|NKO DIGIT ZERO (as \u escape) matches
+optional/ecmascript-regex.json|ECMA 262 \W matches everything but ascii letters|latin-1 e-acute matches (unlike e.g. Python)
+optional/ecmascript-regex.json|ECMA 262 \s matches whitespace|latin-1 non-breaking-space matches
+optional/ecmascript-regex.json|ECMA 262 \s matches whitespace|zero-width whitespace matches
+optional/ecmascript-regex.json|ECMA 262 \s matches whitespace|paragraph separator matches (line terminator)
+optional/ecmascript-regex.json|ECMA 262 \s matches whitespace|EM SPACE matches (Space_Separator)
+optional/ecmascript-regex.json|ECMA 262 \S matches everything but whitespace|Non-whitespace matches
+optional/ecmascript-regex.json|patterns always use unicode semantics with pattern|ascii character in json string
+optional/ecmascript-regex.json|patterns always use unicode semantics with pattern|literal unicode character in json string
+optional/ecmascript-regex.json|patterns always use unicode semantics with pattern|unicode character in hex format in string
+optional/ecmascript-regex.json|\d in pattern matches [0-9], not unicode digits|ascii digits
+optional/ecmascript-regex.json|pattern with non-ASCII digits|ascii digits
+optional/ecmascript-regex.json|pattern with non-ASCII digits|non-ascii digits (BENGALI DIGIT FOUR, BENGALI DIGIT TWO)
+optional/ecmascript-regex.json|patterns always use unicode semantics with patternProperties|ascii character in json string
+optional/ecmascript-regex.json|patterns always use unicode semantics with patternProperties|literal unicode character in json string
+optional/ecmascript-regex.json|patterns always use unicode semantics with patternProperties|unicode character in hex format in string
+optional/ecmascript-regex.json|\d in patternProperties matches [0-9], not unicode digits|ascii digits
+optional/ecmascript-regex.json|patternProperties with non-ASCII digits|ascii digits
+optional/ecmascript-regex.json|patternProperties with non-ASCII digits|non-ascii digits (BENGALI DIGIT FOUR, BENGALI DIGIT TWO)
+optional/float-overflow.json|all integers are multiples of 0.5, if overflow is handled|valid if optional overflow handling is implemented
+optional/format-assertion.json|schema that uses custom metaschema with format-assertion: false|format-assertion: false: valid string
+optional/format-assertion.json|schema that uses custom metaschema with format-assertion: false|format-assertion: false: invalid string
+optional/format-assertion.json|schema that uses custom metaschema with format-assertion: true|format-assertion: true: valid string
+optional/format-assertion.json|schema that uses custom metaschema with format-assertion: true|format-assertion: true: invalid string
+optional/format-regex.json|\a is not an ECMA 262 control escape|when used as a pattern
+optional/format-regex.json|Python-specific regular expression syntax is not valid ECMA 262|Python named group (?P<name>...) is not ECMA 262
+optional/format-regex.json|Python-specific regular expression syntax is not valid ECMA 262|Python named backreference (?P=name) is not ECMA 262
+optional/format-regex.json|Python-specific regular expression syntax is not valid ECMA 262|inline comment group (?#...) is not ECMA 262
+optional/format-regex.json|global inline flag groups are not valid ECMA 262|a single global inline flag (?i)
+optional/format-regex.json|global inline flag groups are not valid ECMA 262|multiple global inline flags (?ims)
+optional/format-time.json|validation of time strings|invalid leap second, Zulu (wrong hour)
+optional/format-time.json|validation of time strings|invalid leap second, Zulu (wrong minute)
+optional/format-time.json|validation of time strings|invalid leap second, zero time-offset (wrong hour)
+optional/format-time.json|validation of time strings|invalid leap second, zero time-offset (wrong minute)
+optional/format-time.json|validation of time strings|invalid leap second, positive time-offset (wrong hour)
+optional/format-time.json|validation of time strings|invalid leap second, positive time-offset (wrong minute)
+optional/format-time.json|validation of time strings|invalid leap second, negative time-offset (wrong hour)
+optional/format-time.json|validation of time strings|invalid leap second, negative time-offset (wrong minute)
+optional/non-bmp-regex.json|Proper UTF-16 surrogate pair handling: pattern|matches empty
+optional/non-bmp-regex.json|Proper UTF-16 surrogate pair handling: pattern|matches two
+optional/non-bmp-regex.json|Proper UTF-16 surrogate pair handling: patternProperties|doesn't match two
+optional/non-schemas.json|$id inside an enum is not a real identifier ($id/$defs)|exact match to enum, and type matches
+optional/non-schemas.json|$id inside an enum is not a real identifier ($id/$defs)|match $ref to $id
+optional/non-schemas.json|$id inside an enum is not a real identifier ($id/$defs)|no match on enum or $ref to $id
+optional/non-schemas.json|$id inside an unknown keyword is not a real identifier ($defs)|type matches second anyOf, which has a real schema in it
+optional/non-schemas.json|$id inside an unknown keyword is not a real identifier ($defs)|type matches non-schema in first anyOf
+optional/non-schemas.json|$id inside an unknown keyword is not a real identifier ($defs)|type matches non-schema in third anyOf
+optional/non-schemas.json|anchor inside an enum is not a real identifier ($anchor)|exact match to enum, and type matches
+optional/non-schemas.json|anchor inside an enum is not a real identifier ($anchor)|implementations that strip $anchor may match either definition
+optional/non-schemas.json|anchor inside an enum is not a real identifier ($anchor)|match $ref to $anchor
+optional/non-schemas.json|anchor inside an enum is not a real identifier ($anchor)|no match on enum or $ref to $anchor
+pattern.json|pattern with Unicode property escape requires unicode mode|ASCII letters match
+pattern.json|pattern with Unicode property escape requires unicode mode|Non-ASCII letters match
+patternProperties.json|patternProperties with Unicode property escape|Unicode letter property name matches
+patternProperties.json|patternProperties with Unicode property escape|Non-letter property name does not match pattern
+ref.json|escaped pointer ref|percent valid
+ref.json|Recursive references between schemas|valid tree
+ref.json|Recursive references between schemas|invalid tree
+ref.json|refs with quote|object with numbers is valid
+ref.json|ref creates new scope when adjacent to keywords|referenced subschema doesn't see annotations from properties
+ref.json|remote ref|remote ref valid
+ref.json|remote ref|remote ref invalid
+ref.json|fragment within remote ref|remote fragment valid
+ref.json|fragment within remote ref|remote fragment invalid
+ref.json|ref within remote ref|ref within ref valid
+ref.json|ref within remote ref|ref within ref invalid
+ref.json|root ref in remote ref|string is valid
+ref.json|root ref in remote ref|null is valid
+ref.json|root ref in remote ref|object is invalid
+ref.json|remote ref with ref to defs|invalid
+ref.json|remote ref with ref to defs|valid
+unevaluatedItems.json|unevaluatedItems true|with no unevaluated items
+unevaluatedItems.json|unevaluatedItems true|with unevaluated items
+unevaluatedItems.json|unevaluatedItems false|with no unevaluated items
+unevaluatedItems.json|unevaluatedItems false|with unevaluated items
+unevaluatedItems.json|unevaluatedItems as schema|with no unevaluated items
+unevaluatedItems.json|unevaluatedItems as schema|with valid unevaluated items
+unevaluatedItems.json|unevaluatedItems as schema|with invalid unevaluated items
+unevaluatedItems.json|unevaluatedItems with uniform items|unevaluatedItems doesn't apply
+unevaluatedItems.json|unevaluatedItems with boolean true items|all items are evaluated
+unevaluatedItems.json|unevaluatedItems with tuple (prefixItems)|with no unevaluated items
+unevaluatedItems.json|unevaluatedItems with tuple (prefixItems)|with unevaluated items
+unevaluatedItems.json|unevaluatedItems with items and prefixItems|unevaluatedItems doesn't apply
+unevaluatedItems.json|unevaluatedItems with items|valid under items
+unevaluatedItems.json|unevaluatedItems with items|invalid under items
+unevaluatedItems.json|unevaluatedItems with nested tuple (prefixItems)|with no unevaluated items
+unevaluatedItems.json|unevaluatedItems with nested tuple (prefixItems)|with unevaluated items
+unevaluatedItems.json|unevaluatedItems with nested items|with only (valid) additional items
+unevaluatedItems.json|unevaluatedItems with nested items|with no additional items
+unevaluatedItems.json|unevaluatedItems with nested items|with invalid additional item
+unevaluatedItems.json|unevaluatedItems with nested prefixItems and items|with no additional items
+unevaluatedItems.json|unevaluatedItems with nested prefixItems and items|with additional items
+unevaluatedItems.json|unevaluatedItems with nested unevaluatedItems (prefixItems)|with no additional items
+unevaluatedItems.json|unevaluatedItems with nested unevaluatedItems (prefixItems)|with additional items
+unevaluatedItems.json|unevaluatedItems with anyOf (prefixItems)|when one schema matches and has no unevaluated items
+unevaluatedItems.json|unevaluatedItems with anyOf (prefixItems)|when one schema matches and has unevaluated items
+unevaluatedItems.json|unevaluatedItems with anyOf (prefixItems)|when two schemas match and has no unevaluated items
+unevaluatedItems.json|unevaluatedItems with anyOf (prefixItems)|when two schemas match and has unevaluated items
+unevaluatedItems.json|unevaluatedItems with oneOf (prefixItems)|with no unevaluated items
+unevaluatedItems.json|unevaluatedItems with oneOf (prefixItems)|with unevaluated items
+unevaluatedItems.json|unevaluatedItems with not (prefixItems)|with unevaluated items
+unevaluatedItems.json|unevaluatedItems with if/then/else (prefixItems)|when if matches and it has no unevaluated items
+unevaluatedItems.json|unevaluatedItems with if/then/else (prefixItems)|when if matches and it has unevaluated items
+unevaluatedItems.json|unevaluatedItems with if/then/else (prefixItems)|when if doesn't match and it has no unevaluated items
+unevaluatedItems.json|unevaluatedItems with if/then/else (prefixItems)|when if doesn't match and it has unevaluated items
+unevaluatedItems.json|unevaluatedItems with nested unevaluatedItems in then|when if matches, then evaluates every item
+unevaluatedItems.json|unevaluatedItems with nested unevaluatedItems in then|when if doesn't match, the items are unevaluated
+unevaluatedItems.json|unevaluatedItems with nested unevaluatedItems in else|when if doesn't match, else evaluates every item
+unevaluatedItems.json|unevaluatedItems with nested unevaluatedItems in else|when if matches, the items are unevaluated
+unevaluatedItems.json|unevaluatedItems with boolean schemas|with no unevaluated items
+unevaluatedItems.json|unevaluatedItems with boolean schemas|with unevaluated items
+unevaluatedItems.json|unevaluatedItems with $ref (prefixItems)|with no unevaluated items
+unevaluatedItems.json|unevaluatedItems with $ref (prefixItems)|with unevaluated items
+unevaluatedItems.json|unevaluatedItems before $ref (prefixItems)|with no unevaluated items
+unevaluatedItems.json|unevaluatedItems before $ref (prefixItems)|with unevaluated items
+unevaluatedItems.json|unevaluatedItems with $dynamicRef (2020-12)|with no unevaluated items
+unevaluatedItems.json|unevaluatedItems with $dynamicRef (2020-12)|with unevaluated items
+unevaluatedItems.json|unevaluatedItems can't see inside cousins (prefixItems)|always fails
+unevaluatedItems.json|item is evaluated in an uncle schema to unevaluatedItems (prefixItems)|no extra items
+unevaluatedItems.json|item is evaluated in an uncle schema to unevaluatedItems (prefixItems)|uncle keyword evaluation is not significant
+unevaluatedItems.json|unevaluatedItems depends on adjacent contains|second item is evaluated by contains
+unevaluatedItems.json|unevaluatedItems depends on adjacent contains|contains fails, second item is not evaluated
+unevaluatedItems.json|unevaluatedItems depends on adjacent contains|contains passes, second item is not evaluated
+unevaluatedItems.json|unevaluatedItems depends on multiple nested contains|5 not evaluated, passes unevaluatedItems
+unevaluatedItems.json|unevaluatedItems depends on multiple nested contains|7 not evaluated, fails unevaluatedItems
+unevaluatedItems.json|unevaluatedItems and contains interact to control item dependency relationship|empty array is valid
+unevaluatedItems.json|unevaluatedItems and contains interact to control item dependency relationship|only a's are valid
+unevaluatedItems.json|unevaluatedItems and contains interact to control item dependency relationship|a's and b's are valid
+unevaluatedItems.json|unevaluatedItems and contains interact to control item dependency relationship|a's, b's and c's are valid
+unevaluatedItems.json|unevaluatedItems and contains interact to control item dependency relationship|only b's are invalid
+unevaluatedItems.json|unevaluatedItems and contains interact to control item dependency relationship|only c's are invalid
+unevaluatedItems.json|unevaluatedItems and contains interact to control item dependency relationship|only b's and c's are invalid
+unevaluatedItems.json|unevaluatedItems and contains interact to control item dependency relationship|only a's and c's are invalid
+unevaluatedItems.json|unevaluatedItems with minContains = 0|empty array is valid
+unevaluatedItems.json|unevaluatedItems with minContains = 0|no items evaluated by contains
+unevaluatedItems.json|unevaluatedItems with minContains = 0|some but not all items evaluated by contains
+unevaluatedItems.json|unevaluatedItems with minContains = 0|all items evaluated by contains
+unevaluatedItems.json|non-array instances are valid|ignores booleans
+unevaluatedItems.json|non-array instances are valid|ignores integers
+unevaluatedItems.json|non-array instances are valid|ignores floats
+unevaluatedItems.json|non-array instances are valid|ignores objects
+unevaluatedItems.json|non-array instances are valid|ignores strings
+unevaluatedItems.json|non-array instances are valid|ignores null
+unevaluatedItems.json|unevaluatedItems with null instance elements|allows null elements
+unevaluatedItems.json|unevaluatedItems can see annotations from if without then and else (prefixItems)|valid in case if is evaluated
+unevaluatedItems.json|unevaluatedItems can see annotations from if without then and else (prefixItems)|invalid in case if is evaluated
+unevaluatedItems.json|Evaluated items collection needs to consider instance location (prefixItems)|with an unevaluated item that exists at another location
+unevaluatedItems.json|Evaluated items collection needs to consider instance location with items (prefixItems)|with only the nested evaluated item
+unevaluatedItems.json|Evaluated items collection needs to consider instance location with items (prefixItems)|with an unevaluated item that exists at another location
+unevaluatedItems.json|Evaluated items collection needs to consider instance location with contains|with only the nested evaluated item
+unevaluatedItems.json|Evaluated items collection needs to consider instance location with contains|with an unevaluated item that exists at another location
+unevaluatedProperties.json|unevaluatedProperties true|with no unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties true|with unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties schema|with no unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties schema|with valid unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties schema|with invalid unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties false|with no unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties false|with unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties with adjacent properties|with no unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties with adjacent properties|with unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties with adjacent patternProperties|with no unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties with adjacent patternProperties|with unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties with adjacent bool additionalProperties|with no additional properties
+unevaluatedProperties.json|unevaluatedProperties with adjacent bool additionalProperties|with additional properties
+unevaluatedProperties.json|unevaluatedProperties with adjacent non-bool additionalProperties|with no additional properties
+unevaluatedProperties.json|unevaluatedProperties with adjacent non-bool additionalProperties|with additional properties
+unevaluatedProperties.json|unevaluatedProperties with nested properties|with no additional properties
+unevaluatedProperties.json|unevaluatedProperties with nested properties|with additional properties
+unevaluatedProperties.json|unevaluatedProperties with nested patternProperties|with no additional properties
+unevaluatedProperties.json|unevaluatedProperties with nested patternProperties|with additional properties
+unevaluatedProperties.json|unevaluatedProperties with nested additionalProperties|with no additional properties
+unevaluatedProperties.json|unevaluatedProperties with nested additionalProperties|with additional properties
+unevaluatedProperties.json|unevaluatedProperties with nested unevaluatedProperties|with no nested unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties with nested unevaluatedProperties|with nested unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties with anyOf|when one matches and has no unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties with anyOf|when one matches and has unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties with anyOf|when two match and has no unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties with anyOf|when two match and has unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties with oneOf|with no unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties with oneOf|with unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties with not|with unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties with if/then/else|when if is true and has no unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties with if/then/else|when if is true and has unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties with if/then/else|when if is false and has no unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties with if/then/else|when if is false and has unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties with if/then/else, then not defined|when if is true and has no unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties with if/then/else, then not defined|when if is true and has unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties with if/then/else, then not defined|when if is false and has no unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties with if/then/else, then not defined|when if is false and has unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties with if/then/else, else not defined|when if is true and has no unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties with if/then/else, else not defined|when if is true and has unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties with if/then/else, else not defined|when if is false and has no unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties with if/then/else, else not defined|when if is false and has unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties with $ref and if/then, then not taken|when if is true, size is evaluated by $ref and then
+unevaluatedProperties.json|unevaluatedProperties with $ref and if/then, then not taken|when if is false, size is still evaluated by $ref
+unevaluatedProperties.json|unevaluatedProperties with $ref and if/then, then not taken|when if is false and has unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties with dependentSchemas|with no unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties with dependentSchemas|with unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties with boolean schemas|with no unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties with boolean schemas|with unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties with $ref|with no unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties with $ref|with unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties before $ref|with no unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties before $ref|with unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties with $dynamicRef (2020)|with no unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties with $dynamicRef (2020)|with unevaluated properties
+unevaluatedProperties.json|unevaluatedProperties can't see inside cousins|always fails
+unevaluatedProperties.json|unevaluatedProperties can't see inside cousins (reverse order)|always fails
+unevaluatedProperties.json|nested unevaluatedProperties, outer false, inner true, properties outside|with no nested unevaluated properties
+unevaluatedProperties.json|nested unevaluatedProperties, outer false, inner true, properties outside|with nested unevaluated properties
+unevaluatedProperties.json|nested unevaluatedProperties, outer false, inner true, properties inside|with no nested unevaluated properties
+unevaluatedProperties.json|nested unevaluatedProperties, outer false, inner true, properties inside|with nested unevaluated properties
+unevaluatedProperties.json|nested unevaluatedProperties, outer true, inner false, properties outside|with no nested unevaluated properties
+unevaluatedProperties.json|nested unevaluatedProperties, outer true, inner false, properties outside|with nested unevaluated properties
+unevaluatedProperties.json|nested unevaluatedProperties, outer true, inner false, properties inside|with no nested unevaluated properties
+unevaluatedProperties.json|nested unevaluatedProperties, outer true, inner false, properties inside|with nested unevaluated properties
+unevaluatedProperties.json|cousin unevaluatedProperties, true and false, true with properties|with no nested unevaluated properties
+unevaluatedProperties.json|cousin unevaluatedProperties, true and false, true with properties|with nested unevaluated properties
+unevaluatedProperties.json|cousin unevaluatedProperties, true and false, false with properties|with no nested unevaluated properties
+unevaluatedProperties.json|cousin unevaluatedProperties, true and false, false with properties|with nested unevaluated properties
+unevaluatedProperties.json|property is evaluated in an uncle schema to unevaluatedProperties|no extra properties
+unevaluatedProperties.json|property is evaluated in an uncle schema to unevaluatedProperties|uncle keyword evaluation is not significant
+unevaluatedProperties.json|in-place applicator siblings, allOf has unevaluated|base case: both properties present
+unevaluatedProperties.json|in-place applicator siblings, allOf has unevaluated|in place applicator siblings, bar is missing
+unevaluatedProperties.json|in-place applicator siblings, allOf has unevaluated|in place applicator siblings, foo is missing
+unevaluatedProperties.json|in-place applicator siblings, anyOf has unevaluated|base case: both properties present
+unevaluatedProperties.json|in-place applicator siblings, anyOf has unevaluated|in place applicator siblings, bar is missing
+unevaluatedProperties.json|in-place applicator siblings, anyOf has unevaluated|in place applicator siblings, foo is missing
+unevaluatedProperties.json|unevaluatedProperties + single cyclic ref|Empty is valid
+unevaluatedProperties.json|unevaluatedProperties + single cyclic ref|Single is valid
+unevaluatedProperties.json|unevaluatedProperties + single cyclic ref|Unevaluated on 1st level is invalid
+unevaluatedProperties.json|unevaluatedProperties + single cyclic ref|Nested is valid
+unevaluatedProperties.json|unevaluatedProperties + single cyclic ref|Unevaluated on 2nd level is invalid
+unevaluatedProperties.json|unevaluatedProperties + single cyclic ref|Deep nested is valid
+unevaluatedProperties.json|unevaluatedProperties + single cyclic ref|Unevaluated on 3rd level is invalid
+unevaluatedProperties.json|unevaluatedProperties + ref inside allOf / oneOf|Empty is invalid (no x or y)
+unevaluatedProperties.json|unevaluatedProperties + ref inside allOf / oneOf|a and b are invalid (no x or y)
+unevaluatedProperties.json|unevaluatedProperties + ref inside allOf / oneOf|x and y are invalid
+unevaluatedProperties.json|unevaluatedProperties + ref inside allOf / oneOf|a and x are valid
+unevaluatedProperties.json|unevaluatedProperties + ref inside allOf / oneOf|a and y are valid
+unevaluatedProperties.json|unevaluatedProperties + ref inside allOf / oneOf|a and b and x are valid
+unevaluatedProperties.json|unevaluatedProperties + ref inside allOf / oneOf|a and b and y are valid
+unevaluatedProperties.json|unevaluatedProperties + ref inside allOf / oneOf|a and b and x and y are invalid
+unevaluatedProperties.json|dynamic evaluation inside nested refs|Empty is invalid
+unevaluatedProperties.json|dynamic evaluation inside nested refs|a is valid
+unevaluatedProperties.json|dynamic evaluation inside nested refs|b is valid
+unevaluatedProperties.json|dynamic evaluation inside nested refs|c is valid
+unevaluatedProperties.json|dynamic evaluation inside nested refs|d is valid
+unevaluatedProperties.json|dynamic evaluation inside nested refs|a + b is invalid
+unevaluatedProperties.json|dynamic evaluation inside nested refs|a + c is invalid
+unevaluatedProperties.json|dynamic evaluation inside nested refs|a + d is invalid
+unevaluatedProperties.json|dynamic evaluation inside nested refs|b + c is invalid
+unevaluatedProperties.json|dynamic evaluation inside nested refs|b + d is invalid
+unevaluatedProperties.json|dynamic evaluation inside nested refs|c + d is invalid
+unevaluatedProperties.json|dynamic evaluation inside nested refs|xx is valid
+unevaluatedProperties.json|dynamic evaluation inside nested refs|xx + foox is valid
+unevaluatedProperties.json|dynamic evaluation inside nested refs|xx + foo is invalid
+unevaluatedProperties.json|dynamic evaluation inside nested refs|xx + a is invalid
+unevaluatedProperties.json|dynamic evaluation inside nested refs|xx + b is invalid
+unevaluatedProperties.json|dynamic evaluation inside nested refs|xx + c is invalid
+unevaluatedProperties.json|dynamic evaluation inside nested refs|xx + d is invalid
+unevaluatedProperties.json|dynamic evaluation inside nested refs|all is valid
+unevaluatedProperties.json|dynamic evaluation inside nested refs|all + foo is valid
+unevaluatedProperties.json|dynamic evaluation inside nested refs|all + a is invalid
+unevaluatedProperties.json|non-object instances are valid|ignores booleans
+unevaluatedProperties.json|non-object instances are valid|ignores integers
+unevaluatedProperties.json|non-object instances are valid|ignores floats
+unevaluatedProperties.json|non-object instances are valid|ignores arrays
+unevaluatedProperties.json|non-object instances are valid|ignores strings
+unevaluatedProperties.json|non-object instances are valid|ignores null
+unevaluatedProperties.json|unevaluatedProperties with null valued instance properties|allows null valued properties
+unevaluatedProperties.json|unevaluatedProperties not affected by propertyNames|allows only number properties
+unevaluatedProperties.json|unevaluatedProperties not affected by propertyNames|string property is invalid
+unevaluatedProperties.json|unevaluatedProperties can see annotations from if without then and else|valid in case if is evaluated
+unevaluatedProperties.json|unevaluatedProperties can see annotations from if without then and else|invalid in case if is evaluated
+unevaluatedProperties.json|dependentSchemas with unevaluatedProperties|unevaluatedProperties doesn't consider dependentSchemas
+unevaluatedProperties.json|dependentSchemas with unevaluatedProperties|unevaluatedProperties doesn't see bar when foo2 is absent
+unevaluatedProperties.json|dependentSchemas with unevaluatedProperties|unevaluatedProperties sees bar when foo2 is present
+unevaluatedProperties.json|Evaluated properties collection needs to consider instance location|with an unevaluated property that exists at another location
+unevaluatedProperties.json|Evaluated properties collection needs to consider instance location with patternProperties|with only the nested evaluated property
+unevaluatedProperties.json|Evaluated properties collection needs to consider instance location with patternProperties|with an unevaluated property that exists at another location
+unevaluatedProperties.json|Evaluated properties collection needs to consider instance location with additionalProperties|with only the nested evaluated property
+unevaluatedProperties.json|Evaluated properties collection needs to consider instance location with additionalProperties|with an unevaluated property that exists at another location
+unevaluatedProperties.json|unevaluatedProperties alongside unevaluatedItems|an empty object is valid
+unevaluatedProperties.json|unevaluatedProperties alongside unevaluatedItems|an object with a property is invalid
+vocabulary.json|schema that uses custom metaschema with no validation vocabulary|no validation: invalid number, but it still validates
+vocabulary.json|$schema after $defs still applies to $defs|no validation: invalid number, but it still validates

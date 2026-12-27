@@ -1247,6 +1247,9 @@ if(BUILD_TESTING)
     set_tests_properties(fyai/cli_invalid_option PROPERTIES
         WILL_FAIL TRUE)
 
+    include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/spec-tests.cmake)
+    fyai_add_spec_tests()
+
     add_custom_target(parallel-test
         COMMAND ${CMAKE_CTEST_COMMAND} -j ${NUM_PROCS} --output-on-failure
         COMMENT "Running test suite in parallel using ${NUM_PROCS} CPU cores..."
