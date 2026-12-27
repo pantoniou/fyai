@@ -102,14 +102,6 @@ static bool patch_next_line(struct patch_reader *r, struct patch_line *line)
 	return true;
 }
 
-static bool line_starts(struct patch_line *line, const char *s)
-{
-	size_t len;
-
-	len = strlen(s);
-	return line->len >= len && !memcmp(line->p, s, len);
-}
-
 static bool str_starts(const char *s, const char *pfx)
 {
 	size_t len;
@@ -1015,9 +1007,14 @@ static char *parse_update(struct fyai_diag *diag, struct patch_reader *r,
 	fyai_diag_check(diag, !err, out, "%s", err);
 
 	content = patch_current_content(ops, path, &gone);
-	fyai_diag_check(diag, content, out, "could not read %s: %s", path,
-			 gone ? "removed by an earlier part of the patch" :
-				strerror(errno));
+	if (!content) {
+		if (gone)
+			err = patch_errf("tool error: %s was removed by an earlier part of the patch",
+					 path);
+		else
+			err = patch_errno("read", path);
+	}
+	fyai_diag_check(diag, content, out, "could not read %s", path);
 	rc = lines_from_content(content, &lines);
 	fyai_diag_check(diag, !rc, out, "could not split %s", path);
 	free(content);
@@ -1050,6 +1047,7 @@ static char *parse_add(struct patch_reader *r, const char *path,
 {
 	struct fyai_buf content = {};
 	bool saw_marker;
+	size_t i;
 
 	(void)path;
 	/* codex-rs's Add File silently overwrites an existing file (the
@@ -1059,7 +1057,11 @@ static char *parse_add(struct patch_reader *r, const char *path,
 	saw_marker = false;
 	while (patch_next_line(r, line)) {
 		*have_line = true;
-		if (line_starts(line, "*** ")) {
+		/* Content rows start with '+'; a marker can have padding. */
+		for (i = 0; i < line->len &&
+		     is_ascii_space((unsigned char)line->p[i]); i++)
+			;
+		if (line->len - i >= 4 && !memcmp(line->p + i, "*** ", 4)) {
 			saw_marker = true;
 			break;
 		}
@@ -1257,6 +1259,11 @@ out:
 	return -1;
 }
 
+/* The range of a whole file of @count lines in a hunk header. */
+#define unified_range(count) \
+	((count) == 0 ? "0,0" : (count) == 1 ? "1" : \
+	 fy_sprintfa("1,%zu", (size_t)(count)))
+
 /* Every line of @path as an added or removed side of a whole-file hunk. */
 static int unified_whole_file(struct fyai_diag *diag, struct fyai_buf *out,
 			      const char *path,
@@ -1264,7 +1271,7 @@ static int unified_whole_file(struct fyai_diag *diag, struct fyai_buf *out,
 {
 	struct str_list lines = {};
 	char *content = NULL;
-	const char *s;
+	const char *s, *range;
 	size_t i;
 	int rc = -1;
 
@@ -1273,8 +1280,9 @@ static int unified_whole_file(struct fyai_diag *diag, struct fyai_buf *out,
 	rc = lines_from_content(content, &lines);
 	free(content);
 	fyai_diag_check(diag, !rc, out, "could not split file content");
+	range = unified_range(lines.count);
 	s = fy_sprintfa("@@ -%s +%s @@\n",
-			 added ? "0,0" : "1", added ? "1" : "0,0");
+			 added ? "0,0" : range, added ? range : "0,0");
 	rc = fyai_buf_append(out, s);
 	fyai_diag_check(diag, !rc, out, "could not append a whole-file hunk");
 	for (i = 0; !rc && i < lines.count; i++)
@@ -1291,12 +1299,14 @@ static int unified_added_lines(struct fyai_diag *diag, struct fyai_buf *out,
 			       const char *content)
 {
 	struct str_list lines = {};
+	const char *s;
 	size_t i;
 	int rc;
 
 	rc = lines_from_content(content, &lines);
 	fyai_diag_check(diag, !rc, out, "could not split added file content");
-	rc = append_range(out, "@@ -0,0 +1 @@\n", 14);
+	s = fy_sprintfa("@@ -0,0 +%s @@\n", unified_range(lines.count));
+	rc = fyai_buf_append(out, s);
 	for (i = 0; !rc && i < lines.count; i++)
 		rc = unified_row(diag, out, '+', lines.item[i]);
 	str_list_free(&lines);
@@ -1795,8 +1805,10 @@ char *fyai_apply_patch_text_diag(struct fyai_diag *diag, const char *patch)
 	changed = 0;
 	have_line = false;
 	for (;;) {
-		if (!have_line && !patch_next_line(&r, &line))
+		if (!have_line && !patch_next_line(&r, &line)) {
+			patch_ops_free(ops);
 			return patch_err("patch missing *** End Patch");
+		}
 		have_line = false;
 
 		ltrim = patch_line_trim_dup(&line);

@@ -498,6 +498,30 @@ static int diff_stat_header(struct diff_stat *st, const char *p, size_t n,
 	return 0;
 }
 
+/*
+ * Without a `diff --git` row, "Binary files A and B differ" is a file of its
+ * own, named by B, or by A when B is /dev/null.
+ */
+static int diff_stat_binary(struct diff_stat *st, const char *p, size_t n)
+{
+	const char *old, *new, *sep;
+	size_t old_len, new_len;
+
+	sep = memmem(p, n, " and ", 5);
+	if (n < 8 || *p != ' ' || !sep || memcmp(p + n - 7, " differ", 7) ||
+	    sep + 5 > p + n - 7)
+		return diff_stat_open(st, "", 0, false);
+	old = p + 1;
+	old_len = (size_t)(sep - old);
+	new = sep + 5;
+	new_len = (size_t)(p + n - 7 - new);
+	if (new_len == 9 && !strncmp(new, "/dev/null", 9)) {
+		new = old;
+		new_len = old_len;
+	}
+	return diff_stat_open(st, new, new_len, false);
+}
+
 int fyai_diff_stat(struct fy_generic_builder *gb, const char *diff, size_t len,
 		   fy_generic *out)
 {
@@ -532,8 +556,19 @@ int fyai_diff_stat(struct fy_generic_builder *gb, const char *diff, size_t len,
 			diff_stat_git_path(p + 11, n - 11, &path, &n);
 			if (diff_stat_open(&st, path, n, true))
 				goto out;
+		} else if (st.cur.open && st.cur.git &&
+			   ((n > 10 && !strncmp(p, "rename to ", 10)) ||
+			    (n > 8 && !strncmp(p, "copy to ", 8)))) {
+			/* A rename with no edit has no `+++` row. */
+			path = p + (*p == 'r' ? 10 : 8);
+			free(st.cur.path);
+			st.cur.path = strndup(path, (size_t)(p + n - path));
+			if (!st.cur.path)
+				goto out;
 		} else if (n >= 12 && !strncmp(p, "Binary files", 12)) {
-			st.cur.open = true;
+			if ((!st.cur.open || !st.cur.git) &&
+			    diff_stat_binary(&st, p + 12, n - 12))
+				goto out;
 			st.cur.binary = true;
 		} else if (n >= 16 && !strncmp(p, "GIT binary patch", 16)) {
 			st.cur.open = true;
