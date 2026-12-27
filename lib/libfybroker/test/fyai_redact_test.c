@@ -21,6 +21,7 @@ FYAI_TEST_ENTRY(redact, bearer_anywhere, redact_bearer_anywhere)
 FYAI_TEST_ENTRY(redact, secret_anywhere, redact_secret_anywhere)
 FYAI_TEST_ENTRY(redact, keeps_length_and_other_text, redact_keeps_length_and_other_text)
 FYAI_TEST_ENTRY(redact, secret_limits, redact_secret_limits)
+FYAI_TEST_ENTRY(redact, overlapping_values, redact_overlapping)
 
 #define SECRET "sk-live-0123456789abcdef"
 
@@ -90,6 +91,12 @@ int redact_bearer_anywhere(void)
 	FYAI_TCHECK(!strstr(out, "abc.DEF"));
 	FYAI_TCHECK(strstr(out, "bad Bearer "));
 	FYAI_TCHECK(strstr(out, " given\"}"));
+	free(out);
+
+	/* A token can hold ':'. */
+	out = run(NULL, "got Bearer id123:secret456 here");
+	FYAI_TCHECK(!strstr(out, "secret456"));
+	FYAI_TCHECK(strstr(out, " here"));
 	free(out);
 
 	/* A word that only ends in "bearer" is not a scheme. */
@@ -173,6 +180,38 @@ int redact_secret_limits(void)
 	FYAI_TCHECK(!fyai_redact_dup(&r, NULL));
 	out = fyai_redact_dup(&r, "x-k: hidden-value\r\n");
 	FYAI_TCHECK(out && !strstr(out, "hidden") && strlen(out) == 19);
+	free(out);
+	fyai_redactor_clear(&r);
+	return 0;
+}
+
+/* No part of a secret stays when another value covers only a part of it. */
+int redact_overlapping(void)
+{
+	struct fyai_redactor r;
+	char *out;
+
+	fyai_redactor_init(&r);
+	/* The shorter one first: it is a prefix of the longer one. */
+	FYAI_TCHECK(!fyai_redactor_add_secret(&r, "abcd1234"));
+	FYAI_TCHECK(!fyai_redactor_add_secret(&r, "abcd1234EFGH5678"));
+	FYAI_TCHECK(!fyai_redactor_add_secret(&r, "5678ijkl"));
+	out = run(&r, "key=abcd1234EFGH5678ijkl;");
+	FYAI_TCHECK(!strstr(out, "abcd") && !strstr(out, "EFGH") &&
+		    !strstr(out, "ijkl"));
+	FYAI_TCHECK(!strncmp(out, "key=", 4) && out[strlen(out) - 1] == ';');
+	free(out);
+
+	/* The bearer rule stops at ':', which this secret holds. */
+	FYAI_TCHECK(!fyai_redactor_add_secret(&r, "sk-abc:SECRETTAIL"));
+	out = run(&r, "got Bearer sk-abc:SECRETTAIL end");
+	FYAI_TCHECK(!strstr(out, "sk-abc") && !strstr(out, "TAIL"));
+	FYAI_TCHECK(strstr(out, "got Bearer ") && strstr(out, " end"));
+	free(out);
+
+	/* And the token goes on beyond a secret that starts it. */
+	out = run(&r, "got Bearer abcd1234MORE end");
+	FYAI_TCHECK(!strstr(out, "abcd") && !strstr(out, "MORE"));
 	free(out);
 	fyai_redactor_clear(&r);
 	return 0;

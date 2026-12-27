@@ -29,6 +29,7 @@ FYAI_TEST_ENTRY(transport_core, request_codec, core_request_codec)
 FYAI_TEST_ENTRY(transport_core, response_codec, core_response_codec)
 FYAI_TEST_ENTRY(transport_core, control_replies_and_errors, core_control)
 FYAI_TEST_ENTRY(transport_core, control_profiles, core_control_profiles)
+FYAI_TEST_ENTRY(transport_core, control_empty_with_fd, core_control_empty_fd)
 
 /* A child that only waits: a second process to register. */
 static pid_t idle_child(void)
@@ -609,6 +610,49 @@ int core_control(void)
 			&count) == -EINVAL);
 	close(sv[0]);
 	FYAI_TCHECK(fyai_ctl_recv(sv[1], gb, &doc, NULL) == -ECONNRESET);
+	close(sv[1]);
+	fy_generic_builder_destroy(gb);
+	return 0;
+}
+
+/* The lowest descriptor number that is free. */
+static int next_fd(void)
+{
+	int fd = dup(STDOUT_FILENO);
+
+	FYAI_TCHECK(fd >= 0);
+	close(fd);
+	return fd;
+}
+
+/* An empty datagram with a descriptor is refused and the descriptor closed. */
+int core_control_empty_fd(void)
+{
+	struct fy_generic_builder *gb = fy_generic_builder_create(NULL);
+	union {
+		struct cmsghdr align;
+		char raw[CMSG_SPACE(sizeof(int))];
+	} ctl = { 0 };
+	struct iovec iov = { .iov_base = &ctl, .iov_len = 0 };
+	struct msghdr mh = {
+		.msg_iov = &iov, .msg_iovlen = 1,
+		.msg_control = ctl.raw, .msg_controllen = sizeof(ctl.raw),
+	};
+	struct cmsghdr *c;
+	fy_generic doc;
+	int sv[2], fd = -1, before;
+
+	FYAI_TCHECK(gb && !fyai_transport_socketpair(sv));
+	c = CMSG_FIRSTHDR(&mh);
+	c->cmsg_level = SOL_SOCKET;
+	c->cmsg_type = SCM_RIGHTS;
+	c->cmsg_len = CMSG_LEN(sizeof(int));
+	memcpy(CMSG_DATA(c), &sv[0], sizeof(int));
+	FYAI_TCHECK(!sendmsg(sv[0], &mh, 0));
+	before = next_fd();
+	FYAI_TCHECK(fyai_ctl_recv(sv[1], gb, &doc, &fd) == -ECONNRESET);
+	FYAI_TCHECK(fd == -1 && next_fd() == before);
+	close(sv[0]);
 	close(sv[1]);
 	fy_generic_builder_destroy(gb);
 	return 0;

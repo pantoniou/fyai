@@ -24,6 +24,7 @@ FYAI_TEST_ENTRY(transport_program, cancel_and_exchange_end, program_cancel)
 FYAI_TEST_ENTRY(transport_program, reply_beyond_credit, program_beyond_credit)
 FYAI_TEST_ENTRY(transport_program, tap_redacts, program_tap_redacts)
 FYAI_TEST_ENTRY(transport_program, tap_raw_wire, program_tap_raw_wire)
+FYAI_TEST_ENTRY(transport_program, tap_wire_with_nul, program_tap_nul)
 FYAI_TEST_ENTRY(transport_program, profiles_add_up, program_profiles_add_up)
 FYAI_TEST_ENTRY(transport_program, admits_by_pidfd, program_admits_by_pidfd)
 
@@ -506,7 +507,8 @@ int program_beyond_credit(void)
 }
 
 /* One request to a mock provider through a bearer profile, under the tap. */
-static void tap_request(struct prog_test *t, unsigned int wants)
+static void tap_request(struct prog_test *t, unsigned int wants,
+			const char *data, size_t len)
 {
 	struct fyai_transport_grant g = { 0 };
 	struct fyai_tcall *call;
@@ -523,7 +525,8 @@ static void tap_request(struct prog_test *t, unsigned int wants)
 	prog_admit(t);
 	/* The body echoes the key, as a careless provider would. */
 	snprintf(body, sizeof(body), "{\"echo\":\"%s\"}", SECRET);
-	call = prog_call(t, "web", body, strlen(body));
+	call = prog_call(t, "web", data ? data : body,
+			 data ? len : strlen(body));
 	FYAI_TCHECK(wait_for(&t->rig, is_ended, t));
 	FYAI_TCHECK(t->result.end == FYAI_TC_OK && !strcmp(t->body, "hello"));
 	fyai_tcall_destroy(call);
@@ -531,12 +534,29 @@ static void tap_request(struct prog_test *t, unsigned int wants)
 	tmock_stop(&m);
 }
 
+/* A NUL in a body does not cut the wire record or the redaction after it. */
+int program_tap_nul(void)
+{
+	const char body[] = "a\0 after the NUL: " SECRET " tail";
+	const char *after = "after the NUL: ";
+	struct prog_test *t = calloc(1, sizeof(*t));
+
+	FYAI_TCHECK(t);
+	tap_request(t, FYAI_TAP_WIRE, body, sizeof(body) - 1);
+	FYAI_TCHECK(memmem(t->wire.text, t->wire.len, after, strlen(after)));
+	FYAI_TCHECK(memmem(t->wire.text, t->wire.len, " tail", 5));
+	FYAI_TCHECK(!memmem(t->wire.text, t->wire.len, SECRET,
+			    strlen(SECRET)));
+	free(t);
+	return 0;
+}
+
 int program_tap_redacts(void)
 {
 	struct prog_test *t = calloc(1, sizeof(*t));
 
 	FYAI_TCHECK(t);
-	tap_request(t, FYAI_TAP_TRANSPORT | FYAI_TAP_WIRE);
+	tap_request(t, FYAI_TAP_TRANSPORT | FYAI_TAP_WIRE, NULL, 0);
 	FYAI_TCHECK(strstr(t->traffic.text, "header_out POST /v1/x HTTP/1.1"));
 	FYAI_TCHECK(strstr(t->traffic.text, "Authorization: [redacted]"));
 	FYAI_TCHECK(strstr(t->traffic.text, "data_out {\"echo\":\""));
@@ -558,7 +578,7 @@ int program_tap_raw_wire(void)
 	struct prog_test *t = calloc(1, sizeof(*t));
 
 	FYAI_TCHECK(t);
-	tap_request(t, FYAI_TAP_TRANSPORT | FYAI_TAP_WIRE | FYAI_TAP_WIRE_RAW);
+	tap_request(t, FYAI_TAP_TRANSPORT | FYAI_TAP_WIRE | FYAI_TAP_WIRE_RAW, NULL, 0);
 	FYAI_TCHECK(strstr(t->wire.text, "Authorization: Bearer " SECRET));
 	FYAI_TCHECK(!strstr(t->traffic.text, SECRET));
 	FYAI_TCHECK(!strstr(t->events.text, SECRET));
@@ -567,7 +587,7 @@ int program_tap_raw_wire(void)
 	/* A tap that wants nothing gets nothing. */
 	t = calloc(1, sizeof(*t));
 	FYAI_TCHECK(t);
-	tap_request(t, 0);
+	tap_request(t, 0, NULL, 0);
 	FYAI_TCHECK(!t->wire.len && !t->traffic.len && !t->events.len);
 	free(t);
 	return 0;
