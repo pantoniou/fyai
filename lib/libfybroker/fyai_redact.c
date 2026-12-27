@@ -147,51 +147,72 @@ static bool token_char(unsigned char c)
 	return isalnum(c) || strchr("._~+/=-", c);
 }
 
-static void redact_bearer(char *buf, size_t len)
+/* The length of the longest secret that starts at @p, or 0. */
+static size_t secret_at(const struct fyai_redactor *r, const char *p,
+			size_t len)
 {
-	size_t i = 0;
-	size_t j, k;
+	size_t i, n, best = 0;
 
-	while (i + 7 < len) {
-		if (strncasecmp(buf + i, "bearer ", 7) ||
-		    (i && isalnum((unsigned char)buf[i - 1]))) {
-			i++;
+	if (!r)
+		return 0;
+	for (i = 0; i < r->nsecrets; i++) {
+		if (r->secrets[i][0] != *p)
 			continue;
-		}
-		j = i + 7;
-		k = j;
-		while (k < len && token_char(buf[k]))
-			k++;
-		if (k > j)
-			white_out(buf + j, k - j);
-		i = k > j ? k : i + 7;
+		n = strlen(r->secrets[i]);
+		if (n > best && n <= len && !memcmp(p, r->secrets[i], n))
+			best = n;
 	}
+	return best;
 }
 
-static void redact_secrets(const struct fyai_redactor *r, char *buf, size_t len)
+/* The length of the token after a "Bearer " that ends before @i, or 0. */
+static size_t bearer_at(const char *buf, size_t len, size_t i)
 {
-	size_t i;
-	size_t n;
-	char *p, *end;
+	size_t k = i;
 
-	for (i = 0; i < r->nsecrets; i++) {
-		n = strlen(r->secrets[i]);
-		p = buf;
-		end = buf + len;
+	if (i < 7 || strncasecmp(buf + i - 7, "bearer ", 7) ||
+	    (i > 7 && isalnum((unsigned char)buf[i - 8])))
+		return 0;
+	/* Some bearer tokens hold ':', which the token syntax does not have. */
+	while (k < len && (token_char(buf[k]) || buf[k] == ':'))
+		k++;
+	return k - i;
+}
 
-		while (p < end && (p = memmem(p, end - p, r->secrets[i], n))) {
-			white_out(p, n);
-			p += n;
+/*
+ * White out the union of the secrets and the bearer tokens. All of them are
+ * found in the text as it came: to white out one before the others are found
+ * would hide a part of one that overlaps it. A run is whited out only when the
+ * search has passed its end.
+ */
+static void redact_values(const struct fyai_redactor *r, char *buf, size_t len)
+{
+	size_t i, n, m, start = 0, end = 0;
+
+	for (i = 0; i < len; i++) {
+		if (end && i >= end) {
+			white_out(buf + start, end - start);
+			end = 0;
 		}
+		n = secret_at(r, buf + i, len - i);
+		m = bearer_at(buf, len, i);
+		if (m > n)
+			n = m;
+		if (!n)
+			continue;
+		if (!end)
+			start = i;
+		if (i + n > end)
+			end = i + n;
 	}
+	if (end)
+		white_out(buf + start, end - start);
 }
 
 void fyai_redact(const struct fyai_redactor *r, char *buf, size_t len)
 {
+	redact_values(r, buf, len);
 	redact_header_lines(r, buf, len);
-	redact_bearer(buf, len);
-	if (r)
-		redact_secrets(r, buf, len);
 }
 
 char *fyai_redact_dup(const struct fyai_redactor *r, const char *s)

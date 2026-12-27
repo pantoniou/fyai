@@ -469,11 +469,14 @@ static int req_debug_cb(CURL *easy, curl_infotype type, char *data, size_t size,
 	copy[size] = '\0';
 	/* The wire records keep the standard curl form. */
 	if (want & FYAI_TAP_WIRE) {
-		wire = (want & FYAI_TAP_WIRE_RAW) ? copy : strdup(copy);
+		/* A body can hold a NUL: copy the bytes, not a string. */
+		wire = (want & FYAI_TAP_WIRE_RAW) ? copy : malloc(size + 1);
 
 		if (wire) {
-			if (wire != copy)
+			if (wire != copy) {
+				memcpy(wire, copy, size + 1);
 				fyai_redact(&srv->redactor, wire, size);
+			}
 			srv->cfg.tap->wire(srv->cfg.tap_userdata, name, wire, size);
 			if (wire != copy)
 				free(wire);

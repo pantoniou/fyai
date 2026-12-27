@@ -69,8 +69,13 @@ int fyai_ctl_recv2(int sock, struct fy_generic_builder *gb, fy_generic *doc,
 	for (i = 0; i < 2; i++)
 		if (fd[i] >= 0)
 			(void)fcntl(fd[i], F_SETFD, FD_CLOEXEC);
-	if (n == 0)
+	/* An empty datagram can carry a descriptor too. */
+	if (n == 0) {
+		for (i = 0; i < 2; i++)
+			if (fd[i] >= 0)
+				close(fd[i]);
 		return -ECONNRESET;
+	}
 	if (mh.msg_flags & (MSG_TRUNC | MSG_CTRUNC)) {
 		for (i = 0; i < 2; i++)
 			if (fd[i] >= 0)
