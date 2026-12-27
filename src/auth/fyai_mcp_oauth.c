@@ -308,7 +308,7 @@ static int token_submit(struct fyai_mcp_oauth_refresh *r)
 	/* Reserve SIGALRM for the watchdog. */
 	curl_easy_setopt(r->curl, CURLOPT_NOSIGNAL, 1L);
 	curl_easy_setopt(r->curl, CURLOPT_URL, r->endpoint);
-	curl_easy_setopt(r->curl, CURLOPT_WRITEFUNCTION, write_response);
+	curl_easy_setopt(r->curl, CURLOPT_WRITEFUNCTION, fynet_write_response);
 	curl_easy_setopt(r->curl, CURLOPT_WRITEDATA, &r->response);
 	curl_easy_setopt(r->curl, CURLOPT_HEADERFUNCTION, token_header);
 	curl_easy_setopt(r->curl, CURLOPT_HEADERDATA, r);

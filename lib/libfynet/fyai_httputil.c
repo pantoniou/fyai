@@ -17,7 +17,7 @@
 #include "fyai_buf.h"
 #include "fyai_httputil.h"
 
-size_t write_response(void *ptr, size_t size, size_t nmemb, void *userdata)
+size_t fynet_write_response(void *ptr, size_t size, size_t nmemb, void *userdata)
 {
 	struct fyai_buf *buf = userdata;
 	size_t bytes;
@@ -37,7 +37,7 @@ size_t write_response(void *ptr, size_t size, size_t nmemb, void *userdata)
 	return bytes;
 }
 
-int append_header(struct curl_slist **headers, const char *header)
+int fynet_append_header(struct curl_slist **headers, const char *header)
 {
 	struct curl_slist *next;
 
@@ -49,7 +49,7 @@ int append_header(struct curl_slist **headers, const char *header)
 	return 0;
 }
 
-char *make_header(const char *prefix, const char *value)
+char *fynet_make_header(const char *prefix, const char *value)
 {
 	size_t len;
 	char *header;

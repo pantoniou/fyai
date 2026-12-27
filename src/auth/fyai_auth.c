@@ -1785,7 +1785,7 @@ int fyai_auth_apply_headers(struct fyai_cred *cred, struct curl_slist **headers)
 	    !cred->cfg->api_url || strcmp(cred->cfg->api_url, OPENAI_RESPONSES_URL))
 		return -1;
 	bearer = fy_sprintfa("Authorization: Bearer %s", cred->auth.access_token);
-	rc = append_header(headers, bearer);
+	rc = fynet_append_header(headers, bearer);
 	return rc;
 }
 

@@ -161,7 +161,7 @@ static int mcp_param_headers(struct fyai_mcp_ctx *mcp, fy_generic params,
 			hn = fy_castp(&h, "");
 			rc = mcp_param_line(&line, hn, text);
 			if (!rc)
-				rc = append_header(headers, line.data);
+				rc = fynet_append_header(headers, line.data);
 			if (rc)
 				goto out;
 		}
@@ -191,18 +191,18 @@ int mcp_auth_headers(struct fyai_mcp_ctx *mcp, const char *http_method,
 		return 0;
 	if (mcp->oauth_token_type != MCP_TOKEN_DPOP || !mcp->dpop_key ||
 	    mcp->auth_token != mcp->oauth_bearer) {
-		auth = make_header("Authorization: Bearer ", mcp->auth_token);
-		rc = auth ? append_header(headers, auth) : -1;
+		auth = fynet_make_header("Authorization: Bearer ", mcp->auth_token);
+		rc = auth ? fynet_append_header(headers, auth) : -1;
 		free(auth);
 		return rc;
 	}
-	auth = make_header("Authorization: DPoP ", mcp->auth_token);
+	auth = fynet_make_header("Authorization: DPoP ", mcp->auth_token);
 	proof = fyai_dpop_proof(mcp->dpop_key, http_method, mcp->endpoint,
 				mcp->auth_token, mcp->dpop_rs_nonce);
-	line = proof ? make_header("DPoP: ", proof) : NULL;
-	rc = auth && line ? append_header(headers, auth) : -1;
+	line = proof ? fynet_make_header("DPoP: ", proof) : NULL;
+	rc = auth && line ? fynet_append_header(headers, auth) : -1;
 	if (!rc)
-		rc = append_header(headers, line);
+		rc = fynet_append_header(headers, line);
 	free(auth);
 	free(proof);
 	free(line);
@@ -235,21 +235,21 @@ int mcp_http_add_headers(void *userdata,
 	/* The version is agreed by the answer to initialize, not before. */
 	rc = 0;
 	if (!method || strcmp(method, "initialize")) {
-		version = make_header("MCP-Protocol-Version: ",
-				      mcp->protocol_version);
-		rc = version ? append_header(headers, version) : -1;
+		version = fynet_make_header("MCP-Protocol-Version: ",
+					    mcp->protocol_version);
+		rc = version ? fynet_append_header(headers, version) : -1;
 	}
 	if (!rc && method && mcp->era != MCP_ERA_LEGACY) {
 		/* The modern era names the method and its target in headers. */
-		methodh = make_header("Mcp-Method: ", method);
-		rc = methodh ? append_header(headers, methodh) : -1;
+		methodh = fynet_make_header("Mcp-Method: ", method);
+		rc = methodh ? fynet_append_header(headers, methodh) : -1;
 		target = fy_get(params, "taskId", "");
 		target = fy_get(params, "uri", target);
 		name = fy_is_mapping(params) ?
 			fy_get(params, "name", target) : "";
 		if (!rc && *name) {
-			nameh = make_header("Mcp-Name: ", name);
-			rc = nameh ? append_header(headers, nameh) : -1;
+			nameh = fynet_make_header("Mcp-Name: ", name);
+			rc = nameh ? fynet_append_header(headers, nameh) : -1;
 		}
 		if (!rc && !strcmp(method, "tools/call"))
 			rc = mcp_param_headers(mcp, params, headers);
@@ -258,8 +258,8 @@ int mcp_http_add_headers(void *userdata,
 	if (!rc)
 		rc = mcp_auth_headers(mcp, method ? "POST" : "GET", headers);
 	if (!rc && mcp->session_id) {
-		session = make_header("Mcp-Session-Id: ", mcp->session_id);
-		rc = session ? append_header(headers, session) : -1;
+		session = fynet_make_header("Mcp-Session-Id: ", mcp->session_id);
+		rc = session ? fynet_append_header(headers, session) : -1;
 	}
 	free(version);
 	free(session);

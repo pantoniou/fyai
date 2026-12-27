@@ -147,7 +147,7 @@ static size_t systemone_tp_body(const void *data, size_t len, void *ud)
 {
 	struct systemone_xfer *x = ud;
 
-	return write_response((void *)data, 1, len, &x->response);
+	return fynet_write_response((void *)data, 1, len, &x->response);
 }
 
 static void systemone_tp_start(struct fyai_tcall *call,
@@ -255,7 +255,7 @@ static int systemone_attempt(struct fyai_ctx *ctx, struct systemone_xfer *x,
 	curl_easy_setopt(x->easy, CURLOPT_URL, url);
 	curl_easy_setopt(x->easy, CURLOPT_HTTPHEADER, headers);
 	curl_easy_setopt(x->easy, CURLOPT_POSTFIELDS, body);
-	curl_easy_setopt(x->easy, CURLOPT_WRITEFUNCTION, write_response);
+	curl_easy_setopt(x->easy, CURLOPT_WRITEFUNCTION, fynet_write_response);
 	curl_easy_setopt(x->easy, CURLOPT_WRITEDATA, &x->response);
 	curl_easy_setopt(x->easy, CURLOPT_TIMEOUT, (long)SYSTEMONE_TIMEOUT_S);
 	curl_easy_setopt(x->easy, CURLOPT_USERAGENT, ctx->link->user_agent);
@@ -359,11 +359,11 @@ fy_generic fyai_systemone_ask(struct fyai_ctx *ctx,
 			*whyp = "cannot state the request to the transport";
 			goto out;
 		}
-	} else if (append_header(&headers, "Content-Type: application/json") ||
-	    append_header(&headers, "Accept: application/json") ||
-	    (key && append_header(&headers, fy_sprintfa(
+	} else if (fynet_append_header(&headers, "Content-Type: application/json") ||
+	    fynet_append_header(&headers, "Accept: application/json") ||
+	    (key && fynet_append_header(&headers, fy_sprintfa(
 			"Authorization: Bearer %s", key))) ||
-	    (images && append_header(&headers, image_headers[0]))) {
+	    (images && fynet_append_header(&headers, image_headers[0]))) {
 		*whyp = "out of memory";
 		goto out;
 	}

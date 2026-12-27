@@ -1308,7 +1308,7 @@ buffered_request_start(struct fyai_buffered_request *request)
 	struct fyai_ctx *ctx;
 
 	ctx = fyai_buffered_request_ctx(request);
-	request->transfer = fyai_xfer_submit(ctx, write_response,
+	request->transfer = fyai_xfer_submit(ctx, fynet_write_response,
 					     &request->response,
 					     buffered_request_complete,
 					     request);

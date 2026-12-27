@@ -240,7 +240,7 @@ static int xfer_curl_send(struct fyai_xfer *x)
 	fyai_buf_free(&x->held);
 	if (x->login || x->rekey) {
 		for (src = ctx->link->headers; !rc && src; src = src->next)
-			rc = append_header(&x->headers, src->data);
+			rc = fynet_append_header(&x->headers, src->data);
 		if (!rc && x->login)
 			rc = fyai_auth_apply_headers(ctx->cred, &x->headers);
 		fyai_error_check(ctx, !rc, err_out,
@@ -337,17 +337,17 @@ static bool xfer_rekeyed(struct fyai_xfer *x)
 		goto err_same;
 	key = fy_gb_intern_string(cfg->gb, secret);
 	header = grammar->key_header ?
-		make_header(fy_sprintfa("%s: ", grammar->key_header), key) :
-		make_header("Authorization: Bearer ", key);
+		fynet_make_header(fy_sprintfa("%s: ", grammar->key_header), key) :
+		fynet_make_header("Authorization: Bearer ", key);
 	if (!key || !header)
 		goto err_same;
 	for (src = ctx->link->headers; src; src = src->next) {
 		if (ctx->link->auth_header && !strcmp(src->data, ctx->link->auth_header))
 			continue;
-		if (append_header(&list, src->data))
+		if (fynet_append_header(&list, src->data))
 			goto err_same;
 	}
-	if (append_header(&list, header))
+	if (fynet_append_header(&list, header))
 		goto err_same;
 	curl_slist_free_all(ctx->link->headers);
 	ctx->link->headers = list;

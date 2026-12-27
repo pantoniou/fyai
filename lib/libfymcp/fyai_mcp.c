@@ -1092,12 +1092,12 @@ static bool mcp_delete_session_begin(struct fyai_mcp *mc,
 	if (!mcp->curl || !mcp->session_id)
 		return false;
 
-	version = make_header("MCP-Protocol-Version: ", mcp->protocol_version);
-	session = make_header("Mcp-Session-Id: ", mcp->session_id);
+	version = fynet_make_header("MCP-Protocol-Version: ", mcp->protocol_version);
+	session = fynet_make_header("Mcp-Session-Id: ", mcp->session_id);
 	if (version)
-		append_header(&mcp->del_headers, version);
+		fynet_append_header(&mcp->del_headers, version);
 	if (session)
-		append_header(&mcp->del_headers, session);
+		fynet_append_header(&mcp->del_headers, session);
 	(void)mcp_auth_headers(mcp, "DELETE", &mcp->del_headers);
 	free(version);
 	free(session);
@@ -1106,7 +1106,7 @@ static bool mcp_delete_session_begin(struct fyai_mcp *mc,
 	curl_easy_setopt(mcp->curl, CURLOPT_CUSTOMREQUEST, "DELETE");
 	curl_easy_setopt(mcp->curl, CURLOPT_POSTFIELDS, "");
 	curl_easy_setopt(mcp->curl, CURLOPT_POSTFIELDSIZE, 0L);
-	curl_easy_setopt(mcp->curl, CURLOPT_WRITEFUNCTION, write_response);
+	curl_easy_setopt(mcp->curl, CURLOPT_WRITEFUNCTION, fynet_write_response);
 	curl_easy_setopt(mcp->curl, CURLOPT_WRITEDATA, &mcp->del_resp);
 	curl_easy_setopt(mcp->curl, CURLOPT_HEADERFUNCTION, NULL);
 	curl_easy_setopt(mcp->curl, CURLOPT_HEADERDATA, NULL);

@@ -2888,7 +2888,7 @@ int fyai_curl_easy_reinit(struct fyai_ctx *ctx)
 	/* Reserve SIGALRM for the watchdog. */
 	curl_easy_setopt(ctx->link->curl, CURLOPT_NOSIGNAL, 1L);
 
-	curl_easy_setopt(ctx->link->curl, CURLOPT_WRITEFUNCTION, write_response);
+	curl_easy_setopt(ctx->link->curl, CURLOPT_WRITEFUNCTION, fynet_write_response);
 	curl_easy_setopt(ctx->link->curl, CURLOPT_TIMEOUT, 600L);	/* 10 minutes */
 	curl_easy_setopt(ctx->link->curl, CURLOPT_USERAGENT, ctx->link->user_agent);
 	curl_easy_setopt(ctx->link->curl, CURLOPT_VERBOSE, 1L);
@@ -2978,9 +2978,9 @@ int fyai_request_state_apply(struct fyai_ctx *ctx)
 	    !grammar->cli &&
 	    (!fyai_cfg_session_mode(cfg) || !fy_str_empty(cfg->api_key))) {
 		ctx->link->auth_header = grammar->key_header ?
-			make_header(fy_sprintfa("%s: ", grammar->key_header),
-				    cfg->api_key) :
-			make_header("Authorization: Bearer ", cfg->api_key);
+			fynet_make_header(fy_sprintfa("%s: ", grammar->key_header),
+					  cfg->api_key) :
+			fynet_make_header("Authorization: Bearer ", cfg->api_key);
 		if (!ctx->link->auth_header) {
 			if (!cfg->api_key || !*cfg->api_key) {
 				env_key = cfg->provider ?
@@ -3000,7 +3000,7 @@ int fyai_request_state_apply(struct fyai_ctx *ctx)
 		}
 	}
 
-	rc = append_header(&ctx->link->headers, "Content-Type: application/json");
+	rc = fynet_append_header(&ctx->link->headers, "Content-Type: application/json");
 	if (rc)
 		return -1;
 
@@ -3012,20 +3012,20 @@ int fyai_request_state_apply(struct fyai_ctx *ctx)
 		rc = fyai_auth_apply_headers(ctx->cred, &login_check);
 		curl_slist_free_all(login_check);
 	} else if (ctx->link->auth_header)
-		rc = append_header(&ctx->link->headers, ctx->link->auth_header);
+		rc = fynet_append_header(&ctx->link->headers, ctx->link->auth_header);
 	if (rc)
 		return -1;
 
 	for (hdr = grammar->headers; hdr->name; hdr++) {
-		rc = append_header(&ctx->link->headers,
-				   fy_sprintfa("%s: %s", hdr->name, hdr->value));
+		rc = fynet_append_header(&ctx->link->headers,
+					 fy_sprintfa("%s: %s", hdr->name, hdr->value));
 		if (rc)
 			return -1;
 	}
 	if (session_header && !ctx->transport->client) {
-		rc = append_header(&ctx->link->headers,
-				   fy_sprintfa("%s: %s", session_header,
-					       ctx->link->conversation_id));
+		rc = fynet_append_header(&ctx->link->headers,
+					 fy_sprintfa("%s: %s", session_header,
+						     ctx->link->conversation_id));
 		if (rc)
 			return -1;
 	}

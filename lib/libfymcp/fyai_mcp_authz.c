@@ -1763,13 +1763,13 @@ static int mcp_oauth_send_headers(struct mcp_oauth_discovery *od)
 	curl_slist_free_all(od->send_headers);
 	od->send_headers = NULL;
 	for (h = od->headers; h && !rc; h = h->next)
-		rc = append_header(&od->send_headers, h->data);
+		rc = fynet_append_header(&od->send_headers, h->data);
 	if (rc || od->state != MCP_OD_TOKEN || mcp->dpop != MCP_DPOP_ACTIVE)
 		return rc;
 	proof = fyai_dpop_proof(mcp->dpop_key, "POST", od->url, NULL,
 				mcp->dpop_as_nonce);
-	line = proof ? make_header("DPoP: ", proof) : NULL;
-	rc = line ? append_header(&od->send_headers, line) : -1;
+	line = proof ? fynet_make_header("DPoP: ", proof) : NULL;
+	rc = line ? fynet_append_header(&od->send_headers, line) : -1;
 	free(proof);
 	free(line);
 	return rc;
@@ -1913,7 +1913,7 @@ static int mcp_oauth_discovery_submit(struct mcp_oauth_discovery *od)
 	fyai_diag_check(mc->diag, od->curl, err_out,
 			 "could not create OAuth discovery transfer");
 	curl_easy_setopt(od->curl, CURLOPT_URL, od->url);
-	curl_easy_setopt(od->curl, CURLOPT_WRITEFUNCTION, write_response);
+	curl_easy_setopt(od->curl, CURLOPT_WRITEFUNCTION, fynet_write_response);
 	curl_easy_setopt(od->curl, CURLOPT_WRITEDATA, &od->response);
 	curl_easy_setopt(od->curl, CURLOPT_TIMEOUT, (long)od->mcp->timeout);
 	curl_easy_setopt(od->curl, CURLOPT_USERAGENT, mcp_options(mc).user_agent);

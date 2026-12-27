@@ -1730,9 +1730,9 @@ static int jsonrpc_http_resume(struct jsonrpc_request *req)
 
 	curl_slist_free_all(req->headers);
 	req->headers = NULL;
-	rc = append_header(&req->headers, "Accept: text/event-stream");
+	rc = fynet_append_header(&req->headers, "Accept: text/event-stream");
 	if (!rc)
-		rc = append_header(&req->headers, fy_sprintfa(
+		rc = fynet_append_header(&req->headers, fy_sprintfa(
 				"Last-Event-ID: %s", req->sse.last_id));
 	if (!rc && conn->has_hooks && conn->hooks.add_headers)
 		rc = conn->hooks.add_headers(conn->hooks.userdata, NULL,
@@ -1842,7 +1842,7 @@ static bool jsonrpc_http_retry(struct jsonrpc_request *req)
 	for (h = req->headers; h && !rc; h = h->next)
 		if (strncasecmp(h->data, "Authorization:", 14) &&
 		    strncasecmp(h->data, "DPoP:", 5))
-			rc = append_header(&headers, h->data);
+			rc = fynet_append_header(&headers, h->data);
 	if (rc || !conn->hooks.retry(conn->hooks.userdata, req->status,
 			jsonrpc_request_response_header(req,
 							"WWW-Authenticate"),
@@ -2041,7 +2041,7 @@ static size_t jsonrpc_http_write(char *ptr, size_t size, size_t nmemb,
 			jsonrpc_req_to(req, JSONRPC_REQ_STREAMING);
 	}
 	if (req->state != JSONRPC_REQ_STREAMING)
-		return write_response(ptr, size, nmemb, &req->response);
+		return fynet_write_response(ptr, size, nmemb, &req->response);
 	jsonrpc_sse_feed(&req->sse, ptr, len, jsonrpc_sse_event, req);
 	return req->sse.failed ? 0 : len;
 }
@@ -2064,10 +2064,10 @@ static int jsonrpc_http_send(struct jsonrpc_request *req, fy_generic rpc)
 	fyai_diag_check(diag, body, err_out, "%s %s could not encode request",
 			 conn->name, req->method);
 	fyai_diag_check(diag, req->body, err_out, "out of memory");
-	rc = append_header(&req->headers, "Content-Type: application/json");
+	rc = fynet_append_header(&req->headers, "Content-Type: application/json");
 	if (!rc)
-		rc = append_header(&req->headers,
-				   "Accept: application/json, text/event-stream");
+		rc = fynet_append_header(&req->headers,
+					 "Accept: application/json, text/event-stream");
 	fyai_diag_check(diag, !rc, err_out,
 			 "%s %s could not create request headers", conn->name,
 			 req->method);
@@ -2350,10 +2350,10 @@ static int jsonrpc_stream_open(struct jsonrpc_conn *conn)
 	req->result = fy_invalid;
 	req->code = CURLE_OK;
 	clock_gettime(CLOCK_MONOTONIC, &req->started);
-	rc = append_header(&req->headers, "Accept: text/event-stream");
+	rc = fynet_append_header(&req->headers, "Accept: text/event-stream");
 	if (!rc && conn->sse.last_id && *conn->sse.last_id) {
 		last = fy_sprintfa("Last-Event-ID: %s", conn->sse.last_id);
-		rc = append_header(&req->headers, last);
+		rc = fynet_append_header(&req->headers, last);
 	}
 	if (!rc && conn->has_hooks && conn->hooks.add_headers)
 		rc = conn->hooks.add_headers(conn->hooks.userdata, NULL,
