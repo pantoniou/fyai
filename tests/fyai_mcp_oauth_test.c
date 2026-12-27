@@ -80,7 +80,7 @@ static const char *record_field(const char *field)
 	return fy_gb_intern_string(cfg.gb, v);
 }
 
-static struct fyai_mcp_oauth_spec spec_for(const struct mock *m,
+static struct fyai_mcp_oauth_spec spec_for(const struct fyai_http_mock *m,
 					   const char *access, const char *refresh)
 {
 	struct fyai_mcp_oauth_spec spec = {
@@ -99,13 +99,13 @@ static struct fyai_mcp_oauth_spec spec_for(const struct mock *m,
 /* The endpoint gives new tokens; the record holds them when the owner is told. */
 int mcp_oauth_refreshes(void)
 {
-	static const struct mock_answer script[] = {
-		{ 200, TOKEN_BODY("access-2", "refresh-2"), false } };
+	static const struct fyai_http_answer script[] = {
+		{ .status = 200, .body = TOKEN_BODY("access-2", "refresh-2") } };
 	struct fyai_mcp_oauth_refresh *r;
 	struct fyai_event_loop *el;
 	struct fyai_mcp_oauth_spec spec;
 	struct done d = { 0 };
-	struct mock m;
+	struct fyai_http_mock m;
 	char dir[] = "/tmp/fyai-mcp-oauth-XXXXXX";
 
 	store_setup(dir);
@@ -127,7 +127,7 @@ int mcp_oauth_refreshes(void)
 	FYAI_TCHECK(!strcmp(record_field("refresh_token"), "refresh-2"));
 	FYAI_TCHECK(lock_free(dir));
 	fyai_mcp_oauth_refresh_destroy(r);
-	mock_stop(&m);
+	fyai_http_mock_stop(&m);
 	store_remove(dir);
 	printf("ok - an MCP refresh saves the new tokens\n");
 	return 0;
@@ -140,7 +140,7 @@ int mcp_oauth_adopts(void)
 	struct fyai_event_loop *el;
 	struct fyai_mcp_oauth_spec spec;
 	struct done d = { 0 };
-	struct mock m;
+	struct fyai_http_mock m;
 	char dir[] = "/tmp/fyai-mcp-oauth-XXXXXX";
 
 	store_setup(dir);
@@ -157,7 +157,7 @@ int mcp_oauth_adopts(void)
 	FYAI_TCHECK(m.nseen == 0);
 	FYAI_TCHECK(lock_free(dir));
 	fyai_mcp_oauth_refresh_destroy(r);
-	mock_stop(&m);
+	fyai_http_mock_stop(&m);
 	store_remove(dir);
 	printf("ok - an MCP refresh adopts the token of another process\n");
 	return 0;
@@ -166,13 +166,13 @@ int mcp_oauth_adopts(void)
 /* The sibling rotated the refresh token and its access token is due: use it. */
 int mcp_oauth_stored_refresh(void)
 {
-	static const struct mock_answer script[] = {
-		{ 200, TOKEN_BODY("access-3", "refresh-3"), false } };
+	static const struct fyai_http_answer script[] = {
+		{ .status = 200, .body = TOKEN_BODY("access-3", "refresh-3") } };
 	struct fyai_mcp_oauth_refresh *r;
 	struct fyai_event_loop *el;
 	struct fyai_mcp_oauth_spec spec;
 	struct done d = { 0 };
-	struct mock m;
+	struct fyai_http_mock m;
 	char dir[] = "/tmp/fyai-mcp-oauth-XXXXXX";
 
 	store_setup(dir);
@@ -187,7 +187,7 @@ int mcp_oauth_stored_refresh(void)
 	FYAI_TCHECK(m.nseen == 1 && strstr(m.seen[0].body, "refresh_token=rotated-refresh") &&
 		    !strstr(m.seen[0].body, "stale-refresh"));
 	fyai_mcp_oauth_refresh_destroy(r);
-	mock_stop(&m);
+	fyai_http_mock_stop(&m);
 	store_remove(dir);
 	printf("ok - an MCP refresh sends the stored refresh token\n");
 	return 0;
@@ -196,12 +196,12 @@ int mcp_oauth_stored_refresh(void)
 /* The endpoint refuses: the owner is told once, and the record stays. */
 int mcp_oauth_failure(void)
 {
-	static const struct mock_answer script[] = { { 400, "{\"error\":\"invalid_grant\"}", false } };
+	static const struct fyai_http_answer script[] = { { .status = 400, .body = "{\"error\":\"invalid_grant\"}" } };
 	struct fyai_mcp_oauth_refresh *r;
 	struct fyai_event_loop *el;
 	struct fyai_mcp_oauth_spec spec;
 	struct done d = { 0 };
-	struct mock m;
+	struct fyai_http_mock m;
 	char dir[] = "/tmp/fyai-mcp-oauth-XXXXXX";
 
 	store_setup(dir);
@@ -217,7 +217,7 @@ int mcp_oauth_failure(void)
 	FYAI_TCHECK(!strcmp(record_field("refresh_token"), "refresh-1"));
 	FYAI_TCHECK(lock_free(dir));
 	fyai_mcp_oauth_refresh_destroy(r);
-	mock_stop(&m);
+	fyai_http_mock_stop(&m);
 	store_remove(dir);
 	printf("ok - a refused MCP refresh leaves the record\n");
 	return 0;
@@ -230,7 +230,7 @@ int mcp_oauth_cancel_wait(void)
 	struct fyai_event_loop *el;
 	struct fyai_mcp_oauth_spec spec;
 	struct done d = { 0 };
-	struct mock m;
+	struct fyai_http_mock m;
 	char dir[] = "/tmp/fyai-mcp-oauth-XXXXXX", path[PATH_MAX];
 	int held, i;
 
@@ -256,7 +256,7 @@ int mcp_oauth_cancel_wait(void)
 		FYAI_TCHECK(fyai_event_loop_step(el, 60) >= 0);
 	FYAI_TCHECK(d.count == 1 && m.nseen == 0 && lock_free(dir));
 	fyai_mcp_oauth_refresh_destroy(r);
-	mock_stop(&m);
+	fyai_http_mock_stop(&m);
 	store_remove(dir);
 	printf("ok - an MCP refresh that waits for the lock cancels once\n");
 	return 0;
@@ -268,13 +268,13 @@ int mcp_oauth_cancel_wait(void)
  */
 static void token_cancel_case(bool owner_destroys)
 {
-	static const struct mock_answer script[] = {
-		{ 200, TOKEN_BODY("access-2", "refresh-2"), true } };
+	static const struct fyai_http_answer script[] = {
+		{ .status = 200, .body = TOKEN_BODY("access-2", "refresh-2"), .hold = true } };
 	struct fyai_mcp_oauth_refresh *r;
 	struct fyai_event_loop *el;
 	struct fyai_mcp_oauth_spec spec;
 	struct done d = { .destroy = owner_destroys };
-	struct mock m;
+	struct fyai_http_mock m;
 	char dir[] = "/tmp/fyai-mcp-oauth-XXXXXX";
 	int i;
 
@@ -292,7 +292,7 @@ static void token_cancel_case(bool owner_destroys)
 	for (i = 0; i < 5; i++)
 		FYAI_TCHECK(fyai_event_loop_step(el, 20) >= 0);
 	FYAI_TCHECK(m.dropped == 0 && m.nheld == 1);
-	mock_release(&m);
+	fyai_http_mock_release(&m);
 	STEP_UNTIL(el, lock_free(dir));
 	FYAI_TCHECK(d.count == 1);
 	/* The rotated tokens reached the store. */
@@ -300,7 +300,7 @@ static void token_cancel_case(bool owner_destroys)
 	FYAI_TCHECK(!strcmp(record_field("refresh_token"), "refresh-2"));
 	if (!owner_destroys)
 		fyai_mcp_oauth_refresh_destroy(r);
-	mock_stop(&m);
+	fyai_http_mock_stop(&m);
 	store_remove(dir);
 }
 
@@ -321,13 +321,13 @@ int mcp_oauth_owner_destroys(void)
 /* A logout aborts: the token request is dropped and the record stays. */
 int mcp_oauth_abort(void)
 {
-	static const struct mock_answer script[] = {
-		{ 200, TOKEN_BODY("access-2", "refresh-2"), true } };
+	static const struct fyai_http_answer script[] = {
+		{ .status = 200, .body = TOKEN_BODY("access-2", "refresh-2"), .hold = true } };
 	struct fyai_mcp_oauth_refresh *r;
 	struct fyai_event_loop *el;
 	struct fyai_mcp_oauth_spec spec;
 	struct done d = { 0 };
-	struct mock m;
+	struct fyai_http_mock m;
 	char dir[] = "/tmp/fyai-mcp-oauth-XXXXXX";
 
 	store_setup(dir);
@@ -343,7 +343,7 @@ int mcp_oauth_abort(void)
 	FYAI_TCHECK(d.count == 0);
 	FYAI_TCHECK(lock_free(dir));
 	FYAI_TCHECK(!strcmp(record_field("refresh_token"), "refresh-1"));
-	mock_stop(&m);
+	fyai_http_mock_stop(&m);
 	store_remove(dir);
 	printf("ok - an aborted MCP refresh leaves the record\n");
 	return 0;
@@ -356,7 +356,7 @@ int mcp_oauth_destroy_wait(void)
 	struct fyai_event_loop *el;
 	struct fyai_mcp_oauth_spec spec;
 	struct done d = { 0 };
-	struct mock m;
+	struct fyai_http_mock m;
 	char dir[] = "/tmp/fyai-mcp-oauth-XXXXXX", path[PATH_MAX];
 	unsigned int base;
 	int held, i;
@@ -381,7 +381,7 @@ int mcp_oauth_destroy_wait(void)
 	FYAI_TCHECK(d.count == 0 && m.nseen == 0);
 	FYAI_TCHECK(fyai_event_loop_source_count(el) == base);
 	FYAI_TCHECK(lock_free(dir));
-	mock_stop(&m);
+	fyai_http_mock_stop(&m);
 	store_remove(dir);
 	printf("ok - an MCP refresh destroyed while it waits leaves nothing\n");
 	return 0;

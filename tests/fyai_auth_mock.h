@@ -3,9 +3,7 @@
  * issuer for the tests of the credential component. The test file that
  * includes it holds the cases.
  *
- * The server is fyai_httpd on the loop of the test: no process, no pipe. A
- * request takes the next answer of the script, and an answer can be held
- * until the test releases it, so a test acts between a request and its answer.
+ * The server is the mock of lib/libfynet/test.
  *
  * Copyright (c) 2026 Pantelis Antoniou <pantelis@konsulko.com>
  * SPDX-License-Identifier: MIT
@@ -35,7 +33,7 @@
 #include "fyai_app.h"
 #include "fyai_cred.h"
 #include "fyai_event.h"
-#include "fyai_httpd.h"
+#include "fyai_http_mock.h"
 #include "fyai_test.h"
 #include "fyai_test_registry.h"
 #include "utils.h"
@@ -160,112 +158,15 @@ __attribute__((unused)) static bool lock_free(const char *dir)
 
 /* ---- the provider and the issuer ------------------------------------------ */
 
-/* One answer of the script. A held answer waits for mock_release(). */
-struct mock_answer {
-	int status;
-	const char *body;
-	bool hold;
-};
-
-struct mock_seen {
-	char target[96];
-	char bearer[96];
-	char body[320];
-};
-
-#define MOCK_SEEN_MAX 16
-#define MOCK_HELD_MAX 4
-
-struct mock {
-	struct fyai_httpd *h;
-	char bound[64];
-	const struct mock_answer *script;
-	size_t n, next;
-	struct mock_seen seen[MOCK_SEEN_MAX];
-	size_t nseen;
-	struct {
-		struct fyai_httpd_conn *c;
-		const struct mock_answer *a;
-	} held[MOCK_HELD_MAX];
-	size_t nheld;
-	size_t dropped;		/* held requests that the client closed */
-	size_t extra;		/* requests after the end of the script */
-};
-
-static void mock_answer_send(struct fyai_httpd_conn *c, const struct mock_answer *a)
-{
-	fyai_httpd_respond(c, a->status, NULL, "Content-Type: application/json\r\n",
-			   a->body, strlen(a->body));
-}
-
-static void mock_request(void *data, struct fyai_httpd_conn *c,
-			 const struct fyai_http_request *req)
-{
-	struct mock *m = data;
-	const struct mock_answer *a;
-
-	if (m->nseen < MOCK_SEEN_MAX) {
-		snprintf(m->seen[m->nseen].target, sizeof(m->seen[0].target), "%s",
-			 req->target ? req->target : "");
-		snprintf(m->seen[m->nseen].bearer, sizeof(m->seen[0].bearer), "%s",
-			 req->bearer ? req->bearer : "");
-		snprintf(m->seen[m->nseen].body, sizeof(m->seen[0].body), "%s",
-			 req->body ? req->body : "");
-		m->nseen++;
-	}
-	if (m->next >= m->n) {
-		m->extra++;
-		fyai_httpd_respond(c, 500, NULL, NULL, "{}", 2);
-		return;
-	}
-	a = &m->script[m->next++];
-	if (a->hold && m->nheld < MOCK_HELD_MAX) {
-		fyai_httpd_conn_hold(c);
-		m->held[m->nheld].c = c;
-		m->held[m->nheld].a = a;
-		m->nheld++;
-		return;
-	}
-	mock_answer_send(c, a);
-}
-
-static void mock_closed(void *data, struct fyai_httpd_conn *c)
-{
-	struct mock *m = data;
-	size_t i;
-
-	for (i = 0; i < m->nheld; i++) {
-		if (m->held[i].c != c)
-			continue;
-		/* Closed before it was answered: the client dropped it. */
-		m->dropped++;
-		memmove(&m->held[i], &m->held[i + 1],
-			(m->nheld - i - 1) * sizeof(m->held[0]));
-		m->nheld--;
-		return;
-	}
-}
-
 /*
  * Serve @script, and point the refresh endpoints of the login at the same
  * server. Pass n = 0 for a server that answers nothing right.
  */
-__attribute__((unused)) static void mock_start(struct mock *m,
-					       const struct mock_answer *script, size_t n)
+__attribute__((unused)) static void mock_start(struct fyai_http_mock *m,
+				const struct fyai_http_answer *script, size_t n)
 {
-	struct fyai_httpd_opts opts = {
-		.max_conns = 16, .max_output = 1u << 20, .max_body = 65536,
-	};
-	struct fyai_httpd_ops ops = {
-		.request = mock_request, .closed = mock_closed, .data = m,
-	};
-	sigset_t mask;
 	int rc;
 
-	/* The program keeps SIGPIPE blocked; a write to a client that left is an error. */
-	sigemptyset(&mask);
-	sigaddset(&mask, SIGPIPE);
-	sigprocmask(SIG_BLOCK, &mask, NULL);
 	if (!diag_ready) {
 		rc = fyai_test_diag_setup(&cfg);
 		FYAI_TCHECK(!rc);
@@ -275,36 +176,10 @@ __attribute__((unused)) static void mock_start(struct mock *m,
 	}
 	mock_cred();
 	fyai_test_link_of(&mock_app.ctx)->loop = &loop;
-	memset(m, 0, sizeof(*m));
-	m->script = script;
-	m->n = n;
-	opts.loop = fyai_ctx_loop(&mock_app.ctx);
-	m->h = fyai_httpd_new(fyai_ctx_diag(&mock_app.ctx), &opts, &ops);
-	FYAI_TCHECK(m->h);
-	rc = fyai_httpd_listen(m->h, "127.0.0.1:0", NULL, m->bound, sizeof(m->bound));
-	FYAI_TCHECK(!rc);
+	fyai_http_mock_start(m, fyai_ctx_loop(&mock_app.ctx),
+			     fyai_ctx_diag(&mock_app.ctx), script, n);
 	cfg.auth_refresh_base = fy_gb_intern_string(cfg.gb,
 		fy_sprintfa("http://%s", m->bound));
-}
-
-__attribute__((unused)) static const char *mock_url(const struct mock *m)
-{
-	return fy_gb_intern_string(cfg.gb, fy_sprintfa("http://%s/", m->bound));
-}
-
-/* Answer the oldest held request. */
-__attribute__((unused)) static void mock_release(struct mock *m)
-{
-	FYAI_TCHECK(m->nheld > 0);
-	mock_answer_send(m->held[0].c, m->held[0].a);
-	memmove(&m->held[0], &m->held[1], (m->nheld - 1) * sizeof(m->held[0]));
-	m->nheld--;
-}
-
-__attribute__((unused)) static void mock_stop(struct mock *m)
-{
-	fyai_httpd_close(m->h);
-	m->h = NULL;
 }
 
 /* ---- tokens that the issuer signs ------------------------------------------ */

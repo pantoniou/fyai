@@ -79,10 +79,10 @@ int auth_cancel_wait_lock(void)
 /* The refresh is fetching the signing keys; nothing secret has left yet. */
 int auth_cancel_discover(void)
 {
-	static const struct mock_answer script[] = { { 200, "{}", true } };
+	static const struct fyai_http_answer script[] = { { .status = 200, .body = "{}", .hold = true } };
 	struct fyai_auth_refresh_request *request;
 	struct fyai_event_loop *el;
-	struct mock m;
+	struct fyai_http_mock m;
 	struct done d = { 0 };
 	char dir[] = "/tmp/fyai-auth-cancel-XXXXXX";
 
@@ -102,7 +102,7 @@ int auth_cancel_discover(void)
 	STEP_UNTIL(el, m.dropped == 1);
 
 	fyai_auth_refresh_destroy(request);
-	mock_stop(&m);
+	fyai_http_mock_stop(&m);
 	store_remove(dir);
 	printf("ok - a refresh in the key fetch cancels once\n");
 	return 0;
@@ -119,9 +119,9 @@ static void token_cancel_case(refresh_done_fn_t fn)
 	struct fyai_auth_refresh_request *request;
 	struct fyai_event_loop *el;
 	struct issuer is;
-	struct mock m;
+	struct fyai_http_mock m;
 	struct done d = { 0 };
-	struct mock_answer script[2] = { { 200, NULL, false }, { 200, NULL, true } };
+	struct fyai_http_answer script[2] = { { .status = 200 }, { .status = 200, .hold = true } };
 	char dir[] = "/tmp/fyai-auth-cancel-XXXXXX", *token;
 	int i;
 
@@ -143,7 +143,7 @@ static void token_cancel_case(refresh_done_fn_t fn)
 	for (i = 0; i < 5; i++)
 		FYAI_TCHECK(fyai_event_loop_step(el, 20) >= 0);
 	FYAI_TCHECK(m.dropped == 0 && m.nheld == 1);
-	mock_release(&m);
+	fyai_http_mock_release(&m);
 	/* The detached request ends on its own and lets go of the lock. */
 	STEP_UNTIL(el, lock_free(dir));
 	FYAI_TCHECK(d.count == 1);
@@ -155,7 +155,7 @@ static void token_cancel_case(refresh_done_fn_t fn)
 
 	free(token);
 	issuer_close(&is);
-	mock_stop(&m);
+	fyai_http_mock_stop(&m);
 	store_remove(dir);
 }
 
@@ -189,10 +189,10 @@ int auth_cancel_token_owner_destroys(void)
 /* Destroy with a refresh pending: no callback, no lock, no source left. */
 int auth_cancel_destroy(void)
 {
-	static const struct mock_answer script[] = { { 200, "{}", true } };
+	static const struct fyai_http_answer script[] = { { .status = 200, .body = "{}", .hold = true } };
 	struct fyai_auth_refresh_request *request;
 	struct fyai_event_loop *el;
-	struct mock m;
+	struct fyai_http_mock m;
 	struct done d = { 0 };
 	char dir[] = "/tmp/fyai-auth-cancel-XXXXXX", path[PATH_MAX];
 	unsigned int base;
@@ -230,7 +230,7 @@ int auth_cancel_destroy(void)
 	FYAI_TCHECK(d.count == 0);
 	FYAI_TCHECK(lock_free(dir));
 
-	mock_stop(&m);
+	fyai_http_mock_stop(&m);
 	store_remove(dir);
 	printf("ok - a refresh destroyed while pending leaves nothing\n");
 	return 0;
@@ -293,10 +293,10 @@ int auth_cancel_models(void)
  */
 int auth_models_refresh_fails(void)
 {
-	static const struct mock_answer script[] = { { 500, "{}", false } };
+	static const struct fyai_http_answer script[] = { { .status = 500, .body = "{}" } };
 	struct fyai_auth_models_request *request;
 	struct fyai_event_loop *el;
-	struct mock m;
+	struct fyai_http_mock m;
 	struct done d = { 0 };
 	char dir[] = "/tmp/fyai-auth-cancel-XXXXXX";
 
@@ -317,7 +317,7 @@ int auth_models_refresh_fails(void)
 	/* Only the key fetch of the refresh reached the server. */
 	FYAI_TCHECK(m.nseen == 1 && strstr(m.seen[0].target, "jwks"));
 	fyai_auth_models_destroy(request);
-	mock_stop(&m);
+	fyai_http_mock_stop(&m);
 	store_remove(dir);
 	printf("ok - model discovery ends once when the refresh fails\n");
 	return 0;
@@ -329,9 +329,9 @@ int auth_cancel_drain(void)
 	struct fyai_auth_refresh_request *request;
 	struct fyai_event_loop *el;
 	struct issuer is;
-	struct mock m;
+	struct fyai_http_mock m;
 	struct done d = { 0 };
-	struct mock_answer script[2] = { { 200, NULL, false }, { 200, NULL, true } };
+	struct fyai_http_answer script[2] = { { .status = 200 }, { .status = 200, .hold = true } };
 	char dir[] = "/tmp/fyai-auth-cancel-XXXXXX", *token;
 
 	store_setup(dir);
@@ -348,7 +348,7 @@ int auth_cancel_drain(void)
 	fyai_auth_refresh_cancel(request);
 	FYAI_TCHECK(mock_app.ctx.cred->auth_detached == 1);
 
-	mock_release(&m);
+	fyai_http_mock_release(&m);
 	fyai_auth_drain(mock_app.ctx.cred);
 	FYAI_TCHECK(mock_app.ctx.cred->auth_detached == 0 && lock_free(dir));
 	FYAI_TCHECK(!fyai_auth_store_load(mock_app.ctx.cred));
@@ -356,7 +356,7 @@ int auth_cancel_drain(void)
 
 	free(token);
 	issuer_close(&is);
-	mock_stop(&m);
+	fyai_http_mock_stop(&m);
 	store_remove(dir);
 	printf("ok - the exit waits for a detached token request\n");
 	return 0;

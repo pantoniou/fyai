@@ -114,10 +114,10 @@ int cred_login_states(void)
  */
 int cred_refresh_is_shared(void)
 {
-	static const struct mock_answer script[] = { { 500, "{}", true } };
+	static const struct fyai_http_answer script[] = { { .status = 500, .body = "{}", .hold = true } };
 	struct fyai_event_loop *el;
 	struct waiter a, b;
-	struct mock m;
+	struct fyai_http_mock m;
 	char dir[] = "/tmp/fyai-cred-XXXXXX";
 
 	store_setup(dir);
@@ -133,7 +133,7 @@ int cred_refresh_is_shared(void)
 	FYAI_TCHECK(a.count == 0 && b.count == 0);
 
 	/* The key endpoint answers with an error: the refresh fails. */
-	mock_release(&m);
+	fyai_http_mock_release(&m);
 	STEP_UNTIL(el, a.count > 0 && b.count > 0);
 	FYAI_TCHECK(a.count == 1 && b.count == 1);
 	FYAI_TCHECK(a.result < 0 && b.result < 0);
@@ -142,7 +142,7 @@ int cred_refresh_is_shared(void)
 	/* One refresh made one request. */
 	FYAI_TCHECK(m.nseen == 1 && m.extra == 0);
 
-	mock_stop(&m);
+	fyai_http_mock_stop(&m);
 	store_remove(dir);
 	printf("ok - one refresh serves every waiting request\n");
 	return 0;
@@ -154,11 +154,11 @@ int cred_refresh_is_shared(void)
  */
 int cred_refresh_renews(void)
 {
-	struct mock_answer script[2] = { { 200, NULL, false }, { 200, NULL, false } };
+	struct fyai_http_answer script[2] = { { .status = 200 }, { .status = 200 } };
 	struct fyai_event_loop *el;
 	struct waiter a, b;
 	struct issuer is;
-	struct mock m;
+	struct fyai_http_mock m;
 	char dir[] = "/tmp/fyai-cred-XXXXXX", *token;
 
 	store_setup(dir);
@@ -186,7 +186,7 @@ int cred_refresh_renews(void)
 
 	free(token);
 	issuer_close(&is);
-	mock_stop(&m);
+	fyai_http_mock_stop(&m);
 	store_remove(dir);
 	printf("ok - a refresh renews the stored login\n");
 	return 0;
@@ -195,10 +195,10 @@ int cred_refresh_renews(void)
 /* A 401 renews the login only when the stored token is the rejected one. */
 int cred_reject_tag(void)
 {
-	static const struct mock_answer script[] = { { 500, "{}", true } };
+	static const struct fyai_http_answer script[] = { { .status = 500, .body = "{}", .hold = true } };
 	struct fyai_event_loop *el;
 	struct waiter a;
-	struct mock m;
+	struct fyai_http_mock m;
 	char dir[] = "/tmp/fyai-cred-XXXXXX";
 
 	/* The stored token is fresh, the rejected one is not: retry, no refresh. */
@@ -218,10 +218,10 @@ int cred_reject_tag(void)
 	FYAI_TCHECK(fyai_cred_reject(mock_app.ctx.cred, LOGIN, &a.w,
 				     fyai_cred_tag("old-access"), false) == 1);
 	STEP_UNTIL(el, m.nheld == 1);
-	mock_release(&m);
+	fyai_http_mock_release(&m);
 	STEP_UNTIL(el, a.count > 0);
 	FYAI_TCHECK(a.count == 1 && a.result < 0);
-	mock_stop(&m);
+	fyai_http_mock_stop(&m);
 	store_remove(dir);
 	printf("ok - a rejected token renews the login once\n");
 	return 0;
@@ -230,11 +230,11 @@ int cred_reject_tag(void)
 /* The last waiter that leaves ends a refresh that has sent nothing secret. */
 int cred_waiter_cancel(void)
 {
-	static const struct mock_answer script[] = {
-		{ 500, "{}", true }, { 500, "{}", true } };
+	static const struct fyai_http_answer script[] = {
+		{ .status = 500, .body = "{}", .hold = true }, { .status = 500, .body = "{}", .hold = true } };
 	struct fyai_event_loop *el;
 	struct waiter a, b;
-	struct mock m;
+	struct fyai_http_mock m;
 	char dir[] = "/tmp/fyai-cred-XXXXXX";
 
 	store_setup(dir);
@@ -262,7 +262,7 @@ int cred_waiter_cancel(void)
 	STEP_UNTIL(el, m.nheld == 1);
 	fyai_cred_waiter_cancel(mock_app.ctx.cred, &a.w);
 	STEP_UNTIL(el, m.dropped == 2);
-	mock_stop(&m);
+	fyai_http_mock_stop(&m);
 	store_remove(dir);
 	printf("ok - the last waiter that leaves ends the refresh\n");
 	return 0;
@@ -306,10 +306,10 @@ int cred_reject_replaced_in_lock_wait(void)
 /* A rejection with no tag renews whatever the store holds, fresh or not. */
 int cred_reject_untagged_forces(void)
 {
-	static const struct mock_answer script[] = { { 500, "{}", true } };
+	static const struct fyai_http_answer script[] = { { .status = 500, .body = "{}", .hold = true } };
 	struct fyai_event_loop *el;
 	struct waiter a;
-	struct mock m;
+	struct fyai_http_mock m;
 	char dir[] = "/tmp/fyai-cred-XXXXXX";
 
 	store_setup_expiring(dir, (long long)time(NULL) + 3600);
@@ -319,10 +319,10 @@ int cred_reject_untagged_forces(void)
 	waiter_init(&a);
 	FYAI_TCHECK(fyai_cred_reject(mock_app.ctx.cred, LOGIN, &a.w, 0, false) == 1);
 	STEP_UNTIL(el, m.nheld == 1);
-	mock_release(&m);
+	fyai_http_mock_release(&m);
 	STEP_UNTIL(el, a.count > 0);
 	FYAI_TCHECK(a.count == 1 && a.result < 0);
-	mock_stop(&m);
+	fyai_http_mock_stop(&m);
 	store_remove(dir);
 	printf("ok - a rejection with no tag forces the refresh\n");
 	return 0;
@@ -464,10 +464,10 @@ int cred_schedule_short(void)
 /* The timer fires when the token is due: the refresh runs, and arms the next. */
 int cred_schedule_refreshes(void)
 {
-	struct mock_answer script[2] = { { 200, NULL, false }, { 200, NULL, false } };
+	struct fyai_http_answer script[2] = { { .status = 200 }, { .status = 200 } };
 	struct fyai_event_loop *el;
 	struct issuer is;
-	struct mock m;
+	struct fyai_http_mock m;
 	char dir[] = DIR_TEMPLATE, *token;
 	time_t at;
 
@@ -497,7 +497,7 @@ int cred_schedule_refreshes(void)
 
 	free(token);
 	issuer_close(&is);
-	mock_stop(&m);
+	fyai_http_mock_stop(&m);
 	store_remove(dir);
 	printf("ok - the timer refreshes the login and arms the next one\n");
 	return 0;
@@ -507,7 +507,7 @@ int cred_schedule_refreshes(void)
 int cred_schedule_sibling(void)
 {
 	struct fyai_event_loop *el;
-	struct mock m;
+	struct fyai_http_mock m;
 	char dir[] = DIR_TEMPLATE;
 	long long later = (long long)time(NULL) + 7200;
 
@@ -530,7 +530,7 @@ int cred_schedule_sibling(void)
 	}
 	fyai_cred_timer_fire(mock_app.ctx.cred);
 	FYAI_TCHECK(fyai_cred_scheduled_at(mock_app.ctx.cred) == 0 && !fyai_cred_refresh_pending(mock_app.ctx.cred));
-	mock_stop(&m);
+	fyai_http_mock_stop(&m);
 	store_remove(dir);
 	printf("ok - the timer waits again when another process renewed the token\n");
 	return 0;
@@ -539,9 +539,9 @@ int cred_schedule_sibling(void)
 /* A refresh that fails is tried again later, not at once. */
 int cred_schedule_failure(void)
 {
-	static const struct mock_answer script[] = { { 500, "{}", false } };
+	static const struct fyai_http_answer script[] = { { .status = 500, .body = "{}" } };
 	struct fyai_event_loop *el;
-	struct mock m;
+	struct fyai_http_mock m;
 	char dir[] = DIR_TEMPLATE;
 	time_t at;
 
@@ -556,7 +556,7 @@ int cred_schedule_failure(void)
 	FYAI_TCHECK(m.nseen == 1);
 	at = fyai_cred_scheduled_at(mock_app.ctx.cred);
 	FYAI_TCHECK(at > time(NULL) + 200 && at <= time(NULL) + 300);
-	mock_stop(&m);
+	fyai_http_mock_stop(&m);
 	store_remove(dir);
 	printf("ok - a failed scheduled refresh is tried again later\n");
 	return 0;

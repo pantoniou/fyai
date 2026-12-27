@@ -55,7 +55,7 @@ static void xfer_done(struct fyai_xfer *x, void *ud)
 	r->done = true;
 }
 
-static void request_setup(const struct mock *m)
+static void request_setup(const struct fyai_http_mock *m)
 {
 	if (!mock_app.ctx.link->curl) {
 		mock_app.ctx.link->curl = curl_easy_init();
@@ -69,7 +69,7 @@ static void request_setup(const struct mock *m)
 	cfg.chatgpt_auth = true;
 	cfg.api_url = OPENAI_RESPONSES_URL;
 	fyai_xfer_set_body(&mock_app.ctx, "{}");
-	fyai_xfer_set_endpoint(&mock_app.ctx, mock_url(m), NULL);
+	fyai_xfer_set_endpoint(&mock_app.ctx, m->url, NULL);
 }
 
 static bool body_is(const struct result *r, const char *text)
@@ -81,9 +81,9 @@ static bool body_is(const struct result *r, const char *text)
 /* A fresh token goes out as it is stored, and the body reaches the caller. */
 int xfer_login_sends_the_token(void)
 {
-	static const struct mock_answer script[] = { { 200, "fine", false } };
+	static const struct fyai_http_answer script[] = { { .status = 200, .body = "fine" } };
 	struct fyai_event_loop *el;
-	struct mock m;
+	struct fyai_http_mock m;
 	struct result r = { 0 };
 	struct fyai_xfer *x;
 	char dir[] = "/tmp/fyai-xfer-XXXXXX";
@@ -100,7 +100,7 @@ int xfer_login_sends_the_token(void)
 	FYAI_TCHECK(m.nseen == 1 && !strcmp(m.seen[0].bearer, "old-access"));
 	fyai_xfer_destroy(x);
 	fyai_buf_free(&r.body);
-	mock_stop(&m);
+	fyai_http_mock_stop(&m);
 	store_remove(dir);
 	printf("ok - a request carries the stored token\n");
 	return 0;
@@ -113,10 +113,10 @@ int xfer_login_sends_the_token(void)
  */
 int xfer_login_token_changed(void)
 {
-	static const struct mock_answer script[] = {
-		{ 401, "unauthorized", true }, { 200, "second", false } };
+	static const struct fyai_http_answer script[] = {
+		{ .status = 401, .body = "unauthorized", .hold = true }, { .status = 200, .body = "second" } };
 	struct fyai_event_loop *el;
-	struct mock m;
+	struct fyai_http_mock m;
 	struct result r = { 0 };
 	struct fyai_xfer *x;
 	char dir[] = "/tmp/fyai-xfer-XXXXXX";
@@ -130,7 +130,7 @@ int xfer_login_token_changed(void)
 	STEP_UNTIL(el, m.nheld == 1);
 	/* A sibling renewed the login while this request was out. */
 	store_write_token("new-access", (long long)time(NULL) + 3600);
-	mock_release(&m);
+	fyai_http_mock_release(&m);
 	STEP_UNTIL(el, r.done);
 	FYAI_TCHECK(r.count == 1 && r.code == CURLE_OK && r.status == 200);
 	FYAI_TCHECK(body_is(&r, "second"));
@@ -138,7 +138,7 @@ int xfer_login_token_changed(void)
 		    !strcmp(m.seen[1].bearer, "new-access"));
 	fyai_xfer_destroy(x);
 	fyai_buf_free(&r.body);
-	mock_stop(&m);
+	fyai_http_mock_stop(&m);
 	store_remove(dir);
 	printf("ok - a refused token is replaced by the stored one\n");
 	return 0;
@@ -147,10 +147,10 @@ int xfer_login_token_changed(void)
 /* A second refusal is the answer: one renewal for each request. */
 int xfer_login_second_401(void)
 {
-	static const struct mock_answer script[] = {
-		{ 401, "first", true }, { 401, "second", false } };
+	static const struct fyai_http_answer script[] = {
+		{ .status = 401, .body = "first", .hold = true }, { .status = 401, .body = "second" } };
 	struct fyai_event_loop *el;
-	struct mock m;
+	struct fyai_http_mock m;
 	struct result r = { 0 };
 	struct fyai_xfer *x;
 	char dir[] = "/tmp/fyai-xfer-XXXXXX";
@@ -163,14 +163,14 @@ int xfer_login_second_401(void)
 	FYAI_TCHECK(x);
 	STEP_UNTIL(el, m.nheld == 1);
 	store_write_token("new-access", (long long)time(NULL) + 3600);
-	mock_release(&m);
+	fyai_http_mock_release(&m);
 	STEP_UNTIL(el, r.done);
 	FYAI_TCHECK(r.count == 1 && r.code == CURLE_OK && r.status == 401);
 	FYAI_TCHECK(body_is(&r, "second"));
 	FYAI_TCHECK(m.nseen == 2 && m.extra == 0);
 	fyai_xfer_destroy(x);
 	fyai_buf_free(&r.body);
-	mock_stop(&m);
+	fyai_http_mock_stop(&m);
 	store_remove(dir);
 	printf("ok - a second refusal is the answer\n");
 	return 0;
@@ -179,9 +179,9 @@ int xfer_login_second_401(void)
 /* The login is gone when the refusal comes: the caller gets the refusal. */
 int xfer_login_unrenewable(void)
 {
-	static const struct mock_answer script[] = { { 401, "denied-body", true } };
+	static const struct fyai_http_answer script[] = { { .status = 401, .body = "denied-body", .hold = true } };
 	struct fyai_event_loop *el;
-	struct mock m;
+	struct fyai_http_mock m;
 	struct result r = { 0 };
 	struct fyai_xfer *x;
 	char dir[] = "/tmp/fyai-xfer-XXXXXX", path[PATH_MAX];
@@ -195,14 +195,14 @@ int xfer_login_unrenewable(void)
 	STEP_UNTIL(el, m.nheld == 1);
 	fyai_test_path(path, sizeof(path), "%s/auth.json", dir);
 	FYAI_TCHECK(!unlink(path));
-	mock_release(&m);
+	fyai_http_mock_release(&m);
 	STEP_UNTIL(el, r.done);
 	FYAI_TCHECK(r.count == 1 && r.code == CURLE_OK && r.status == 401);
 	FYAI_TCHECK(body_is(&r, "denied-body"));
 	FYAI_TCHECK(m.nseen == 1);
 	fyai_xfer_destroy(x);
 	fyai_buf_free(&r.body);
-	mock_stop(&m);
+	fyai_http_mock_stop(&m);
 	store_remove(dir);
 	printf("ok - a refusal that cannot be renewed keeps its body\n");
 	return 0;
@@ -211,10 +211,10 @@ int xfer_login_unrenewable(void)
 /* The token is the refused one and the refresh fails: the request ends. */
 int xfer_login_failed_refresh(void)
 {
-	static const struct mock_answer script[] = {
-		{ 401, "denied", true }, { 500, "{}", false } };
+	static const struct fyai_http_answer script[] = {
+		{ .status = 401, .body = "denied", .hold = true }, { .status = 500, .body = "{}" } };
 	struct fyai_event_loop *el;
-	struct mock m;
+	struct fyai_http_mock m;
 	struct result r = { 0 };
 	struct fyai_xfer *x;
 	char dir[] = "/tmp/fyai-xfer-XXXXXX";
@@ -226,7 +226,7 @@ int xfer_login_failed_refresh(void)
 	x = fyai_xfer_submit(&mock_app.ctx, body_write, &r, xfer_done, &r);
 	FYAI_TCHECK(x);
 	STEP_UNTIL(el, m.nheld == 1);
-	mock_release(&m);
+	fyai_http_mock_release(&m);
 	STEP_UNTIL(el, r.done);
 	FYAI_TCHECK(r.count == 1 && r.code == CURLE_LOGIN_DENIED);
 	FYAI_TCHECK(!r.body.data || !fyai_buf_pending(&r.body));
@@ -234,7 +234,7 @@ int xfer_login_failed_refresh(void)
 	FYAI_TCHECK(m.nseen == 2 && strstr(m.seen[1].target, "jwks"));
 	fyai_xfer_destroy(x);
 	fyai_buf_free(&r.body);
-	mock_stop(&m);
+	fyai_http_mock_stop(&m);
 	store_remove(dir);
 	printf("ok - a failed renewal ends the request once\n");
 	return 0;
@@ -246,9 +246,9 @@ int xfer_login_failed_refresh(void)
  */
 int xfer_login_due_waits(void)
 {
-	static const struct mock_answer script[] = { { 500, "{}", false } };
+	static const struct fyai_http_answer script[] = { { .status = 500, .body = "{}" } };
 	struct fyai_event_loop *el;
-	struct mock m;
+	struct fyai_http_mock m;
 	struct result r = { 0 };
 	struct fyai_xfer *x;
 	char dir[] = "/tmp/fyai-xfer-XXXXXX";
@@ -266,7 +266,7 @@ int xfer_login_due_waits(void)
 	FYAI_TCHECK(m.nseen == 1 && strstr(m.seen[0].target, "jwks"));
 	fyai_xfer_destroy(x);
 	fyai_buf_free(&r.body);
-	mock_stop(&m);
+	fyai_http_mock_stop(&m);
 	store_remove(dir);
 	printf("ok - a due token holds the request for the refresh\n");
 	return 0;
@@ -275,12 +275,12 @@ int xfer_login_due_waits(void)
 /* The token is due, the refresh succeeds, and the request goes with the new token. */
 int xfer_login_due_renews(void)
 {
-	struct mock_answer script[3] = {
-		{ 200, NULL, false }, { 200, NULL, false }, { 200, "answer", true } };
+	struct fyai_http_answer script[3] = {
+		{ .status = 200 }, { .status = 200 }, { .status = 200, .body = "answer", .hold = true } };
 	struct fyai_event_loop *el;
 	struct fyai_transient *transient;
 	struct issuer is;
-	struct mock m;
+	struct fyai_http_mock m;
 	struct result r = { 0 };
 	struct fyai_xfer *x;
 	char dir[] = "/tmp/fyai-xfer-XXXXXX", *token;
@@ -300,7 +300,7 @@ int xfer_login_due_renews(void)
 	/* The provider holds the reply after the refresh wakes its request. */
 	STEP_UNTIL(el, m.nheld == 1);
 	FYAI_TCHECK(!transient->autorelease);
-	mock_release(&m);
+	fyai_http_mock_release(&m);
 	STEP_UNTIL(el, r.done);
 	FYAI_TCHECK(r.count == 1 && r.code == CURLE_OK && r.status == 200);
 	FYAI_TCHECK(body_is(&r, "answer"));
@@ -309,7 +309,7 @@ int xfer_login_due_renews(void)
 	fyai_buf_free(&r.body);
 	free(token);
 	issuer_close(&is);
-	mock_stop(&m);
+	fyai_http_mock_stop(&m);
 	store_remove(dir);
 	printf("ok - a due token is renewed before the request goes\n");
 	return 0;
@@ -346,12 +346,12 @@ int xfer_login_refresh_keeps_turn(void)
 /* The provider refuses the stored token: the login is renewed and the request repeats. */
 int xfer_login_renews_after_401(void)
 {
-	struct mock_answer script[4] = {
-		{ 401, "refused", false }, { 200, NULL, false }, { 200, NULL, false },
-		{ 200, "answer", false } };
+	struct fyai_http_answer script[4] = {
+		{ .status = 401, .body = "refused" }, { .status = 200 }, { .status = 200 },
+		{ .status = 200, .body = "answer" } };
 	struct fyai_event_loop *el;
 	struct issuer is;
-	struct mock m;
+	struct fyai_http_mock m;
 	struct result r = { 0 };
 	struct fyai_xfer *x;
 	char dir[] = "/tmp/fyai-xfer-XXXXXX", *token;
@@ -379,7 +379,7 @@ int xfer_login_renews_after_401(void)
 	fyai_buf_free(&r.body);
 	free(token);
 	issuer_close(&is);
-	mock_stop(&m);
+	fyai_http_mock_stop(&m);
 	store_remove(dir);
 	printf("ok - a refusal renews the login and repeats the request\n");
 	return 0;
@@ -388,9 +388,9 @@ int xfer_login_renews_after_401(void)
 /* A request that waits for the refresh is cancelled: it ends once. */
 int xfer_login_cancel_parked(void)
 {
-	static const struct mock_answer script[] = { { 200, "x", false } };
+	static const struct fyai_http_answer script[] = { { .status = 200, .body = "x" } };
 	struct fyai_event_loop *el;
-	struct mock m;
+	struct fyai_http_mock m;
 	struct result r = { 0 };
 	struct fyai_xfer *x;
 	char dir[] = "/tmp/fyai-xfer-XXXXXX", path[PATH_MAX];
@@ -415,7 +415,7 @@ int xfer_login_cancel_parked(void)
 	close(held);
 	STEP_UNTIL(el, lock_free(dir));
 	FYAI_TCHECK(m.nseen == 0);
-	mock_stop(&m);
+	fyai_http_mock_stop(&m);
 	store_remove(dir);
 	printf("ok - a parked request cancels once\n");
 	return 0;
@@ -424,10 +424,10 @@ int xfer_login_cancel_parked(void)
 /* A request that is out is cancelled: it ends once, with no second send. */
 int xfer_login_cancel_sent(void)
 {
-	static const struct mock_answer script[] = {
-		{ 401, "refused", true }, { 200, "again", false } };
+	static const struct fyai_http_answer script[] = {
+		{ .status = 401, .body = "refused", .hold = true }, { .status = 200, .body = "again" } };
 	struct fyai_event_loop *el;
-	struct mock m;
+	struct fyai_http_mock m;
 	struct result r = { 0 };
 	struct fyai_xfer *x;
 	char dir[] = "/tmp/fyai-xfer-XXXXXX";
@@ -448,7 +448,7 @@ int xfer_login_cancel_sent(void)
 	FYAI_TCHECK(m.nseen == 1);
 	fyai_xfer_destroy(x);
 	fyai_buf_free(&r.body);
-	mock_stop(&m);
+	fyai_http_mock_stop(&m);
 	store_remove(dir);
 	printf("ok - a request that is out cancels once\n");
 	return 0;
@@ -457,9 +457,9 @@ int xfer_login_cancel_sent(void)
 /* Without the login, a 401 is an answer like any other. */
 int xfer_login_api_key(void)
 {
-	static const struct mock_answer script[] = { { 401, "bad-key", false } };
+	static const struct fyai_http_answer script[] = { { .status = 401, .body = "bad-key" } };
 	struct fyai_event_loop *el;
-	struct mock m;
+	struct fyai_http_mock m;
 	struct result r = { 0 };
 	struct fyai_xfer *x;
 	char dir[] = "/tmp/fyai-xfer-XXXXXX";
@@ -480,7 +480,7 @@ int xfer_login_api_key(void)
 	FYAI_TCHECK(m.nseen == 1 && !strcmp(m.seen[0].bearer, "sk-test"));
 	fyai_xfer_destroy(x);
 	fyai_buf_free(&r.body);
-	mock_stop(&m);
+	fyai_http_mock_stop(&m);
 	store_remove(dir);
 	printf("ok - a 401 without the login is passed on\n");
 	return 0;
@@ -490,7 +490,7 @@ int xfer_login_api_key(void)
  * A key of the secret store: a 401 reads it again. The cases skip where the
  * platform has no secret store.
  */
-static int rekey_setup(struct mock *m, const struct mock_answer *script,
+static int rekey_setup(struct fyai_http_mock *m, const struct fyai_http_answer *script,
 		       size_t n, char *dir, char *name, size_t namelen)
 {
 	const char *first = "sk-first-0123456789";
@@ -515,7 +515,7 @@ static int rekey_setup(struct mock *m, const struct mock_answer *script,
 	return 0;
 }
 
-static void rekey_end(struct mock *m, const char *dir, const char *name)
+static void rekey_end(struct fyai_http_mock *m, const char *dir, const char *name)
 {
 	(void)fyai_secret_kernel_delete(fy_sprintfa("fyai:%s", name));
 	free(mock_app.ctx.link->auth_header);
@@ -523,17 +523,17 @@ static void rekey_end(struct mock *m, const char *dir, const char *name)
 	cfg.api_key_explicit = false;
 	cfg.api_key = NULL;
 	cfg.api_key_ref = NULL;
-	mock_stop(m);
+	fyai_http_mock_stop(m);
 	store_remove(dir);
 }
 
 int xfer_rekey_replaced(void)
 {
-	static const struct mock_answer script[] = {
-		{ 401, "bad-key", false }, { 200, "fine", false } };
+	static const struct fyai_http_answer script[] = {
+		{ .status = 401, .body = "bad-key" }, { .status = 200, .body = "fine" } };
 	const char *second = "sk-second-0123456789";
 	struct fyai_event_loop *el;
-	struct mock m;
+	struct fyai_http_mock m;
 	struct result r = { 0 };
 	struct fyai_xfer *x;
 	char dir[] = "/tmp/fyai-xfer-XXXXXX";
@@ -563,9 +563,9 @@ int xfer_rekey_replaced(void)
 
 int xfer_rekey_same(void)
 {
-	static const struct mock_answer script[] = { { 401, "bad-key", false } };
+	static const struct fyai_http_answer script[] = { { .status = 401, .body = "bad-key" } };
 	struct fyai_event_loop *el;
-	struct mock m;
+	struct fyai_http_mock m;
 	struct result r = { 0 };
 	struct fyai_xfer *x;
 	char dir[] = "/tmp/fyai-xfer-XXXXXX";

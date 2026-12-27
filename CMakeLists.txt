@@ -992,6 +992,7 @@ if(BUILD_TESTING)
         ${FYAI_TEST_SOURCES}
         tests/fyai_test_registry.c
         tests/fyai_test_scratch.c
+        lib/libfynet/test/fyai_http_mock.c
         ${FYAI_TEST_TRANSPORT_MOCK}
         tests/fyai_test_main.c
         "${FYAI_TEST_REGISTER_C}"
@@ -1011,6 +1012,7 @@ if(BUILD_TESTING)
         ${FYAI_SRC_DIRS}
         ${CMAKE_CURRENT_SOURCE_DIR}/tests
         ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfybroker/test
+        ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfynet/test
         ${CMAKE_CURRENT_BINARY_DIR})
     target_link_libraries(fyai_test PRIVATE libfyaml::libfyaml
         ${FYAI_LIBFYMD4C_TARGET} ${FYAI_LIBFYPALETTE_TARGET} ${FYAI_LIBFYTIMUI_TARGET}

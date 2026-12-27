@@ -99,6 +99,16 @@ function(fyai_add_library_tests)
             tests/fyai_test_scratch.c)
         target_include_directories(${_target} PRIVATE
             ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+        # The mock HTTP server of libfynet serves the tests of each library
+        # that stands on libfynet, so they need no server of their own.
+        if(_name STREQUAL "net" OR "net" IN_LIST FYAI_LIB_USES_${_name})
+            target_include_directories(${_target} PRIVATE
+                ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfynet/test)
+            if(NOT _name STREQUAL "net")
+                target_sources(${_target} PRIVATE
+                    lib/libfynet/test/fyai_http_mock.c)
+            endif()
+        endif()
         target_link_libraries(${_target} PRIVATE fyai_lib${_name}
             Threads::Threads)
         fyai_add_unit_tests(libfy${_name} ${_target} ${_entries})
