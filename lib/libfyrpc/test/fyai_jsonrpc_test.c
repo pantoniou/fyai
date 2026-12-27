@@ -48,6 +48,14 @@ FYAI_TEST_ENTRY(jsonrpc, http_stream, jsonrpc_http_stream)
 FYAI_TEST_ENTRY(jsonrpc, http_resume, jsonrpc_http_resume)
 FYAI_TEST_ENTRY(jsonrpc, http_cancel, jsonrpc_http_cancel)
 FYAI_TEST_ENTRY(jsonrpc, http_retry, jsonrpc_http_retry)
+FYAI_TEST_ENTRY(jsonrpc, batches, jsonrpc_batches)
+FYAI_TEST_ENTRY(jsonrpc, encoded_frames, jsonrpc_encoded_frames)
+FYAI_TEST_ENTRY(jsonrpc, peer_left, jsonrpc_peer_left)
+FYAI_TEST_ENTRY(jsonrpc, stdio_timeout, jsonrpc_stdio_timeout)
+FYAI_TEST_ENTRY(jsonrpc, http_sse_body, jsonrpc_http_sse_body)
+FYAI_TEST_ENTRY(jsonrpc, http_listen, jsonrpc_http_listen)
+FYAI_TEST_ENTRY(jsonrpc, http_listen_refused, jsonrpc_http_listen_refused)
+FYAI_TEST_ENTRY(jsonrpc, http_resume_timeout, jsonrpc_http_resume_timeout)
 FYAI_TEST_ENTRY(jsonrpc, serve_request, jsonrpc_serve_request)
 FYAI_TEST_ENTRY(jsonrpc, serve_notification, jsonrpc_serve_notification)
 FYAI_TEST_ENTRY(jsonrpc, serve_error, jsonrpc_serve_error)
@@ -1364,6 +1372,261 @@ static void test_tunnel_close_settles(struct fyrpc_test *t)
 }
 
 /* Run one test with an isolated context. */
+/* Read what the connection queued for its peer. */
+static void peer_drain(struct fyrpc_test *t, struct peer *p, char *buf,
+		       size_t cap)
+{
+	ssize_t n;
+
+	while (fyrpc_conn_has_output(p->conn))
+		FYAI_TCHECK(fyai_event_loop_step(loop(t), TEST_BOUND_MS) >= 0);
+	n = read(p->from_client, buf, cap - 1);
+	FYAI_TCHECK(n > 0);
+	buf[n] = '\0';
+}
+
+static fy_generic on_batch_serve(struct fyrpc_conn *conn, const char *method,
+				 fy_generic params, fy_generic id,
+				 void *userdata, fy_generic *errorp)
+{
+
+	FYAI_TCHECK(fyrpc_conn_in_batch(conn));
+	return on_serve(conn, method, params, id, userdata, errorp);
+}
+
+static void test_batches(struct fyrpc_test *t)
+{
+	struct served sv = { .t = t };
+	struct peer p;
+	char out[1024];
+
+	peer_open(t, &p);
+	FYAI_TCHECK(!fyrpc_conn_in_batch(p.conn));
+	FYAI_TCHECK(!fyrpc_conn_in_batch(NULL));
+	fyrpc_conn_accept_batches(NULL);
+	fyrpc_conn_accept_batches(p.conn);
+	FYAI_TCHECK(!fyrpc_conn_serve(p.conn, on_batch_serve, &sv));
+	peer_send(&p, "[{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"a\","
+		      "\"params\":{\"n\":4}},"
+		      "{\"jsonrpc\":\"2.0\",\"method\":\"b\"},7]");
+	while (!sv.requests || !sv.notifications)
+		FYAI_TCHECK(fyai_event_loop_step(loop(t), TEST_BOUND_MS) >= 0);
+	/* One frame answers the request and refuses the item that is none. */
+	peer_drain(t, &p, out, sizeof(out));
+	FYAI_TCHECK(out[0] == '[' && strchr(out, '\n') == out + strlen(out) - 1);
+	FYAI_TCHECK(strstr(out, "\"echo\"") && strstr(out, "-32600"));
+	FYAI_TCHECK(!fyrpc_conn_in_batch(p.conn));
+	/* An empty batch is refused as one request. */
+	peer_send(&p, "[]");
+	FYAI_TCHECK(!fyai_event_loop_run_until(loop(t), NULL, 100));
+	peer_drain(t, &p, out, sizeof(out));
+	FYAI_TCHECK(out[0] == '{' && strstr(out, "-32600"));
+	peer_close(&p);
+}
+
+/* A frame that is encoded once goes as the same line to each connection. */
+static void test_encoded_frames(struct fyrpc_test *t)
+{
+	struct peer a, b;
+	const char *line;
+	char out[2][256];
+
+	peer_open(t, &a);
+	peer_open(t, &b);
+	line = fyrpc_frame_encode(t->transient.gb,
+				  fy_mapping(t->transient.gb, "k", 1));
+	FYAI_TCHECK(line && strstr(line, "\"k\"") && !strchr(line, '\n'));
+	FYAI_TCHECK(!fyrpc_conn_output_size(a.conn));
+	FYAI_TCHECK(!fyrpc_conn_send_encoded(a.conn, line));
+	FYAI_TCHECK(!fyrpc_conn_send_encoded(b.conn, line));
+	FYAI_TCHECK(fyrpc_conn_output_size(a.conn) == strlen(line) + 1);
+	FYAI_TCHECK(!fyrpc_conn_output_size(NULL));
+	peer_drain(t, &a, out[0], sizeof(out[0]));
+	peer_drain(t, &b, out[1], sizeof(out[1]));
+	FYAI_TCHECK(!strncmp(out[0], line, strlen(line)) &&
+		    !strcmp(out[0] + strlen(line), "\n") && !strcmp(out[0], out[1]));
+	FYAI_TCHECK(fyrpc_conn_send_encoded(NULL, line) == -1);
+
+	FYAI_TCHECK(!strncmp(fyrpc_image_feature(), "image-", 6));
+	FYAI_TCHECK(!fyrpc_conn_image(a.conn) && !fyrpc_conn_image(NULL));
+	FYAI_TCHECK(!fyrpc_conn_set_image(a.conn));
+	FYAI_TCHECK(fyrpc_conn_image(a.conn));
+	peer_close(&a);
+	peer_close(&b);
+}
+
+/*
+ * A write that finds the peer gone says so. What the peer sent before it left
+ * is still read, and a close that the owner expects raises nothing.
+ */
+static void test_peer_left(struct fyrpc_test *t)
+{
+	struct sigaction ignore = { .sa_handler = SIG_IGN }, old;
+	struct call_result cr = {};
+	struct fyrpc_request *req;
+	struct peer p;
+
+	FYAI_TCHECK(!sigaction(SIGPIPE, &ignore, &old));
+	peer_open(t, &p);
+	req = fyrpc_request_submit(p.conn, "ping", fy_map_empty, 1, false,
+				   on_complete, &cr);
+	FYAI_TCHECK(req);
+	FYAI_TCHECK(!fyai_event_loop_run_until(loop(t), NULL, 50));
+	FYAI_TCHECK(!fyrpc_conn_peer_left(p.conn));
+	fyrpc_conn_expect_close(p.conn);
+	fyrpc_conn_expect_close(NULL);
+	peer_send(&p, "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}");
+	close(p.from_client);
+	p.from_client = -1;
+	close(p.to_client);
+	p.to_client = -1;
+	FYAI_TCHECK(!fyrpc_notify(p.conn, "late", fy_map_empty));
+	WEB_UNTIL(t, fyrpc_conn_closed(p.conn));
+	FYAI_TCHECK(fyrpc_conn_peer_left(p.conn));
+	FYAI_TCHECK(cr.done && cr.ok);
+	FYAI_TCHECK(!fyai_diag_got_error(t->diag));
+	fyrpc_request_destroy(req);
+	peer_close(&p);
+	FYAI_TCHECK(!sigaction(SIGPIPE, &old, NULL));
+}
+
+static void test_stdio_timeout(struct fyrpc_test *t)
+{
+	struct call_result cr = {};
+	struct fyrpc_request *req;
+	struct peer p;
+
+	peer_open(t, &p);	/* its timeout is one second */
+	req = fyrpc_request_submit(p.conn, "ping", fy_map_empty, 1, false,
+				   on_complete, &cr);
+	FYAI_TCHECK(req);
+	WEB_UNTIL(t, cr.done);
+	FYAI_TCHECK(!cr.ok && !strcmp(fyrpc_request_state(req), "failed"));
+	FYAI_TCHECK(fyai_diag_got_error(t->diag));
+	fyrpc_request_destroy(req);
+	peer_close(&p);
+}
+
+/* A body of events with no type of content is read as a whole. */
+static void test_http_sse_body(struct fyrpc_test *t)
+{
+	const struct fyai_http_answer script[] = {
+		{ .status = 200, .headers = "X-Test: 1\r\n",
+		  .body = "data: {\"jsonrpc\":\"2.0\",\"method\":\"note\","
+			  "\"params\":{\"n\":3}}\n\n"
+			  "data: {\"jsonrpc\":\"2.0\",\"id\":1,"
+			  "\"result\":{\"value\":7}}\n" },
+	};
+	struct served sv = { .t = t };
+	struct call_result cr = {};
+	struct fyrpc_request *req;
+	struct web w;
+
+	web_open(t, &w, script, 1, NULL);
+	FYAI_TCHECK(!fyrpc_conn_serve(w.conn, on_serve, &sv));
+	req = fyrpc_request_submit(w.conn, "ping", fy_map_empty, 1, false,
+				   on_complete, &cr);
+	FYAI_TCHECK(req);
+	WEB_UNTIL(t, cr.done);
+	FYAI_TCHECK(cr.ok && fy_get(cr.result, "value", 0LL) == 7);
+	FYAI_TCHECK(sv.notifications == 1 && sv.arg == 3);
+	fyrpc_request_destroy(req);
+	web_close(t, &w);
+}
+
+struct refusal {
+	int count;
+	long status;
+};
+
+static void on_refused(void *data, long status)
+{
+	struct refusal *r = data;
+
+	r->count++;
+	r->status = status;
+}
+
+/* The stream of a server is served, and opens again from its last event. */
+static void test_http_listen(struct fyrpc_test *t)
+{
+	const struct fyai_http_answer script[] = {
+		{ .status = 200, .stream = true,
+		  .headers = "Content-Type: text/event-stream\r\n",
+		  .body = "retry: 10\nid: e1\ndata: {\"jsonrpc\":\"2.0\","
+			  "\"method\":\"note\",\"params\":{\"n\":5}}\n\n"
+			  "data: not json\n\n" },
+		{ .status = 200, .stream = true,
+		  .headers = "Content-Type: text/event-stream\r\n",
+		  .body = ":\n\n" },
+	};
+	struct served sv = { .t = t };
+	struct web w;
+	char last[32];
+
+	web_open(t, &w, script, 2, NULL);
+	FYAI_TCHECK(!fyrpc_conn_serve(w.conn, on_serve, &sv));
+	FYAI_TCHECK(!fyrpc_conn_listening(w.conn));
+	FYAI_TCHECK(!fyrpc_conn_listen(w.conn, NULL, NULL));
+	FYAI_TCHECK(!fyrpc_conn_listen(w.conn, NULL, NULL));
+	FYAI_TCHECK(fyrpc_conn_listening(w.conn));
+	WEB_UNTIL(t, sv.notifications == 1);
+	FYAI_TCHECK(sv.arg == 5);
+	FYAI_TCHECK(!strcmp(w.m.seen[0].method, "GET"));
+	fyai_http_mock_end(&w.m);
+	WEB_UNTIL(t, w.m.nseen == 2 && w.m.stream);
+	FYAI_TCHECK(fyai_http_mock_header(&w.m, 1, "Last-Event-ID", last,
+					  sizeof(last)));
+	FYAI_TCHECK(!strcmp(last, "e1"));
+	fyrpc_conn_shutdown(w.conn, "stops");
+	FYAI_TCHECK(!fyrpc_conn_listening(w.conn));
+	FYAI_TCHECK(fyrpc_conn_listen(w.conn, NULL, NULL) == -1);
+	web_close(t, &w);
+}
+
+static void test_http_listen_refused(struct fyrpc_test *t)
+{
+	const struct fyai_http_answer script[] = {
+		{ .status = 405, .body = "no stream" },
+	};
+	struct refusal r = {};
+	struct web w;
+
+	web_open(t, &w, script, 1, NULL);
+	FYAI_TCHECK(!fyrpc_conn_listen(w.conn, on_refused, &r));
+	WEB_UNTIL(t, r.count);
+	FYAI_TCHECK(r.count == 1 && r.status == 405);
+	FYAI_TCHECK(!fyrpc_conn_listening(w.conn));
+	web_close(t, &w);
+}
+
+/* A server that asks for a wait past the timeout is not taken up again. */
+static void test_http_resume_timeout(struct fyrpc_test *t)
+{
+	const struct fyai_http_answer script[] = {
+		{ .status = 200,
+		  .headers = "Content-Type: text/event-stream\r\n",
+		  .body = "retry: 60000\nid: e1\ndata:\n\n" },
+	};
+	struct call_result cr = {};
+	struct fyrpc_request *req;
+	struct web w;
+
+	web_open(t, &w, script, 1, NULL);
+	fyrpc_conn_destroy(w.conn);
+	w.conn = fyrpc_conn_http(test_jsonrpc_cfg(t), t->pump, w.m.url, 5,
+				 "peer", NULL, NULL);
+	FYAI_TCHECK(w.conn);
+	fyrpc_conn_resume(w.conn, true);
+	req = fyrpc_request_submit(w.conn, "ping", fy_map_empty, 1, false,
+				   on_complete, &cr);
+	FYAI_TCHECK(req);
+	WEB_UNTIL(t, cr.done);
+	FYAI_TCHECK(!cr.ok && w.m.nseen == 1);
+	fyrpc_request_destroy(req);
+	web_close(t, &w);
+}
+
 static int jsonrpc_run(void (*testfn)(struct fyrpc_test *t))
 {
 	struct fyrpc_test t = {};
@@ -1385,6 +1648,46 @@ static int jsonrpc_run(void (*testfn)(struct fyrpc_test *t))
 	fy_generic_builder_destroy(t.work_gb);
 	fy_allocator_destroy(t.work_allocator);
 	return 0;
+}
+
+int jsonrpc_batches(void)
+{
+	return jsonrpc_run(test_batches);
+}
+
+int jsonrpc_encoded_frames(void)
+{
+	return jsonrpc_run(test_encoded_frames);
+}
+
+int jsonrpc_peer_left(void)
+{
+	return jsonrpc_run(test_peer_left);
+}
+
+int jsonrpc_stdio_timeout(void)
+{
+	return jsonrpc_run(test_stdio_timeout);
+}
+
+int jsonrpc_http_sse_body(void)
+{
+	return jsonrpc_run(test_http_sse_body);
+}
+
+int jsonrpc_http_listen(void)
+{
+	return jsonrpc_run(test_http_listen);
+}
+
+int jsonrpc_http_listen_refused(void)
+{
+	return jsonrpc_run(test_http_listen_refused);
+}
+
+int jsonrpc_http_resume_timeout(void)
+{
+	return jsonrpc_run(test_http_resume_timeout);
 }
 
 int jsonrpc_request_response(void)
