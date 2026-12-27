@@ -74,20 +74,28 @@ the subschemas that apply to the same instance and succeed: `$ref`, `allOf`,
 `anyOf`, `oneOf`, `if`/`then`/`else` and `dependentSchemas`. `not` and failed
 subschemas count nothing.
 
+### References
+
+`$ref` resolves as a URI reference (RFC 3986) against the base that `$id`
+sets. The fragment is a JSON Pointer or the name of an `$anchor`.
+`$dynamicRef` that lands on a `$dynamicAnchor` takes the anchor of that name
+from the outermost resource in the dynamic scope.
+
+Nothing is read or fetched. A reference to another document resolves only
+against the schemas that the caller gives to `fyai_schema_validate_with()`,
+and such a schema is checked only when a reference reaches it. A reference
+that does not resolve fails with `unresolved $ref`, also where no instance
+reaches it.
+
 ### Recognized but unsupported
 
 Encountering one of these standardized keywords makes validation fail with an
 `unsupported JSON Schema keyword` problem instead of silently accepting a
 schema whose semantics fyai cannot honor:
 
-- identifiers and advanced references: `$id`, `$anchor`, `$dynamicRef`,
-  `$dynamicAnchor`, `$vocabulary`;
+- meta-schema vocabularies: `$vocabulary`;
 - legacy spellings not implemented by this draft subset: `definitions`,
   `dependencies`, `additionalItems`.
-
-An external URI `$ref` fails with `external $ref is unsupported`; a plain-name
-fragment such as `#name` fails with `anchor $ref is unsupported`. Only `#` and
-`#/...` JSON Pointer references into the current root schema are supported.
 
 Regexes use POSIX ERE rather than the ECMA-262 dialect recommended by JSON
 Schema. This is a documented compatibility limitation because patterns cannot
@@ -168,7 +176,7 @@ Same pattern as `fyai_provider_test.c`. Cases:
 
 ## Out of scope
 
-- External `$ref` resolution and dynamic references.
+- Fetching a referenced schema.
 - Schema dialect/vocabulary negotiation.
 - Structured error objects (plain strings match config report style).
 - Full `format` assertion (only `uri`, best-effort).
