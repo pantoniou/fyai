@@ -80,3 +80,5 @@ compare with a tree without the change.
 Also intermittent on macOS: `monitor_source_route` times out on both trees,
 `ui_mcp_stdio_interrupt` failed once on the base tree, and
 `mcp_stdio_stubborn` failed once in a parallel run and passed alone.
+`fleet_register_root` and `fleet_register` each failed once in a parallel run
+and passed five times alone.
