@@ -970,9 +970,35 @@ invalid_path:
 	return patch_err("invalid patch path");
 }
 
+/*
+ * The content of @path as the operations so far leave it: what an earlier part
+ * of the patch wrote, else what the file holds. A part must not read the file
+ * again, or it drops what the earlier part changed. NULL with *@gone set when
+ * the patch removed the file, or with errno set.
+ */
+static char *patch_current_content(const struct patch_op *ops, const char *path,
+				   bool *gone)
+{
+	const struct patch_op *op, *last = NULL;
+
+	*gone = false;
+	for (op = ops; op; op = op->next)
+		if (!strcmp(op->path, path) ||
+		    (op->new_path && !strcmp(op->new_path, path)))
+			last = op;
+	if (!last)
+		return fyut_read_text_file(path);
+	if (last->kind == PATCH_OP_DELETE ||
+	    (last->new_path && strcmp(last->new_path, path))) {
+		*gone = true;
+		return NULL;
+	}
+	return strdup(last->content);
+}
+
 /* Apply one update hunk to @path. */
 static char *parse_update(struct fyai_diag *diag, struct patch_reader *r,
-			  const char *path,
+			  const char *path, const struct patch_op *ops,
 			  struct patch_line *line, bool *have_line,
 			  char **out_path, char **out_content)
 {
@@ -982,14 +1008,16 @@ static char *parse_update(struct fyai_diag *diag, struct patch_reader *r,
 	size_t repl_count = 0;
 	char *content = NULL;
 	char *err;
+	bool gone;
 	int rc;
 
 	err = parse_update_chunks(r, line, have_line, out_path, &chunks);
 	fyai_diag_check(diag, !err, out, "%s", err);
 
-	content = fyut_read_text_file(path);
+	content = patch_current_content(ops, path, &gone);
 	fyai_diag_check(diag, content, out, "could not read %s: %s", path,
-			 strerror(errno));
+			 gone ? "removed by an earlier part of the patch" :
+				strerror(errno));
 	rc = lines_from_content(content, &lines);
 	fyai_diag_check(diag, !rc, out, "could not split %s", path);
 	free(content);
@@ -1479,6 +1507,7 @@ static char *unified_file_commit(struct unified_file *f, struct patch_op **ops,
 	char *content;
 	char *new_path;
 	char *err;
+	bool gone;
 
 	if (!f->open)
 		return NULL;
@@ -1514,9 +1543,10 @@ static char *unified_file_commit(struct unified_file *f, struct patch_op **ops,
 	if (!f->chunks.count)
 		return patch_err("empty update hunk");
 
-	content = fyut_read_text_file(f->old_path);
+	content = patch_current_content(*ops, f->old_path, &gone);
 	if (!content)
-		return patch_errno("read", f->old_path);
+		return gone ? patch_err("file was removed by an earlier part of the patch") :
+			      patch_errno("read", f->old_path);
 	if (lines_from_content(content, &lines)) {
 		free(content);
 		str_list_free(&lines);
@@ -1555,6 +1585,27 @@ static char *unified_file_commit(struct unified_file *f, struct patch_op **ops,
 	return NULL;
 }
 
+/*
+ * Whether the "--- " row inside a hunk starts the next file, and is not a
+ * removed line that starts with "-- ". A header has its "+++ " row next, and
+ * then a hunk or the end of the file section.
+ */
+static bool unified_starts_file(const struct patch_reader *r)
+{
+	struct patch_reader look = *r;
+	struct patch_line line;
+
+	if (!patch_next_line(&look, &line) || line.len < 4 ||
+	    strncmp(line.p, "+++ ", 4))
+		return false;
+	if (!patch_next_line(&look, &line))
+		return true;
+	return (line.len >= 2 && !strncmp(line.p, "@@", 2)) ||
+	       (line.len >= 4 && (!strncmp(line.p, "--- ", 4) ||
+				  !strncmp(line.p, "*** ", 4) ||
+				  !strncmp(line.p, "diff", 4)));
+}
+
 /* Apply unified-diff hunks by context. */
 static char *apply_unified_patch(struct fyai_diag *diag, const char *patch)
 {
@@ -1571,7 +1622,8 @@ static char *apply_unified_patch(struct fyai_diag *diag, const char *patch)
 	int rc;
 
 	while (patch_next_line(&r, &line)) {
-		if (line.len >= 4 && !strncmp(line.p, "--- ", 4)) {
+		if (line.len >= 4 && !strncmp(line.p, "--- ", 4) &&
+		    (!f.chunks.count || unified_starts_file(&r))) {
 			err = unified_file_commit(&f, &ops, &tail, &changed);
 			fyai_diag_check(diag, !err, out, "%s", err);
 			unified_file_clear(&f);
@@ -1587,7 +1639,8 @@ static char *apply_unified_patch(struct fyai_diag *diag, const char *patch)
 					 "%s", err);
 			continue;
 		}
-		if (line.len >= 4 && !strncmp(line.p, "+++ ", 4)) {
+		if (line.len >= 4 && !strncmp(line.p, "+++ ", 4) &&
+		    !f.chunks.count) {
 			text = line_dup_offset(&line, 4);
 			if (!text)
 				err = patch_err("out of memory");
@@ -1788,7 +1841,7 @@ char *fyai_apply_patch_text_diag(struct fyai_diag *diag, const char *patch)
 				free(path);
 				return patch_err("invalid patch path");
 			}
-			err = parse_update(diag, &r, path, &line, &have_line,
+			err = parse_update(diag, &r, path, ops, &line, &have_line,
 					   &new_path,
 					   &content);
 			if (!err)
