@@ -39,6 +39,11 @@ The shared harness is still in `tests/`: `fyai_test.h`,
 The registry and the scratch records are static data there. A library that
 leaves the tree needs a copy of the harness, or one home for it.
 
+A test returns `FYAI_TEST_SKIP` when the host lacks what it needs (Landlock,
+user namespaces, overlay, bubblewrap), and CTest lists it as skipped. The
+tests of `libfysandbox` apply each confinement in a child, and keep their
+files below the working directory, because `/tmp` is granted to every tool.
+
 A test that needs an HTTP server uses `lib/libfynet/test/fyai_http_mock.[ch]`:
 a scripted server on the loop of the test. The test programs of the libraries
 that use `libfynet` link it, and so does `fyai_test`. The Python servers in
@@ -64,7 +69,7 @@ that leaves the tree needs its own test for each of these.
 
 | Library | Tested only through fyai |
 | ------- | ------------------------ |
-| `libfysandbox` | denial of the file system and of the network, the cover, the orphan sweep (`sandbox_*` cases) |
+| `libfysandbox` | a mount that a holder makes late; `filter_path` and confinement on macOS |
 | `libfyauth` | the secret stores (no unit test calls a backend without fyai) |
 | `libfycmd` | most parser rules (groups, rest and array arguments, negation), completion of options and groups, help |
 | `libfymcp` | the server over a real channel; in the client: events, elicitation, tasks, stdio servers and the authorization code grant |
