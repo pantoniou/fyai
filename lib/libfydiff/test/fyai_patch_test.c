@@ -519,7 +519,7 @@ int patch_to_unified(void)
 		"*** End Patch\n",
 		"--- /dev/null\n"
 		"+++ new.txt\n"
-		"@@ -0,0 +1 @@\n"
+		"@@ -0,0 +1,2 @@\n"
 		"+one\n"
 		"+two\n");
 

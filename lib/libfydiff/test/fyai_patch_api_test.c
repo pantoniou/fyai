@@ -111,7 +111,7 @@ int patch_envelope_errors(void)
 		{ BEGIN "*** Delete File: missing\n" END,
 		  "tool error: delete missing: No such file or directory" },
 		{ BEGIN "*** Update File: missing\n@@\n a\n" END,
-		  "tool error: " },
+		  "tool error: read missing: No such file or directory" },
 		{ BEGIN "*** Update File: f\n@@\nbad row\n" END,
 		  "tool error: malformed update hunk" },
 		{ BEGIN "*** Update File: f\n@@\n\n" END,
@@ -156,6 +156,11 @@ int patch_envelope_forms(void)
 	apply(BEGIN "*** Add File: empty\n" END, "ok: 1 file changed");
 	expect_file("empty", "");
 	apply(BEGIN END, "ok: 0 files changed");
+	/* A marker with padding ends an added file. */
+	apply(BEGIN "*** Add File: p1\n+a\n  *** Add File: p2\n+b\n\t*** End Patch\n",
+	      "ok: 2 files changed");
+	expect_file("p1", "a\n");
+	expect_file("p2", "b\n");
 
 	/* A context line narrows where the chunk is looked for. */
 	put("f", "def a\n  x\ndef b\n  x\n");
@@ -428,6 +433,7 @@ int patch_convert_forms(void)
 	got = fyai_patch_to_unified(BEGIN "*** Delete File: d\n" END);
 	FYAI_TCHECK(got && !strncmp(got, "--- d\n+++ /dev/null\n@@ -", 24));
 	FYAI_TCHECK(strstr(got, " +0,0 @@\n-a\n-b\n"));
+	FYAI_TCHECK(strstr(got, "@@ -1,2 +0,0 @@"));
 	free(got);
 	expect_file("d", "a\nb\n");
 
@@ -437,6 +443,9 @@ int patch_convert_forms(void)
 		END,
 		"--- /dev/null\n+++ n\n@@ -0,0 +1 @@\n+new\n"
 		"--- h\n+++ h\n@@ -1,1 +1,1 @@\n-x\n+y\n");
+	/* The header of an added file counts its rows. */
+	convert(BEGIN "*** Add File: m\n+a\n+b\n" END,
+		"--- /dev/null\n+++ m\n@@ -0,0 +1,2 @@\n+a\n+b\n");
 	return 0;
 }
 

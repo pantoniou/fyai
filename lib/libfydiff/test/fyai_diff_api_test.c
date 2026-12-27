@@ -157,6 +157,24 @@ int diff_stat_git_names(void)
 		"--- a/old.c\n+++ b/newer.c\n@@ -1 +1 @@\n-a\n+b\n");
 	FYAI_TCHECK(fy_len(rows) == 1);
 	expect_row(rows, 0, "newer.c", 1, 1, false);
+	/* A rename or a copy with no edit has no header rows. */
+	rows = stat_of(gb,
+		"diff --git a/old.c b/newer.c\n"
+		"rename from old.c\nrename to newer.c\n"
+		"diff --git a/s.c b/t.c\n"
+		"copy from s.c\ncopy to t.c\n");
+	FYAI_TCHECK(fy_len(rows) == 2);
+	expect_row(rows, 0, "newer.c", 0, 0, false);
+	expect_row(rows, 1, "t.c", 0, 0, false);
+	/* A binary file without a git row does not mark the file before it. */
+	rows = stat_of(gb,
+		"--- f\n+++ f\n@@ -1 +1 @@\n-a\n+b\n"
+		"Binary files a.bin and b.bin differ\n"
+		"Binary files c.bin and /dev/null differ\n");
+	FYAI_TCHECK(fy_len(rows) == 3);
+	expect_row(rows, 0, "f", 1, 1, false);
+	expect_row(rows, 1, "b.bin", 0, 0, true);
+	expect_row(rows, 2, "c.bin", 0, 0, true);
 	/* A git row with no a/ keeps the rest as the name. */
 	rows = stat_of(gb, "diff --git left right\n"
 			   "diff --git a/only\n");
