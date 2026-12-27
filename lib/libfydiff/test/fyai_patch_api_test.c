@@ -31,6 +31,8 @@ FYAI_TEST_ENTRY(patch, convert_forms, patch_convert_forms)
 FYAI_TEST_ENTRY(patch, convert_refusals, patch_convert_refusals)
 FYAI_TEST_ENTRY(patch, raises_its_cause, patch_cause)
 FYAI_TEST_ENTRY(patch, parent_directories, patch_parents)
+FYAI_TEST_ENTRY(patch, dashes_in_a_hunk, patch_dash_rows)
+FYAI_TEST_ENTRY(patch, file_named_twice, patch_named_twice)
 
 #define BEGIN	"*** Begin Patch\n"
 #define END	"*** End Patch\n"
@@ -544,5 +546,53 @@ int patch_parents(void)
 	longpath[402] = '\0';
 	FYAI_TCHECK(fyai_patch_ensure_parent_dir(longpath) == -1);
 	FYAI_TCHECK(!rmdir("a/b") && !rmdir("a"));
+	return 0;
+}
+
+/* A changed line can look like a file header of a unified diff. */
+int patch_dash_rows(void)
+{
+	enter_scratch("patch-dashes");
+	put("f", "-- c\nkeep\n");
+	apply("--- a/f\n+++ b/f\n@@ -1,2 +1 @@\n--- c\n keep\n",
+	      "ok: 1 file changed");
+	expect_file("f", "keep\n");
+
+	put("f", "-- old\nkeep\n");
+	put("g", "one\n");
+	apply("--- a/f\n+++ b/f\n@@ -1,2 +1,2 @@\n--- old\n+++ new\n keep\n"
+	      "--- a/g\n+++ b/g\n@@ -1 +1 @@\n-one\n+two\n",
+	      "ok: 2 files changed");
+	expect_file("f", "++ new\nkeep\n");
+	expect_file("g", "two\n");
+	return 0;
+}
+
+/* A later part of a patch starts from what the earlier parts leave. */
+int patch_named_twice(void)
+{
+	enter_scratch("patch-twice");
+	put("f", "a\nb\nc\n");
+	apply(BEGIN "*** Update File: f\n@@\n-a\n+A\n"
+	      "*** Update File: f\n@@\n-c\n+C\n" END, "ok: ");
+	expect_file("f", "A\nb\nC\n");
+
+	put("f", "a\nb\nc\n");
+	apply("--- a/f\n+++ b/f\n@@\n-a\n+A\n b\n"
+	      "--- a/f\n+++ b/f\n@@\n b\n-c\n+C\n", "ok: ");
+	expect_file("f", "A\nb\nC\n");
+
+	apply(BEGIN "*** Add File: n\n+x\n*** Update File: n\n@@\n-x\n+y\n" END,
+	      "ok: ");
+	expect_file("n", "y\n");
+
+	put("f", "a\n");
+	apply(BEGIN "*** Delete File: f\n*** Update File: f\n@@\n-a\n+b\n" END,
+	      "tool error: ");
+	expect_file("f", "a\n");
+	apply(BEGIN "*** Update File: f\n*** Move to: m\n@@\n-a\n+b\n"
+	      "*** Update File: f\n@@\n-a\n+c\n" END, "tool error: ");
+	expect_file("f", "a\n");
+	absent("m");
 	return 0;
 }
