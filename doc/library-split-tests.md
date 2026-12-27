@@ -102,7 +102,7 @@ it at configure time and adds a test for each of its files, with the label
 
 | Suite | Tests | Library | Cases that pass |
 | ----- | ----- | ------- | --------------- |
-| JSON Schema Test Suite, draft 2020-12 | `spec/jsonschema/*` | `libfyschema` | 1496 of 1613 (Linux) |
+| JSON Schema Test Suite, draft 2020-12 | `spec/jsonschema/*` | `libfyschema` | 1510 of 1613 (Linux) |
 
 `lib/libfyschema/test/spec/jsonschema-xfail.txt` lists each known failure. A
 new failure fails its test, and so does a listed case that passes, so a fix
