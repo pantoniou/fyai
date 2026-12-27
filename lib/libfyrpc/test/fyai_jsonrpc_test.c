@@ -1406,7 +1406,8 @@ static void test_batches(struct fyrpc_test *t)
 	fyrpc_conn_accept_batches(NULL);
 	fyrpc_conn_accept_batches(p.conn);
 	FYAI_TCHECK(!fyrpc_conn_serve(p.conn, on_batch_serve, &sv));
-	peer_send(&p, "[{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"a\","
+	/* an id may be larger than a C int */
+	peer_send(&p, "[{\"jsonrpc\":\"2.0\",\"id\":12391239123,\"method\":\"a\","
 		      "\"params\":{\"n\":4}},"
 		      "{\"jsonrpc\":\"2.0\",\"method\":\"b\"},7]");
 	while (!sv.requests || !sv.notifications)
@@ -1415,6 +1416,7 @@ static void test_batches(struct fyrpc_test *t)
 	peer_drain(t, &p, out, sizeof(out));
 	FYAI_TCHECK(out[0] == '[' && strchr(out, '\n') == out + strlen(out) - 1);
 	FYAI_TCHECK(strstr(out, "\"echo\"") && strstr(out, "-32600"));
+	FYAI_TCHECK(strstr(out, "12391239123"));
 	FYAI_TCHECK(!fyrpc_conn_in_batch(p.conn));
 	/* An empty batch is refused as one request. */
 	peer_send(&p, "[]");
