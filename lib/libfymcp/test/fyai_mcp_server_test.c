@@ -79,7 +79,7 @@ static fy_generic modern_params(struct fy_generic_builder *gb, const char *v,
 	fy_generic p = fy_is_valid(extra) ? extra : fy_map_empty;
 
 	return fy_assoc(gb, p, "_meta",
-			fy_mapping(gb, MCP_META_VERSION, v));
+			fy_mapping(gb, FYMCP_META_VERSION, v));
 }
 
 int mcp_server_legacy(void)
@@ -105,7 +105,7 @@ int mcp_server_legacy(void)
 	r = fyai_mcp_server_handle(srv, gb, request(gb, 2, "initialize",
 		fy_mapping(gb, "protocolVersion", "1999-01-01")));
 	FYAI_TCHECK(!strcmp(fy_get(fy_get(r, "result"), "protocolVersion", ""),
-			    MCP_VERSION_LEGACY));
+			    FYMCP_VERSION_LEGACY));
 
 	r = fyai_mcp_server_handle(srv, gb, fy_mapping(gb, "jsonrpc", "2.0",
 		"method", "notifications/initialized"));
@@ -152,13 +152,13 @@ int mcp_server_modern(void)
 					 fy_invalid)));
 
 	r = fyai_mcp_server_handle(srv, gb, request(gb, 2, "tools/list",
-		modern_params(gb, MCP_VERSION_MODERN, fy_invalid)));
+		modern_params(gb, FYMCP_VERSION_MODERN, fy_invalid)));
 	FYAI_TCHECK(!strcmp(fy_get(fy_get(r, "result"), "resultType", ""),
 			    "complete"));
 	FYAI_TCHECK(fy_len(fy_get(fy_get(r, "result"), "tools")) == 1);
 
 	r = fyai_mcp_server_handle(srv, gb, request(gb, 3, "tools/call",
-		modern_params(gb, MCP_VERSION_MODERN,
+		modern_params(gb, FYMCP_VERSION_MODERN,
 			      fy_mapping(gb, "name", "echo"))));
 	FYAI_TCHECK(!strcmp(fy_get(fy_get(r, "result"), "resultType", ""),
 			    "complete"));
@@ -167,12 +167,12 @@ int mcp_server_modern(void)
 	r = fyai_mcp_server_handle(srv, gb, request(gb, 4, "tools/list",
 		modern_params(gb, "2099-01-01", fy_invalid)));
 	err = fy_get(r, "error");
-	FYAI_TCHECK(fy_get(err, "code", 0LL) == MCP_ERR_UNSUPPORTED_VERSION);
+	FYAI_TCHECK(fy_get(err, "code", 0LL) == FYMCP_ERR_UNSUPPORTED_VERSION);
 	FYAI_TCHECK(fy_len(fy_get(fy_get(err, "data"), "supported")) == 1);
 
 	/* initialize does not exist in the modern era. */
 	r = fyai_mcp_server_handle(srv, gb, request(gb, 5, "initialize",
-		modern_params(gb, MCP_VERSION_MODERN, fy_invalid)));
+		modern_params(gb, FYMCP_VERSION_MODERN, fy_invalid)));
 	FYAI_TCHECK(fy_get(fy_get(r, "error"), "code", 0LL) == -32601);
 
 	fyai_mcp_server_destroy(srv);

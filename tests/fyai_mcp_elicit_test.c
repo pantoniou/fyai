@@ -50,8 +50,8 @@ int mcp_elicit_questions_test(void)
 	char why[128];
 
 	FYAI_TCHECK(gb);
-	q = mcp_elicit_questions(gb, "srv", "Tell me", parse(gb, form), why,
-				 sizeof(why));
+	q = fymcp_elicit_questions(gb, "srv", "Tell me", parse(gb, form), why,
+				   sizeof(why));
 	FYAI_TCHECK(fy_is_sequence(q) && fy_len(q) == 4);
 	FYAI_TCHECK(strstr(fy_get(fy_get_at(q, 0), "question", ""),
 			   "MCP server srv asks: Tell me"));
@@ -71,7 +71,7 @@ static fy_generic result(struct fy_generic_builder *gb, unsigned int s0,
 	};
 	fy_generic out;
 
-	out = mcp_elicit_result(gb, parse(gb, form), r, 4, why, 128);
+	out = fymcp_elicit_result(gb, parse(gb, form), r, 4, why, 128);
 	fyai_ask_replies_free(r, 4);
 	return out;
 }
@@ -125,20 +125,20 @@ int mcp_elicit_refused_test(void)
 	for (i = 0; i <= FYAI_ASK_FORM_MAX; i++)
 		FYAI_TCHECK(!fyai_buf_appendf(&many, "f%d: {type: string},", i));
 	FYAI_TCHECK(!fyai_buf_append(&many, "}}"));
-	FYAI_TCHECK(fy_is_invalid(mcp_elicit_questions(gb, "s", "m",
+	FYAI_TCHECK(fy_is_invalid(fymcp_elicit_questions(gb, "s", "m",
 		parse(gb, many.data), why, sizeof(why))));
 	FYAI_TCHECK(strstr(why, "more than"));
 	fyai_buf_free(&many);
-	FYAI_TCHECK(fy_len(mcp_elicit_questions(gb, "s", "m",
+	FYAI_TCHECK(fy_len(fymcp_elicit_questions(gb, "s", "m",
 		parse(gb, "{type: object, properties: {a: {type: string}, "
 			  "b: {type: string}, c: {type: string}, "
 			  "d: {type: string}, e: {type: string}}}"),
 		why, sizeof(why))) == 5);
-	FYAI_TCHECK(fy_is_invalid(mcp_elicit_questions(gb, "s", "m",
+	FYAI_TCHECK(fy_is_invalid(fymcp_elicit_questions(gb, "s", "m",
 		parse(gb, "{type: object, properties: {a: {type: array}}}"),
 		why, sizeof(why))));
 	FYAI_TCHECK(strstr(why, "not a primitive"));
-	FYAI_TCHECK(fy_is_invalid(mcp_elicit_questions(gb, "s", "m",
+	FYAI_TCHECK(fy_is_invalid(fymcp_elicit_questions(gb, "s", "m",
 		parse(gb, "{type: object, properties: {}}"), why, sizeof(why))));
 	fy_generic_builder_destroy(gb);
 	return 0;
