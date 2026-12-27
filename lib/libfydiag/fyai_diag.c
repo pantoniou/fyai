@@ -415,7 +415,7 @@ static void diag_emit(FILE *fp, bool source, bool module_prefix,
 		fprintf(fp, "%s: ", typename);
 	fprintf(fp, "%s\n", msg);
 
-	if (source && file)
+	if (source && file && *file)
 		fprintf(fp, "  at %s:%d %s()\n", file, line, func ? func : "");
 }
 
