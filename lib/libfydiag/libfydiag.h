@@ -58,28 +58,37 @@ struct fyai_diag;
  * A bare drain leaves out the module prefix: the popup of the log shows the
  * cause. A NULL sink is never bare.
  */
-void fyai_diag_set_bare(struct fyai_diag *diag, bool bare);
+void fyai_diag_set_bare(struct fyai_diag *diag, bool bare)
+	FY_EXPORT;
 /* The highest severity drained since the last call, and clear it. */
-enum fyai_error_type fyai_diag_take_drained_max(struct fyai_diag *diag);
+enum fyai_error_type fyai_diag_take_drained_max(struct fyai_diag *diag)
+	FY_EXPORT;
 
 /* Enable or disable the severity @type. A NULL sink has no mask. */
 void fyai_diag_enable(struct fyai_diag *diag, enum fyai_error_type type,
-		      bool on);
+		      bool on)
+	FY_EXPORT;
 /* Drain the file, the line and the function of each diagnostic, or not. */
-void fyai_diag_set_source(struct fyai_diag *diag, bool on);
-bool fyai_diag_source(const struct fyai_diag *diag);
+void fyai_diag_set_source(struct fyai_diag *diag, bool on)
+	FY_EXPORT;
+bool fyai_diag_source(const struct fyai_diag *diag)
+	FY_EXPORT;
 
 /* A new sink, which collects and reports to standard error. NULL: no memory. */
-struct fyai_diag *fyai_diag_create(void);
+struct fyai_diag *fyai_diag_create(void)
+	FY_EXPORT;
 /* Drain @diag and release it. NULL is permitted. */
-void fyai_diag_destroy(struct fyai_diag *diag);
+void fyai_diag_destroy(struct fyai_diag *diag)
+	FY_EXPORT;
 /*
  * The sink that drops everything. It never changes and is never released;
  * fyai_diag_destroy() ignores it.
  */
-struct fyai_diag *fyai_diag_muted(void);
+struct fyai_diag *fyai_diag_muted(void)
+	FY_EXPORT;
 /* Set the drain target. */
-void fyai_diag_set_fp(struct fyai_diag *diag, FILE *fp);
+void fyai_diag_set_fp(struct fyai_diag *diag, FILE *fp)
+	FY_EXPORT;
 
 /*
  * Print every collected diagnostic to the target of @diag and reset the sink. Call at a
@@ -96,7 +105,8 @@ void fyai_diag_set_fp(struct fyai_diag *diag, FILE *fp);
  * published it. Drain only where the raisers are quiescent - which is what the
  * turn and verb boundaries are.
  */
-void fyai_diag_drain(struct fyai_diag *diag);
+void fyai_diag_drain(struct fyai_diag *diag)
+	FY_EXPORT;
 
 /*
  * Give each record that a drain reports to @fn, before it is written: a
@@ -105,18 +115,22 @@ void fyai_diag_drain(struct fyai_diag *diag);
  */
 typedef void (*fyai_diag_drain_fn)(void *user, fy_generic item);
 void fyai_diag_drain_tap(struct fyai_diag *diag, fyai_diag_drain_fn fn,
-			 void *user);
+			 void *user)
+	FY_EXPORT;
 
 /* Write @item, a record of a drain, as the drain writes it. */
 void fyai_diag_format_item(FILE *fp, fy_generic item, bool source,
-			   bool module_prefix);
+			   bool module_prefix)
+	FY_EXPORT;
 
 /* Render collected errors but do not remove them. The caller owns the string. */
-char *fyai_diag_string(struct fyai_diag *diag);
+char *fyai_diag_string(struct fyai_diag *diag)
+	FY_EXPORT;
 
 /* Move collected diagnostics to @gb. Another process receives them. */
 fy_generic fyai_diag_take_generic(struct fyai_diag *diag,
-				  struct fy_generic_builder *gb);
+				  struct fy_generic_builder *gb)
+	FY_EXPORT;
 
 /* This prefix identifies a diagnostic from another process. */
 #define FYAI_DIAG_MARK_OPEN '['
@@ -129,16 +143,19 @@ fy_generic fyai_diag_take_generic(struct fyai_diag *diag,
 typedef bool (*fyai_diag_filter_fn)(void *user, fy_generic item);
 void fyai_diag_adopt(struct fyai_diag *diag, fy_generic list,
 		     const char *origin, fyai_diag_filter_fn filter,
-		     void *user);
+		     void *user)
+	FY_EXPORT;
 
 /* True once an error has been raised and not yet drained or reset. */
-bool fyai_diag_got_error(struct fyai_diag *diag);
+bool fyai_diag_got_error(struct fyai_diag *diag)
+	FY_EXPORT;
 
 /*
  * True while a notice, a warning, or an error waits for a drain. Debug and
  * info records are a trace of the run, not a message to the user.
  */
-bool fyai_diag_pending(struct fyai_diag *diag);
+bool fyai_diag_pending(struct fyai_diag *diag)
+	FY_EXPORT;
 
 /*
  * Discard the collected diagnostics without reporting them: the caller
@@ -146,7 +163,8 @@ bool fyai_diag_pending(struct fyai_diag *diag);
  * the next failure be reported as the cause again. Use it where a failure is
  * tried and then worked around, not to silence one.
  */
-void fyai_diag_reset(struct fyai_diag *diag);
+void fyai_diag_reset(struct fyai_diag *diag)
+	FY_EXPORT;
 
 /*
  * Raise one diagnostic. @diag may be NULL, in which case the message goes
@@ -168,7 +186,8 @@ void fyai_diag_reset(struct fyai_diag *diag);
 void fyai_diagf(struct fyai_diag *diag, enum fyai_error_type type,
 		const char *domain, const char *file, int line,
 		const char *func, const char *fmt, ...)
-	FY_FORMAT(printf, 7, 8);
+	FY_FORMAT(printf, 7, 8)
+	FY_EXPORT;
 
 /*
  * A record is structured data for a named log, such as one finished request.
@@ -179,15 +198,18 @@ void fyai_diagf(struct fyai_diag *diag, enum fyai_error_type type,
 typedef void (*fyai_diag_record_fn)(void *user, const char *channel,
 				    fy_generic record);
 void fyai_diag_set_record_tap(struct fyai_diag *diag, fyai_diag_record_fn fn,
-			      void *user);
+			      void *user)
+	FY_EXPORT;
 void fyai_diag_record(struct fyai_diag *diag, const char *channel,
-		      fy_generic record);
+		      fy_generic record)
+	FY_EXPORT;
 
 /*
  * The cause of the failed parse that made @v, with its line and column, in
  * @buf. False when @v carries no diagnostic.
  */
-bool fyai_diag_parse_text(fy_generic v, char *buf, size_t size);
+bool fyai_diag_parse_text(fy_generic v, char *buf, size_t size)
+	FY_EXPORT;
 
 /*
  * The trace file of the process. There is one, and the caller configures it:
@@ -203,16 +225,20 @@ struct fyai_diag_trace_cfg {
  * Open the trace, in place of one that is open. NULL, or a NULL path, turns
  * tracing off. -1 when the file does not open; nothing is reported.
  */
-int fyai_diag_trace_open(const struct fyai_diag_trace_cfg *cfg);
+int fyai_diag_trace_open(const struct fyai_diag_trace_cfg *cfg)
+	FY_EXPORT;
 
 /* Set the process label used in later trace records. */
-void fyai_diag_trace_tag(const char *tag);
+void fyai_diag_trace_tag(const char *tag)
+	FY_EXPORT;
 
 /* Reopen the trace after a forked child closes inherited descriptors. */
-void fyai_diag_trace_reopen(void);
+void fyai_diag_trace_reopen(void)
+	FY_EXPORT;
 
 /* The trace file this process writes, or NULL when tracing is off. */
-const char *fyai_diag_trace_path(void);
+const char *fyai_diag_trace_path(void)
+	FY_EXPORT;
 
 /*
  * Give each trace record to @fn, whether or not the trace file is on: the kind
@@ -221,11 +247,13 @@ const char *fyai_diag_trace_path(void);
  * forked child clears it. NULL removes it.
  */
 typedef void (*fyai_diag_tap_fn)(const char *kind, const char *text, void *user);
-void fyai_diag_trace_tap(fyai_diag_tap_fn fn, void *user);
+void fyai_diag_trace_tap(fyai_diag_tap_fn fn, void *user)
+	FY_EXPORT;
 
 /* Record a non-diagnostic process event. */
 void fyai_diag_tracef(const char *kind, const char *fmt, ...)
-	FY_FORMAT(printf, 2, 3);
+	FY_FORMAT(printf, 2, 3)
+	FY_EXPORT;
 
 /*
  * Each source file using the macros below names its subsystem first:

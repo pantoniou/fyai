@@ -15,6 +15,7 @@
 #define FYAI_REDACT_H
 
 #include <stddef.h>
+#include <libfyaml/libfyaml-util.h>
 
 #define FYAI_REDACTED		"[redacted]"
 /* A secret shorter than this is not a credential and is not tracked. */
@@ -27,18 +28,22 @@ struct fyai_redactor {
 	size_t nheaders;
 };
 
-void fyai_redactor_init(struct fyai_redactor *r);
+void fyai_redactor_init(struct fyai_redactor *r)
+	FY_EXPORT;
 /* Wipe the stored secrets, then free everything. */
-void fyai_redactor_clear(struct fyai_redactor *r);
+void fyai_redactor_clear(struct fyai_redactor *r)
+	FY_EXPORT;
 
 /*
  * Track a secret value; the redactor keeps a copy. Return 0, -EINVAL for a
  * value that is too short, or -ENOMEM. The same value is kept once.
  */
-int fyai_redactor_add_secret(struct fyai_redactor *r, const char *value);
+int fyai_redactor_add_secret(struct fyai_redactor *r, const char *value)
+	FY_EXPORT;
 
 /* White out the value of this header too, such as a custom key header. */
-int fyai_redactor_add_header(struct fyai_redactor *r, const char *name);
+int fyai_redactor_add_header(struct fyai_redactor *r, const char *name)
+	FY_EXPORT;
 
 /*
  * Redact @buf in place. The length does not change. @r can be NULL: the
@@ -46,9 +51,11 @@ int fyai_redactor_add_header(struct fyai_redactor *r, const char *name);
  * headers are Authorization, Proxy-Authorization, X-Api-Key, Api-Key,
  * X-Goog-Api-Key, Cookie, and Set-Cookie.
  */
-void fyai_redact(const struct fyai_redactor *r, char *buf, size_t len);
+void fyai_redact(const struct fyai_redactor *r, char *buf, size_t len)
+	FY_EXPORT;
 
 /* Return a redacted copy of the NUL-terminated @s, or NULL. Free it. */
-char *fyai_redact_dup(const struct fyai_redactor *r, const char *s);
+char *fyai_redact_dup(const struct fyai_redactor *r, const char *s)
+	FY_EXPORT;
 
 #endif

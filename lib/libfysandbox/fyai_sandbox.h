@@ -6,6 +6,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <sys/types.h>
+#include <libfyaml/libfyaml-util.h>
 
 /*
  * Native confinement for tool sub-executions: Landlock on Linux and Seatbelt
@@ -90,7 +91,8 @@ struct fyai_sandbox_path {
 };
 
 /* Map a config mode name to an enum; reject unknown names. */
-int fyai_sandbox_mode_parse(const char *name, enum fyai_sandbox_mode *modep);
+int fyai_sandbox_mode_parse(const char *name, enum fyai_sandbox_mode *modep)
+	FY_EXPORT;
 
 /*
  * Drop every environment variable except a small, non-secret set (PATH,
@@ -106,7 +108,8 @@ int fyai_sandbox_mode_parse(const char *name, enum fyai_sandbox_mode *modep);
  * variable could not be removed. Fail closed on -1: a partial sanitize still
  * carries credentials.
  */
-int fyai_env_sanitize(const char *const *keep);
+int fyai_env_sanitize(const char *const *keep)
+	FY_EXPORT;
 
 /* Longest environment variable name fyai_env_sanitize() can remove. */
 #define FYAI_ENV_NAME_MAX 256
@@ -216,35 +219,44 @@ struct fyai_sandbox_spec {
  * allow tree and under no denied path.
  */
 bool fyai_sandbox_path_visible(const struct fyai_sandbox_spec *spec,
-			       const char *dir);
+			       const char *dir)
+	FY_EXPORT;
 
 /* Highest supported Landlock ABI (>=1), 0 if unsupported, <0 on error. */
-int fyai_sandbox_abi(void);
+int fyai_sandbox_abi(void)
+	FY_EXPORT;
 
 /* True when at least filesystem confinement is available on this kernel. */
-bool fyai_sandbox_available(void);
+bool fyai_sandbox_available(void)
+	FY_EXPORT;
 
 /* True if this build and kernel can restrict TCP connect; -1 probes ABI. */
-bool fyai_sandbox_net_restrictable(int abi);
+bool fyai_sandbox_net_restrictable(int abi)
+	FY_EXPORT;
 
 /* True if this build and kernel can restrict UDP bind and send; -1 probes ABI. */
-bool fyai_sandbox_udp_restrictable(int abi);
+bool fyai_sandbox_udp_restrictable(int abi)
+	FY_EXPORT;
 
 /* Why the host cannot restrict TCP or UDP egress, for a diagnostic. */
-const char *fyai_sandbox_tcp_limit(void);
-const char *fyai_sandbox_udp_limit(void);
+const char *fyai_sandbox_tcp_limit(void)
+	FY_EXPORT;
+const char *fyai_sandbox_udp_limit(void)
+	FY_EXPORT;
 
 /*
  * True if a seccomp filter can deny all UDP sockets: a supported architecture
  * and a kernel with seccomp. It stands in for ABI 10 when no port is permitted.
  */
-bool fyai_sandbox_udp_deniable(void);
+bool fyai_sandbox_udp_deniable(void)
+	FY_EXPORT;
 
 /*
  * Apply @spec to the current process irreversibly. Returns 0 on success (the
  * caller proceeds to exec), -1 on a failure the caller should treat per
  * spec->strict. Must be called from the child, post-dup2, pre-exec.
  */
-int fyai_sandbox_apply(const struct fyai_sandbox_spec *spec);
+int fyai_sandbox_apply(const struct fyai_sandbox_spec *spec)
+	FY_EXPORT;
 
 #endif

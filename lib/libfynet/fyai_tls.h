@@ -11,6 +11,7 @@
 #include <stddef.h>
 
 #include <openssl/ssl.h>
+#include <libfyaml/libfyaml-util.h>
 
 struct fyai_diag;
 
@@ -24,7 +25,8 @@ struct fyai_diag;
  * @names, a DNS name or an IP address. Returns 0 or -1 with a diagnostic.
  */
 int fyai_tls_generate(struct fyai_diag *diag, const char *path,
-		      const char *const *names);
+		      const char *const *names)
+	FY_EXPORT;
 
 /*
  * The context of a TLS listener. With @cert and @key it takes those files.
@@ -35,11 +37,13 @@ int fyai_tls_generate(struct fyai_diag *diag, const char *path,
 SSL_CTX *fyai_tls_server_ctx(struct fyai_diag *diag, const char *cert,
 			     const char *key, const char *generated,
 			     const char *const *names,
-			     char fp[FYAI_TLS_FP_SIZE]);
+			     char fp[FYAI_TLS_FP_SIZE])
+	FY_EXPORT;
 
 /* The fingerprint of the public key of the first certificate in @path. */
 int fyai_tls_file_fingerprint(struct fyai_diag *diag, const char *path,
-			      char fp[FYAI_TLS_FP_SIZE]);
+			      char fp[FYAI_TLS_FP_SIZE])
+	FY_EXPORT;
 
 /*
  * The client end in three steps, for a connection that does not block: make
@@ -51,11 +55,14 @@ int fyai_tls_file_fingerprint(struct fyai_diag *diag, const char *path,
  * handshake. @pin and @ca_file are as for fyai_tls_connect().
  */
 SSL *fyai_tls_client_new(struct fyai_diag *diag, const char *host, const char *pin,
-			 const char *ca_file);
+			 const char *ca_file)
+	FY_EXPORT;
 void fyai_tls_client_error(struct fyai_diag *diag, SSL *ssl, const char *host,
-			   const char *pin);
+			   const char *pin)
+	FY_EXPORT;
 int fyai_tls_client_verify(struct fyai_diag *diag, SSL *ssl, const char *host,
-			   const char *pin);
+			   const char *pin)
+	FY_EXPORT;
 
 /*
  * Do the TLS handshake of a client on the connected blocking socket @fd of
@@ -65,6 +72,7 @@ int fyai_tls_client_verify(struct fyai_diag *diag, SSL *ssl, const char *host,
  * diagnostic says why, and with the fingerprint that the server showed.
  */
 int fyai_tls_connect(struct fyai_diag *diag, int fd, const char *host,
-		     const char *pin, const char *ca_file, SSL **sslp);
+		     const char *pin, const char *ca_file, SSL **sslp)
+	FY_EXPORT;
 
 #endif

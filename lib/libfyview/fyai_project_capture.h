@@ -7,6 +7,7 @@
 #include "fyai_ignore.h"
 #include "fyai_manifest.h"
 #include "fyai_project.h"
+#include <libfyaml/libfyaml-util.h>
 
 enum fyai_project_capture_phase {
 	FYAI_PROJECT_SCAN,
@@ -44,15 +45,18 @@ typedef void (*fyai_project_capture_progress_fn)(void *arg,
  */
 struct fyai_project_stat_cache;
 
-struct fyai_project_stat_cache *fyai_project_stat_cache_new(void);
-void fyai_project_stat_cache_free(struct fyai_project_stat_cache *cache);
+struct fyai_project_stat_cache *fyai_project_stat_cache_new(void)
+	FY_EXPORT;
+void fyai_project_stat_cache_free(struct fyai_project_stat_cache *cache)
+	FY_EXPORT;
 
 /*
  * Set how many seconds before the start of a capture a timestamp is still racy.
  * The default is two. A test that cannot age the ctime of a file sets a value
  * below zero.
  */
-void fyai_project_stat_cache_set_racy(struct fyai_project_stat_cache *cache, long seconds);
+void fyai_project_stat_cache_set_racy(struct fyai_project_stat_cache *cache, long seconds)
+	FY_EXPORT;
 
 struct fyai_project_capture_opts {
 	/* Optional caller-owned result. */
@@ -107,7 +111,8 @@ struct fyai_project_capture_opts {
  */
 int fyai_project_capture_manifest(const struct fyai_project_capture_opts *opts,
 				  struct fyai_manifest *manifest, char *error_path,
-				  size_t error_size);
+				  size_t error_size)
+	FY_EXPORT;
 
 /*
  * Capture an incremental tree as a delta over opts->baseline_manifest, which must
@@ -115,7 +120,8 @@ int fyai_project_capture_manifest(const struct fyai_project_capture_opts *opts,
  * the delta holds the changed objects and the exact list of removed ones.
  */
 int fyai_project_capture_delta(const struct fyai_project_capture_opts *opts, const char *base_name,
-			       struct fyai_manifest *delta, char *error_path, size_t error_size);
+			       struct fyai_manifest *delta, char *error_path, size_t error_size)
+	FY_EXPORT;
 
 /*
  * Capture a bounded tree into gb as a snapshot generic. Descriptors are
@@ -123,6 +129,7 @@ int fyai_project_capture_delta(const struct fyai_project_capture_opts *opts, con
  */
 fy_generic fyai_project_capture(struct fy_generic_builder *gb,
 				const struct fyai_project_capture_opts *opts, char *error_path,
-				size_t error_size);
+				size_t error_size)
+	FY_EXPORT;
 
 #endif

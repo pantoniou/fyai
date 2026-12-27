@@ -11,6 +11,7 @@
 
 #include <stddef.h>
 #include <sys/types.h>
+#include <libfyaml/libfyaml-util.h>
 
 /*
  * Send @sig to the process group of @pid, as kill(-@pid, @sig) does. Refuse a
@@ -18,12 +19,14 @@
  * signals every process of the user, and a pid of 1 is what a process in a PID
  * namespace of its own may name itself. Safe after fork().
  */
-int fyai_kill_group(pid_t pid, int sig);
+int fyai_kill_group(pid_t pid, int sig)
+	FY_EXPORT;
 
 /*
  * Read at most @max pids from the procfs children file @path into @out, and
  * return how many. Linux only.
  */
-size_t fyai_proc_children_read(const char *path, pid_t *out, size_t max);
+size_t fyai_proc_children_read(const char *path, pid_t *out, size_t max)
+	FY_EXPORT;
 
 #endif

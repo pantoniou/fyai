@@ -12,6 +12,7 @@
 #include <stddef.h>
 
 #include "fyai_event.h"
+#include <libfyaml/libfyaml-util.h>
 
 /* The parts of an authorization-code + PKCE login that do not depend on who
  * the provider is. */
@@ -27,8 +28,10 @@ struct fyai_oauth_pkce {
 	char *nonce;		/* bound to the ID token */
 };
 
-int fyai_oauth_pkce_generate(struct fyai_oauth_pkce *p);
-void fyai_oauth_pkce_cleanup(struct fyai_oauth_pkce *p);
+int fyai_oauth_pkce_generate(struct fyai_oauth_pkce *p)
+	FY_EXPORT;
+void fyai_oauth_pkce_cleanup(struct fyai_oauth_pkce *p)
+	FY_EXPORT;
 
 /* Where a login has got to. */
 enum fyai_oauth_state {
@@ -39,8 +42,10 @@ enum fyai_oauth_state {
 	FYAI_OAUTH_FAILED,		/* the receiver itself failed */
 };
 
-bool fyai_oauth_state_is_terminal(enum fyai_oauth_state st);
-const char *fyai_oauth_state_string(enum fyai_oauth_state st);
+bool fyai_oauth_state_is_terminal(enum fyai_oauth_state st)
+	FY_EXPORT;
+const char *fyai_oauth_state_string(enum fyai_oauth_state st)
+	FY_EXPORT;
 
 struct fyai_oauth_flow;
 
@@ -62,35 +67,47 @@ struct fyai_oauth_params {
 int fyai_oauth_flow_start(struct fyai_diag *diag, struct fyai_event_loop *el,
 			  const struct fyai_oauth_params *params,
 			  fyai_oauth_done_cb cb, void *user,
-			  struct fyai_oauth_flow **flowp);
+			  struct fyai_oauth_flow **flowp)
+	FY_EXPORT;
 
-enum fyai_oauth_state fyai_oauth_flow_state(const struct fyai_oauth_flow *f);
+enum fyai_oauth_state fyai_oauth_flow_state(const struct fyai_oauth_flow *f)
+	FY_EXPORT;
 
 /* The port actually bound, for building the redirect URI. */
-unsigned short fyai_oauth_flow_port(const struct fyai_oauth_flow *f);
+unsigned short fyai_oauth_flow_port(const struct fyai_oauth_flow *f)
+	FY_EXPORT;
 
 /* The authorization code, valid once the state is GOT_CODE and until the flow
  * is destroyed. */
-const char *fyai_oauth_flow_code(const struct fyai_oauth_flow *f);
+const char *fyai_oauth_flow_code(const struct fyai_oauth_flow *f)
+	FY_EXPORT;
 /* The `iss` of the authorization response (RFC 9207), or NULL. */
-const char *fyai_oauth_flow_iss(const struct fyai_oauth_flow *f);
-const char *fyai_oauth_flow_client_id(const struct fyai_oauth_flow *f);
-const char *fyai_oauth_flow_error(const struct fyai_oauth_flow *f);
+const char *fyai_oauth_flow_iss(const struct fyai_oauth_flow *f)
+	FY_EXPORT;
+const char *fyai_oauth_flow_client_id(const struct fyai_oauth_flow *f)
+	FY_EXPORT;
+const char *fyai_oauth_flow_error(const struct fyai_oauth_flow *f)
+	FY_EXPORT;
 /* Validate a pasted callback through the same receiver as a browser redirect. */
-void fyai_oauth_flow_redirect(struct fyai_oauth_flow *f, const char *request);
+void fyai_oauth_flow_redirect(struct fyai_oauth_flow *f, const char *request)
+	FY_EXPORT;
 
 /* Tell the browser how the login ended. */
-void fyai_oauth_flow_finish(struct fyai_oauth_flow *f, bool ok);
+void fyai_oauth_flow_finish(struct fyai_oauth_flow *f, bool ok)
+	FY_EXPORT;
 
-void fyai_oauth_flow_destroy(struct fyai_oauth_flow *f);
+void fyai_oauth_flow_destroy(struct fyai_oauth_flow *f)
+	FY_EXPORT;
 
 /*
  * Hand @url to @program, which opens it in the browser of the user. Best
  * effort: a failure is not fatal.
  */
-void fyai_oauth_open_browser(const char *program, const char *url);
+void fyai_oauth_open_browser(const char *program, const char *url)
+	FY_EXPORT;
 
 /* Percent-decoded value of @key in the query string of an HTTP request line. */
-char *fyai_oauth_query_value(const char *request, const char *key);
+char *fyai_oauth_query_value(const char *request, const char *key)
+	FY_EXPORT;
 
 #endif

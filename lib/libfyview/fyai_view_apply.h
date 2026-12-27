@@ -8,6 +8,7 @@
 #include <libfyaml/libfyaml-generic.h>
 
 #include "fyai_manifest.h"
+#include <libfyaml/libfyaml-util.h>
 
 struct fyai_apply_summary {
 	size_t applied;
@@ -36,7 +37,8 @@ struct fyai_apply_summary {
 int fyai_view_apply(struct fy_generic_builder *gb, int project_fd, int objects_fd,
 		    const struct fyai_manifest *baseline, const struct fyai_manifest *result,
 		    const char *const *paths, size_t path_count, bool dry_run,
-		    fy_generic *rows, struct fyai_apply_summary *summary);
+		    fy_generic *rows, struct fyai_apply_summary *summary)
+	FY_EXPORT;
 
 /*
  * A test that leaves a path out of the apply: true for a path that is not to be
@@ -51,6 +53,7 @@ int fyai_view_apply_filtered(struct fy_generic_builder *gb, int project_fd, int 
 			     const struct fyai_manifest *baseline, const struct fyai_manifest *result,
 			     const char *const *paths, size_t path_count, bool dry_run,
 			     fyai_apply_skip_fn skip, void *skip_arg, fy_generic *rows,
-			     struct fyai_apply_summary *summary);
+			     struct fyai_apply_summary *summary)
+	FY_EXPORT;
 
 #endif

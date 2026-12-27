@@ -15,6 +15,7 @@
 #include <stdbool.h>
 #include <libfyaml.h>
 #include <libfyaml/libfyaml-generic.h>
+#include <libfyaml/libfyaml-util.h>
 
 struct fyai_mcp_server;
 
@@ -46,8 +47,10 @@ struct fyai_mcp_server_ops {
 struct fyai_mcp_server *
 fyai_mcp_server_create(const char *name, const char *version,
 		       const char *instructions,
-		       const struct fyai_mcp_server_ops *ops, void *data);
-void fyai_mcp_server_destroy(struct fyai_mcp_server *srv);
+		       const struct fyai_mcp_server_ops *ops, void *data)
+	FY_EXPORT;
+void fyai_mcp_server_destroy(struct fyai_mcp_server *srv)
+	FY_EXPORT;
 
 /*
  * Handle one message. Returns the answer, built in @gb, or fy_invalid when
@@ -55,13 +58,16 @@ void fyai_mcp_server_destroy(struct fyai_mcp_server *srv);
  */
 fy_generic fyai_mcp_server_handle(struct fyai_mcp_server *srv,
 				  struct fy_generic_builder *gb,
-				  fy_generic message);
+				  fy_generic message)
+	FY_EXPORT;
 
 /* Build the answer to a deferred call; @id is the id of the request. */
 fy_generic fyai_mcp_server_result(struct fy_generic_builder *gb,
 				  fy_generic id, fy_generic result,
-				  bool modern);
+				  bool modern)
+	FY_EXPORT;
 fy_generic fyai_mcp_server_error(struct fy_generic_builder *gb, fy_generic id,
-				 long long code, const char *message);
+				 long long code, const char *message)
+	FY_EXPORT;
 
 #endif

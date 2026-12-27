@@ -14,6 +14,7 @@
 #include <stddef.h>
 
 #include <openssl/evp.h>
+#include <libfyaml/libfyaml-util.h>
 
 /*
  * The proof for a request of @method on @url, allocated, or NULL. The query
@@ -22,9 +23,11 @@
  * be NULL or empty.
  */
 char *fyai_dpop_proof(EVP_PKEY *key, const char *method, const char *url,
-		      const char *token, const char *nonce);
+		      const char *token, const char *nonce)
+	FY_EXPORT;
 
 /* Keep in @noncep the nonce that the header line @line gives, if it gives one. */
-void fyai_dpop_nonce_header(char **noncep, const char *line, size_t len);
+void fyai_dpop_nonce_header(char **noncep, const char *line, size_t len)
+	FY_EXPORT;
 
 #endif

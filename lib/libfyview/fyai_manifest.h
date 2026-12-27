@@ -10,6 +10,7 @@
 
 #include "fyai_cas.h"
 #include "fyai_project.h"
+#include <libfyaml/libfyaml-util.h>
 
 struct fyai_scratch;
 
@@ -97,14 +98,18 @@ struct fyai_manifest {
  * the file. There is no pass over the records: an access checks the offset that
  * it follows, and a record is checked as it is decoded.
  */
-int fyai_manifest_open_at(struct fyai_manifest *manifest, int directory_fd, const char *name);
-void fyai_manifest_close(struct fyai_manifest *manifest);
+int fyai_manifest_open_at(struct fyai_manifest *manifest, int directory_fd, const char *name)
+	FY_EXPORT;
+void fyai_manifest_close(struct fyai_manifest *manifest)
+	FY_EXPORT;
 
-const unsigned char *fyai_manifest_root(const struct fyai_manifest *manifest);
+const unsigned char *fyai_manifest_root(const struct fyai_manifest *manifest)
+	FY_EXPORT;
 
 /* Find an object by digest. The result is valid while the manifest is open. */
 bool fyai_manifest_find(const struct fyai_manifest *manifest,
-			const unsigned char digest[FYAI_CAS_HASH_SIZE], struct fyai_mobject *object);
+			const unsigned char digest[FYAI_CAS_HASH_SIZE], struct fyai_mobject *object)
+	FY_EXPORT;
 
 /*
  * The record of an object, as stored, or NULL when the digest is absent. The
@@ -112,17 +117,21 @@ bool fyai_manifest_find(const struct fyai_manifest *manifest,
  */
 const unsigned char *fyai_manifest_record(const struct fyai_manifest *manifest,
 					  const unsigned char digest[FYAI_CAS_HASH_SIZE],
-					  size_t *length);
+					  size_t *length)
+	FY_EXPORT;
 
 /* The object at an index position, with its digest. False when out of range. */
 bool fyai_manifest_object_at(const struct fyai_manifest *manifest, size_t position,
-			     unsigned char digest[FYAI_CAS_HASH_SIZE], struct fyai_mobject *object);
+			     unsigned char digest[FYAI_CAS_HASH_SIZE], struct fyai_mobject *object)
+	FY_EXPORT;
 
 /* Return 0, or -1 with errno set to EBADMSG for a damaged directory. */
-int fyai_mdir_open(const struct fyai_mobject *object, struct fyai_mdir *directory);
+int fyai_mdir_open(const struct fyai_mobject *object, struct fyai_mdir *directory)
+	FY_EXPORT;
 
 /* The next entry; the name points into the record. False at the end or on damage. */
-bool fyai_mdir_next(struct fyai_mdir *directory, struct fyai_project_entry *entry);
+bool fyai_mdir_next(struct fyai_mdir *directory, struct fyai_project_entry *entry)
+	FY_EXPORT;
 
 /*
  * Find an object by path: component names joined by '/', and an empty path
@@ -130,16 +139,19 @@ bool fyai_mdir_next(struct fyai_mdir *directory, struct fyai_project_entry *entr
  */
 bool fyai_manifest_lookup(const struct fyai_manifest *manifest, const unsigned char *path,
 			  size_t length, struct fyai_mobject *object,
-			  unsigned char digest[FYAI_CAS_HASH_SIZE]);
+			  unsigned char digest[FYAI_CAS_HASH_SIZE])
+	FY_EXPORT;
 
 /* The timestamp that overrides the one of the object at a path. */
 bool fyai_manifest_attribute(const struct fyai_manifest *manifest, const unsigned char *path,
-			     size_t length, int64_t *sec, uint32_t *nsec);
+			     size_t length, int64_t *sec, uint32_t *nsec)
+	FY_EXPORT;
 
 /* The attribute at an index position: the path, which names the manifest. */
 bool fyai_manifest_attribute_at(const struct fyai_manifest *manifest, size_t position,
 				const unsigned char **path, size_t *length, int64_t *sec,
-				uint32_t *nsec);
+				uint32_t *nsec)
+	FY_EXPORT;
 
 /*
  * Write the manifest to a file in directory_fd, named by the hex of the digest
@@ -148,7 +160,8 @@ bool fyai_manifest_attribute_at(const struct fyai_manifest *manifest, size_t pos
  * identical by construction. With durable, the file is flushed first.
  */
 int fyai_manifest_write(const struct fyai_manifest *manifest, int directory_fd, bool durable,
-			char name[FYAI_MANIFEST_NAME_SIZE]);
+			char name[FYAI_MANIFEST_NAME_SIZE])
+	FY_EXPORT;
 
 /*
  * Convert to and from the snapshot generic of version 2, for code that reads
@@ -157,8 +170,10 @@ int fyai_manifest_write(const struct fyai_manifest *manifest, int directory_fd, 
  * keeps; only a full manifest is made from a snapshot.
  */
 fy_generic fyai_manifest_to_snapshot(struct fy_generic_builder *gb,
-				     const struct fyai_manifest *manifest);
-int fyai_manifest_from_snapshot(struct fyai_manifest *manifest, fy_generic snapshot);
+				     const struct fyai_manifest *manifest)
+	FY_EXPORT;
+int fyai_manifest_from_snapshot(struct fyai_manifest *manifest, fy_generic snapshot)
+	FY_EXPORT;
 
 /*
  * Check every borrowed object of the manifest before the manifest is mounted or
@@ -166,7 +181,8 @@ int fyai_manifest_from_snapshot(struct fyai_manifest *manifest, fy_generic snaps
  * with the object and sets errno.
  */
 int fyai_manifest_check_borrowed(const struct fyai_manifest *manifest, int objects_fd, bool full,
-				 char *error, size_t error_size);
+				 char *error, size_t error_size)
+	FY_EXPORT;
 
 /*
  * The record of an object as a manifest stores it, to compare it with a stored
@@ -175,16 +191,19 @@ int fyai_manifest_check_borrowed(const struct fyai_manifest *manifest, int objec
  * entries are the children in name order.
  */
 size_t fyai_manifest_record_size(const struct fyai_mobject *object,
-				 const struct fyai_project_entry *entries);
+				 const struct fyai_project_entry *entries)
+	FY_EXPORT;
 void fyai_manifest_record_put(unsigned char *record, const struct fyai_mobject *object,
-			      const struct fyai_project_entry *entries);
+			      const struct fyai_project_entry *entries)
+	FY_EXPORT;
 
 /*
  * Whether two manifests record the same tree: the same root, and the same
  * effective timestamp at every path. A timestamp is the attribute of its path,
  * else the one of its object.
  */
-bool fyai_manifest_equal(const struct fyai_manifest *a, const struct fyai_manifest *b);
+bool fyai_manifest_equal(const struct fyai_manifest *a, const struct fyai_manifest *b)
+	FY_EXPORT;
 
 /*
  * The changes from one manifest to another, as a sequence of rows in path
@@ -192,7 +211,8 @@ bool fyai_manifest_equal(const struct fyai_manifest *a, const struct fyai_manife
  * The entries .git and .fyai are left out at every depth.
  */
 fy_generic fyai_manifest_diff(struct fy_generic_builder *gb, const struct fyai_manifest *left,
-			      const struct fyai_manifest *right);
+			      const struct fyai_manifest *right)
+	FY_EXPORT;
 
 /* Builder of a manifest image; its temporaries use a scratch arena. */
 struct fyai_manifest_attribute {
@@ -219,11 +239,13 @@ struct fyai_manifest_builder {
 	size_t removed_attribute_count, removed_attribute_capacity;
 };
 
-int fyai_manifest_builder_init(struct fyai_manifest_builder *builder, struct fyai_scratch *scratch);
+int fyai_manifest_builder_init(struct fyai_manifest_builder *builder, struct fyai_scratch *scratch)
+	FY_EXPORT;
 
 /* True when the digest is already in the builder. */
 bool fyai_manifest_builder_has(const struct fyai_manifest_builder *builder,
-			       const unsigned char digest[FYAI_CAS_HASH_SIZE]);
+			       const unsigned char digest[FYAI_CAS_HASH_SIZE])
+	FY_EXPORT;
 
 /*
  * Add an object; an object already present is kept, and the call succeeds. For a
@@ -233,23 +255,28 @@ bool fyai_manifest_builder_has(const struct fyai_manifest_builder *builder,
 int fyai_manifest_builder_add(struct fyai_manifest_builder *builder,
 			      const unsigned char digest[FYAI_CAS_HASH_SIZE],
 			      const struct fyai_mobject *object,
-			      const struct fyai_project_entry *entries);
+			      const struct fyai_project_entry *entries)
+	FY_EXPORT;
 
 /* Add a record as another manifest stores it. */
 int fyai_manifest_builder_add_record(struct fyai_manifest_builder *builder,
 				     const unsigned char digest[FYAI_CAS_HASH_SIZE],
-				     const unsigned char *record, size_t length);
+				     const unsigned char *record, size_t length)
+	FY_EXPORT;
 
 /* A path timestamp; the path must outlive the builder. */
 int fyai_manifest_builder_attribute(struct fyai_manifest_builder *builder,
 				    const unsigned char *path, size_t length, int64_t sec,
-				    uint32_t nsec);
+				    uint32_t nsec)
+	FY_EXPORT;
 
 /* For a delta: a digest of the base that the tree has not, and a path likewise. */
 int fyai_manifest_builder_remove(struct fyai_manifest_builder *builder,
-				 const unsigned char digest[FYAI_CAS_HASH_SIZE]);
+				 const unsigned char digest[FYAI_CAS_HASH_SIZE])
+	FY_EXPORT;
 int fyai_manifest_builder_remove_attribute(struct fyai_manifest_builder *builder,
-					   const unsigned char *path, size_t length);
+					   const unsigned char *path, size_t length)
+	FY_EXPORT;
 
 /*
  * Assemble a delta manifest over the base that the digest names: the digest of
@@ -259,7 +286,8 @@ int fyai_manifest_builder_remove_attribute(struct fyai_manifest_builder *builder
 int fyai_manifest_builder_finish_delta(struct fyai_manifest_builder *builder,
 				       const unsigned char root[FYAI_CAS_HASH_SIZE],
 				       const unsigned char base_digest[FYAI_CAS_HASH_SIZE],
-				       uint64_t object_total, struct fyai_manifest *manifest);
+				       uint64_t object_total, struct fyai_manifest *manifest)
+	FY_EXPORT;
 
 /*
  * Make the delta of a full manifest over a full base. The base_name is the name
@@ -267,7 +295,8 @@ int fyai_manifest_builder_finish_delta(struct fyai_manifest_builder *builder,
  */
 int fyai_manifest_make_delta(const struct fyai_manifest *full, const struct fyai_manifest *base,
 			     const char base_name[FYAI_MANIFEST_NAME_SIZE],
-			     struct fyai_manifest *delta);
+			     struct fyai_manifest *delta)
+	FY_EXPORT;
 
 /*
  * Assemble the manifest: the result owns one malloc'ed image. An attribute whose
@@ -275,6 +304,7 @@ int fyai_manifest_make_delta(const struct fyai_manifest *full, const struct fyai
  */
 int fyai_manifest_builder_finish(struct fyai_manifest_builder *builder,
 				 const unsigned char root[FYAI_CAS_HASH_SIZE],
-				 struct fyai_manifest *manifest);
+				 struct fyai_manifest *manifest)
+	FY_EXPORT;
 
 #endif

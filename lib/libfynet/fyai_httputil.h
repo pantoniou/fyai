@@ -12,9 +12,13 @@
 #include <stddef.h>
 
 #include <curl/curl.h>
+#include <libfyaml/libfyaml-util.h>
 
-size_t fynet_write_response(void *ptr, size_t size, size_t nmemb, void *userdata);
-int fynet_append_header(struct curl_slist **headers, const char *header);
-char *fynet_make_header(const char *prefix, const char *value);
+size_t fynet_write_response(void *ptr, size_t size, size_t nmemb, void *userdata)
+	FY_EXPORT;
+int fynet_append_header(struct curl_slist **headers, const char *header)
+	FY_EXPORT;
+char *fynet_make_header(const char *prefix, const char *value)
+	FY_EXPORT;
 
 #endif

@@ -11,6 +11,7 @@
 #include <stddef.h>
 
 #include <libfyaml/libfyaml-generic.h>
+#include <libfyaml/libfyaml-util.h>
 
 /*
  * Compare @a and @b line by line and write a unified diff with @context lines
@@ -21,7 +22,8 @@
  */
 int fyai_diff_unified(const char *a, size_t alen, const char *b, size_t blen,
 		      const char *aname, const char *bname,
-		      unsigned int context, char **outp);
+		      unsigned int context, char **outp)
+	FY_EXPORT;
 
 /*
  * Count the lines that a unified diff adds and removes in each file. @diff is
@@ -33,6 +35,7 @@ int fyai_diff_unified(const char *a, size_t alen, const char *b, size_t blen,
  * `-- ` is not read as a file header. Returns 0, or -1 when memory runs out.
  */
 int fyai_diff_stat(struct fy_generic_builder *gb, const char *diff, size_t len,
-		   fy_generic *out);
+		   fy_generic *out)
+	FY_EXPORT;
 
 #endif

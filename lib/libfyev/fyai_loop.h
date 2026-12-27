@@ -11,6 +11,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <libfyaml/libfyaml-util.h>
 
 struct fyai_diag;
 enum fyai_event_action;
@@ -26,18 +27,22 @@ struct fyai_event_loop;
 struct fyai_loop;
 
 /* A new loop component that reports into @diag. NULL: no memory. */
-struct fyai_loop *fyai_loop_create(struct fyai_diag *diag);
+struct fyai_loop *fyai_loop_create(struct fyai_diag *diag)
+	FY_EXPORT;
 /* Release everything with fyai_loop_cleanup() and free @loop. NULL is permitted. */
-void fyai_loop_destroy(struct fyai_loop *loop);
+void fyai_loop_destroy(struct fyai_loop *loop)
+	FY_EXPORT;
 
 /* Make the component. @diag is the sink that it reports into. */
-void fyai_loop_init(struct fyai_loop *loop, struct fyai_diag *diag);
+void fyai_loop_init(struct fyai_loop *loop, struct fyai_diag *diag)
+	FY_EXPORT;
 
 /*
  * Recycle destroyed loops and sources, or free them. The default is to
  * recycle, but not in a build with the address sanitizer.
  */
-void fyai_loop_set_pool(struct fyai_loop *loop, bool on);
+void fyai_loop_set_pool(struct fyai_loop *loop, bool on)
+	FY_EXPORT;
 
 /*
  * Take the signals of the process. One loop component owns them: only its
@@ -47,7 +52,8 @@ void fyai_loop_set_pool(struct fyai_loop *loop, bool on);
  *
  * fyai_loop_release() and fyai_loop_abandon() give the signals up.
  */
-int fyai_loop_claim_signals(struct fyai_loop *loop);
+int fyai_loop_claim_signals(struct fyai_loop *loop)
+	FY_EXPORT;
 
 /*
  * Release what stands on the loop: the interrupt handlers, the application
@@ -56,16 +62,19 @@ int fyai_loop_claim_signals(struct fyai_loop *loop);
  * dump still write to it.
  * Call it when every borrower has dropped its sources.
  */
-void fyai_loop_release(struct fyai_loop *loop);
+void fyai_loop_release(struct fyai_loop *loop)
+	FY_EXPORT;
 
 /*
  * Release everything, the dump output included. The owner calls it last.
  * Safe to call again, and after fyai_loop_release().
  */
-void fyai_loop_cleanup(struct fyai_loop *loop);
+void fyai_loop_cleanup(struct fyai_loop *loop)
+	FY_EXPORT;
 
 /* The one application loop, made on first use and owned by @loop. */
-struct fyai_event_loop *fyai_loop_get(struct fyai_loop *loop);
+struct fyai_event_loop *fyai_loop_get(struct fyai_loop *loop)
+	FY_EXPORT;
 
 /*
  * Forget what a forked child inherited and does not own: the application
@@ -75,13 +84,16 @@ struct fyai_event_loop *fyai_loop_get(struct fyai_loop *loop);
  * them again; the interrupt handlers that it inherited do nothing until then.
  * Safe to call again.
  */
-void fyai_loop_abandon(struct fyai_loop *loop);
+void fyai_loop_abandon(struct fyai_loop *loop)
+	FY_EXPORT;
 
 /* Put back the signal mask that the invocation started with, if it was kept. */
-void fyai_loop_restore_signal_mask(const struct fyai_loop *loop);
+void fyai_loop_restore_signal_mask(const struct fyai_loop *loop)
+	FY_EXPORT;
 
 /* The application loop when one was made, else NULL. */
-struct fyai_event_loop *fyai_loop_peek(const struct fyai_loop *loop);
+struct fyai_event_loop *fyai_loop_peek(const struct fyai_loop *loop)
+	FY_EXPORT;
 
 /*
  * Keep the signal mask of the invocation and deliver each of the @count
@@ -90,13 +102,17 @@ struct fyai_event_loop *fyai_loop_peek(const struct fyai_loop *loop);
 int fyai_loop_open_signals(struct fyai_loop *loop, const int *signals,
 			   size_t count,
 			   enum fyai_event_action (*cb)(const struct fyai_event *),
-			   void *userdata);
+			   void *userdata)
+	FY_EXPORT;
 
 /* Where the loop dump goes. The loop copies the names; NULL: no file. */
 void fyai_loop_set_dump_path(struct fyai_loop *loop, const char *dir,
-			     const char *file);
+			     const char *file)
+	FY_EXPORT;
 /* The descriptor that takes the dump without a file. The loop owns it. */
-void fyai_loop_set_dump_fd(struct fyai_loop *loop, int fd);
-int fyai_loop_dump_fd(const struct fyai_loop *loop);
+void fyai_loop_set_dump_fd(struct fyai_loop *loop, int fd)
+	FY_EXPORT;
+int fyai_loop_dump_fd(const struct fyai_loop *loop)
+	FY_EXPORT;
 
 #endif

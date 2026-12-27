@@ -10,6 +10,7 @@
 #include <time.h>
 
 #include <libfyaml/libfyaml-generic.h>
+#include <libfyaml/libfyaml-util.h>
 
 /*
  * The claims of @token, an RS256 ID token of @issuer for @client_id that a key
@@ -19,6 +20,7 @@
 fy_generic fyai_auth_verify_id_token(struct fy_generic_builder *gb,
 		const char *token, fy_generic jwks, const char *issuer,
 		const char *client_id, const char *nonce, const char *subject,
-		time_t now);
+		time_t now)
+	FY_EXPORT;
 
 #endif

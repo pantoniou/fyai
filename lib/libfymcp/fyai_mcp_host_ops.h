@@ -19,6 +19,7 @@
 #include "fyai_jsonrpc.h"
 #include "fyai_mcp_feed.h"
 #include "fyai_mcp_oauth_spec.h"
+#include <libfyaml/libfyaml-util.h>
 
 struct fyai_curl_pump;
 struct fyai_mcp;
@@ -143,11 +144,14 @@ struct fyai_mcp_host {
 };
 
 /* The host of fyai; its data is the context. */
-extern const struct fyai_mcp_feed_ops fyai_mcp_feed_fyai;
-extern const struct fyai_mcp_host fyai_mcp_host_fyai;
+extern const struct fyai_mcp_feed_ops fyai_mcp_feed_fyai
+	FY_EXPORT;
+extern const struct fyai_mcp_host fyai_mcp_host_fyai
+	FY_EXPORT;
 
 /* @host and @data must outlive the client. */
 void fyai_mcp_set_host(struct fyai_mcp *mcp, const struct fyai_mcp_host *host,
-		       void *data);
+		       void *data)
+	FY_EXPORT;
 
 #endif

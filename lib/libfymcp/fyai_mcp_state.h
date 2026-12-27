@@ -11,6 +11,7 @@
 
 #include <libfyaml.h>
 #include <libfyaml/libfyaml-generic.h>
+#include <libfyaml/libfyaml-util.h>
 
 struct fyai_diag;
 struct fyai_loop;
@@ -48,8 +49,10 @@ struct fyai_mcp {
 
 void fyai_mcp_state_init(struct fyai_mcp *mcp, struct fyai_loop *loop,
 			 struct fyai_transient *transient,
-			 struct fyai_diag *diag);
+			 struct fyai_diag *diag)
+	FY_EXPORT;
 /* The connections to the servers belong to the parent. */
-void fyai_mcp_state_abandon(struct fyai_mcp *mcp);
+void fyai_mcp_state_abandon(struct fyai_mcp *mcp)
+	FY_EXPORT;
 
 #endif

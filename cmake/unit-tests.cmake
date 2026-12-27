@@ -69,59 +69,12 @@ function(fyai_add_unit_tests PREFIX TARGET)
     endforeach()
 endfunction()
 
-# Each group of tests/lib-groups.txt but "app" is a library lib/libfyNAME, and
-# the file names the libraries that it may use. A library that has tests in
-# lib/libfyNAME/test gets a program fyNAME_test. The program has the include
-# directories of those libraries only and links only them, so a tie to another
-# part of the tree fails the build.
+# A library of cmake/libraries.cmake that has tests in lib/libfyNAME/test gets
+# a program fyNAME_test. The program has the include directories of the
+# libraries that it may use only and links only them, so a tie to another part
+# of the tree fails the build.
 function(fyai_add_library_tests)
-    set(_groups_file "${CMAKE_CURRENT_SOURCE_DIR}/tests/lib-groups.txt")
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-        "${_groups_file}")
-    file(STRINGS "${_groups_file}" _lines REGEX "^group ")
-    set(_names "")
-    foreach(_line ${_lines})
-        string(REGEX MATCHALL "[a-z]+" _words "${_line}")
-        list(POP_FRONT _words _keyword _name)
-        if(NOT _name STREQUAL "app")
-            list(APPEND _names ${_name})
-            set(_uses_${_name} ${_words})
-        endif()
-    endforeach()
-
-    foreach(_name ${_names})
-        set(_sources ${FYAI_SOURCES})
-        list(FILTER _sources INCLUDE REGEX "^lib/libfy${_name}/")
-        set(_lib fyai_lib${_name})
-        add_library(${_lib} STATIC EXCLUDE_FROM_ALL ${_sources})
-        target_compile_options(${_lib} PUBLIC ${FYAI_C_DIALECT}
-            ${FYAI_C_WARNINGS} ${ASAN_C_FLAGS})
-        target_compile_definitions(${_lib} PUBLIC
-            _GNU_SOURCE HAVE_CONFIG_H
-            VERSION="${PROJECT_VERSION}")
-        target_include_directories(${_lib} PUBLIC
-            ${CMAKE_CURRENT_SOURCE_DIR}/lib/libfy${_name}
-            ${CMAKE_CURRENT_BINARY_DIR})
-        target_link_libraries(${_lib} PUBLIC libfyaml::libfyaml
-            ${ASAN_LINK_OPTS})
-    endforeach()
-    foreach(_name ${_names})
-        foreach(_used ${_uses_${_name}})
-            target_link_libraries(fyai_lib${_name} PUBLIC fyai_lib${_used})
-        endforeach()
-    endforeach()
-
-    target_link_libraries(fyai_libutil PUBLIC OpenSSL::Crypto)
-    target_link_libraries(fyai_libnet PUBLIC CURL::libcurl OpenSSL::SSL
-        OpenSSL::Crypto)
-    if(ENABLE_LIBSECRET)
-        target_link_libraries(fyai_libauth PUBLIC PkgConfig::LIBSECRET)
-        target_compile_definitions(fyai_libauth PUBLIC HAVE_LIBSECRET)
-    endif()
-    if(APPLE)
-        target_link_libraries(fyai_libauth PUBLIC
-            "-framework Security" "-framework CoreFoundation")
-    endif()
+    fyai_library_names(_names)
 
     foreach(_name ${_names})
         file(GLOB _tests CONFIGURE_DEPENDS

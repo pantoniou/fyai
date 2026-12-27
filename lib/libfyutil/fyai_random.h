@@ -10,8 +10,10 @@
 #define FYAI_RANDOM_H
 
 #include <stddef.h>
+#include <libfyaml/libfyaml-util.h>
 
 /* Fill @buf with @size bytes from the entropy source of the system. */
-void fyai_random(void *buf, size_t size);
+void fyai_random(void *buf, size_t size)
+	FY_EXPORT;
 
 #endif

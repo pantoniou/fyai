@@ -5,6 +5,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <sys/types.h>
+#include <libfyaml/libfyaml-util.h>
 
 struct fyai_sandbox_mount;
 struct fyai_sandbox_path;
@@ -53,13 +54,17 @@ struct fyai_cover_vars {
 };
 
 /* A new cover with no holder. NULL: no memory. */
-struct fyai_cover *fyai_cover_create(void);
+struct fyai_cover *fyai_cover_create(void)
+	FY_EXPORT;
 /* Free @cover; the holder that it owns ends with its pipe. NULL is permitted. */
-void fyai_cover_destroy(struct fyai_cover *cover);
+void fyai_cover_destroy(struct fyai_cover *cover)
+	FY_EXPORT;
 /* The holder in use, 0 when none. */
-pid_t fyai_cover_holder(const struct fyai_cover *cover);
+pid_t fyai_cover_holder(const struct fyai_cover *cover)
+	FY_EXPORT;
 /* Whether this process started the holder. */
-bool fyai_cover_owner(const struct fyai_cover *cover);
+bool fyai_cover_owner(const struct fyai_cover *cover)
+	FY_EXPORT;
 
 /* Who may start the holder of a scope when a tool chooses its cover. */
 enum fyai_cover_start {
@@ -74,26 +79,31 @@ enum fyai_cover_start {
  * clears later: the caller reads them now.
  */
 void fyai_cover_init(struct fyai_cover *cover, const struct fyai_cover_vars *names,
-		     const struct fyai_cover_vars *inherited);
+		     const struct fyai_cover_vars *inherited)
+	FY_EXPORT;
 
 /* A forked child does not own the holder of its parent: close its copy of the pipe. */
-void fyai_cover_abandon(struct fyai_cover *cover);
+void fyai_cover_abandon(struct fyai_cover *cover)
+	FY_EXPORT;
 
 /* End the holder that this process started, and forget the one that it uses. */
-void fyai_cover_release(struct fyai_cover *cover);
+void fyai_cover_release(struct fyai_cover *cover)
+	FY_EXPORT;
 
 /*
  * Wait until the holders that fyai_cover_release() ended are gone, and with them
  * the mounts of their namespaces. A holder gives its processes a grace time, so
  * this can take that long. A caller removes a mount point only after it.
  */
-void fyai_cover_drain(struct fyai_cover *cover);
+void fyai_cover_drain(struct fyai_cover *cover)
+	FY_EXPORT;
 
 /*
  * Non-blocking reap of exited cover holder processes. Returns true if any
  * released holder is still running and requires a later reap call.
  */
-bool fyai_cover_reap(struct fyai_cover *cover);
+bool fyai_cover_reap(struct fyai_cover *cover)
+	FY_EXPORT;
 
 /*
  * Choose the cover for the @n existing @paths. @mode is `sandbox_cover`: auto
@@ -103,17 +113,20 @@ bool fyai_cover_reap(struct fyai_cover *cover);
  */
 enum fyai_cover_method fyai_cover_select(struct fyai_cover *cover, const char *mode,
 				  const char *const *paths, size_t n, pid_t *holder,
-				  enum fyai_cover_start start, const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n);
+				  enum fyai_cover_start start, const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n)
+	FY_EXPORT;
 
 /*
  * The processes that the holder of this process holds, by pid in the namespace
  * of this process: the ones with the PID namespace of the holder. Returns how
  * many it wrote to @pids, at most @max. The holder itself is not one.
  */
-size_t fyai_cover_members(const struct fyai_cover *cover, pid_t *pids, size_t max);
+size_t fyai_cover_members(const struct fyai_cover *cover, pid_t *pids, size_t max)
+	FY_EXPORT;
 
 /* True when the holder of this process covers @path. */
-bool fyai_cover_covers(const struct fyai_cover *cover, const char *path);
+bool fyai_cover_covers(const struct fyai_cover *cover, const char *path)
+	FY_EXPORT;
 
 /*
  * Join the namespaces of @holder, make the @mount_n mounts that it lacks,
@@ -123,19 +136,22 @@ bool fyai_cover_covers(const struct fyai_cover *cover, const char *path);
  * itself. Returns 0 in the program, or -1 with errno set before the fork.
  */
 int fyai_cover_join(pid_t holder, const struct fyai_sandbox_mount *mount,
-		    size_t mount_n, const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n);
+		    size_t mount_n, const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n)
+	FY_EXPORT;
 
 /*
  * Say whether a cover is possible on this host now, without keeping a holder:
  * @userns for a user namespace of the process, @bwrap for a holder. @bwrap is
  * asked only when @userns is false, and is false otherwise.
  */
-void fyai_cover_probe(struct fyai_cover *cover, bool *userns, bool *bwrap);
+void fyai_cover_probe(struct fyai_cover *cover, bool *userns, bool *bwrap)
+	FY_EXPORT;
 
 /*
  * True when this host backend can make a cover at all. Elsewhere the sandbox
  * denies the arena itself, and the namespace setup advice does not apply.
  */
-bool fyai_cover_supported(void);
+bool fyai_cover_supported(void)
+	FY_EXPORT;
 
 #endif

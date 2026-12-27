@@ -12,6 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <sys/types.h>
+#include <libfyaml/libfyaml-util.h>
 
 struct fyai_loop;
 struct fyai_event_loop;
@@ -57,22 +58,28 @@ typedef enum fyai_event_action (*fyai_event_cb)(const struct fyai_event *ev);
 
 typedef int64_t fyai_event_ms_t;
 
-fyai_event_ms_t fyai_event_now_ms(void);
+fyai_event_ms_t fyai_event_now_ms(void)
+	FY_EXPORT;
 
 /*
  * Format the time since @since_ms as " 42s" or " 3m07s". Write an empty
  * string when @since_ms is not positive.
  */
-void fyai_event_elapsed_format(char *buf, size_t size, fyai_event_ms_t since_ms);
+void fyai_event_elapsed_format(char *buf, size_t size, fyai_event_ms_t since_ms)
+	FY_EXPORT;
 
 /* @loop, the component that owns the loops, must outlive the loop. */
-struct fyai_event_loop *fyai_event_loop_create(struct fyai_loop *loop);
+struct fyai_event_loop *fyai_event_loop_create(struct fyai_loop *loop)
+	FY_EXPORT;
 
-void fyai_event_loop_destroy(struct fyai_event_loop *el);
+void fyai_event_loop_destroy(struct fyai_event_loop *el)
+	FY_EXPORT;
 
-void fyai_event_pool_drain(struct fyai_loop *loop);
+void fyai_event_pool_drain(struct fyai_loop *loop)
+	FY_EXPORT;
 
-bool fyai_event_pool_enabled(const struct fyai_loop *loop);
+bool fyai_event_pool_enabled(const struct fyai_loop *loop)
+	FY_EXPORT;
 
 #define FYAI_EVENT_MAX_DEPTH 8
 
@@ -80,30 +87,39 @@ bool fyai_event_pool_enabled(const struct fyai_loop *loop);
  * ABORT, or no sources remain. */
 int fyai_event_loop_run_until(struct fyai_event_loop *el,
 			      const volatile bool *done,
-			      fyai_event_ms_t timeout_ms);
+			      fyai_event_ms_t timeout_ms)
+	FY_EXPORT;
 
 /* Dispatch once, waiting at most @timeout_ms; return the event count or -1. */
-int fyai_event_loop_step(struct fyai_event_loop *el, fyai_event_ms_t timeout_ms);
+int fyai_event_loop_step(struct fyai_event_loop *el, fyai_event_ms_t timeout_ms)
+	FY_EXPORT;
 
-unsigned int fyai_event_loop_source_count(const struct fyai_event_loop *el);
+unsigned int fyai_event_loop_source_count(const struct fyai_event_loop *el)
+	FY_EXPORT;
 
 int fyai_event_add_fd(struct fyai_event_loop *el, int fd, unsigned int events,
 		      fyai_event_cb cb, void *userdata,
-		      struct fyai_event_source **srcp);
+		      struct fyai_event_source **srcp)
+	FY_EXPORT;
 
-int fyai_event_fd_modify(struct fyai_event_source *src, unsigned int events);
+int fyai_event_fd_modify(struct fyai_event_source *src, unsigned int events)
+	FY_EXPORT;
 
 /* @interval_ms <= 0 creates a one-shot timer. */
 int fyai_event_add_timer(struct fyai_event_loop *el, fyai_event_ms_t first_ms,
 			 fyai_event_ms_t interval_ms, fyai_event_cb cb,
-			 void *userdata, struct fyai_event_source **srcp);
+			 void *userdata, struct fyai_event_source **srcp)
+	FY_EXPORT;
 int fyai_event_timer_rearm(struct fyai_event_source *src,
-			   fyai_event_ms_t first_ms, fyai_event_ms_t interval_ms);
-int fyai_event_timer_disarm(struct fyai_event_source *src);
+			   fyai_event_ms_t first_ms, fyai_event_ms_t interval_ms)
+	FY_EXPORT;
+int fyai_event_timer_disarm(struct fyai_event_source *src)
+	FY_EXPORT;
 
 /* Delay @ms while @el services its sources; return at once when *@done goes true. */
 int fyai_event_sleep_until(struct fyai_event_loop *el, fyai_event_ms_t ms,
-			   const volatile bool *done);
+			   const volatile bool *done)
+	FY_EXPORT;
 
 typedef void (*fyai_event_defer_cb)(void *userdata);
 
@@ -111,53 +127,63 @@ typedef void (*fyai_event_defer_cb)(void *userdata);
  * repeated (@cb, @userdata) pair already pending is coalesced. All deferred
  * work shares one self-pipe wakeup source. */
 int fyai_event_defer(struct fyai_event_loop *el, fyai_event_defer_cb cb,
-		     void *userdata);
+		     void *userdata)
+	FY_EXPORT;
 
 /*
  * As fyai_event_defer(), for a @userdata that the callback owns: when the loop
  * goes before the callback ran, @drop gets it.
  */
 int fyai_event_defer_owned(struct fyai_event_loop *el, fyai_event_defer_cb cb,
-			   void *userdata, fyai_event_defer_cb drop);
+			   void *userdata, fyai_event_defer_cb drop)
+	FY_EXPORT;
 
 /* Drop a pending deferred (@cb, @userdata) that has not run yet. Idempotent.
  * An owner cancels its deferred work before it is freed. A callback already
  * dispatching this iteration is past cancellation. */
 void fyai_event_defer_cancel(struct fyai_event_loop *el,
-			     fyai_event_defer_cb cb, void *userdata);
+			     fyai_event_defer_cb cb, void *userdata)
+	FY_EXPORT;
 
 int fyai_event_add_signal(struct fyai_event_loop *el, int signo,
 			  fyai_event_cb cb, void *userdata,
-			  struct fyai_event_source **srcp);
+			  struct fyai_event_source **srcp)
+	FY_EXPORT;
 
 int fyai_event_add_child(struct fyai_event_loop *el, pid_t pid,
 			 fyai_event_cb cb, void *userdata,
-			 struct fyai_event_source **srcp);
+			 struct fyai_event_source **srcp)
+	FY_EXPORT;
 
 /* Send SIGTERM after @grace_ms, then SIGKILL after @term_ms. */
 int fyai_event_add_child_terminate_group(struct fyai_event_loop *el, pid_t pid,
 					 fyai_event_ms_t grace_ms,
 					 fyai_event_ms_t term_ms,
 					 fyai_event_cb cb, void *userdata,
-					 struct fyai_event_source **srcp);
+					 struct fyai_event_source **srcp)
+	FY_EXPORT;
 
 int fyai_event_add_child_terminate(struct fyai_event_loop *el, pid_t pid,
 				   fyai_event_ms_t grace_ms,
 				   fyai_event_ms_t term_ms,
 				   fyai_event_cb cb, void *userdata,
-				   struct fyai_event_source **srcp);
+				   struct fyai_event_source **srcp)
+	FY_EXPORT;
 
 /* Synchronous form of fyai_event_add_child_terminate(). */
 int fyai_event_child_terminate(struct fyai_event_loop *el, pid_t pid,
 			       fyai_event_ms_t grace_ms, fyai_event_ms_t term_ms,
-			       int *statusp);
+			       int *statusp)
+	FY_EXPORT;
 
 /* Synchronous form of fyai_event_add_child_terminate_group(). */
 int fyai_event_child_terminate_group(struct fyai_event_loop *el, pid_t pid,
 				     fyai_event_ms_t grace_ms,
-				     fyai_event_ms_t term_ms, int *statusp);
+				     fyai_event_ms_t term_ms, int *statusp)
+	FY_EXPORT;
 
-void fyai_event_source_remove(struct fyai_event_source *src);
+void fyai_event_source_remove(struct fyai_event_source *src)
+	FY_EXPORT;
 
 /*
  * Arm the signal-context dump and probe the terminal mode of @fd. The handler
@@ -165,9 +191,12 @@ void fyai_event_source_remove(struct fyai_event_source *src);
  * when it runs: a run that never dumps adds none. Without a file, or when it
  * cannot be opened, the dump goes to @fd.
  */
-int fyai_event_dump_open(struct fyai_loop *loop, int signo, int fd);
-void fyai_event_dump_close(struct fyai_loop *loop);
+int fyai_event_dump_open(struct fyai_loop *loop, int signo, int fd)
+	FY_EXPORT;
+void fyai_event_dump_close(struct fyai_loop *loop)
+	FY_EXPORT;
 void fyai_event_dump_to_fd(struct fyai_event_loop *el, struct fyai_loop *loop,
-			   int fd);
+			   int fd)
+	FY_EXPORT;
 
 #endif

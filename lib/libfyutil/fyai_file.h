@@ -9,14 +9,18 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <libfyaml/libfyaml-util.h>
 
-bool fyut_data_is_binary(const char *data, size_t len);
+bool fyut_data_is_binary(const char *data, size_t len)
+	FY_EXPORT;
 
 /* The whole file as text; a binary file gives a report of its size. */
-char *fyut_read_text_file(const char *path);
+char *fyut_read_text_file(const char *path)
+	FY_EXPORT;
 /* Read at most @max_bytes bytes. Set @fullp to the complete file size. */
 char *fyut_read_text_file_limited(const char *path, size_t max_bytes,
-				  size_t *fullp);
+				  size_t *fullp)
+	FY_EXPORT;
 
 /* Details about a windowed read. */
 struct fyut_read_text_info {
@@ -35,7 +39,8 @@ struct fyut_read_text_info {
 char *fyut_read_text_file_window(const char *path, long long offset,
 				 long long offset_bytes, long long limit,
 				 size_t max_bytes,
-				 struct fyut_read_text_info *info);
+				 struct fyut_read_text_info *info)
+	FY_EXPORT;
 
 /*
  * Read up to @max bytes of @path from zero-based @offset. Return them in a
@@ -43,8 +48,10 @@ char *fyut_read_text_file_window(const char *path, long long offset,
  * NULL with errno set.
  */
 char *fyut_read_file_bytes(const char *path, size_t offset, size_t max,
-			   size_t *lenp, size_t *fullp);
+			   size_t *lenp, size_t *fullp)
+	FY_EXPORT;
 /* Write @len bytes, which may hold NUL, to @path. Return 0 or -1 with errno. */
-int fyut_write_file_bytes(const char *path, const void *data, size_t len);
+int fyut_write_file_bytes(const char *path, const void *data, size_t len)
+	FY_EXPORT;
 
 #endif

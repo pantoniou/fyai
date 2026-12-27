@@ -18,6 +18,7 @@
 #include <stddef.h>
 
 #include <libfyaml/libfyaml-generic.h>
+#include <libfyaml/libfyaml-util.h>
 
 struct fyai_diag;
 
@@ -84,17 +85,23 @@ struct fyai_cmd_parsed {
 	bool help;
 };
 
-const char *fyai_cmd_surface_name(enum fyai_cmd_surface surface);
-bool fyai_cmd_seq_has(fy_generic seq, const char *word);
+const char *fyai_cmd_surface_name(enum fyai_cmd_surface surface)
+	FY_EXPORT;
+bool fyai_cmd_seq_has(fy_generic seq, const char *word)
+	FY_EXPORT;
 bool fyai_cmd_def_on(fy_generic def, fy_generic inherited,
-		     enum fyai_cmd_surface surface);
-fy_generic fyai_cmd_def_surfaces(fy_generic def, fy_generic inherited);
+		     enum fyai_cmd_surface surface)
+	FY_EXPORT;
+fy_generic fyai_cmd_def_surfaces(fy_generic def, fy_generic inherited)
+	FY_EXPORT;
 /*
  * Return the items of @list ordered by their string member @key, in a new
  * array of *@np items. The caller frees it. NULL when allocation fails.
  */
-fy_generic *fyai_cmd_defs_sorted(fy_generic list, const char *key, size_t *np);
-bool fyai_cmd_def_names(fy_generic def, const char *word);
+fy_generic *fyai_cmd_defs_sorted(fy_generic list, const char *key, size_t *np)
+	FY_EXPORT;
+bool fyai_cmd_def_names(fy_generic def, const char *word)
+	FY_EXPORT;
 /*
  * The command of the list @defs that @word names on @surface. The session
  * also takes a unique prefix of a name. *@hitsp receives the number of
@@ -102,23 +109,29 @@ bool fyai_cmd_def_names(fy_generic def, const char *word);
  */
 fy_generic fyai_cmd_def_find(fy_generic defs, fy_generic inherited,
 			     const char *word, size_t len,
-			     enum fyai_cmd_surface surface, size_t *hitsp);
+			     enum fyai_cmd_surface surface, size_t *hitsp)
+	FY_EXPORT;
 /*
  * Resolve the command that @words names. Only the first @limit words are
  * taken as subcommand words. Returns 0, or -1 when no command matches.
  */
 int fyai_cmd_walk(fy_generic reg, enum fyai_cmd_surface surface,
 		  size_t nwords, const char *const *words, size_t limit,
-		  struct fyai_cmd_walk *w);
+		  struct fyai_cmd_walk *w)
+	FY_EXPORT;
 /* Fill @props with the properties of @def on @surface; returns the count. */
 int fyai_cmd_props(fy_generic def, enum fyai_cmd_surface surface,
-		   struct fyai_cmd_prop *props, size_t max);
-void fyai_cmd_long_name(const char *name, char *buf, size_t size);
+		   struct fyai_cmd_prop *props, size_t max)
+	FY_EXPORT;
+void fyai_cmd_long_name(const char *name, char *buf, size_t size)
+	FY_EXPORT;
 struct fyai_cmd_prop *fyai_cmd_prop_positional(struct fyai_cmd_prop *props,
-					       int n, long long pos);
+					       int n, long long pos)
+	FY_EXPORT;
 /* The usage line of @def at @path on @surface, allocated. */
 char *fyai_cmd_usage(fy_generic def, const char *path,
-		     enum fyai_cmd_surface surface);
+		     enum fyai_cmd_surface surface)
+	FY_EXPORT;
 
 /* ---- the parser ---------------------------------------------------------- */
 
@@ -132,7 +145,8 @@ int fyai_cmd_parse(fy_generic reg, struct fyai_diag *diag,
 		   struct fy_generic_builder *gb,
 		   enum fyai_cmd_surface surface, size_t nwords,
 		   const char *const *words, const char *line,
-		   const size_t *offs, struct fyai_cmd_parsed *out);
+		   const size_t *offs, struct fyai_cmd_parsed *out)
+	FY_EXPORT;
 
 /* ---- a slash line, after the '/' ----------------------------------------- */
 
@@ -144,21 +158,29 @@ int fyai_cmd_parse(fy_generic reg, struct fyai_diag *diag,
  * word when @partial is set. Returns the word count, or -1.
  */
 int fyai_cmd_split(const char *line, bool partial, char ***wordsp,
-		   size_t **offsp);
-void fyai_cmd_split_free(char **words, int n, size_t *offs);
+		   size_t **offsp)
+	FY_EXPORT;
+void fyai_cmd_split_free(char **words, int n, size_t *offs)
+	FY_EXPORT;
 
 /* The definition of the command that @line names, or fy_invalid. */
-fy_generic fyai_cmd_line_lookup(fy_generic reg, const char *line);
+fy_generic fyai_cmd_line_lookup(fy_generic reg, const char *line)
+	FY_EXPORT;
 /* True if @name (@len bytes) is exactly a slash command. */
-bool fyai_cmd_line_exact(fy_generic reg, const char *name, size_t len);
+bool fyai_cmd_line_exact(fy_generic reg, const char *name, size_t len)
+	FY_EXPORT;
 /* The number of slash commands that @name prefixes. */
-size_t fyai_cmd_line_prefix(fy_generic reg, const char *name, size_t len);
+size_t fyai_cmd_line_prefix(fy_generic reg, const char *name, size_t len)
+	FY_EXPORT;
 /* True when the command of @line has `ends_session`. */
-bool fyai_cmd_line_ends(fy_generic reg, const char *line);
+bool fyai_cmd_line_ends(fy_generic reg, const char *line)
+	FY_EXPORT;
 /* True when the command of @line has `status`. */
-bool fyai_cmd_line_is_status(fy_generic reg, const char *line);
+bool fyai_cmd_line_is_status(fy_generic reg, const char *line)
+	FY_EXPORT;
 /* True when the `while_busy` of the command lets @line run beside other work. */
-bool fyai_cmd_line_immediate(fy_generic reg, const char *line);
+bool fyai_cmd_line_immediate(fy_generic reg, const char *line)
+	FY_EXPORT;
 
 /* ---- completion ---------------------------------------------------------- */
 
@@ -190,17 +212,23 @@ struct fyai_cmd_complete_ops {
 
 /* Offer @value; one that does not start with the partial word is dropped. */
 void fyai_cmd_completion_add(struct fyai_cmd_completion *c, const char *value,
-			     const char *description);
+			     const char *description)
+	FY_EXPORT;
 void fyai_cmd_completion_directive(struct fyai_cmd_completion *c,
-				   unsigned int directives);
+				   unsigned int directives)
+	FY_EXPORT;
 enum fyai_cmd_surface
-fyai_cmd_completion_surface(const struct fyai_cmd_completion *c);
-const char *fyai_cmd_completion_partial(const struct fyai_cmd_completion *c);
+fyai_cmd_completion_surface(const struct fyai_cmd_completion *c)
+	FY_EXPORT;
+const char *fyai_cmd_completion_partial(const struct fyai_cmd_completion *c)
+	FY_EXPORT;
 /* The words that an array argument took before the partial one. */
 const char *const *
-fyai_cmd_completion_given(const struct fyai_cmd_completion *c, size_t *countp);
+fyai_cmd_completion_given(const struct fyai_cmd_completion *c, size_t *countp)
+	FY_EXPORT;
 /* The definition of the command being completed, or fy_invalid. */
-fy_generic fyai_cmd_completion_def(const struct fyai_cmd_completion *c);
+fy_generic fyai_cmd_completion_def(const struct fyai_cmd_completion *c)
+	FY_EXPORT;
 
 /*
  * Complete the last word of @words (@nwords >= 1; the last word can be
@@ -212,7 +240,8 @@ unsigned int fyai_cmd_complete_words(fy_generic reg,
 				     void *user,
 				     enum fyai_cmd_surface surface,
 				     size_t nwords, const char *const *words,
-				     fyai_cmd_candidate_fn add, void *arg);
+				     fyai_cmd_candidate_fn add, void *arg)
+	FY_EXPORT;
 /*
  * Complete a session input line @buf that starts with '/'. Each candidate is
  * the whole line with the last word replaced.
@@ -220,12 +249,14 @@ unsigned int fyai_cmd_complete_words(fy_generic reg,
 void fyai_cmd_complete_line(fy_generic reg,
 			    const struct fyai_cmd_complete_ops *ops, void *user,
 			    const char *buf, fyai_cmd_candidate_fn add,
-			    void *arg);
+			    void *arg)
+	FY_EXPORT;
 /*
  * The byte offset in the session line @buf of the word that
  * fyai_cmd_complete_line() replaces, or 0 when it completes nothing.
  */
-size_t fyai_cmd_session_word(const char *buf);
+size_t fyai_cmd_session_word(const char *buf)
+	FY_EXPORT;
 /*
  * The words that name the commands and topics. After the @npath words of
  * @path, the subcommands of the group that they name.
@@ -233,6 +264,7 @@ size_t fyai_cmd_session_word(const char *buf);
 void fyai_cmd_complete_help_topics(fy_generic reg,
 				   const char *const *path, size_t npath,
 				   const char *partial,
-				   fyai_cmd_candidate_fn add, void *arg);
+				   fyai_cmd_candidate_fn add, void *arg)
+	FY_EXPORT;
 
 #endif

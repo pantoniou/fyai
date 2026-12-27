@@ -20,6 +20,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <sys/types.h>
+#include <libfyaml/libfyaml-util.h>
 
 #define FYAI_TRANSPORT_MAGIC		0x31545946u	/* "FYT1" */
 #define FYAI_TRANSPORT_VERSION		1
@@ -49,9 +50,11 @@ enum fyai_transport_level {
 	FYAI_TL_B,
 };
 
-const char *fyai_transport_level_name(enum fyai_transport_level level);
+const char *fyai_transport_level_name(enum fyai_transport_level level)
+	FY_EXPORT;
 /* Return 0 or -EINVAL. Names: none, auto, level-a, level-b. */
-int fyai_transport_level_parse(const char *name, enum fyai_transport_level *level);
+int fyai_transport_level_parse(const char *name, enum fyai_transport_level *level)
+	FY_EXPORT;
 
 enum fyai_transport_kind {
 	FYAI_TK_REQUEST = 1,		/* agent: start a request */
@@ -79,14 +82,17 @@ struct fyai_transport_hdr {
 };
 
 /* True for a conversation ID in the accepted wire form. */
-bool fyai_transport_session_id_valid(const char *id);
+bool fyai_transport_session_id_valid(const char *id)
+	FY_EXPORT;
 
 /* Encode @hdr into @out, which holds FYAI_TRANSPORT_HDR_SIZE bytes. */
-void fyai_transport_hdr_encode(uint8_t *out, const struct fyai_transport_hdr *hdr);
+void fyai_transport_hdr_encode(uint8_t *out, const struct fyai_transport_hdr *hdr)
+	FY_EXPORT;
 
 /* Return 0, or -EPROTO when the header is not valid. Check bounds only. */
 int fyai_transport_hdr_decode(const uint8_t *in, size_t size,
-			      struct fyai_transport_hdr *hdr);
+			      struct fyai_transport_hdr *hdr)
+	FY_EXPORT;
 
 enum fyai_transport_auth {
 	FYAI_TA_NONE,			/* no credential is sent */
@@ -168,14 +174,16 @@ struct fyai_transport_profile_spec {
  * failure.
  */
 int fyai_transport_grant_add_spec(struct fyai_transport_grant *grant,
-				  const struct fyai_transport_profile_spec *spec);
+				  const struct fyai_transport_profile_spec *spec)
+	FY_EXPORT;
 
 /* The same for an endpoint that needs no plain_http. */
 int fyai_transport_grant_add(struct fyai_transport_grant *grant,
 			     const char *name, const char *url,
 			     const char *tag, const char *model,
 			     enum fyai_transport_auth auth, const char *header,
-			     const char *credential);
+			     const char *credential)
+	FY_EXPORT;
 /*
  * Add a fixed, non-secret header to profile @name, such as a protocol version.
  * It comes from trusted configuration, never from a request. The name must be a
@@ -184,7 +192,8 @@ int fyai_transport_grant_add(struct fyai_transport_grant *grant,
  */
 int fyai_transport_grant_add_header(struct fyai_transport_grant *grant,
 				    const char *name, const char *field,
-				    const char *value);
+				    const char *value)
+	FY_EXPORT;
 
 /*
  * Copy the profiles of @src into @dst. A profile of the same name in @dst is
@@ -192,12 +201,15 @@ int fyai_transport_grant_add_header(struct fyai_transport_grant *grant,
  * hold part of @src.
  */
 int fyai_transport_grant_merge(struct fyai_transport_grant *dst,
-			       const struct fyai_transport_grant *src);
+			       const struct fyai_transport_grant *src)
+	FY_EXPORT;
 
 const struct fyai_transport_profile *
 fyai_transport_grant_find(const struct fyai_transport_grant *grant,
-			  const char *name);
-void fyai_transport_grant_clear(struct fyai_transport_grant *grant);
+			  const char *name)
+	FY_EXPORT;
+void fyai_transport_grant_clear(struct fyai_transport_grant *grant)
+	FY_EXPORT;
 
 /*
  * Namespaces whose identity the transport checks. The supervisor creates them
@@ -236,7 +248,8 @@ enum fyai_transport_verdict {
 	FYAI_TV_ERROR,			/* system error; see errno */
 };
 
-const char *fyai_transport_verdict_str(enum fyai_transport_verdict v);
+const char *fyai_transport_verdict_str(enum fyai_transport_verdict v)
+	FY_EXPORT;
 
 struct fyai_transport_exec;
 struct fyai_transport_registry;
@@ -260,18 +273,22 @@ struct fyai_transport_msg {
  */
 struct fyai_transport_registry *
 fyai_transport_registry_create(enum fyai_transport_level level,
-			       const char *cgroup_root);
-void fyai_transport_registry_destroy(struct fyai_transport_registry *reg);
+			       const char *cgroup_root)
+	FY_EXPORT;
+void fyai_transport_registry_destroy(struct fyai_transport_registry *reg)
+	FY_EXPORT;
 
 enum fyai_transport_level
-fyai_transport_registry_level(const struct fyai_transport_registry *reg);
+fyai_transport_registry_level(const struct fyai_transport_registry *reg)
+	FY_EXPORT;
 
 /*
  * Return the containment check that rejected the last message or
  * registration ("cgroup", "ns-net", ...), else NULL. Static storage.
  */
 const char *
-fyai_transport_registry_failed(const struct fyai_transport_registry *reg);
+fyai_transport_registry_failed(const struct fyai_transport_registry *reg)
+	FY_EXPORT;
 
 /*
  * The grant of one execution: the profiles it may name, each with an optional
@@ -294,7 +311,8 @@ struct fyai_transport_allow {
 int fyai_transport_register(struct fyai_transport_registry *reg, uint64_t id,
 			    uint64_t parent_id, pid_t pid, uid_t uid,
 			    int channel, const struct fyai_transport_allow *allow,
-			    size_t nallow, const struct fyai_transport_ns_req *ns);
+			    size_t nallow, const struct fyai_transport_ns_req *ns)
+	FY_EXPORT;
 
 /*
  * Admit an execution that the caller names by a pidfd instead of a PID. The PID
@@ -307,7 +325,8 @@ int fyai_transport_register(struct fyai_transport_registry *reg, uint64_t id,
 int fyai_transport_register_pidfd(struct fyai_transport_registry *reg, uint64_t id,
 				  uint64_t parent_id, int pidfd, uid_t uid,
 				  int channel, const struct fyai_transport_allow *allow,
-				  size_t nallow, const struct fyai_transport_ns_req *ns);
+				  size_t nallow, const struct fyai_transport_ns_req *ns)
+	FY_EXPORT;
 
 /*
  * Replace the grant of an execution, for example when its agent changes the
@@ -316,32 +335,41 @@ int fyai_transport_register_pidfd(struct fyai_transport_registry *reg, uint64_t 
  */
 int fyai_transport_set_grant(struct fyai_transport_registry *reg, uint64_t id,
 			     const struct fyai_transport_allow *allow,
-			     size_t nallow);
+			     size_t nallow)
+	FY_EXPORT;
 
 /*
  * Return true if @exec may name @profile. Store the narrower model of the
  * grant, or NULL, in @model.
  */
 bool fyai_transport_exec_allows(const struct fyai_transport_exec *exec,
-				const char *profile, const char **model);
+				const char *profile, const char **model)
+	FY_EXPORT;
 
 /* Retire an execution: close the channel and the pidfd. Return 0 or -ENOENT. */
-int fyai_transport_retire(struct fyai_transport_registry *reg, uint64_t id);
+int fyai_transport_retire(struct fyai_transport_registry *reg, uint64_t id)
+	FY_EXPORT;
 
 struct fyai_transport_exec *
-fyai_transport_find(struct fyai_transport_registry *reg, uint64_t id);
+fyai_transport_find(struct fyai_transport_registry *reg, uint64_t id)
+	FY_EXPORT;
 struct fyai_transport_exec *
-fyai_transport_find_channel(struct fyai_transport_registry *reg, int channel);
+fyai_transport_find_channel(struct fyai_transport_registry *reg, int channel)
+	FY_EXPORT;
 
 /* The admitted executions, for a status report. Return false past the end. */
-size_t fyai_transport_registry_count(const struct fyai_transport_registry *reg);
+size_t fyai_transport_registry_count(const struct fyai_transport_registry *reg)
+	FY_EXPORT;
 bool fyai_transport_registry_exec_info(const struct fyai_transport_registry *reg,
 				       size_t index, uint64_t *id,
-				       uint64_t *parent, pid_t *pid);
+				       uint64_t *parent, pid_t *pid)
+	FY_EXPORT;
 
-uint64_t fyai_transport_exec_id(const struct fyai_transport_exec *exec);
+uint64_t fyai_transport_exec_id(const struct fyai_transport_exec *exec)
+	FY_EXPORT;
 /* The PID of the execution in the namespace of the registry. */
-pid_t fyai_transport_exec_pid(const struct fyai_transport_exec *exec);
+pid_t fyai_transport_exec_pid(const struct fyai_transport_exec *exec)
+	FY_EXPORT;
 
 /*
  * Read one datagram from a registered channel and authenticate it. A message
@@ -353,15 +381,18 @@ pid_t fyai_transport_exec_pid(const struct fyai_transport_exec *exec);
  */
 enum fyai_transport_verdict
 fyai_transport_recv(struct fyai_transport_registry *reg, int channel,
-		    struct fyai_transport_msg *msg);
+		    struct fyai_transport_msg *msg)
+	FY_EXPORT;
 
 /* Enable per-message credentials on an agent endpoint held by the transport. */
-int fyai_transport_channel_prepare(int channel);
+int fyai_transport_channel_prepare(int channel)
+	FY_EXPORT;
 
 /* Send one frame. Return 0, -EMSGSIZE if @hdr->len exceeds one datagram, or
  * a negative errno. */
 int fyai_transport_send_frame(int channel, const struct fyai_transport_hdr *hdr,
-			      const void *payload);
+			      const void *payload)
+	FY_EXPORT;
 
 /*
  * Send one message as fragments of up to FYAI_TRANSPORT_MAX_PAYLOAD bytes.
@@ -369,6 +400,7 @@ int fyai_transport_send_frame(int channel, const struct fyai_transport_hdr *hdr,
  */
 int fyai_transport_send_message(int channel, uint16_t kind, uint64_t exec_id,
 				uint64_t request_id, const void *payload,
-				size_t len);
+				size_t len)
+	FY_EXPORT;
 
 #endif

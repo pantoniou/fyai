@@ -25,7 +25,7 @@
 #include "fyai_gfx.h"
 #include "fyai_imgconv.h"
 #include "fyai_markdown.h"
-#include "fyai_sandbox_backend.h"
+#include "fyai_path.h"
 #include "fyai_mdimage.h"
 #include "fyai_media.h"
 #include "fyai_sink.h"
@@ -205,7 +205,7 @@ static bool mdimage_in_cwd(const char *file)
 	if (real && getcwd(cwd, sizeof(cwd)))
 		root = realpath(cwd, NULL);
 	if (real && root)
-		ok = fyai_sandbox_path_within(real, root);
+		ok = fyai_path_beneath(real, root);
 	free(real);
 	free(root);
 	return ok;

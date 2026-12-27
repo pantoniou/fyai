@@ -8,6 +8,7 @@
 
 #include <libfyaml.h>
 #include <libfyaml/libfyaml-generic.h>
+#include <libfyaml/libfyaml-util.h>
 
 struct fyai_scratch;
 
@@ -41,16 +42,21 @@ struct fyai_wire_writer {
 	unsigned char buffer[65536];
 };
 
-void fyai_wire_writer_init(struct fyai_wire_writer *writer, int fd);
+void fyai_wire_writer_init(struct fyai_wire_writer *writer, int fd)
+	FY_EXPORT;
 
-void fyai_wire_put_varint(struct fyai_wire_writer *writer, uint64_t value);
-void fyai_wire_put_bytes(struct fyai_wire_writer *writer, const void *data, size_t length);
+void fyai_wire_put_varint(struct fyai_wire_writer *writer, uint64_t value)
+	FY_EXPORT;
+void fyai_wire_put_bytes(struct fyai_wire_writer *writer, const void *data, size_t length)
+	FY_EXPORT;
 
 /* Return 0, or -1 with errno set. The writer keeps the first error. */
-int fyai_wire_put_value(struct fyai_wire_writer *writer, fy_generic value);
+int fyai_wire_put_value(struct fyai_wire_writer *writer, fy_generic value)
+	FY_EXPORT;
 
 /* Write the buffered bytes; return 0, or -1 with errno set. */
-int fyai_wire_flush(struct fyai_wire_writer *writer);
+int fyai_wire_flush(struct fyai_wire_writer *writer)
+	FY_EXPORT;
 
 /* Input cursor over a frame in memory; every read checks the bounds. */
 struct fyai_wire_reader {
@@ -58,13 +64,16 @@ struct fyai_wire_reader {
 	const unsigned char *end;
 };
 
-void fyai_wire_reader_init(struct fyai_wire_reader *reader, const void *data, size_t length);
+void fyai_wire_reader_init(struct fyai_wire_reader *reader, const void *data, size_t length)
+	FY_EXPORT;
 
 /* Return 0, or -1 with errno set to EBADMSG for a damaged frame. */
-int fyai_wire_get_varint(struct fyai_wire_reader *reader, uint64_t *value);
+int fyai_wire_get_varint(struct fyai_wire_reader *reader, uint64_t *value)
+	FY_EXPORT;
 
 /* Decode one value into gb. Scratch holds the temporaries of the decode. */
 int fyai_wire_get_value(struct fyai_wire_reader *reader, struct fy_generic_builder *gb,
-			struct fyai_scratch *scratch, fy_generic *value);
+			struct fyai_scratch *scratch, fy_generic *value)
+	FY_EXPORT;
 
 #endif

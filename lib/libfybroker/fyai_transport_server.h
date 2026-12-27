@@ -20,6 +20,7 @@
 #include "fyai_event.h"
 #include "fyai_transport.h"
 #include "fyai_transport_msg.h"
+#include <libfyaml/libfyaml-util.h>
 
 struct fyai_curl_pump;
 struct fyai_diag;
@@ -140,7 +141,8 @@ typedef int (*fyai_transport_reject_fn)(void *userdata,
 					uint64_t tag, bool probe);
 
 /* The tag that names a credential value, for fyai_transport_reject_fn. */
-uint64_t fyai_transport_credential_tag(const char *secret);
+uint64_t fyai_transport_credential_tag(const char *secret)
+	FY_EXPORT;
 
 /*
  * Report a rejected message or a retired execution. @event is a static
@@ -154,24 +156,29 @@ struct fyai_transport_server *
 fyai_transport_server_create(const struct fyai_transport_server_cfg *cfg,
 			     struct fyai_transport_registry *reg,
 			     fyai_transport_cred_fn cred, void *cred_userdata,
-			     fyai_transport_log_fn log, void *log_userdata);
+			     fyai_transport_log_fn log, void *log_userdata)
+	FY_EXPORT;
 
 /* Install the optional preparation of credentials. */
 void fyai_transport_server_set_prepare(struct fyai_transport_server *srv,
-				       fyai_transport_prepare_fn prepare);
+				       fyai_transport_prepare_fn prepare)
+	FY_EXPORT;
 
 /*
  * Install the optional renewal after an HTTP 401. A request is retried one
  * time, and the agent never sees the rejected response.
  */
 void fyai_transport_server_set_reject(struct fyai_transport_server *srv,
-				      fyai_transport_reject_fn reject);
+				      fyai_transport_reject_fn reject)
+	FY_EXPORT;
 
 /* The work that a prepare callback started has ended: run the waiting requests. */
-void fyai_transport_server_prepared(struct fyai_transport_server *srv);
+void fyai_transport_server_prepared(struct fyai_transport_server *srv)
+	FY_EXPORT;
 
 /* Cancel every transfer, remove the sources, and free the server. */
-void fyai_transport_server_destroy(struct fyai_transport_server *srv);
+void fyai_transport_server_destroy(struct fyai_transport_server *srv)
+	FY_EXPORT;
 
 /*
  * Replace the profiles that requests can name. The server takes the profiles
@@ -181,7 +188,8 @@ void fyai_transport_server_destroy(struct fyai_transport_server *srv);
  * model. Return 0 or -ENOMEM.
  */
 int fyai_transport_server_set_profiles(struct fyai_transport_server *srv,
-				       struct fyai_transport_grant *grant);
+				       struct fyai_transport_grant *grant)
+	FY_EXPORT;
 
 /*
  * Add profiles to the current set: a profile of the same name is replaced and
@@ -190,7 +198,8 @@ int fyai_transport_server_set_profiles(struct fyai_transport_server *srv,
  * -ENOMEM.
  */
 int fyai_transport_server_add_profiles(struct fyai_transport_server *srv,
-				       struct fyai_transport_grant *add);
+				       struct fyai_transport_grant *add)
+	FY_EXPORT;
 
 /*
  * Register an execution with its grant and start serving its channel. The
@@ -202,7 +211,8 @@ int fyai_transport_server_admit(struct fyai_transport_server *srv, uint64_t id,
 				int channel,
 				const struct fyai_transport_allow *allow,
 				size_t nallow,
-				const struct fyai_transport_ns_req *ns);
+				const struct fyai_transport_ns_req *ns)
+	FY_EXPORT;
 
 /*
  * The same for an execution that the caller names by a pidfd. See
@@ -213,7 +223,8 @@ int fyai_transport_server_admit_pidfd(struct fyai_transport_server *srv, uint64_
 				      int channel,
 				      const struct fyai_transport_allow *allow,
 				      size_t nallow,
-				      const struct fyai_transport_ns_req *ns);
+				      const struct fyai_transport_ns_req *ns)
+	FY_EXPORT;
 
 /*
  * Replace the grant of an execution. A request in flight is not affected; the
@@ -222,25 +233,32 @@ int fyai_transport_server_admit_pidfd(struct fyai_transport_server *srv, uint64_
 int fyai_transport_server_set_grant(struct fyai_transport_server *srv,
 				    uint64_t id,
 				    const struct fyai_transport_allow *allow,
-				    size_t nallow);
+				    size_t nallow)
+	FY_EXPORT;
 
 /* Cancel the transfers of an execution, close its channel, and retire it. */
-int fyai_transport_server_retire(struct fyai_transport_server *srv, uint64_t id);
+int fyai_transport_server_retire(struct fyai_transport_server *srv, uint64_t id)
+	FY_EXPORT;
 
 /* The profiles of the current set, or NULL before the first is set. */
 const struct fyai_transport_grant *
-fyai_transport_server_profiles(const struct fyai_transport_server *srv);
+fyai_transport_server_profiles(const struct fyai_transport_server *srv)
+	FY_EXPORT;
 
 /* The profile names of the current set, for a status report. */
-size_t fyai_transport_server_profile_count(const struct fyai_transport_server *srv);
+size_t fyai_transport_server_profile_count(const struct fyai_transport_server *srv)
+	FY_EXPORT;
 const char *fyai_transport_server_profile_name(const struct fyai_transport_server *srv,
-					       size_t index);
+					       size_t index)
+	FY_EXPORT;
 
 /* Number of transfers that wait for credit or for the agent to read. */
-size_t fyai_transport_server_paused(const struct fyai_transport_server *srv);
+size_t fyai_transport_server_paused(const struct fyai_transport_server *srv)
+	FY_EXPORT;
 
 /* Number of transfers in flight, for tests and status. */
-size_t fyai_transport_server_active(const struct fyai_transport_server *srv);
+size_t fyai_transport_server_active(const struct fyai_transport_server *srv)
+	FY_EXPORT;
 
 /* The latest rate-limit state that the endpoint reported. */
 struct fyai_transport_ratelimit_record {
@@ -258,7 +276,8 @@ struct fyai_transport_ratelimit_record {
  */
 bool fyai_transport_server_ratelimit(const struct fyai_transport_server *srv,
 				     const char *url,
-				     struct fyai_transport_ratelimit_record *out);
+				     struct fyai_transport_ratelimit_record *out)
+	FY_EXPORT;
 
 /*
  * Build the request header lines: content type, accept, the fixed lines of the
@@ -267,6 +286,7 @@ bool fyai_transport_server_ratelimit(const struct fyai_transport_server *srv,
  */
 int fyai_transport_headers_build(const struct fyai_transport_profile *pr,
 				 const struct fyai_transport_request *rq,
-				 const char *secret, struct curl_slist **out);
+				 const char *secret, struct curl_slist **out)
+	FY_EXPORT;
 
 #endif

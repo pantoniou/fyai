@@ -19,6 +19,7 @@
 
 #include <libfyaml.h>
 #include <libfyaml/libfyaml-generic.h>
+#include <libfyaml/libfyaml-util.h>
 
 #define FYAI_TRANSPORT_MAX_REQ_HEADER	4096
 /* Response credit window, in body bytes, granted before the first credit frame. */
@@ -41,7 +42,8 @@ struct fyai_transport_request {
  */
 int fyai_transport_request_encode(struct fy_generic_builder *gb,
 				  const struct fyai_transport_request *rq,
-				  uint8_t **out, size_t *len);
+				  uint8_t **out, size_t *len)
+	FY_EXPORT;
 
 /*
  * Parse a request. Strings of @rq belong to @gb and @body points into @p.
@@ -50,7 +52,8 @@ int fyai_transport_request_encode(struct fy_generic_builder *gb,
 int fyai_transport_request_parse(struct fy_generic_builder *gb,
 				 const uint8_t *p, size_t len,
 				 struct fyai_transport_request *rq,
-				 const char **why);
+				 const char **why)
+	FY_EXPORT;
 
 #define FYAI_TRANSPORT_RL_MAX		16
 #define FYAI_TRANSPORT_RL_NAME		64
@@ -70,14 +73,16 @@ struct fyai_transport_ratelimit {
 };
 
 /* Return true for the name of a header that states a rate limit. */
-bool fyai_transport_ratelimit_header(const char *name, size_t len);
+bool fyai_transport_ratelimit_header(const char *name, size_t len)
+	FY_EXPORT;
 
 /*
  * Add "name: value" from a header line, if it states a rate limit. Return
  * true when it was added. A full table drops the header.
  */
 bool fyai_transport_ratelimit_add(struct fyai_transport_ratelimit *rl,
-				  const char *line, size_t len);
+				  const char *line, size_t len)
+	FY_EXPORT;
 
 /* Response start: the status and the properties the agent needs. */
 struct fyai_transport_response {
@@ -91,10 +96,12 @@ struct fyai_transport_response {
 
 /* Return a builder-owned JSON string, or NULL. */
 const char *fyai_transport_response_encode(struct fy_generic_builder *gb,
-					   const struct fyai_transport_response *rs);
+					   const struct fyai_transport_response *rs)
+	FY_EXPORT;
 int fyai_transport_response_parse(struct fy_generic_builder *gb,
 				  const uint8_t *p, size_t len,
-				  struct fyai_transport_response *rs);
+				  struct fyai_transport_response *rs)
+	FY_EXPORT;
 
 /* A terminal error: the curl code, its text, and whether a retry can succeed. */
 struct fyai_transport_error {
@@ -104,9 +111,11 @@ struct fyai_transport_error {
 };
 
 const char *fyai_transport_error_encode(struct fy_generic_builder *gb,
-					const struct fyai_transport_error *er);
+					const struct fyai_transport_error *er)
+	FY_EXPORT;
 int fyai_transport_error_parse(struct fy_generic_builder *gb,
 			       const uint8_t *p, size_t len,
-			       struct fyai_transport_error *er);
+			       struct fyai_transport_error *er)
+	FY_EXPORT;
 
 #endif

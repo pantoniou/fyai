@@ -6,6 +6,7 @@
 
 #include <libfyaml.h>
 #include <libfyaml/libfyaml-generic.h>
+#include <libfyaml/libfyaml-util.h>
 
 /*
  * Validate @instance against @schema (a JSON Schema draft 2020-12 subset),
@@ -23,7 +24,8 @@
  */
 fy_generic fyai_schema_validate(struct fy_generic_builder *gb,
 				fy_generic schema,
-				fy_generic instance);
+				fy_generic instance)
+	FY_EXPORT;
 
 /* True iff the report's result is "ok". */
 static inline bool fyai_schema_valid(fy_generic report)
@@ -32,6 +34,7 @@ static inline bool fyai_schema_valid(fy_generic report)
 }
 
 /* Return the report problems as an allocated string, or NULL. */
-char *fyai_schema_report_string(fy_generic report);
+char *fyai_schema_report_string(fy_generic report)
+	FY_EXPORT;
 
 #endif

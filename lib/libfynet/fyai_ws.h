@@ -12,6 +12,7 @@
 #include <stdint.h>
 
 #include "fyai_buf.h"
+#include <libfyaml/libfyaml-util.h>
 
 enum fyai_ws_opcode {
 	FYAI_WS_CONTINUATION = 0x0,
@@ -30,7 +31,8 @@ enum fyai_ws_opcode {
  * @size bytes. Returns 0, or -1 when @key is not 16 bytes in base64 or @out is
  * too small. 29 bytes hold the value and its end.
  */
-int fyai_ws_accept_key(const char *key, char *out, size_t size);
+int fyai_ws_accept_key(const char *key, char *out, size_t size)
+	FY_EXPORT;
 
 /*
  * The header of a frame of @len payload bytes in @hdr. With @mask_key the
@@ -38,11 +40,13 @@ int fyai_ws_accept_key(const char *key, char *out, size_t size);
  * fyai_ws_mask() to the payload with the same key. Returns the header size.
  */
 size_t fyai_ws_header(unsigned char hdr[FYAI_WS_HEADER_MAX], int opcode,
-		      bool fin, size_t len, const unsigned char *mask_key);
+		      bool fin, size_t len, const unsigned char *mask_key)
+	FY_EXPORT;
 
 /* XOR @len bytes with @key, which starts at byte @offset of the payload. */
 void fyai_ws_mask(unsigned char *data, size_t len, const unsigned char key[4],
-		  size_t offset);
+		  size_t offset)
+	FY_EXPORT;
 
 /*
  * Write one whole frame of @n payload bytes to @out, which holds
@@ -50,7 +54,8 @@ void fyai_ws_mask(unsigned char *data, size_t len, const unsigned char key[4],
  * frame of a client is. Returns the bytes written.
  */
 size_t fyai_ws_encode(unsigned char *out, int opcode, const void *data, size_t n,
-		      const unsigned char *mask_key);
+		      const unsigned char *mask_key)
+	FY_EXPORT;
 
 /* The handshake as text. @key is the Sec-WebSocket-Key; it takes 25 bytes. */
 #define FYAI_WS_KEY_SIZE	25u
@@ -64,13 +69,15 @@ size_t fyai_ws_encode(unsigned char *out, int opcode, const void *data, size_t n
  */
 int fyai_ws_client_request(const char *path, const char *authority,
 			   const char *bearer, const unsigned char nonce[16],
-			   char key[FYAI_WS_KEY_SIZE], char *out, size_t size);
+			   char key[FYAI_WS_KEY_SIZE], char *out, size_t size)
+	FY_EXPORT;
 
 /*
  * The 101 answer of a server to the Sec-WebSocket-Key @key. Returns its
  * length in @out, or -1 when @key is not valid or the answer does not fit.
  */
-int fyai_ws_server_response(const char *key, char *out, size_t size);
+int fyai_ws_server_response(const char *key, char *out, size_t size)
+	FY_EXPORT;
 
 /*
  * Check the answer @head, a request head that ends at its blank line, to the
@@ -78,7 +85,8 @@ int fyai_ws_server_response(const char *key, char *out, size_t size);
  * HTTP status when it gave another, -1 when the status line is not HTTP/1.1,
  * -2 when it gave no Sec-WebSocket-Accept, and -3 when the value is wrong.
  */
-int fyai_ws_client_check(const char *head, const char *key);
+int fyai_ws_client_check(const char *head, const char *key)
+	FY_EXPORT;
 
 /*
  * The receiver. @server is true for the end that reads the frames of a
@@ -109,8 +117,10 @@ struct fyai_ws_message {
 	size_t size;		/* valid until the next call of fyai_ws_feed() */
 };
 
-void fyai_ws_init(struct fyai_ws *ws, bool server, size_t max);
-void fyai_ws_release(struct fyai_ws *ws);
+void fyai_ws_init(struct fyai_ws *ws, bool server, size_t max)
+	FY_EXPORT;
+void fyai_ws_release(struct fyai_ws *ws)
+	FY_EXPORT;
 
 /*
  * Read from @in of @n bytes until one message is whole. Sets *@usedp to the
@@ -122,6 +132,7 @@ void fyai_ws_release(struct fyai_ws *ws);
  * continues with the bytes that remain.
  */
 int fyai_ws_feed(struct fyai_ws *ws, const unsigned char *in, size_t n,
-		 size_t *usedp, struct fyai_ws_message *msg);
+		 size_t *usedp, struct fyai_ws_message *msg)
+	FY_EXPORT;
 
 #endif

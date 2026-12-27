@@ -20,6 +20,7 @@
 
 #include "fyai_net.h"
 #include "fyai_ws.h"
+#include <libfyaml/libfyaml-util.h>
 
 struct fyai_diag;
 struct fyai_event_loop;
@@ -43,15 +44,19 @@ struct fyai_ws_client_opts {
  */
 struct fyai_ws_client *
 fyai_ws_client_open(struct fyai_diag *diag,
-		    const struct fyai_ws_client_opts *opts);
+		    const struct fyai_ws_client_opts *opts)
+	FY_EXPORT;
 /* Close the connection and free @c. NULL is permitted. */
-void fyai_ws_client_close(struct fyai_ws_client *c);
+void fyai_ws_client_close(struct fyai_ws_client *c)
+	FY_EXPORT;
 
 /* The descriptor to poll. */
-int fyai_ws_client_fd(const struct fyai_ws_client *c);
+int fyai_ws_client_fd(const struct fyai_ws_client *c)
+	FY_EXPORT;
 
 /* Queue-free: write one masked frame now. Returns 0, or -1 with errno. */
-int fyai_ws_client_send(struct fyai_ws_client *c, int opcode, const void *data, size_t n);
+int fyai_ws_client_send(struct fyai_ws_client *c, int opcode, const void *data, size_t n)
+	FY_EXPORT;
 
 /*
  * Take the next message. Parsed bytes come first. When none is whole and
@@ -61,10 +66,12 @@ int fyai_ws_client_send(struct fyai_ws_client *c, int opcode, const void *data, 
  * to take the messages that the same bytes held.
  */
 int fyai_ws_client_recv(struct fyai_ws_client *c, struct fyai_ws_message *msg,
-			bool readable);
+			bool readable)
+	FY_EXPORT;
 
 /* True when bytes wait that the descriptor does not show: poll does not wake. */
-bool fyai_ws_client_buffered(const struct fyai_ws_client *c);
+bool fyai_ws_client_buffered(const struct fyai_ws_client *c)
+	FY_EXPORT;
 
 /* ---- the client on an event loop ------------------------------------------ */
 
@@ -101,15 +108,18 @@ struct fyai_wsc_opts {
  * token is wiped when the client ends.
  */
 struct fyai_wsc *fyai_wsc_open(struct fyai_diag *diag, const struct fyai_wsc_opts *opts,
-			       const struct fyai_wsc_ops *ops);
+			       const struct fyai_wsc_ops *ops)
+	FY_EXPORT;
 
 /*
  * Queue one frame. Returns -1 when the connection is not open, when it holds
  * more than max_output, and on no memory; the connection then goes on.
  */
-int fyai_wsc_send(struct fyai_wsc *c, int opcode, const void *data, size_t n);
+int fyai_wsc_send(struct fyai_wsc *c, int opcode, const void *data, size_t n)
+	FY_EXPORT;
 
 /* Close the WebSocket with @code, and end once the close frame has left. */
-void fyai_wsc_close(struct fyai_wsc *c, unsigned int code);
+void fyai_wsc_close(struct fyai_wsc *c, unsigned int code)
+	FY_EXPORT;
 
 #endif

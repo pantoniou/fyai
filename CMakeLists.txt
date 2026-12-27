@@ -5,6 +5,11 @@ if (POLICY CMP0048)
     cmake_policy(SET CMP0048 NEW) # Allow project(xxx VERSION a.b.c)
 endif()
 
+# Name each static library once on the link line where the linker allows it.
+if (POLICY CMP0156)
+    cmake_policy(SET CMP0156 NEW)
+endif()
+
 if (POLICY CMP0074)
     cmake_policy(SET CMP0074 NEW) # find_package uses <PackageName>_ROOT variables
 endif()
@@ -840,11 +845,34 @@ set(FYAI_SOURCES
 
 install(PROGRAMS scripts/git-remote-fyai DESTINATION bin/)
 
+check_c_source_compiles("
+#ifndef __FILC__
+#error not Fil-C
+#endif
+int main(void) { return 0; }
+" FYAI_FILC)
+
+# fyai links the libraries of lib/; the rest of its sources it compiles itself.
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/libraries.cmake)
+fyai_add_libraries()
+fyai_library_names(_fyai_lib_names)
+set(FYAI_APP_SOURCES ${FYAI_SOURCES})
+list(FILTER FYAI_APP_SOURCES EXCLUDE REGEX "^lib/")
+set(FYAI_LIB_TARGETS "")
+foreach(_name ${_fyai_lib_names})
+    list(APPEND FYAI_LIB_TARGETS fyai_fy${_name})
+endforeach()
+
 add_executable(fyai
     src/core/main.c
-    ${FYAI_SOURCES}
+    ${FYAI_APP_SOURCES}
     ${FYAI_IMAGE_INCS}
 )
+# The sandbox library and the two programs include the seccomp filter. One
+# target makes it, so that it exists first and only one rule writes it.
+add_custom_target(fyai_seccomp_inc DEPENDS "${FYAI_SECCOMP_INC}")
+add_dependencies(fyai_libsandbox fyai_seccomp_inc)
+add_dependencies(fyai fyai_seccomp_inc)
 # The embedded data is fixed by a build: check it one time here, not at every
 # start. A build for another machine cannot run fyai.
 if(NOT CMAKE_CROSSCOMPILING)
@@ -887,6 +915,7 @@ if(FYAI_MOSTLY_STATIC)
 endif()
 target_compile_options(fyai PRIVATE ${FYAI_C_DIALECT} ${FYAI_C_WARNINGS}
     ${ASAN_C_FLAGS})
+target_link_libraries(fyai PRIVATE ${FYAI_LIB_TARGETS})
 target_link_libraries(fyai PRIVATE libfyaml::libfyaml ${FYAI_LIBFYMD4C_TARGET}
     ${FYAI_LIBFYPALETTE_TARGET}
     ${FYAI_LIBFYTIMUI_TARGET} ${FYAI_LIBFYMERMAID_TARGET} CURL::libcurl OpenSSL::SSL OpenSSL::Crypto
@@ -967,6 +996,7 @@ if(BUILD_TESTING)
         tests/fyai_test_main.c
         "${FYAI_TEST_REGISTER_C}"
     )
+    add_dependencies(fyai_test fyai_seccomp_inc)
     if(FYAI_MOSTLY_STATIC)
         target_sources(fyai_test PRIVATE src/core/glibc_compat.c)
     endif()
@@ -1001,13 +1031,6 @@ if(BUILD_TESTING)
 
     # Tests that do not apply under Fil-C are registered and disabled, so a run
     # lists them. Each entry states its reason.
-    include(CheckCSourceCompiles)
-    check_c_source_compiles("
-#ifndef __FILC__
-#error not Fil-C
-#endif
-int main(void) { return 0; }
-" FYAI_FILC)
     set(FYAI_FILC_DISABLED_UNIT
         # The crash handler is not installed: Fil-C refuses sigaltstack().
         crash/install

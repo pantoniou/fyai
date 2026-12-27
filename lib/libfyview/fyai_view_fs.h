@@ -4,6 +4,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <libfyaml/libfyaml-util.h>
 
 /*
  * File operations that the commands `view cp` and `view rm` run on a directory
@@ -21,7 +22,8 @@
  * trailing slashes are removed. Return false when the result is not a path of the
  * kind above, or is empty: ".", "..", an absolute path and a reserved name are not.
  */
-bool fyai_view_fs_path(const char *in, char *out, size_t size);
+bool fyai_view_fs_path(const char *in, char *out, size_t size)
+	FY_EXPORT;
 
 /* A function that takes the bytes of a stream. Return 0, or -1 with errno set. */
 typedef int (*fyai_view_fs_emit_fn)(void *arg, const void *data, size_t length);
@@ -35,7 +37,8 @@ typedef int (*fyai_view_fs_emit_fn)(void *arg, const void *data, size_t length);
  * a caller can fail before it changes anything.
  */
 int fyai_view_fs_pack(int root, const char *const *paths, const char *const *names, size_t count,
-		      fyai_view_fs_emit_fn emit, void *arg, char *error, size_t error_size);
+		      fyai_view_fs_emit_fn emit, void *arg, char *error, size_t error_size)
+	FY_EXPORT;
 
 /* A function that fills the buffer from a stream; the count read, 0 at its end, or -1. */
 typedef long (*fyai_view_fs_fill_fn)(void *arg, void *data, size_t length);
@@ -47,10 +50,12 @@ typedef long (*fyai_view_fs_fill_fn)(void *arg, void *data, size_t length);
  * that exists keeps what it holds that the stream does not name.
  */
 int fyai_view_fs_unpack(int root, fyai_view_fs_fill_fn fill, void *arg, char *error,
-			size_t error_size);
+			size_t error_size)
+	FY_EXPORT;
 
 /* Remove the paths and what they hold. A path that is absent is an error, unless force. */
 int fyai_view_fs_remove(int root, const char *const *paths, size_t count, bool force, char *error,
-			size_t error_size);
+			size_t error_size)
+	FY_EXPORT;
 
 #endif

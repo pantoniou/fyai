@@ -14,6 +14,7 @@
 #include <openssl/evp.h>
 
 #include "fyai_buf.h"
+#include <libfyaml/libfyaml-util.h>
 
 #define FYAI_GRANT_CLIENT_CREDENTIALS	"client_credentials"
 #define FYAI_GRANT_JWT_BEARER \
@@ -29,7 +30,8 @@
  * value adds nothing. 0, or -1.
  */
 int fyai_mcp_form_add(struct fyai_buf *body, const char *name,
-		      const char *value);
+		      const char *value)
+	FY_EXPORT;
 
 /*
  * Add the parameters of private_key_jwt (RFC 7523): an assertion that
@@ -37,6 +39,7 @@ int fyai_mcp_form_add(struct fyai_buf *body, const char *name,
  * for one minute. 0, or -1.
  */
 int fyai_mcp_form_assertion(struct fyai_buf *body, EVP_PKEY *key,
-			    const char *client_id, const char *audience);
+			    const char *client_id, const char *audience)
+	FY_EXPORT;
 
 #endif

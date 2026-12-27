@@ -3,6 +3,7 @@
 #define FYAI_SECRET_STORE_H
 
 #include <stddef.h>
+#include <libfyaml/libfyaml-util.h>
 
 enum fyai_secret_result {
 	FYAI_SECRET_OK = 0,
@@ -32,18 +33,24 @@ struct fyai_secret_store {
 	int (*del)(const char *service, const char *account);
 };
 
-extern const struct fyai_secret_store fyai_secret_store_keyctl;
-extern const struct fyai_secret_store fyai_secret_store_keychain;
-extern const struct fyai_secret_store fyai_secret_store_libsecret;
-extern const struct fyai_secret_store fyai_secret_store_none;
+extern const struct fyai_secret_store fyai_secret_store_keyctl
+	FY_EXPORT;
+extern const struct fyai_secret_store fyai_secret_store_keychain
+	FY_EXPORT;
+extern const struct fyai_secret_store fyai_secret_store_libsecret
+	FY_EXPORT;
+extern const struct fyai_secret_store fyai_secret_store_none
+	FY_EXPORT;
 
 /* The store that `secret` and the API keys use: the machine-local one. */
-const struct fyai_secret_store *fyai_secret_store_system(void);
+const struct fyai_secret_store *fyai_secret_store_system(void)
+	FY_EXPORT;
 
 /*
  * The store of the login of the user, which survives a reboot: the keychain, or
  * the Secret Service where the build has it, else none.
  */
-const struct fyai_secret_store *fyai_secret_store_keyring(void);
+const struct fyai_secret_store *fyai_secret_store_keyring(void)
+	FY_EXPORT;
 
 #endif

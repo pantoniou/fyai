@@ -14,6 +14,7 @@
 
 #include <libfyaml.h>
 #include <libfyaml/libfyaml-generic.h>
+#include <libfyaml/libfyaml-util.h>
 
 struct fyai_mcp;
 struct fyai_mcp_ctx;
@@ -108,30 +109,40 @@ struct fyai_mcp_feed_ops {
 };
 
 /* What the host asks of the client, in fyai_mcp_events.c. */
-const char *fyai_mcp_server_name(const struct fyai_mcp_ctx *server);
+const char *fyai_mcp_server_name(const struct fyai_mcp_ctx *server)
+	FY_EXPORT;
 /* The feed of the server @name that can take an acknowledgement, or NULL. */
 struct fyai_mcp_feed *fyai_mcp_server_feed(struct fyai_mcp *mc,
-					   const char *name);
-bool fyai_mcp_server_connected(const struct fyai_mcp_ctx *server);
+					   const char *name)
+	FY_EXPORT;
+bool fyai_mcp_server_connected(const struct fyai_mcp_ctx *server)
+	FY_EXPORT;
 /* Tell what became of the event @id, when the server takes outcomes. */
 void fyai_mcp_server_outcome(struct fyai_mcp_ctx *server,
 			     struct fy_generic_builder *gb, const char *id,
 			     const char *outcome, const char *cursor,
-			     const char *branch, const char *reason);
+			     const char *branch, const char *reason)
+	FY_EXPORT;
 void fyai_mcp_server_rejected(struct fyai_mcp_ctx *server,
 			      struct fy_generic_builder *gb, const char *id,
-			      fy_generic problems);
+			      fy_generic problems)
+	FY_EXPORT;
 /* A place in the window is free again. */
-void fyai_mcp_server_room(struct fyai_mcp_ctx *server);
+void fyai_mcp_server_room(struct fyai_mcp_ctx *server)
+	FY_EXPORT;
 /* No place is left. Returns true when the server sends the event again. */
-bool fyai_mcp_server_full(struct fyai_mcp_ctx *server);
+bool fyai_mcp_server_full(struct fyai_mcp_ctx *server)
+	FY_EXPORT;
 /* The counters changed. */
-void fyai_mcp_server_changed(struct fyai_mcp *mc);
+void fyai_mcp_server_changed(struct fyai_mcp *mc)
+	FY_EXPORT;
 /* How to answer the event @id of @kind, for the model. */
 void fyai_mcp_server_answer_line(struct fyai_mcp_ctx *server, FILE *mf,
-				 const char *kind, const char *id);
+				 const char *kind, const char *id)
+	FY_EXPORT;
 /* The tool that answers for @kind with @action, allocated, or NULL. */
 char *fyai_mcp_server_action_tool(struct fyai_mcp_ctx *server,
-				  const char *kind, const char *action);
+				  const char *kind, const char *action)
+	FY_EXPORT;
 
 #endif

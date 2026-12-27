@@ -11,6 +11,7 @@
 #include <stddef.h>
 #include <sys/types.h>
 #include <sys/uio.h>
+#include <libfyaml/libfyaml-util.h>
 
 struct fyai_buf {
 	char *data;
@@ -19,41 +20,53 @@ struct fyai_buf {
 };
 
 /* Make room for @need bytes in all, the content and its NUL included. */
-int fyai_buf_reserve(struct fyai_buf *buf, size_t need);
-int fyai_buf_append(struct fyai_buf *buf, const char *text);
-int fyai_buf_append_data(struct fyai_buf *buf, const void *data, size_t len);
+int fyai_buf_reserve(struct fyai_buf *buf, size_t need)
+	FY_EXPORT;
+int fyai_buf_append(struct fyai_buf *buf, const char *text)
+	FY_EXPORT;
+int fyai_buf_append_data(struct fyai_buf *buf, const void *data, size_t len)
+	FY_EXPORT;
 __attribute__((format(printf, 2, 3)))
-int fyai_buf_appendf(struct fyai_buf *buf, const char *fmt, ...);
+int fyai_buf_appendf(struct fyai_buf *buf, const char *fmt, ...)
+	FY_EXPORT;
 /* Append the code point @cp as UTF-8. */
-int fyai_buf_append_utf8(struct fyai_buf *buf, unsigned int cp);
+int fyai_buf_append_utf8(struct fyai_buf *buf, unsigned int cp)
+	FY_EXPORT;
 /* Append @len bytes and a newline. */
-int fyai_buf_append_line(struct fyai_buf *buf, const void *data, size_t len);
+int fyai_buf_append_line(struct fyai_buf *buf, const void *data, size_t len)
+	FY_EXPORT;
 
 /*
  * Count @n bytes at the end as content and return where they go, or NULL when
  * memory runs out. The pointer is valid until the next call that adds to
  * @buf.
  */
-char *fyai_buf_extend(struct fyai_buf *buf, size_t n);
+char *fyai_buf_extend(struct fyai_buf *buf, size_t n)
+	FY_EXPORT;
 
 /* Drop the newlines and carriage returns at the end of the content. */
-void fyai_buf_trim(struct fyai_buf *buf);
+void fyai_buf_trim(struct fyai_buf *buf)
+	FY_EXPORT;
 
 /* Drop the content and keep the memory. */
-void fyai_buf_clear(struct fyai_buf *buf);
+void fyai_buf_clear(struct fyai_buf *buf)
+	FY_EXPORT;
 
 /*
  * Drop the first @n bytes of the content, or all when fewer are there, and
  * move the rest to the front. It is for a text of which only the end is kept;
  * bytes that are read from the front go in a struct fyai_buf_queue.
  */
-void fyai_buf_drop_front(struct fyai_buf *buf, size_t n);
+void fyai_buf_drop_front(struct fyai_buf *buf, size_t n)
+	FY_EXPORT;
 
 /* The bytes of the content. */
-size_t fyai_buf_pending(const struct fyai_buf *buf);
+size_t fyai_buf_pending(const struct fyai_buf *buf)
+	FY_EXPORT;
 
 /* Free the memory and leave an empty buffer. */
-void fyai_buf_free(struct fyai_buf *buf);
+void fyai_buf_free(struct fyai_buf *buf)
+	FY_EXPORT;
 
 /*
  * A queue of bytes: append at the end, read from the front. A zeroed queue is
@@ -66,32 +79,42 @@ struct fyai_buf_queue {
 	size_t priv_off;	/* the bytes of @priv_buf that were read */
 };
 
-int fyai_buf_queue_append(struct fyai_buf_queue *q, const void *data, size_t len);
+int fyai_buf_queue_append(struct fyai_buf_queue *q, const void *data, size_t len)
+	FY_EXPORT;
 /*
  * Queue @n bytes and return where they go, in one piece, for the caller to
  * fill. NULL when memory runs out.
  */
-char *fyai_buf_queue_extend(struct fyai_buf_queue *q, size_t n);
+char *fyai_buf_queue_extend(struct fyai_buf_queue *q, size_t n)
+	FY_EXPORT;
 /* The bytes that wait. */
-size_t fyai_buf_queue_len(const struct fyai_buf_queue *q);
+size_t fyai_buf_queue_len(const struct fyai_buf_queue *q)
+	FY_EXPORT;
 /* The first contiguous part. @lenp gets its size, 0 for an empty queue. */
-const void *fyai_buf_queue_peek(const struct fyai_buf_queue *q, size_t *lenp);
+const void *fyai_buf_queue_peek(const struct fyai_buf_queue *q, size_t *lenp)
+	FY_EXPORT;
 /*
  * Make the first @len bytes contiguous. NULL: not that many, or no memory.
  * When @len is all that waits, a NUL follows them.
  */
-const void *fyai_buf_queue_pullup(struct fyai_buf_queue *q, size_t len);
+const void *fyai_buf_queue_pullup(struct fyai_buf_queue *q, size_t len)
+	FY_EXPORT;
 /* Fill @iov for writev(). Returns the number of parts, at most @max. */
 int fyai_buf_queue_iovec(const struct fyai_buf_queue *q, struct iovec *iov,
-			 int max);
+			 int max)
+	FY_EXPORT;
 /* The offset of @byte from the front, searched from @from on, or -1. */
 ssize_t fyai_buf_queue_find(const struct fyai_buf_queue *q, size_t from,
-			    int byte);
+			    int byte)
+	FY_EXPORT;
 /* Take @len bytes from the front, or all when fewer wait. */
-void fyai_buf_queue_consume(struct fyai_buf_queue *q, size_t len);
+void fyai_buf_queue_consume(struct fyai_buf_queue *q, size_t len)
+	FY_EXPORT;
 /* Drop all that waits and keep the memory. */
-void fyai_buf_queue_clear(struct fyai_buf_queue *q);
+void fyai_buf_queue_clear(struct fyai_buf_queue *q)
+	FY_EXPORT;
 /* Free the memory and leave an empty queue. */
-void fyai_buf_queue_free(struct fyai_buf_queue *q);
+void fyai_buf_queue_free(struct fyai_buf_queue *q)
+	FY_EXPORT;
 
 #endif

@@ -16,6 +16,7 @@
 #include <openssl/ssl.h>
 
 #include "fyai_ws.h"
+#include <libfyaml/libfyaml-util.h>
 
 struct fyai_diag;
 struct fyai_event_loop;
@@ -60,14 +61,18 @@ struct fyai_http_request {
  * @flags allow it).
  */
 int fyai_http_parse(const char *head, size_t len, unsigned int flags,
-		    struct fyai_http_request *req);
-void fyai_http_request_release(struct fyai_http_request *req);
+		    struct fyai_http_request *req)
+	FY_EXPORT;
+void fyai_http_request_release(struct fyai_http_request *req)
+	FY_EXPORT;
 
 /* The value of the first header @name, compared without case, or NULL. */
-const char *fyai_http_header(const struct fyai_http_request *req, const char *name);
+const char *fyai_http_header(const struct fyai_http_request *req, const char *name)
+	FY_EXPORT;
 
 /* The Origin of a browser must be the origin of the server it asks. */
-bool fyai_http_origin_ok(const struct fyai_http_request *req, bool tls);
+bool fyai_http_origin_ok(const struct fyai_http_request *req, bool tls)
+	FY_EXPORT;
 
 struct fyai_httpd;
 struct fyai_httpd_conn;
@@ -121,7 +126,8 @@ struct fyai_httpd_opts {
 
 struct fyai_httpd *fyai_httpd_new(struct fyai_diag *diag,
 				  const struct fyai_httpd_opts *opts,
-				  const struct fyai_httpd_ops *ops);
+				  const struct fyai_httpd_ops *ops)
+	FY_EXPORT;
 
 /*
  * Listen on @address, HOST:PORT or [HOST]:PORT with a numeric host; port 0
@@ -130,7 +136,8 @@ struct fyai_httpd *fyai_httpd_new(struct fyai_diag *diag,
  * keeps its own. Returns 0, or -1 with a diagnostic.
  */
 int fyai_httpd_listen(struct fyai_httpd *h, const char *address, SSL_CTX *tls,
-		      char *bound, size_t bound_size);
+		      char *bound, size_t bound_size)
+	FY_EXPORT;
 
 /*
  * Serve the listening socket @fd, which the caller bound and made
@@ -138,26 +145,34 @@ int fyai_httpd_listen(struct fyai_httpd *h, const char *address, SSL_CTX *tls,
  * address. @h owns @fd after a success; after a failure the caller does. The
  * rest is as for fyai_httpd_listen().
  */
-int fyai_httpd_adopt(struct fyai_httpd *h, int fd, SSL_CTX *tls);
+int fyai_httpd_adopt(struct fyai_httpd *h, int fd, SSL_CTX *tls)
+	FY_EXPORT;
 
 /* Stop listening and end every connection but @keep, which may be NULL. */
-void fyai_httpd_stop(struct fyai_httpd *h, struct fyai_httpd_conn *keep);
+void fyai_httpd_stop(struct fyai_httpd *h, struct fyai_httpd_conn *keep)
+	FY_EXPORT;
 
 /* Stop listening, end every connection and free @h. */
-void fyai_httpd_close(struct fyai_httpd *h);
+void fyai_httpd_close(struct fyai_httpd *h)
+	FY_EXPORT;
 
 /* ---- a connection --------------------------------------------------------- */
 
-void fyai_httpd_conn_set_user(struct fyai_httpd_conn *c, void *user);
-void *fyai_httpd_conn_user(const struct fyai_httpd_conn *c);
-const char *fyai_httpd_conn_peer(const struct fyai_httpd_conn *c);
-bool fyai_httpd_conn_tls(const struct fyai_httpd_conn *c);
+void fyai_httpd_conn_set_user(struct fyai_httpd_conn *c, void *user)
+	FY_EXPORT;
+void *fyai_httpd_conn_user(const struct fyai_httpd_conn *c)
+	FY_EXPORT;
+const char *fyai_httpd_conn_peer(const struct fyai_httpd_conn *c)
+	FY_EXPORT;
+bool fyai_httpd_conn_tls(const struct fyai_httpd_conn *c)
+	FY_EXPORT;
 
 /*
  * Cancel the time limit of the request, for a handler that answers later. It
  * must then answer, or end the connection.
  */
-void fyai_httpd_conn_hold(struct fyai_httpd_conn *c);
+void fyai_httpd_conn_hold(struct fyai_httpd_conn *c)
+	FY_EXPORT;
 
 /*
  * Answer with @status, the lines of @extra (each ends in CRLF, or NULL), and
@@ -165,7 +180,8 @@ void fyai_httpd_conn_hold(struct fyai_httpd_conn *c);
  * @why, when it is not NULL, goes to the log.
  */
 void fyai_httpd_respond(struct fyai_httpd_conn *c, int status, const char *why,
-			const char *extra, const void *body, size_t body_len);
+			const char *extra, const void *body, size_t body_len)
+	FY_EXPORT;
 
 /*
  * The handler writes its own answer: queue @n bytes as they are, and try to
@@ -173,20 +189,24 @@ void fyai_httpd_respond(struct fyai_httpd_conn *c, int status, const char *why,
  * allows. Returns -1, and ends the connection, when the client holds more than
  * max_output or on no memory. The head of the answer is the handler's.
  */
-int fyai_httpd_conn_write(struct fyai_httpd_conn *c, const void *data, size_t n);
+int fyai_httpd_conn_write(struct fyai_httpd_conn *c, const void *data, size_t n)
+	FY_EXPORT;
 
 /*
  * The answer is whole. With @close, or when the request or the server says
  * close, end the connection once the output is written; else wait for the next
  * request, which can be in the input already. It may call the handler.
  */
-void fyai_httpd_conn_done(struct fyai_httpd_conn *c, bool close);
+void fyai_httpd_conn_done(struct fyai_httpd_conn *c, bool close)
+	FY_EXPORT;
 
 /* End the connection now. */
-void fyai_httpd_kill(struct fyai_httpd_conn *c);
+void fyai_httpd_kill(struct fyai_httpd_conn *c)
+	FY_EXPORT;
 
 /* Wake the connection to write what was queued for it. */
-void fyai_httpd_kick(struct fyai_httpd_conn *c);
+void fyai_httpd_kick(struct fyai_httpd_conn *c)
+	FY_EXPORT;
 
 /* ---- the WebSocket -------------------------------------------------------- */
 
@@ -194,21 +214,26 @@ void fyai_httpd_kick(struct fyai_httpd_conn *c);
  * Check that @req asks for WebSocket version 13 with a valid key. When it does
  * not, the connection is answered, with 426 or 400, and the call returns -1.
  */
-int fyai_httpd_ws_check(struct fyai_httpd_conn *c, const struct fyai_http_request *req);
+int fyai_httpd_ws_check(struct fyai_httpd_conn *c, const struct fyai_http_request *req)
+	FY_EXPORT;
 
 /*
  * Switch to the WebSocket: send the 101 answer to a request that
  * fyai_httpd_ws_check() accepted. Returns 0, or -1 when the connection ended.
  */
-int fyai_httpd_ws_accept(struct fyai_httpd_conn *c, const struct fyai_http_request *req);
+int fyai_httpd_ws_accept(struct fyai_httpd_conn *c, const struct fyai_http_request *req)
+	FY_EXPORT;
 
 /* Queue one frame. Returns -1 when the client holds too much, or on no memory. */
-int fyai_httpd_ws_send(struct fyai_httpd_conn *c, int opcode, const void *data, size_t n);
+int fyai_httpd_ws_send(struct fyai_httpd_conn *c, int opcode, const void *data, size_t n)
+	FY_EXPORT;
 
 /* Close the WebSocket with @code, and end once the close frame has left. */
-void fyai_httpd_ws_close(struct fyai_httpd_conn *c, unsigned int code);
+void fyai_httpd_ws_close(struct fyai_httpd_conn *c, unsigned int code)
+	FY_EXPORT;
 
 /* The bytes that wait for the client. */
-size_t fyai_httpd_ws_pending(const struct fyai_httpd_conn *c);
+size_t fyai_httpd_ws_pending(const struct fyai_httpd_conn *c)
+	FY_EXPORT;
 
 #endif

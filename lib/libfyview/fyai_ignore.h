@@ -6,6 +6,7 @@
 #include <stddef.h>
 
 #include <libfyaml/libfyaml-generic.h>
+#include <libfyaml/libfyaml-util.h>
 
 struct fyai_scratch;
 
@@ -43,11 +44,13 @@ struct fyai_ignore_scope {
  */
 struct fyai_ignore_scope *fyai_ignore_parse(struct fyai_scratch *scratch,
 					    const struct fyai_ignore_scope *parent,
-					    const char *base, const char *text, size_t length);
+					    const char *base, const char *text, size_t length)
+	FY_EXPORT;
 
 /* The same for rules that come as separate strings, as the configuration gives them. */
 struct fyai_ignore_scope *fyai_ignore_parse_lines(struct fyai_scratch *scratch,
-						  const char *const *lines, size_t count);
+						  const char *const *lines, size_t count)
+	FY_EXPORT;
 
 /*
  * Whether path, relative to the root and made of names that a slash separates,
@@ -55,14 +58,16 @@ struct fyai_ignore_scope *fyai_ignore_parse_lines(struct fyai_scratch *scratch,
  * that outrank every file, and can be NULL. Neither argument is changed.
  */
 bool fyai_ignore_match(const struct fyai_ignore_scope *first, const struct fyai_ignore_scope *scope,
-		       const char *path, bool is_dir);
+		       const char *path, bool is_dir)
+	FY_EXPORT;
 
 /*
  * Read a file of ignore rules below the directory fd. A name that is absent, is not a
  * regular file or is a symbolic link has no rules: 0 with *text NULL. A file of more
  * than a mebibyte is an error (EFBIG). The caller frees the text.
  */
-int fyai_ignore_read(int directory, const char *name, char **text, size_t *length);
+int fyai_ignore_read(int directory, const char *name, char **text, size_t *length)
+	FY_EXPORT;
 
 /*
  * The rules that govern a directory tree on disk, tested for one path at a time, as
@@ -81,9 +86,12 @@ struct fyai_ignore_spec;
  * rules and no nested projects) or memory is short (errno set). The descriptor is duplicated. The spec's
  * rules must outlive the matcher.
  */
-struct fyai_ignore_tree *fyai_ignore_tree_open(const struct fyai_ignore_spec *spec, int root);
-bool fyai_ignore_tree_match(struct fyai_ignore_tree *tree, const char *path, bool is_dir);
-void fyai_ignore_tree_close(struct fyai_ignore_tree *tree);
+struct fyai_ignore_tree *fyai_ignore_tree_open(const struct fyai_ignore_spec *spec, int root)
+	FY_EXPORT;
+bool fyai_ignore_tree_match(struct fyai_ignore_tree *tree, const char *path, bool is_dir)
+	FY_EXPORT;
+void fyai_ignore_tree_close(struct fyai_ignore_tree *tree)
+	FY_EXPORT;
 
 /*
  * What a view ignores, as a capture takes it: whether the .gitignore files of the
@@ -111,12 +119,14 @@ struct fyai_ignore_spec {
  * rules anchored at it, the others are left out.
  */
 fy_generic fyai_ignore_record(struct fy_generic_builder *gb, fy_generic config,
-			      const char *root, fy_generic paths);
+			      const char *root, fy_generic paths)
+	FY_EXPORT;
 
 /*
  * Load a record into a spec. A record that is not a mapping, such as the one of a
  * view that predates the setting, ignores nothing.
  */
-void fyai_ignore_spec_load(struct fyai_ignore_spec *spec, fy_generic record);
+void fyai_ignore_spec_load(struct fyai_ignore_spec *spec, fy_generic record)
+	FY_EXPORT;
 
 #endif

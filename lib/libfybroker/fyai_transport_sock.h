@@ -8,6 +8,7 @@
 #define FYAI_TRANSPORT_SOCK_H
 
 #include <sys/socket.h>
+#include <libfyaml/libfyaml-util.h>
 
 /*
  * A platform that has no MSG_NOSIGNAL runs with SIGPIPE blocked in every
@@ -26,6 +27,7 @@
  * set on both. Only Linux has such a socket, so elsewhere this fails with the
  * errno of socketpair(). Return 0, or -1 with errno.
  */
-int fyai_transport_socketpair(int sv[2]);
+int fyai_transport_socketpair(int sv[2])
+	FY_EXPORT;
 
 #endif

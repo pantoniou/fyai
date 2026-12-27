@@ -16,12 +16,14 @@
 #include <sys/types.h>
 
 #include "fyai_sandbox.h"
+#include <libfyaml/libfyaml-util.h>
 
 /*
  * Whether this process may hide paths with fyai_ns_hide(): it can make a
  * user, mount and PID namespace. A probe child makes them.
  */
-bool fyai_ns_hide_usable(void);
+bool fyai_ns_hide_usable(void)
+	FY_EXPORT;
 
 /*
  * Run the rest of this process in private user, mount and PID namespaces, with
@@ -41,10 +43,12 @@ bool fyai_ns_hide_usable(void);
  * fork.
  */
 int fyai_ns_hide(const char *const *paths, size_t n,
-		     const struct fyai_sandbox_mount *mount, size_t mount_n, const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n);
+		     const struct fyai_sandbox_mount *mount, size_t mount_n, const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n)
+	FY_EXPORT;
 
 /* Check that the requested directories are private tmpfs mounts with the requested mode. */
-bool fyai_ns_tmpfs_ready(const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n, bool view);
+bool fyai_ns_tmpfs_ready(const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n, bool view)
+	FY_EXPORT;
 
 /*
  * Make each of the @n mounts whose `late` is @late, in order, in the mount
@@ -53,7 +57,8 @@ bool fyai_ns_tmpfs_ready(const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n, 
  * namespace make it once. Returns 0, or -1 with errno set at the first mount
  * that fails.
  */
-int fyai_ns_mounts(const struct fyai_sandbox_mount *mount, size_t n, bool late);
+int fyai_ns_mounts(const struct fyai_sandbox_mount *mount, size_t n, bool late)
+	FY_EXPORT;
 
 /*
  * Start the holder of a scope: user, mount and PID namespaces with each of the
@@ -67,7 +72,8 @@ int fyai_ns_mounts(const struct fyai_sandbox_mount *mount, size_t n, bool late);
  * -1 with errno set.
  */
 int fyai_ns_holder(const char *const *paths, size_t n, int hold,
-		       int owner, pid_t *waiter, pid_t *init, const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n);
+		       int owner, pid_t *waiter, pid_t *init, const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n)
+	FY_EXPORT;
 
 /*
  * Register @fn, to run with @arg in this process after the program of
@@ -77,7 +83,8 @@ int fyai_ns_holder(const char *const *paths, size_t n, int hold,
  * start with fyai_ns_outer(): this process waits outside the namespaces
  * and runs @fn there.
  */
-void fyai_ns_on_parent_exit(void (*fn)(void *arg), void *arg);
+void fyai_ns_on_parent_exit(void (*fn)(void *arg), void *arg)
+	FY_EXPORT;
 
 /*
  * Make the process that registered a function with fyai_ns_on_parent_exit()
@@ -85,31 +92,38 @@ void fyai_ns_on_parent_exit(void (*fn)(void *arg), void *arg);
  * the function when the child ends, and ends with its status. Does nothing
  * for any other process. Returns 0, or -1 with errno set when the fork failed.
  */
-int fyai_ns_outer(void);
+int fyai_ns_outer(void)
+	FY_EXPORT;
 
 /* Set the time that the init of a holder gives its processes after SIGTERM. */
-void fyai_ns_set_grace(long ms);
+void fyai_ns_set_grace(long ms)
+	FY_EXPORT;
 
 /* Drop every capability of this process and lock the securebits, as a view does. */
-int fyai_ns_drop_capabilities(void);
+int fyai_ns_drop_capabilities(void)
+	FY_EXPORT;
 
 /* Whether this process can make the namespaces of a view. */
-bool fyai_ns_usable(void);
+bool fyai_ns_usable(void)
+	FY_EXPORT;
 
 #ifdef __linux__
 /*
  * The steps that the Linux view takes itself. Make user and mount namespaces,
  * and with @pid_namespace a PID namespace for the next child.
  */
-int fyai_ns_unshare(bool pid_namespace);
+int fyai_ns_unshare(bool pid_namespace)
+	FY_EXPORT;
 /* Fork the init of the PID namespace; returns as fork() does. */
-pid_t fyai_ns_clone_init(void);
+pid_t fyai_ns_clone_init(void)
+	FY_EXPORT;
 /*
  * Put a private tmpfs on each of the @n @paths. @scratch names the scratch of
  * a view, which gets the larger default size; NULL keeps the working directory.
  */
 int fyai_ns_mount_tmpfs(const struct fyai_sandbox_path *paths, size_t n,
-			const char *scratch);
+			const char *scratch)
+	FY_EXPORT;
 #endif
 
 #endif

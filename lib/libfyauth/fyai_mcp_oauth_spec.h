@@ -10,6 +10,7 @@
 
 #include <stdbool.h>
 #include <time.h>
+#include <libfyaml/libfyaml-util.h>
 
 struct fyai_mcp_oauth_refresh;
 
@@ -21,7 +22,8 @@ enum fyai_mcp_oauth_client_auth {
 };
 
 /* The token_endpoint_auth_method of @auth. */
-const char *fyai_mcp_oauth_client_auth_name(enum fyai_mcp_oauth_client_auth auth);
+const char *fyai_mcp_oauth_client_auth_name(enum fyai_mcp_oauth_client_auth auth)
+	FY_EXPORT;
 
 /* What a refresh needs. The request copies every string. */
 struct fyai_mcp_oauth_spec {

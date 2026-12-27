@@ -6,6 +6,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdatomic.h>
+#include <libfyaml/libfyaml-util.h>
 
 /* Raw BLAKE3-256 size, and the size of its lowercase hex name with a NUL. */
 #define FYAI_CAS_HASH_SIZE 32
@@ -15,13 +16,15 @@ struct fy_blake3_hasher;
 struct stat;
 
 /* Write count bytes as lowercase hex and a NUL; out holds count * 2 + 1 bytes. */
-void fyai_cas_hex(char *out, const unsigned char *bytes, size_t count);
+void fyai_cas_hex(char *out, const unsigned char *bytes, size_t count)
+	FY_EXPORT;
 
 /*
  * Decode the 64 lowercase hex digits of a digest name. Anything else sets
  * errno to EINVAL and returns -1; out is unchanged on failure.
  */
-int fyai_cas_digest_parse(unsigned char out[FYAI_CAS_HASH_SIZE], const char *hex);
+int fyai_cas_digest_parse(unsigned char out[FYAI_CAS_HASH_SIZE], const char *hex)
+	FY_EXPORT;
 
 struct fyai_cas_blob;
 
@@ -32,7 +35,8 @@ struct fyai_cas_blob;
 #define FYAI_CAS_REDIRECT_SIZE (FYAI_CAS_NAME_SIZE + 1)
 
 /* Write the lowercase hex name of the blob digest and a NUL. */
-void fyai_cas_blob_hex(char out[FYAI_CAS_DIGEST_SIZE], const struct fyai_cas_blob *blob);
+void fyai_cas_blob_hex(char out[FYAI_CAS_DIGEST_SIZE], const struct fyai_cas_blob *blob)
+	FY_EXPORT;
 
 /*
  * Write the object name relative to the objects directory: the hex digest
@@ -41,20 +45,23 @@ void fyai_cas_blob_hex(char out[FYAI_CAS_DIGEST_SIZE], const struct fyai_cas_blo
  * it, so no directory grows with the number of objects. size must be at least
  * FYAI_CAS_NAME_SIZE.
  */
-int fyai_cas_name(char *path, size_t size, const struct fyai_cas_blob *blob);
+int fyai_cas_name(char *path, size_t size, const struct fyai_cas_blob *blob)
+	FY_EXPORT;
 
 /*
  * Create the directories that hold the object name of the blob below
  * directory_fd, and those that exist are kept. A caller that links or creates
  * the name makes them first.
  */
-int fyai_cas_mkdirs(int directory_fd, const struct fyai_cas_blob *blob);
+int fyai_cas_mkdirs(int directory_fd, const struct fyai_cas_blob *blob)
+	FY_EXPORT;
 
 /*
  * Write the overlay redirect "/<name>" of a blob: the object name below the
  * data layer, which has the layout of the objects directory.
  */
-void fyai_cas_redirect(char out[FYAI_CAS_REDIRECT_SIZE], const struct fyai_cas_blob *blob);
+void fyai_cas_redirect(char out[FYAI_CAS_REDIRECT_SIZE], const struct fyai_cas_blob *blob)
+	FY_EXPORT;
 
 /* How bytes move from a source to a CAS file. */
 enum fyai_cas_method {
@@ -97,28 +104,33 @@ struct fyai_cas_blob {
  * installed object can remain after a durability error. The output is valid
  * only on success. This call grants no agent access to storage.
  */
-int fyai_cas_put(int directory_fd, int source_fd, struct fyai_cas_blob *blob);
+int fyai_cas_put(int directory_fd, int source_fd, struct fyai_cas_blob *blob)
+	FY_EXPORT;
 
 /*
  * Publish @size bytes of memory as an object, as fyai_cas_put() does for a
  * file. Without a memory file on the platform it fails with ENOTSUP.
  */
-int fyai_cas_put_bytes(int directory_fd, const void *data, size_t size, struct fyai_cas_blob *blob);
+int fyai_cas_put_bytes(int directory_fd, const void *data, size_t size, struct fyai_cas_blob *blob)
+	FY_EXPORT;
 
 /* The borrowed hasher belongs to one worker and is reset before each hash. */
 int fyai_cas_put_hasher(int directory_fd, int source_fd, struct fyai_cas_blob *blob,
-			struct fy_blake3_hasher *hasher);
+			struct fy_blake3_hasher *hasher)
+	FY_EXPORT;
 
 /*
  * Hash an immutable inode through mmap; the caller excludes concurrent writes.
  */
-int fyai_cas_hash_file(int fd, struct fyai_cas_blob *blob, struct fy_blake3_hasher *hasher);
+int fyai_cas_hash_file(int fd, struct fyai_cas_blob *blob, struct fy_blake3_hasher *hasher)
+	FY_EXPORT;
 
 /*
  * Publish a closed immutable inode; borrowed objects use a separate namespace.
  */
 int fyai_cas_link(int directory_fd, int source_directory, const char *path,
-		  const struct fyai_cas_blob *blob, struct fy_blake3_hasher *hasher);
+		  const struct fyai_cas_blob *blob, struct fy_blake3_hasher *hasher)
+	FY_EXPORT;
 /* Reuse a just-computed digest only when hashed_fd and the CAS path share an
  * inode. The caller excludes writes and validates source stability after
  * publication. FYAI_CAS_HASHED_BY_PATH names the file by its path instead of a
@@ -127,18 +139,24 @@ int fyai_cas_link(int directory_fd, int source_directory, const char *path,
 #define FYAI_CAS_HASHED_BY_PATH (-2)
 int fyai_cas_link_hashed(int directory_fd, int source_directory, const char *path,
 			 const struct fyai_cas_blob *blob, struct fy_blake3_hasher *hasher,
-			 int hashed_fd);
+			 int hashed_fd)
+	FY_EXPORT;
 int fyai_cas_link_hashed_state(int directory_fd, int source_directory, const char *path,
 			       const struct fyai_cas_blob *blob, struct fy_blake3_hasher *hasher,
-			       int hashed_fd, struct fyai_cas_copy_state *state);
-int fyai_cas_open(int directory_fd, const struct fyai_cas_blob *blob);
+			       int hashed_fd, struct fyai_cas_copy_state *state)
+	FY_EXPORT;
+int fyai_cas_open(int directory_fd, const struct fyai_cas_blob *blob)
+	FY_EXPORT;
 
 int fyai_cas_clone_method(int source_fd, int target_fd, uint64_t size,
-			  struct fyai_cas_copy_state *state, enum fyai_cas_method *method);
+			  struct fyai_cas_copy_state *state, enum fyai_cas_method *method)
+	FY_EXPORT;
 int fyai_cas_clone_state(int source_fd, int target_fd, uint64_t size,
-			 struct fyai_cas_copy_state *state);
+			 struct fyai_cas_copy_state *state)
+	FY_EXPORT;
 int fyai_cas_put_hasher_state(int directory_fd, int source_fd, struct fyai_cas_blob *blob,
-			      struct fy_blake3_hasher *hasher, struct fyai_cas_copy_state *state);
+			      struct fy_blake3_hasher *hasher, struct fyai_cas_copy_state *state)
+	FY_EXPORT;
 
 /*
  * Like fyai_cas_put_hasher_state() for a regular file at offset 0 whose size
@@ -147,33 +165,42 @@ int fyai_cas_put_hasher_state(int directory_fd, int source_fd, struct fyai_cas_b
  */
 int fyai_cas_put_sized_state(int directory_fd, int source_fd, uint64_t size,
 			     struct fyai_cas_blob *blob, struct fy_blake3_hasher *hasher,
-			     struct fyai_cas_copy_state *state);
+			     struct fyai_cas_copy_state *state)
+	FY_EXPORT;
 
 /* Hash the first size bytes of a regular file without stat or seek. */
 int fyai_cas_hash_file_sized(int fd, uint64_t size, struct fyai_cas_blob *blob,
-			     struct fy_blake3_hasher *hasher);
+			     struct fy_blake3_hasher *hasher)
+	FY_EXPORT;
 
 /* Clone full files when supported, else copy the exact byte range. */
-int fyai_cas_clone(int source_fd, int target_fd, uint64_t size);
+int fyai_cas_clone(int source_fd, int target_fd, uint64_t size)
+	FY_EXPORT;
 
 /* Copy exactly size bytes at the current offsets; unsupported ranges use
  * sendfile. */
-int fyai_cas_copy(int source_fd, int target_fd, uint64_t size);
+int fyai_cas_copy(int source_fd, int target_fd, uint64_t size)
+	FY_EXPORT;
 
 /* Verification borrows one hasher; use num_threads=-1 for independent serial
  * checks. */
 int fyai_cas_verify_hasher(int directory_fd, const struct fyai_cas_blob *blob,
-			   struct fy_blake3_hasher *hasher);
-int fyai_cas_verify_file(int fd, const struct fyai_cas_blob *blob, struct fy_blake3_hasher *hasher);
+			   struct fy_blake3_hasher *hasher)
+	FY_EXPORT;
+int fyai_cas_verify_file(int fd, const struct fyai_cas_blob *blob, struct fy_blake3_hasher *hasher)
+	FY_EXPORT;
 
 /* Whether an inode has the device, inode, mode and owner recorded for a blob. */
-bool fyai_cas_borrowed_matches(const struct stat *st, const struct fyai_cas_blob *blob);
+bool fyai_cas_borrowed_matches(const struct stat *st, const struct fyai_cas_blob *blob)
+	FY_EXPORT;
 
 /* Verify a no-follow regular object against its complete identity. */
-int fyai_cas_verify(int directory_fd, const struct fyai_cas_blob *blob);
+int fyai_cas_verify(int directory_fd, const struct fyai_cas_blob *blob)
+	FY_EXPORT;
 
 /* Make the data of the open file @fd durable. Returns 0, or -1 with errno set. */
-int fyai_cas_sync_file(int fd);
+int fyai_cas_sync_file(int fd)
+	FY_EXPORT;
 
 /* Size of the name of a temporary file, with its NUL: .tmp- and 32 hex digits. */
 #define FYAI_CAS_TEMP_SIZE (sizeof(".tmp-") + 16 * 2)
@@ -183,7 +210,8 @@ int fyai_cas_sync_file(int fd);
  * writing and reading. The name goes to @temporary. A writer owns its file, so
  * concurrent writers never share one. Returns -1 with errno set on failure.
  */
-int fyai_cas_temp_open(int directory_fd, char temporary[FYAI_CAS_TEMP_SIZE]);
+int fyai_cas_temp_open(int directory_fd, char temporary[FYAI_CAS_TEMP_SIZE])
+	FY_EXPORT;
 
 /*
  * End the writing of the file @fd of fyai_cas_temp_open(). When @rc is 0 make
@@ -191,6 +219,7 @@ int fyai_cas_temp_open(int directory_fd, char temporary[FYAI_CAS_TEMP_SIZE]);
  * @fd in every case. Returns @rc, or -1 when a step failed. errno holds the
  * cause of the first failure.
  */
-int fyai_cas_temp_seal(int fd, int rc, bool durable);
+int fyai_cas_temp_seal(int fd, int rc, bool durable)
+	FY_EXPORT;
 
 #endif

@@ -19,6 +19,7 @@
 #include <stdint.h>
 
 #include "fyai_transport_msg.h"
+#include <libfyaml/libfyaml-util.h>
 
 struct fyai_diag;
 struct fyai_event_loop;
@@ -73,17 +74,20 @@ struct fyai_tcall_callbacks {
  */
 struct fyai_tclient *fyai_tclient_open(struct fyai_event_loop *el,
 				       struct fyai_diag *diag, int channel,
-				       uint64_t exec_id);
+				       uint64_t exec_id)
+	FY_EXPORT;
 
 /*
  * Free the client and leave the channel open, and return its descriptor. The
  * owner keeps the channel across an execution of this program, as `/reload`
  * does. Calls still open are ended as lost.
  */
-int fyai_tclient_release(struct fyai_tclient *client);
+int fyai_tclient_release(struct fyai_tclient *client)
+	FY_EXPORT;
 
 /* Cancel every call, close the channel, and free the client. */
-void fyai_tclient_close(struct fyai_tclient *client);
+void fyai_tclient_close(struct fyai_tclient *client)
+	FY_EXPORT;
 
 /*
  * Send a request. @rq->profile names the profile. The strings and the body of
@@ -93,22 +97,27 @@ void fyai_tclient_close(struct fyai_tclient *client);
  */
 struct fyai_tcall *fyai_tclient_submit(struct fyai_tclient *client,
 				       const struct fyai_transport_request *rq,
-				       const struct fyai_tcall_callbacks *cb);
+				       const struct fyai_tcall_callbacks *cb)
+	FY_EXPORT;
 
 /*
  * The exchange of this execution ended. A program that served it stops unless
  * it can serve the next exchange (fyai_claude_cli.h).
  */
-void fyai_tclient_exchange_end(struct fyai_tclient *client);
+void fyai_tclient_exchange_end(struct fyai_tclient *client)
+	FY_EXPORT;
 
 /* Ask the transport to stop the call. Its end callback still runs. */
-void fyai_tcall_cancel(struct fyai_tcall *call);
+void fyai_tcall_cancel(struct fyai_tcall *call)
+	FY_EXPORT;
 
 /* Free a call, cancelling it if it has not ended. */
-void fyai_tcall_destroy(struct fyai_tcall *call);
+void fyai_tcall_destroy(struct fyai_tcall *call)
+	FY_EXPORT;
 
 /* True while the channel to the transport works. */
-bool fyai_tclient_alive(const struct fyai_tclient *client);
+bool fyai_tclient_alive(const struct fyai_tclient *client)
+	FY_EXPORT;
 
 /*
  * The latest rate-limit report from the provider, copied to @out. It is a
@@ -116,6 +125,7 @@ bool fyai_tclient_alive(const struct fyai_tclient *client);
  * Return false if none arrived.
  */
 bool fyai_tclient_ratelimit(const struct fyai_tclient *client,
-			    struct fyai_transport_ratelimit *out);
+			    struct fyai_transport_ratelimit *out)
+	FY_EXPORT;
 
 #endif
