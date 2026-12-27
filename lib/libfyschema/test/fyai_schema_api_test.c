@@ -81,6 +81,20 @@ int schema_report_texts(void)
 	       "<root>: does not match pattern '^a'");
 	expect(gb, "{\"pattern\":\"(\"}", "\"b\"",
 	       "<root>: invalid pattern '('");
+	/* ECMAScript escapes mean the same on every platform */
+	expect(gb, "{\"pattern\":\"\"}", "\"b\"", NULL);
+	expect(gb, "{\"patternProperties\":{\"\":{\"type\":\"integer\"}},"
+		   "\"additionalProperties\":false}", "{\"a\":1}", NULL);
+	expect(gb, "{\"pattern\":\"^\\\\d\\\\s\\\\w\\\\t$\"}",
+	       "\"1 _\\t\"", NULL);
+	expect(gb, "{\"pattern\":\"^\\\\D\\\\S\\\\W$\"}", "\"a.-\"", NULL);
+	expect(gb, "{\"pattern\":\"^[\\\\w\\\\-\\\\.]+$\"}", "\"a-1.b_\"", NULL);
+	expect(gb, "{\"pattern\":\"^[[:digit:]\\\\s]+$\"}", "\"1 2\"", NULL);
+	expect(gb, "{\"pattern\":\"^a\\\\.b\\\\/$\"}", "\"a.b/\"", NULL);
+	expect(gb, "{\"pattern\":\"\\\\p{L}\"}", "\"b\"",
+	       "<root>: invalid pattern '\\p{L}'");
+	expect(gb, "{\"pattern\":\"[\\\\S]\"}", "\"b\"",
+	       "<root>: invalid pattern '[\\S]'");
 	expect(gb, "{\"format\":\"uri\"}", "\"x\"",
 	       "<root>: invalid format 'uri'");
 	expect(gb, "{\"minimum\":2}", "1", "<root>: 1 < minimum 2");

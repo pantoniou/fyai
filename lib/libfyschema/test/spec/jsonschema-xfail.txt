@@ -206,10 +206,8 @@ optional/dynamicRef.json|$dynamicRef skips over intermediate resources - pointer
 optional/dynamicRef.json|$dynamicRef skips over intermediate resources - pointer reference across resource boundary (2020)|string property fails
 optional/ecmascript-regex.json|ECMA 262 regex . does not match line terminators|line feed does not match
 optional/ecmascript-regex.json|ECMA 262 regex . does not match line terminators|carriage return does not match
-optional/ecmascript-regex.json|ECMA 262 regex converts \t to horizontal tab|matches
 optional/ecmascript-regex.json|ECMA 262 regex escapes control codes with \c and upper letter|matches
 optional/ecmascript-regex.json|ECMA 262 regex escapes control codes with \c and lower letter|matches
-optional/ecmascript-regex.json|ECMA 262 \d matches ascii digits only|ASCII zero matches
 optional/ecmascript-regex.json|ECMA 262 \D matches everything but ascii digits|NKO DIGIT ZERO matches (unlike e.g. Python)
 optional/ecmascript-regex.json|ECMA 262 \D matches everything but ascii digits|NKO DIGIT ZERO (as \u escape) matches
 optional/ecmascript-regex.json|ECMA 262 \W matches everything but ascii letters|latin-1 e-acute matches (unlike e.g. Python)
@@ -221,13 +219,11 @@ optional/ecmascript-regex.json|ECMA 262 \S matches everything but whitespace|Non
 optional/ecmascript-regex.json|patterns always use unicode semantics with pattern|ascii character in json string
 optional/ecmascript-regex.json|patterns always use unicode semantics with pattern|literal unicode character in json string
 optional/ecmascript-regex.json|patterns always use unicode semantics with pattern|unicode character in hex format in string
-optional/ecmascript-regex.json|\d in pattern matches [0-9], not unicode digits|ascii digits
 optional/ecmascript-regex.json|pattern with non-ASCII digits|ascii digits
 optional/ecmascript-regex.json|pattern with non-ASCII digits|non-ascii digits (BENGALI DIGIT FOUR, BENGALI DIGIT TWO)
 optional/ecmascript-regex.json|patterns always use unicode semantics with patternProperties|ascii character in json string
 optional/ecmascript-regex.json|patterns always use unicode semantics with patternProperties|literal unicode character in json string
 optional/ecmascript-regex.json|patterns always use unicode semantics with patternProperties|unicode character in hex format in string
-optional/ecmascript-regex.json|\d in patternProperties matches [0-9], not unicode digits|ascii digits
 optional/ecmascript-regex.json|patternProperties with non-ASCII digits|ascii digits
 optional/ecmascript-regex.json|patternProperties with non-ASCII digits|non-ascii digits (BENGALI DIGIT FOUR, BENGALI DIGIT TWO)
 optional/float-overflow.json|all integers are multiples of 0.5, if overflow is handled|valid if optional overflow handling is implemented
