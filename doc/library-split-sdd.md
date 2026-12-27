@@ -1055,8 +1055,10 @@ extension between two copies of fyai; it stays in the library, off by default,
 and `FYAI_REMOTE_NO_IMAGE` becomes a flag. An example program, an echo server
 with a client over stdio and HTTP, uses the three libraries and one sink.
 
-**Phase 2 ends when** that example shows one cause for a failure in the lowest
-library, with its domain, and the later errors demoted.
+**Phase 2 ends when** that example shows one cause for a failure, and the later
+errors demoted. For a failed HTTP transfer the caller reports the cause, from
+the curl code and the status of the request: `libfyrpc` raises nothing, because
+only the caller knows if the failure matters.
 
 ### 9.5 Phase 3: independent parts
 
@@ -1185,7 +1187,7 @@ and the rename come later.
 | `lib/libfynet` | `fyai_curl.c`, `fyai_curl.h` | P0.6 | `struct fyai_curl_pump` is opaque. The app owns it and the model connection borrows it. |
 | `lib/libfynet` | `fyai_net.c`, `fyai_tls.c`, `fyai_ws.c`, `fyai_ws_client.c`, `fyai_httpd.c` | P0.4, N1, N2 | They take a sink, and the loop is required. The HTTP server and both WebSocket clients are opaque. `struct fyai_netio` and `struct fyai_ws` stay public: they are values that a caller embeds. |
 | `lib/libfyrpc` | `fyai_jsonrpc.c`, `fyai_jsonrpc.h` | P0.7, P0.8, 2c | A constructor takes `struct jsonrpc_cfg`: the sink, the loop, the transient builder and the image mode. fyai makes it with `fyai_jsonrpc_cfg()`. |
-| `lib/libfyrpc` | `example/fyai_rpc_echo.c` | 2c | The example of section 9.4: an echo server and its client over stdio and HTTP, with one sink. A connect to a closed port gives one cause, of the domain `remote`; the later error is demoted. It runs as `libfyrpc/example/echo`. |
+| `lib/libfyrpc` | `example/fyai_rpc_echo.c` | 2c | The example of section 9.4: an echo server and its client over stdio and HTTP, with one sink. A call to a closed port gives one cause, which the caller reports from the curl code; the later error is demoted. It runs as `libfyrpc/example/echo`. |
 
 For P0.8, a request owns its result and error data, and a connection owns the
 builders that encode and parse. The callers that read a value after they
