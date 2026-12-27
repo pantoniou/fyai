@@ -622,7 +622,13 @@ static inline struct fyai_mcp *fymcp_owner(const struct fyai_mcp_ctx *mcp)
 
 static inline struct fyai_mcp_options fymcp_options(const struct fyai_mcp *mc)
 {
-	struct fyai_mcp_options options;
+	/* A host sets what it has. A zeroed generic is not an invalid one. */
+	struct fyai_mcp_options options = {
+		.servers = fy_invalid,
+		.controller = fy_invalid,
+		.sources = fy_invalid,
+		.sources_attach = fy_invalid,
+	};
 
 	mc->host->options(mc->host_data, &options);
 	return options;

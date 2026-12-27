@@ -27,7 +27,8 @@ struct fyai_mcp;
 /*
  * The settings of the client, as they are now. The client asks each time, so
  * a change of the configuration takes effect. The strings and the generics
- * stay valid while the builder @gb does.
+ * stay valid while the builder @gb does. They start empty: NULL, zero and
+ * fy_invalid. The host sets what it has.
  */
 struct fyai_mcp_options {
 	struct fy_generic_builder *gb;	/* holds what stays for the session */
