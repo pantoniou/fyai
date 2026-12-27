@@ -64,7 +64,7 @@ static void request_setup(const struct mock *m)
 	}
 	curl_slist_free_all(mock_app.ctx.link->headers);
 	mock_app.ctx.link->headers = NULL;
-	FYAI_TCHECK(!append_header(&mock_app.ctx.link->headers, "Content-Type: application/json"));
+	FYAI_TCHECK(!fynet_append_header(&mock_app.ctx.link->headers, "Content-Type: application/json"));
 	curl_easy_setopt(mock_app.ctx.link->curl, CURLOPT_HTTPHEADER, mock_app.ctx.link->headers);
 	cfg.chatgpt_auth = true;
 	cfg.api_url = OPENAI_RESPONSES_URL;
@@ -470,7 +470,7 @@ int xfer_login_api_key(void)
 	mock_start(&m, script, 1);
 	request_setup(&m);
 	cfg.chatgpt_auth = false;
-	FYAI_TCHECK(!append_header(&mock_app.ctx.link->headers, "Authorization: Bearer sk-test"));
+	FYAI_TCHECK(!fynet_append_header(&mock_app.ctx.link->headers, "Authorization: Bearer sk-test"));
 	curl_easy_setopt(mock_app.ctx.link->curl, CURLOPT_HTTPHEADER, mock_app.ctx.link->headers);
 	x = fyai_xfer_submit(&mock_app.ctx, body_write, &r, xfer_done, &r);
 	FYAI_TCHECK(x);
@@ -509,7 +509,7 @@ static int rekey_setup(struct mock *m, const struct mock_answer *script,
 	cfg.api_key = fy_gb_intern_string(cfg.gb, first);
 	cfg.api_key_ref = fy_gb_intern_string(cfg.gb,
 					      fy_sprintfa("secret:%s", name));
-	FYAI_TCHECK(!append_header(&mock_app.ctx.link->headers, "Authorization: Bearer sk-first-0123456789"));
+	FYAI_TCHECK(!fynet_append_header(&mock_app.ctx.link->headers, "Authorization: Bearer sk-first-0123456789"));
 	mock_app.ctx.link->auth_header = strdup("Authorization: Bearer sk-first-0123456789");
 	curl_easy_setopt(mock_app.ctx.link->curl, CURLOPT_HTTPHEADER, mock_app.ctx.link->headers);
 	return 0;
