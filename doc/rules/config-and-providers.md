@@ -96,7 +96,7 @@ connection back-pointers. Enforce a hard maximum frame size.
 The target is `doc/mcp-modern-plan.md`. These rules apply from its step 3.
 
 - Build the params of every request to an MCP server in
-  `mcp_request_params()` and its HTTP headers in `mcp_http_add_headers()`.
+  `fymcp_request_params()` and its HTTP headers in `fymcp_http_add_headers()`.
   Never add `_meta` keys or `Mcp-*` headers anywhere else.
 - Gate behaviour on the negotiated era of the connection (modern or legacy),
   never on a version string compare at the call site.

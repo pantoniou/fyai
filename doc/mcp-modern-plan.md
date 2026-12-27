@@ -155,7 +155,7 @@ request that gets `-32022`) runs the probe again once.
 
 ### 4.2 Modern requests
 
-`mcp_request_params(struct fyai_mcp_ctx *c, struct fy_generic_builder *gb,
+`fymcp_request_params(struct fyai_mcp_ctx *c, struct fy_generic_builder *gb,
 const char *method, fy_generic params)` is the only place that builds
 the params of a request to a server. In the modern era it adds:
 
@@ -218,7 +218,7 @@ Headers on every POST (`mcp_http_add_headers`, `fyai_mcp.c:365`):
 
 ### 4.4 Client capabilities
 
-Built by `mcp_client_capabilities()` (`fyai_mcp.c:966`), per era:
+Built by `fymcp_client_capabilities()` (`fyai_mcp.c:966`), per era:
 
 ```json
 {
@@ -272,7 +272,7 @@ search result of that server instead.
 
 ### 5.1 Legacy era: server requests
 
-`mcp_serve()` (`fyai_mcp.c:1835`) answers:
+`fymcp_serve()` (`fyai_mcp.c:1835`) answers:
 
 - `roots/list` → `{"roots": [{"uri": "file:///PROJECT", "name": "PROJECT-BASENAME"}]}`.
   `PROJECT` is the project root of the arena. With

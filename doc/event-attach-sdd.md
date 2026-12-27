@@ -262,7 +262,7 @@ its tools it listed only the `fyai.*` ones, said that `mcp__slack__reply` was
 not among them, and answered in plain text, so nothing reached Slack. No test
 had called a tool of an attached source (sections 1.1 and 1.2 said so).
 
-**Cause.** `mcp_startup_settle()` folds the tools of a server into the
+**Cause.** `fymcp_startup_settle()` folds the tools of a server into the
 catalogue (`fyai_mcp_publish_tools()`) only for a source that the model
 started or that started again, because a source that fyai starts at the
 beginning is folded once for all of them. An attached source is ready in the
