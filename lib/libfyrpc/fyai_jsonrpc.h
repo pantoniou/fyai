@@ -272,7 +272,14 @@ const char *jsonrpc_request_state(const struct jsonrpc_request *req);
  * It lasts until jsonrpc_request_destroy(): copy what is kept longer.
  */
 fy_generic jsonrpc_request_result(const struct jsonrpc_request *req);
-/* HTTP status and curl code of the last transfer (0/CURLE_OK for stdio). */
+/*
+ * HTTP status and curl code of the last transfer (0/CURLE_OK for stdio).
+ *
+ * A transfer that fails, or that ends with a status outside 2xx, raises no
+ * diagnostic: the request is only not ok. Only the owner knows if that is a
+ * failure (it can retry, fall back or authorize), so it reads these two and
+ * reports the cause itself.
+ */
 long jsonrpc_request_http_status(const struct jsonrpc_request *req);
 CURLcode jsonrpc_request_curl_code(const struct jsonrpc_request *req);
 /*

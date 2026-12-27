@@ -9,8 +9,9 @@
  *
  *  1. stdio: a child process serves "echo" on one end of a socket pair.
  *  2. HTTP: a server of libfynet and the HTTP client of libfyrpc, on one loop.
- *  3. A connect to a closed port fails. The sink reports one cause, with the
- *     domain of the library that found it, and demotes the errors behind it.
+ *  3. A call to a closed port fails. The HTTP client reports no diagnostic
+ *     for a failed transfer: the program reads the curl code of the request
+ *     and reports the cause. The sink demotes the errors behind it.
  *
  * It returns 0 when all three behave as described.
  */
@@ -51,10 +52,12 @@ struct echo {
 	struct fyai_transient transient;
 	volatile bool done;		/* what the loop waits for */
 	bool ok;			/* the last call echoed the text */
+	CURLcode code;			/* of its transfer */
+	long status;			/* its HTTP status, 0 for stdio */
 	/* What the drain of the sink reported. */
 	unsigned int errors;
 	unsigned int demoted;
-	bool cause_is_net;
+	bool cause_is_curl;
 };
 
 static struct jsonrpc_cfg echo_rpc_cfg(struct echo *e)
@@ -138,6 +141,8 @@ static void echo_complete(struct jsonrpc_request *req, void *userdata)
 	fy_generic result;
 
 	e->ok = false;
+	e->code = jsonrpc_request_curl_code(req);
+	e->status = jsonrpc_request_http_status(req);
 	if (jsonrpc_request_ok(req)) {
 		result = jsonrpc_request_result(req);
 		e->ok = !strcmp(fy_get(result, "text", ""), ECHO_TEXT);
@@ -153,6 +158,8 @@ static int echo_call(struct echo *e, struct jsonrpc_conn *conn)
 
 	e->done = false;
 	e->ok = false;
+	e->code = CURLE_OK;
+	e->status = 0;
 	req = jsonrpc_request_submit(conn, "echo",
 				     fy_mapping(e->gb, "text", ECHO_TEXT),
 				     jsonrpc_conn_next_id(conn), false,
@@ -163,7 +170,11 @@ static int echo_call(struct echo *e, struct jsonrpc_conn *conn)
 	jsonrpc_request_destroy(req);
 	fyai_diag_check(e->diag, rc >= 0 && e->done, err,
 			"the request did not complete");
-	fyai_diag_check(e->diag, e->ok, err, "the request failed");
+	/* Only the caller knows that this failure matters, so it reports it. */
+	fyai_diag_check(e->diag, e->code == CURLE_OK, err,
+			"echo failed: %s", curl_easy_strerror(e->code));
+	fyai_diag_check(e->diag, e->ok, err, "echo failed (HTTP %ld)",
+			e->status);
 	return 0;
 err:
 	return -1;
@@ -326,8 +337,8 @@ static void echo_tap(void *user, fy_generic item)
 	switch ((enum fyai_error_type)fy_get(item, "type", 0LL)) {
 	case FYAIET_ERROR:
 		e->errors++;
-		e->cause_is_net = !strcmp(fy_get(item, "module", ""),
-					  FYAIEM_REMOTE);
+		e->cause_is_curl = strstr(fy_get(item, "msg", ""),
+				curl_easy_strerror(CURLE_COULDNT_CONNECT));
 		break;
 	case FYAIET_DEBUG:
 		if (!strcmp(fy_get(item, "module", ""), FYAI_MODULE))
@@ -339,47 +350,37 @@ static void echo_tap(void *user, fy_generic item)
 }
 
 /*
- * Connect to a port that nothing listens on. libfynet finds the failure and
- * reports it; the call over it then fails too, and what the program says
- * about that is behind the cause.
+ * Call a port that nothing listens on. The call reports why its transfer
+ * failed, and what the program says after that is behind the cause.
  */
 static int echo_failure(struct echo *e, struct fyai_curl_pump *pump)
 {
 	char bound[64], url[96];
-	const char *port;
-	int fd;
+	int fd, rc;
 
 	/* Take a free port and give it up: it is closed now. */
 	fd = fyai_net_listen(e->diag, "127.0.0.1:0", bound, sizeof(bound));
 	if (fd < 0)
 		return -1;
 	close(fd);
-	port = strrchr(bound, ':');
-	if (!port)
-		return -1;
-	port++;
 	snprintf(url, sizeof(url), "http://%s/", bound);
 
 	fyai_diag_drain(e->diag);
 	fyai_diag_enable(e->diag, FYAIET_DEBUG, true);
 	fyai_diag_drain_tap(e->diag, echo_tap, e);
 
-	fd = fyai_net_connect(e->diag, "127.0.0.1", port);
-	if (fd >= 0) {
-		close(fd);
-	} else {
-		if (echo_http_call(e, pump, url))
-			fyai_diag_type(e->diag, FYAIET_ERROR,
-				       "cannot echo through %s", url);
-	}
+	rc = echo_http_call(e, pump, url);
+	if (rc)
+		fyai_diag_type(e->diag, FYAIET_ERROR, "cannot echo through %s",
+			       url);
 	fyai_diag_drain(e->diag);
 
 	fyai_diag_drain_tap(e->diag, NULL, NULL);
 	fyai_diag_enable(e->diag, FYAIET_DEBUG, false);
 
-	if (fd >= 0 || e->errors != 1 || !e->cause_is_net || !e->demoted) {
+	if (!rc || e->errors != 1 || !e->cause_is_curl || !e->demoted) {
 		fyai_diag_type(e->diag, FYAIET_ERROR,
-			       "expected one cause from the network: %u errors, %u demoted",
+			       "expected one cause from curl: %u errors, %u demoted",
 			       e->errors, e->demoted);
 		return -1;
 	}
