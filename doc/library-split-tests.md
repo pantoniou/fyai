@@ -62,17 +62,37 @@ subscription and billing), `event_md` (a fenced Markdown stream),
 
 All other unit tests in `tests/` are of fyai.
 
-## 4. Coverage that a library needs and does not have
+## 4. Coverage of the libraries by their own tests
 
-The functional cases test some library behaviour only through fyai. A library
-that leaves the tree needs its own test for each of these.
+Measure it with a `-DENABLE_COVERAGE=ON` tree:
+`python3 -I tests/coverage.py build-cov --run [--lib libfyX] [--missing]`.
+On Linux, with the library tests only:
 
-| Library | Tested only through fyai |
-| ------- | ------------------------ |
-| `libfysandbox` | a mount that a holder makes late; `filter_path` and confinement on macOS |
-| `libfyauth` | the secret stores (no unit test calls a backend without fyai) |
-| `libfycmd` | most parser rules (groups, rest and array arguments, negation), completion of options and groups, help |
-| `libfymcp` | the server over a real channel; in the client: events, elicitation, tasks, stdio servers and the authorization code grant |
+| Library | Lines | Functions |
+| ------- | ----- | --------- |
+| `libfybuf` | 99% | 22/22 |
+| `libfycmd` | 96% | 65/66 |
+| `libfyschema` | 96% | 44/44 |
+| `libfydiag` | 95% | 34/34 |
+| `libfyutil` | 93% | 39/39 |
+| `libfyauth` | 92% | 59/59 |
+| `libfybroker` | 92% | 183/183 |
+| `libfydiff` | 91% | 73/73 |
+| `libfyev` | 91% | 134/134 |
+| `libfynet` | 91% | 148/150 |
+| `libfymcp` | 88% | 304/314 |
+| `libfyrpc` | 88% | 134/134 |
+| `libfysandbox` | 78% | 117/123 |
+| `libfyview` | 77% | 345/358 |
+
+Still not covered by a test of the library:
+
+| Library | Gap |
+| ------- | --- |
+| `libfyauth` | the libsecret and macOS keychain stores (only `none` and keyctl run) |
+| `libfymcp` | the server over a real channel (`mcp_server` calls `fyai_mcp_server_handle()`) |
+
+The counts are of one Linux host. A test that skips there covers nothing.
 
 ## 5. Known intermittent and failing cases
 

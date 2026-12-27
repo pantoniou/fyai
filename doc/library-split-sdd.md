@@ -1370,7 +1370,16 @@ because callers of plain buffers use it.
 
 Each library now has its own test program in `lib/libfyX/test`
 (`cmake/unit-tests.cmake`); what is left in `tests/` is in
-`library-split-tests.md`, section 3.
+`library-split-tests.md`, section 3. Its section 4 has the coverage of each
+library by its own tests.
+
+The library tests found faults, which are fixed: two ways around the Landlock
+carve-out, a wire tap that read past its data, the redaction of overlapping
+secrets and of a bearer token with a colon, a descriptor leak, the grace time
+of a second orphan sweep, and smaller faults in `libfydiff`, `libfyutil`,
+`libfyschema` and `libfydiag`. One limit stays: the names in a denied
+directory can be listed, because Landlock rules add up along a path. The
+contents stay denied.
 
 **Deferred: a library for the Markdown UI** (`libfymdui`). It is wanted, and
 it is set aside until the other libraries are done. It is not in section 3.
