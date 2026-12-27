@@ -66,6 +66,14 @@ would reject valid catalogue data. Unknown `format` names are likewise treated
 as annotations. The only asserted format is the validator's best-effort `uri`
 check.
 
+### Evaluated locations
+
+`unevaluatedProperties` and `unevaluatedItems` apply to what no other keyword
+evaluated. A schema counts the properties and items of its own keywords and of
+the subschemas that apply to the same instance and succeed: `$ref`, `allOf`,
+`anyOf`, `oneOf`, `if`/`then`/`else` and `dependentSchemas`. `not` and failed
+subschemas count nothing.
+
 ### Recognized but unsupported
 
 Encountering one of these standardized keywords makes validation fail with an
@@ -74,8 +82,6 @@ schema whose semantics fyai cannot honor:
 
 - identifiers and advanced references: `$id`, `$anchor`, `$dynamicRef`,
   `$dynamicAnchor`, `$vocabulary`;
-- evaluated-location applicators: `unevaluatedProperties`,
-  `unevaluatedItems`;
 - legacy spellings not implemented by this draft subset: `definitions`,
   `dependencies`, `additionalItems`.
 
@@ -163,8 +169,6 @@ Same pattern as `fyai_provider_test.c`. Cases:
 ## Out of scope
 
 - External `$ref` resolution and dynamic references.
-- `unevaluatedProperties` and `unevaluatedItems`; these require evaluated
-  location tracking across references and combining/applicator keywords.
 - Schema dialect/vocabulary negotiation.
 - Structured error objects (plain strings match config report style).
 - Full `format` assertion (only `uri`, best-effort).
