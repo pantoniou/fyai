@@ -151,6 +151,8 @@ int util_base64_rejects(void)
 	FYAI_TCHECK(!fyai_base64_decode("=", &len));
 	FYAI_TCHECK(!fyai_base64_decode("A", &len));
 	FYAI_TCHECK(!fyai_base64_decode("Zm9v.", &len));
+	FYAI_TCHECK(!fyai_base64_decode("Zg==x", &len));
+	FYAI_TCHECK(!fyai_base64_decode("Zg=Zg", &len));
 	FYAI_TCHECK(len == 99);
 
 	/* Input past the bound of the URL decoder is refused. */
@@ -326,6 +328,11 @@ int util_json_pointer(void)
 	for (i = 0; i < sizeof(absent) / sizeof(absent[0]); i++)
 		FYAI_TCHECK(fy_is_invalid(fyai_json_pointer(doc, absent[i])));
 
+	/* An index is digits only, with no leading zero. */
+	FYAI_TCHECK(fy_is_invalid(fyai_json_pointer(doc, "/s/+1")));
+	FYAI_TCHECK(fy_is_invalid(fyai_json_pointer(doc, "/s/01")));
+	FYAI_TCHECK(fy_is_invalid(fyai_json_pointer(doc, "/s/ 1")));
+
 	/* A token that does not fit is absent, not truncated. */
 	memset(ptr, 'x', sizeof(ptr));
 	ptr[0] = '/';
@@ -421,12 +428,18 @@ int util_mkdir_p(void)
 	FYAI_TCHECK(fyai_mkdir_p(longpath) == -1);
 	/* A file in the middle of the path, and one that cannot be made. */
 	FYAI_TCHECK(!fyut_write_file_bytes("file", "x", 1));
+	errno = 0;
+	FYAI_TCHECK(fyai_mkdir_p("file") == -1 && errno == ENOTDIR);
 	FYAI_TCHECK(fyai_mkdir_p("file/sub") == -1);
 	FYAI_TCHECK(fyai_mkdir_p("file/sub/more") == -1);
 	FYAI_TCHECK(fyai_mkdir_p("/proc/fyai-no-such/dir") == -1);
 
 	FYAI_TCHECK(!rmdir("abs/e") && !rmdir("abs") && !rmdir("a/d"));
 	FYAI_TCHECK(!rmdir("a/b/c") && !rmdir("a/b") && !rmdir("a"));
+	/* A read of what is not a file says so, whatever errno held. */
+	errno = EPERM;
+	FYAI_TCHECK(!fyut_read_file_bytes(".", 0, 0, NULL, NULL) &&
+		    errno == EINVAL);
 	FYAI_TCHECK(!unlink("file"));
 	return 0;
 }

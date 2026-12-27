@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 /* Text, hex, path and file helpers. */
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -87,6 +88,10 @@ int utils_hexdump_rows(void)
 	/* A second row starts at the next 16 bytes. */
 	dump = fyai_hexdump("0123456789abcdefg", 17, 0);
 	FYAI_TCHECK(dump && strstr(dump, "\n00000010  67 "));
+	free(dump);
+	/* The longest row: an offset of the most digits. */
+	dump = fyai_hexdump("0123456789abcdef", 16, SIZE_MAX - 15);
+	FYAI_TCHECK(dump && strstr(dump, "|0123456789abcdef|\n"));
 	free(dump);
 	return 0;
 }
