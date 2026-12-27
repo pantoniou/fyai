@@ -1684,7 +1684,7 @@ static void ui_edit_complete_service(void *userdata)
 	size_t len;
 
 	ui = userdata;
-	edited = read_text_file(ui->editor_path);
+	edited = fyut_read_text_file(ui->editor_path);
 	if (edited) {
 		len = strlen(edited);
 		while (len && (edited[len - 1] == '\n' ||

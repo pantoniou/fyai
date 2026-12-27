@@ -98,7 +98,7 @@ static char *asks_report(struct fyai_ask_pending *p,
 		return strdup(fy_sprintfa("[question '%s' declined]\n%s", p->name,
 					  "the user did not provide an answer"));
 	result = fyai_ask_result(p->gb, p->questions, replies, n);
-	json = emit_json_string(p->gb, result);
+	json = fyut_emit_json_string(p->gb, result);
 	if (!json)
 		return NULL;
 	return strdup(fy_sprintfa("[question '%s' answered]\n%s", p->name, json));

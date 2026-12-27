@@ -334,7 +334,7 @@ struct fyai_selfjob *fyai_selfjob_decide_start(struct fyai_ctx *ctx,
 	decisions = fy_get(cfg->config_doc, "decisions", fy_invalid);
 	if (fy_is_mapping(decisions) && !fy_empty(decisions)) {
 		gb = fyai_ctx_transient_gb(ctx);
-		settings = gb ? emit_json_string(gb, decisions) : NULL;
+		settings = gb ? fyut_emit_json_string(gb, decisions) : NULL;
 		fyai_error_check(ctx, settings, err_argv,
 				 "cannot encode the configured deciders");
 		argv[argc++] = "--set";

@@ -55,7 +55,7 @@ char *fyai_dpop_proof(EVP_PKEY *key, const char *method, const char *url,
 	}
 	if (nonce && *nonce)
 		claims = fy_assoc(gb, claims, "nonce", fy_value(gb, nonce));
-	json = emit_json_string(gb, claims);
+	json = fyut_emit_json_string(gb, claims);
 	if (json)
 		out = fyai_jose_sign(key, header, json);
 done:

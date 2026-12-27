@@ -339,7 +339,7 @@ static fy_generic monitor_start(struct fyai_ctx *ctx, fy_generic args,
 	if (quiet && fy_is_valid(fy_get(args, "login", fy_invalid)))
 		shell_args = fy_assoc(gb, shell_args, "login",
 				      fy_get(args, "login"));
-	json = emit_json_string(gb, shell_args);
+	json = fyut_emit_json_string(gb, shell_args);
 	fyai_error_check(ctx, json, err,
 			 "monitor: could not encode the command");
 	call = fy_mapping(gb, "type", "function_call",

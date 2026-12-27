@@ -212,7 +212,7 @@ char *fyai_ask_format(struct fyai_ctx *ctx, struct fy_generic_builder *gb,
 
 	(void)ctx;
 	(void)args;
-	res = parse_json_string(gb, result);
+	res = fyut_parse_json_string(gb, result);
 	if (!fy_is_mapping(res))
 		return NULL;
 	status = fy_get(res, "status", "");

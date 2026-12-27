@@ -2030,7 +2030,7 @@ static int fyai_tools_user_start(struct fyai_ctx *ctx, const char *command,
 	 * the tools does not hide the files that it works on. */
 	if (fy_is_valid(args) && (unconfined || fy_is_sequence(env_keep)))
 		args = fy_assoc(gb, args, "_fyai_unconfined", true);
-	args_text = emit_json_string(gb, args);
+	args_text = fyut_emit_json_string(gb, args);
 	call = fy_mapping(gb,
 			  "type", "function_call",
 			  "name", "shell",

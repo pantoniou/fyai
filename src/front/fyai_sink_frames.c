@@ -66,7 +66,7 @@ static int frames_send(struct fyai_sink *s, fy_generic frame)
 
 	if (f->failed)
 		return -1;
-	text = emit_json_string(f->gb, frame);
+	text = fyut_emit_json_string(f->gb, frame);
 	if (!text)
 		goto err;
 	len = strlen(text);

@@ -345,7 +345,7 @@ fy_generic fyai_systemone_ask(struct fyai_ctx *ctx,
 		*whyp = "the provider has no URL";
 		return fy_invalid;
 	}
-	body = emit_request_body(gb, request);
+	body = fyut_emit_request_body(gb, request);
 	if (!body) {
 		*whyp = "cannot encode the request";
 		return fy_invalid;
@@ -409,7 +409,7 @@ fy_generic fyai_systemone_ask(struct fyai_ctx *ctx,
 			x.response.data ? x.response.data : ""));
 		goto out;
 	}
-	doc = x.response.data ? parse_json_string(gb, x.response.data) :
+	doc = x.response.data ? fyut_parse_json_string(gb, x.response.data) :
 	      fy_invalid;
 	if (!fy_is_mapping(doc)) {
 		*whyp = "the answer is not JSON";

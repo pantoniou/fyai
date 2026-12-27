@@ -2783,10 +2783,10 @@ static void remote_hand_over(struct fyai_remote_peer *peer, fy_generic id,
 		remote_reply(peer, id, "cannot start the project server", fy_invalid);
 		return;
 	}
-	text = emit_json_string(gb, fy_mapping(gb, "client", (long long)peer->id,
-					       "dir", dir, "request_id", id,
-					       "native", peer->native,
-					       "image", jsonrpc_conn_image(peer->conn)));
+	text = fyut_emit_json_string(gb, fy_mapping(gb, "client", (long long)peer->id,
+						    "dir", dir, "request_id", id,
+						    "native", peer->native,
+						    "image", jsonrpc_conn_image(peer->conn)));
 	if (!text || remote_send_fd(project->fd, text, peer->fd)) {
 		remote_log(server, "client %lu: cannot give the client to the project "
 			   "server %ld: %s", peer->id, (long)project->pid,
@@ -2924,7 +2924,7 @@ static void remote_fleet_publish(struct fyai_remote_server *server)
 		if (!session->exited && session->branch)
 			sessions = fy_append(gb, sessions,
 					     remote_session_row(gb, session));
-	text = emit_json_string(gb, sessions);
+	text = fyut_emit_json_string(gb, sessions);
 	if (!text || (server->fleet_sent && !strcmp(server->fleet_sent, text)))
 		return;
 	copy = strdup(text);
@@ -2991,8 +2991,8 @@ static void remote_record(struct fyai_remote_server *server)
 		sessions = fy_append(gb, sessions,
 				     remote_session_row(gb, session));
 	}
-	text = emit_json_string(gb, fy_mapping(gb, "pid", (long long)getpid(),
-					       "sessions", sessions));
+	text = fyut_emit_json_string(gb, fy_mapping(gb, "pid", (long long)getpid(),
+						    "sessions", sessions));
 	path = strdup(server->record);
 	if (!text || !path || asprintf(&tmp, "%s.%ld", path, (long)getpid()) < 0) {
 		tmp = NULL;
@@ -4057,7 +4057,7 @@ static enum fyai_event_action remote_front_receive(const struct fyai_event *ev)
 		server->stop = true;
 		return FYAIEA_CONTINUE;
 	}
-	msg = parse_json_string(gb, buf);
+	msg = fyut_parse_json_string(gb, buf);
 	/* Acknowledge receipt so the front server closes its limbo fd dup. */
 	client = fy_get(msg, "client", 0UL);
 	(void)send(server->front_fd, &client, sizeof(client), MSG_NOSIGNAL);

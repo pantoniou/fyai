@@ -319,7 +319,7 @@ int fyai_term_host_open(enum fyai_term_host host, const char *const *argv,
 		gb = fy_generic_builder_create(NULL);
 		if (!gb)
 			goto err;
-		v = out ? term_rex_id(parse_json_string(gb, out)) : fy_invalid;
+		v = out ? term_rex_id(fyut_parse_json_string(gb, out)) : fy_invalid;
 		if (fy_is_valid(v))
 			id = strdup(fy_castp(&v, ""));
 		fy_generic_builder_destroy(gb);
@@ -385,7 +385,7 @@ int fyai_term_host_alive(enum fyai_term_host host, struct fy_generic_builder *gb
 		if (fyai_term_host_run(rex, &out))
 			goto err;
 		if (out)
-			ids = term_rex_ids(gb, parse_json_string(gb, out), ids);
+			ids = term_rex_ids(gb, fyut_parse_json_string(gb, out), ids);
 	} else if (host == FYAI_TERM_HOST_TMUX) {
 		if (fyai_term_host_run(tmux, &out))
 			goto err;

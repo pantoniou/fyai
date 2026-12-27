@@ -987,7 +987,7 @@ static char *parse_update(struct fyai_diag *diag, struct patch_reader *r,
 	err = parse_update_chunks(r, line, have_line, out_path, &chunks);
 	fyai_diag_check(diag, !err, out, "%s", err);
 
-	content = read_text_file(path);
+	content = fyut_read_text_file(path);
 	fyai_diag_check(diag, content, out, "could not read %s: %s", path,
 			 strerror(errno));
 	rc = lines_from_content(content, &lines);
@@ -1240,7 +1240,7 @@ static int unified_whole_file(struct fyai_diag *diag, struct fyai_buf *out,
 	size_t i;
 	int rc = -1;
 
-	content = read_text_file(path);
+	content = fyut_read_text_file(path);
 	fyai_diag_check(diag, content, out, "could not read %s", path);
 	rc = lines_from_content(content, &lines);
 	free(content);
@@ -1294,7 +1294,7 @@ static int unified_update(struct fyai_diag *diag, struct fyai_buf *out,
 	int rc;
 
 	rc = -1;
-	content = read_text_file(path);
+	content = fyut_read_text_file(path);
 	fyai_diag_check(diag, content, out, "could not read %s", path);
 	rc = lines_from_content(content, &lines);
 	free(content);
@@ -1514,7 +1514,7 @@ static char *unified_file_commit(struct unified_file *f, struct patch_op **ops,
 	if (!f->chunks.count)
 		return patch_err("empty update hunk");
 
-	content = read_text_file(f->old_path);
+	content = fyut_read_text_file(f->old_path);
 	if (!content)
 		return patch_errno("read", f->old_path);
 	if (lines_from_content(content, &lines)) {

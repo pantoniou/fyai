@@ -122,7 +122,7 @@ int fyai_transport_request_encode(struct fy_generic_builder *gb,
 		hdr = fy_assoc(gb, hdr, fy_value(gb, "conversation_id"),
 			       fy_value(gb, rq->conversation_id));
 	}
-	json = emit_json_string(gb, hdr);
+	json = fyut_emit_json_string(gb, hdr);
 	if (!json)
 		return -ENOMEM;
 	hlen = strlen(json);
@@ -166,7 +166,7 @@ int fyai_transport_request_parse(struct fy_generic_builder *gb,
 		return -EPROTO;
 	}
 
-	hdr = parse_json_string_size(gb, (const char *)p + 4, hlen);
+	hdr = fyut_parse_json_string_size(gb, (const char *)p + 4, hlen);
 	if (!fy_is_mapping(hdr)) {
 		*why = "request header is not a JSON mapping";
 		return -EPROTO;
@@ -253,7 +253,7 @@ const char *fyai_transport_response_encode(struct fy_generic_builder *gb,
 				      fy_value(gb, rs->rate_limit.item[i].value));
 		m = fy_assoc(gb, m, fy_value(gb, "rate_limit"), rl);
 	}
-	return emit_json_string(gb, m);
+	return fyut_emit_json_string(gb, m);
 }
 
 /* Fill a string field from @doc, or NULL when the key is absent. */
@@ -271,7 +271,7 @@ int fyai_transport_response_parse(struct fy_generic_builder *gb,
 				  const uint8_t *p, size_t len,
 				  struct fyai_transport_response *rs)
 {
-	fy_generic doc = parse_json_string_size(gb, (const char *)p, len);
+	fy_generic doc = fyut_parse_json_string_size(gb, (const char *)p, len);
 	fy_generic rl, key, val;
 	const char *k, *v;
 	unsigned int n;
@@ -306,7 +306,7 @@ int fyai_transport_response_parse(struct fy_generic_builder *gb,
 const char *fyai_transport_error_encode(struct fy_generic_builder *gb,
 					const struct fyai_transport_error *er)
 {
-	return emit_json_string(gb,
+	return fyut_emit_json_string(gb,
 		fy_mapping(gb, "code", (long long)er->code,
 			   "message", er->message ? er->message : "",
 			   "transient", er->transient));
@@ -316,7 +316,7 @@ int fyai_transport_error_parse(struct fy_generic_builder *gb,
 			       const uint8_t *p, size_t len,
 			       struct fyai_transport_error *er)
 {
-	fy_generic doc = parse_json_string_size(gb, (const char *)p, len);
+	fy_generic doc = fyut_parse_json_string_size(gb, (const char *)p, len);
 
 	memset(er, 0, sizeof(*er));
 	if (!fy_is_mapping(doc))

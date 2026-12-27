@@ -576,7 +576,7 @@ static const char *step_body(struct mock *m, fy_generic step)
 	if (fy_is_string(raw))
 		return fy_gb_intern_string(m->gb, fy_castp(&raw, ""));
 	resp = fy_get(step, "response", fy_map_empty);
-	s = emit_json_string(m->gb, resp);
+	s = fyut_emit_json_string(m->gb, resp);
 	return s ? s : "{}";
 }
 
@@ -591,7 +591,7 @@ static int event_text(struct mock *m, fy_generic ev, struct fyai_buf *sb)
 		if (fy_is_string(type))
 			rc = buf_addf(sb, "event: %s\n", fy_castp(&type, ""));
 	}
-	json = emit_json_string(m->gb, ev);
+	json = fyut_emit_json_string(m->gb, ev);
 	if (!json)
 		return -1;
 	if (!rc)
@@ -921,7 +921,7 @@ static int mock_handle(struct mock_conn *c, const struct fyai_http_request *r)
 
 	parsed = fy_invalid;
 	if (post) {
-		parsed = parse_json_string_size(m->gb, r->body, r->body_len);
+		parsed = fyut_parse_json_string_size(m->gb, r->body, r->body_len);
 		if (fy_is_mapping(parsed)) {
 			v = fy_get(parsed, "method", fy_invalid);
 			if (fy_is_string(v))
@@ -994,7 +994,7 @@ static int mock_handle(struct mock_conn *c, const struct fyai_http_request *r)
 			"mcp_protocol_version", proto,
 			"client_port", (long long)c->peer_port,
 			"body", "");
-	line = emit_json_string(m->gb, rec);
+	line = fyut_emit_json_string(m->gb, rec);
 	if (line) {
 		char *out = NULL;
 		size_t n = strlen(line);

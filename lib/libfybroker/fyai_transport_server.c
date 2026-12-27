@@ -822,7 +822,7 @@ static const char *model_check(const struct fyai_transport_profile *pr,
 	gb = fy_generic_builder_create(&cfg);
 	if (!gb)
 		return "out of memory";
-	doc = parse_json_string_size(gb, (const char *)rq->body, rq->body_len);
+	doc = fyut_parse_json_string_size(gb, (const char *)rq->body, rq->body_len);
 	model = fy_get(doc, "model", fy_invalid);
 	if (!fy_is_mapping(doc) || !fy_is_string(model) ||
 	    strcmp(fy_castp(&model, ""), want))

@@ -35,8 +35,8 @@ int fyai_cas_digest_parse(unsigned char out[FYAI_CAS_HASH_SIZE], const char *hex
 	size_t i;
 
 	for (i = 0; i < FYAI_CAS_HASH_SIZE; i++) {
-		high = hex_nibble(hex[i * 2]);
-		low = high < 0 ? -1 : hex_nibble(hex[i * 2 + 1]);
+		high = fyut_hex_nibble(hex[i * 2]);
+		low = high < 0 ? -1 : fyut_hex_nibble(hex[i * 2 + 1]);
 		if (low < 0) {
 			errno = EINVAL;
 			return -1;

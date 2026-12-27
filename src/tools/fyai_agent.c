@@ -1000,8 +1000,8 @@ static int agent_run_turn(struct fyai_ctx *ctx, struct agent_run *r)
 				 err, "sub-agent '%s' ended without its result",
 				 fy_castp(&r->name, ""));
 		r->report = fy_gb_internalize(ctx->transient->gb, fy_value(
-			emit_json_string(ctx->transient->gb,
-					 ctx->turn->structured_output)));
+			fyut_emit_json_string(ctx->transient->gb,
+					      ctx->turn->structured_output)));
 		return 0;
 	}
 	r->report = fyai_agent_final_text(ctx, r->turn);
@@ -1173,7 +1173,7 @@ fy_generic fyai_agent_background(struct fyai_ctx *ctx, fy_generic args,
 	/* The group runs the call as a foreground one, retained past the turn. */
 	args = fy_assoc(gb, fy_disassoc(gb, args, "background"),
 			"_fyai_background", true);
-	json = emit_json_string(gb, args);
+	json = fyut_emit_json_string(gb, args);
 	fyai_error_check(ctx, json, err,
 			 "agent: could not encode the background call");
 	call = fy_mapping(gb, "type", "function_call",

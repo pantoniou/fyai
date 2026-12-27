@@ -66,7 +66,7 @@ int fyai_cmd_event(struct fyai_cmd_call *call, fy_generic *result)
 	fy_generic data;
 	size_t i;
 
-	data = text ? parse_json_string(call->gb, text) : fy_invalid;
+	data = text ? fyut_parse_json_string(call->gb, text) : fy_invalid;
 	fyai_error_check(ctx, fy_is_mapping(data), err,
 			 "event: the data of an event is a JSON object");
 	/*

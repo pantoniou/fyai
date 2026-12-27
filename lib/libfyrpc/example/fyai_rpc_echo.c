@@ -265,7 +265,7 @@ static void echo_http_request(void *data, struct fyai_httpd_conn *c,
 	fy_generic doc, reply;
 	const char *body;
 
-	doc = req->body ? parse_json_string(e->gb, req->body) : fy_invalid;
+	doc = req->body ? fyut_parse_json_string(e->gb, req->body) : fy_invalid;
 	if (!fy_is_mapping(doc) || strcmp(fy_get(doc, "method", ""), "echo")) {
 		fyai_httpd_respond(c, 400, "not an echo request", NULL, NULL, 0);
 		return;
@@ -273,7 +273,7 @@ static void echo_http_request(void *data, struct fyai_httpd_conn *c,
 	reply = fy_mapping(e->gb, "jsonrpc", "2.0",
 			   "id", fy_get(doc, "id", fy_null),
 			   "result", fy_get(doc, "params", fy_null));
-	body = emit_json_string(e->gb, reply);
+	body = fyut_emit_json_string(e->gb, reply);
 	if (!body) {
 		fyai_httpd_respond(c, 500, "no memory", NULL, NULL, 0);
 		return;

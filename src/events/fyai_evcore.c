@@ -400,7 +400,7 @@ static const char *evcore_principal(struct fyai_evcore *core,
 	*trustp = "anyone";
 	if (fy_is_invalid(v) || fy_is_null(v))
 		return "?";
-	who = fy_is_string(v) ? fy_castp(&v, "") : emit_json_string(gb, v);
+	who = fy_is_string(v) ? fy_castp(&v, "") : fyut_emit_json_string(gb, v);
 	if (!who || !*who)
 		return "?";
 	/* Sanitize for headers: <= 64 bytes, printable ASCII, no brackets/quotes. */
@@ -456,7 +456,7 @@ static void evcore_record_keep(struct fyai_evcore *core,
 
 	if (fy_is_invalid(fy_get(k, "actions", fy_invalid)))
 		return;
-	json = emit_json_string(gb, data);
+	json = fyut_emit_json_string(gb, data);
 	if (!json)
 		return;
 	r = &core->records[core->record_next++ % FYAI_EVCORE_RECORDS];
@@ -496,7 +496,7 @@ static const char *evcore_render_attr(struct fyai_evcore *core,
 
 	if (!fy_is_mapping(render) || fy_empty(render))
 		return NULL;
-	json = emit_json_string(gb, render);
+	json = fyut_emit_json_string(gb, render);
 	if (!json || strlen(json) > EVCORE_RENDER_MAX)
 		return NULL;
 	out = malloc(strlen(json) * 6 + 1);
@@ -525,7 +525,7 @@ static char *evcore_text(struct fyai_evcore *core,
 			 const char *principal, const char *trust,
 			 const char *decision)
 {
-	const char *json = emit_json_string(gb, data), *p, *render;
+	const char *json = fyut_emit_json_string(gb, data), *p, *render;
 	char *out = NULL, *own;
 	size_t len = 0;
 	FILE *mf;
@@ -581,7 +581,7 @@ static void evcore_last_set(struct fyai_evcore *core,
 			    fy_generic data)
 {
 	const char *text = fy_is_string(data) ? fy_castp(&data, "") :
-			   emit_json_string(gb, data);
+			   fyut_emit_json_string(gb, data);
 	char *line, *p;
 
 	if (asprintf(&line, "%s: %.120s", kind, text ? text : "") < 0)
@@ -825,7 +825,7 @@ static int evcore_conversation_branch(struct fy_generic_builder *gb,
 		where = fy_is_string(ptr) ? fy_castp(&ptr, "") : "";
 		v = fyai_json_pointer(data, where);
 		text = fy_is_string(v) ? fy_castp(&v, "") :
-		       fy_is_int(v) ? emit_json_string(gb, v) : NULL;
+		       fy_is_int(v) ? fyut_emit_json_string(gb, v) : NULL;
 		if (!text || !*text) {
 			snprintf(why, whysize, "the conversation has no string "
 				 "or integer at '%.64s'", where);
@@ -897,7 +897,7 @@ static const char *evcore_decision_line(struct fy_generic_builder *gb,
 
 	if (!fy_is_mapping(d) || !fy_is_string(what))
 		return NULL;
-	args = emit_json_string(gb, fy_get(d, "arguments", fy_map_empty));
+	args = fyut_emit_json_string(gb, fy_get(d, "arguments", fy_map_empty));
 	return fy_gb_intern_string(gb, fy_sprintfa("The decider %s chose %s: %s",
 			   fy_is_string(who) ? fy_castp(&who, "") : "of the source",
 			   fy_castp(&what, ""), args ? args : "{}"));

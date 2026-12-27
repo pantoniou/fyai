@@ -36,6 +36,6 @@ size_t fyai_utf8_length(const char *s);
 size_t fyai_utf8_prefix(const char *s, size_t max);
 
 /* True when JSON can carry @data unchanged as UTF-8 text. */
-bool data_is_wire_text(const char *data, size_t len);
+bool fyut_data_is_wire_text(const char *data, size_t len);
 
 #endif

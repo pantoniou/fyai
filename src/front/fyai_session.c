@@ -328,7 +328,7 @@ static int session_compact_responses(struct fyai_ctx *ctx, const char *hint)
 	fyai_error_check(ctx, endpoint_valid, out,
 			 "compact: cannot derive the Responses compact endpoint from %s",
 			 cfg->api_url);
-	body = emit_request_body(ctx->transient->gb, request);
+	body = fyut_emit_request_body(ctx->transient->gb, request);
 	fyai_error_check(ctx, body, out,
 			 "compact: cannot encode the Responses request");
 
@@ -2501,7 +2501,7 @@ static bool session_pstatus_from_call(const char *text, struct fyai_pstatus *st)
 	gb = fy_generic_builder_create(NULL);
 	if (!gb)
 		return false;
-	ok = fyai_pstatus_from_args(parse_json_string(gb, text), st) &&
+	ok = fyai_pstatus_from_args(fyut_parse_json_string(gb, text), st) &&
 	     st->state != FYAI_PSTATUS_NONE;
 	fy_generic_builder_destroy(gb);
 	return ok;
@@ -2994,7 +2994,7 @@ int fyai_session_btw(struct fyai_ctx *ctx, const char *arg)
 		"description", "side question",
 		"context", "fork",
 		"_fyai_btw", true);
-	json = emit_json_string(ctx->transient->gb, args);
+	json = fyut_emit_json_string(ctx->transient->gb, args);
 	fyai_error_check(ctx, json, err,
 			 "btw: could not encode the question");
 	call = fy_mapping(ctx->transient->gb, "type", "function_call",

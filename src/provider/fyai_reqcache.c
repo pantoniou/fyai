@@ -79,7 +79,7 @@ struct fyai_request_cache {
 	unsigned long misses;
 };
 
-/* What emit_request_body() writes between two items of an array. */
+/* What fyut_emit_request_body() writes between two items of an array. */
 #define RC_SEP		", "
 #define RC_SEPLEN	(sizeof(RC_SEP) - 1)
 
@@ -96,7 +96,7 @@ static int rc_emit_items(struct fyai_ctx *ctx, struct fyai_request_cache *cache,
 	int rc;
 
 	for (i = from; i < to; i++) {
-		text = emit_request_body(ctx->transient->gb, fy_get_at(wire, i));
+		text = fyut_emit_request_body(ctx->transient->gb, fy_get_at(wire, i));
 		fyai_error_check(ctx, text, err,
 				 "could not serialize an item of the request");
 		cache->emitted += strlen(text);
@@ -197,7 +197,7 @@ static char *rc_stack_text(struct fyai_ctx *ctx,
 	if (k == count) {
 		seq = fy_gb_sequence_create(ctx->transient->gb, count, items);
 		if (fy_is_valid(seq)) {
-			text = emit_request_body(ctx->transient->gb, seq);
+			text = fyut_emit_request_body(ctx->transient->gb, seq);
 			copy = text ? strdup(text) : NULL;
 		}
 	}
@@ -418,7 +418,7 @@ static int rc_emit_pair(struct fyai_ctx *ctx, struct fyai_request_cache *rc,
 	const char *key_text, *text;
 	int rv;
 
-	key_text = emit_request_body(gb, key);
+	key_text = fyut_emit_request_body(gb, key);
 	fyai_error_check(ctx, key_text, err,
 			 "could not serialize the model request");
 	rc->emitted += strlen(key_text);
@@ -435,7 +435,7 @@ static int rc_emit_pair(struct fyai_ctx *ctx, struct fyai_request_cache *rc,
 		fyai_error_check(ctx, !rv, err, "could not keep the request text");
 		return 0;
 	}
-	text = emit_request_body(gb, value);
+	text = fyut_emit_request_body(gb, value);
 	fyai_error_check(ctx, text, err,
 			 "could not serialize the model request");
 	rc->emitted += strlen(text);

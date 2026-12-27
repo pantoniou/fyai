@@ -122,7 +122,7 @@ int fyai_cmd_mcp_event(struct fyai_cmd_call *call, fy_generic *result)
 	const char *text = fyai_cmd_arg_str(call, "data"), *id;
 	fy_generic data;
 
-	data = text ? parse_json_string(call->gb, text) : fy_invalid;
+	data = text ? fyut_parse_json_string(call->gb, text) : fy_invalid;
 	fyai_error_check(ctx, fy_is_mapping(data), err,
 			 "mcp: the data of an event is a JSON object");
 	if (fyai_mcp_event_inject(ctx->mcp, name, fyai_cmd_arg_str(call, "kind"),

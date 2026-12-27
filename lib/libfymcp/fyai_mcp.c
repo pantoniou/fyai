@@ -108,7 +108,7 @@ static fy_generic mcp_lines_config(struct fyai_mcp *mc, const char *name,
 	if (fy_is_string(schema))
 		args = fy_append(gb, args, "--schema", schema);
 	else if (fy_is_mapping(schema) || fy_is_bool(schema)) {
-		s = emit_json_string(gb, schema);
+		s = fyut_emit_json_string(gb, schema);
 		fyai_diag_check(mc->diag, s, err,
 				"line source '%s': cannot write its schema", name);
 		args = fy_append(gb, args, "--schema-json", s);

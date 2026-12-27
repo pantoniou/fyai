@@ -15,12 +15,12 @@
 #include <libfyaml.h>
 #include <libfyaml/libfyaml-generic.h>
 
-fy_generic parse_json_string(struct fy_generic_builder *gb, const char *str);
-fy_generic parse_json_string_size(struct fy_generic_builder *gb,
-				  const char *str, size_t len);
-const char *emit_json_string(struct fy_generic_builder *gb, fy_generic v);
-const char *emit_request_body(struct fy_generic_builder *gb,
-			      fy_generic request);
+fy_generic fyut_parse_json_string(struct fy_generic_builder *gb, const char *str);
+fy_generic fyut_parse_json_string_size(struct fy_generic_builder *gb,
+				       const char *str, size_t len);
+const char *fyut_emit_json_string(struct fy_generic_builder *gb, fy_generic v);
+const char *fyut_emit_request_body(struct fy_generic_builder *gb,
+				   fy_generic request);
 
 /* Validate a name: non-empty, <= @max bytes, alnum or in @extra. */
 bool fyai_word_valid(const char *s, size_t max, const char *extra);

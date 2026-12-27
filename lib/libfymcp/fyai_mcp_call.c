@@ -184,7 +184,7 @@ mcp_tool_output(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp,
 					   "text", text) : fy_value(gb, text));
 	}
 	if (!fy_len(output) && fy_is_valid(structured)) {
-		text = emit_json_string(gb, structured);
+		text = fyut_emit_json_string(gb, structured);
 		if (text)
 			return fy_value(gb, text);
 	}
@@ -365,8 +365,8 @@ fyai_mcp_call_submit_phase(struct fyai_mcp_call_request *request)
 	case FYAIMCS_PRIMARY:
 		method = request->method;
 		id = request->id;
-		params = parse_json_string(mc->transient->gb,
-					   request->params_text);
+		params = fyut_parse_json_string(mc->transient->gb,
+						request->params_text);
 		if (fy_is_valid(params) &&
 		    fy_is_mapping(request->input_responses) &&
 		    request->url_retry != MCP_URL_ASKING) {
@@ -546,7 +546,7 @@ static void mcp_call_complete(struct fyai_mcp_call_request *request,
 		result = mcp_tool_output(mc, request->mcp, request->tool_name,
 					 result, &result_error);
 	else {
-		encoded = emit_json_string(mc->transient->gb, result);
+		encoded = fyut_emit_json_string(mc->transient->gb, result);
 		if (!encoded || strlen(encoded) > (request->raw_max ?
 				request->raw_max : 65536)) {
 			result_error = true;
@@ -963,7 +963,7 @@ fyai_mcp_call_submit(struct fyai_mcp *mc, const char *name,
 	}
 	params = fy_mapping(mc->transient->gb,
 			    "name", tool_name, "arguments", args);
-	params_text = emit_json_string(mc->transient->gb, params);
+	params_text = fyut_emit_json_string(mc->transient->gb, params);
 	fyai_diag_check(mc->diag, params_text, err_out,
 			 "could not encode MCP call parameters");
 	request = calloc(1, sizeof(*request));
@@ -1077,7 +1077,7 @@ mcp_raw_submit(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp,
 	struct fyai_mcp_call_request *request;
 	const char *json;
 
-	json = emit_json_string(mc->transient->gb, params);
+	json = fyut_emit_json_string(mc->transient->gb, params);
 	if (!json)
 		return NULL;
 	request = calloc(1, sizeof(*request));

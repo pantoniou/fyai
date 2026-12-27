@@ -120,7 +120,7 @@ static void decide_call_done(void *data, int status, const char *out)
 	while (end > out && (end[-1] == '\n' || end[-1] == '\r'))
 		end--;
 	line = fy_sprintfa("%.*s", (int)(end - out), out);
-	answer = parse_json_string(
+	answer = fyut_parse_json_string(
 		fyai_ctx_transient_gb(fyai_decide_call_ctx(call)), line);
 	decide_call_finish(call, line, fy_is_mapping(answer) &&
 			   fy_is_invalid(fy_get(answer, "error", fy_invalid)));
@@ -149,8 +149,8 @@ struct fyai_decide_call *fyai_decide_call_start(struct fyai_ctx *ctx,
 		return NULL;
 	}
 	d = fyai_decider_get(ctx->cfg, gb, fy_castp(&name, ""), &why);
-	spec = fy_is_mapping(d) ? emit_json_string(gb, d) : NULL;
-	json = emit_json_string(gb, input);
+	spec = fy_is_mapping(d) ? fyut_emit_json_string(gb, d) : NULL;
+	json = fyut_emit_json_string(gb, input);
 	if (!spec || !json) {
 		*whyp = strdup(fy_sprintfa("tool error: the decider '%s': %s",
 			fy_castp(&name, ""), why ? why : "cannot be resolved"));

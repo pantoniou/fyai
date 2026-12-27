@@ -134,7 +134,7 @@ fy_generic fyai_tool_call_args(struct fyai_ctx *ctx, fy_generic tool_call)
 	args_text = fy_get(tool_call, "arguments", "");
 	return fyai_tool_args_normalize(fyai_ctx_transient_gb(ctx),
 		fyai_tool_call_name(ctx, tool_call),
-		parse_json_string(fyai_ctx_transient_gb(ctx), args_text));
+		fyut_parse_json_string(fyai_ctx_transient_gb(ctx), args_text));
 }
 
 const char *fyai_tool_call_id(struct fyai_ctx *ctx, fy_generic tool_call)
@@ -155,7 +155,7 @@ fy_generic fyai_tool_call_set_args(struct fyai_ctx *ctx, fy_generic tool_call,
 	/* A native shell call has no arguments of a function to replace. */
 	if (fy_equal(fy_get(tool_call, "type"), "shell_call"))
 		return tool_call;
-	json = emit_json_string(gb, args);
+	json = fyut_emit_json_string(gb, args);
 	if (!json)
 		return fy_invalid;
 	return fy_assoc(gb, tool_call, "arguments", fy_value(gb, json));
@@ -187,7 +187,7 @@ fy_generic fyai_tool_call_effective(struct fyai_ctx *ctx,
 	call_id = fy_castp(&id, "");
 	if (!def->expand(ctx, args, call_id, &name, &args))
 		return tool_call;
-	json = emit_json_string(gb, args);
+	json = fyut_emit_json_string(gb, args);
 	if (!json)
 		return tool_call;
 	return fy_assoc(gb, tool_call, "name", fy_value(gb, name),
@@ -716,7 +716,7 @@ static void fyai_shell_output(void *userdata,
 	 * post-capture site prints a "binary output: N bytes" summary with the
 	 * true total length instead.
 	 */
-	if (data_is_binary(data, len))
+	if (fyut_data_is_binary(data, len))
 		return;
 
 	/* Markdown streams progressively into the bounded live region; plain
@@ -829,7 +829,7 @@ static char *read_raw_window(const char *path, long long offset_bytes,
 		max_bytes = READ_RAW_DEFAULT_BYTES;
 	if (base64)
 		max_bytes -= max_bytes % 3 ? max_bytes % 3 : 0;
-	data = read_file_bytes(path, start, max_bytes, &len, &full);
+	data = fyut_read_file_bytes(path, start, max_bytes, &len, &full);
 	if (!data)
 		return NULL;
 	body = base64 ? fyai_base64_encode((unsigned char *)data, len) :
@@ -863,7 +863,7 @@ static char *read_binary_report(const char *path, size_t full)
 	char *head, *out;
 	int rc;
 
-	head = read_file_bytes(path, 0, FYAI_MEDIA_HEAD_MAX, &len, NULL);
+	head = fyut_read_file_bytes(path, 0, FYAI_MEDIA_HEAD_MAX, &len, NULL);
 	if (head && !fyai_media_sniff(head, len, &type)) {
 		if (!fyai_media_dimensions(head, len, type, &w, &h))
 			snprintf(what, sizeof(what), "%s image, %ux%u",
@@ -882,7 +882,7 @@ static char *read_binary_report(const char *path, size_t full)
 /* Return a bounded file result and report truncation. */
 static char *fyai_read_file_tool(struct fyai_ctx *ctx, fy_generic args)
 {
-	struct read_text_info info;
+	struct fyut_read_text_info info;
 	long long offset, offset_bytes, limit;
 	const char *path, *format;
 	size_t max_bytes;
@@ -900,8 +900,8 @@ static char *fyai_read_file_tool(struct fyai_ctx *ctx, fy_generic args)
 		return read_raw_window(path, offset_bytes, max_bytes,
 				       format[0] == 'b');
 
-	text = read_text_file_window(path, offset, offset_bytes, limit, max_bytes,
-				     &info);
+	text = fyut_read_text_file_window(path, offset, offset_bytes, limit, max_bytes,
+					  &info);
 	if (!text)
 		return NULL;
 
@@ -1251,7 +1251,7 @@ static char *fyai_run_shell_text(struct fyai_ctx *ctx, fy_generic args,
 	fyai_shell_split_budget(budget, result.stderr_len, &out_bytes,
 				&err_bytes);
 
-	if (data_is_binary(result.stdout_data, result.stdout_len)) {
+	if (fyut_data_is_binary(result.stdout_data, result.stdout_len)) {
 		msg = fy_sprintfa("binary output: %zu bytes\n",
 				  result.stdout_len);
 		if (!cfg->markdown)
@@ -1267,7 +1267,7 @@ static char *fyai_run_shell_text(struct fyai_ctx *ctx, fy_generic args,
 			goto out;
 	}
 
-	if (data_is_binary(result.stderr_data, result.stderr_len)) {
+	if (fyut_data_is_binary(result.stderr_data, result.stderr_len)) {
 		msg = fy_sprintfa("binary stderr: %zu bytes\n",
 				  result.stderr_len);
 		if (!cfg->markdown)
@@ -1432,7 +1432,7 @@ static void fyai_ask_call_settle(struct fyai_ask_call *c)
 				    c->given ? c->replies : NULL, c->n);
 	/* A function tool gives the model text, as fyai_tool_result_text() does. */
 	if (fy_is_mapping(c->result) || fy_is_sequence(c->result)) {
-		text = emit_json_string(c->gb, c->result);
+		text = fyut_emit_json_string(c->gb, c->result);
 		c->result = fy_value(c->gb, text ? text :
 				     "tool error: could not format the result");
 	}
@@ -1775,8 +1775,8 @@ fy_generic fyai_execute_tool_call(struct fyai_ctx *ctx,
 			out_val = fy_gb_internalize(ctx->transient->gb,
 					fy_value(bounded ? bounded : out_text));
 			free(bounded);
-			if (data_is_binary(shell_result.stdout_data,
-					   shell_result.stdout_len)) {
+			if (fyut_data_is_binary(shell_result.stdout_data,
+						shell_result.stdout_len)) {
 				out_text = fy_sprintfa("binary output: %zu bytes",
 						       shell_result.stdout_len);
 				if (!cfg->markdown)
@@ -1788,8 +1788,8 @@ fy_generic fyai_execute_tool_call(struct fyai_ctx *ctx,
 			err_val = fy_gb_internalize(ctx->transient->gb,
 					fy_value(bounded ? bounded : err_text));
 			free(bounded);
-			if (data_is_binary(shell_result.stderr_data,
-					   shell_result.stderr_len)) {
+			if (fyut_data_is_binary(shell_result.stderr_data,
+						shell_result.stderr_len)) {
 				err_text = fy_sprintfa("binary stderr: %zu bytes",
 						       shell_result.stderr_len);
 				err_val = fy_value(err_text);
@@ -1860,7 +1860,7 @@ static fy_generic fyai_tool_result_text(struct fyai_ctx *ctx, fy_generic result)
 
 	if (!fy_is_mapping(result) && !fy_is_sequence(result))
 		return result;
-	text = emit_json_string(ctx->transient->gb, result);
+	text = fyut_emit_json_string(ctx->transient->gb, result);
 	if (!text) {
 		fyai_error(ctx, "could not format the tool result");
 		return fy_value(ctx->transient->gb, "tool error: could not format the result");
@@ -1972,7 +1972,7 @@ static fy_generic read_image_result(struct fyai_ctx *ctx, const char *path)
 	size_t len;
 
 	/* Only the head is read to find out whether the file is an image. */
-	head = read_file_bytes(path, 0, 32, &len, NULL);
+	head = fyut_read_file_bytes(path, 0, 32, &len, NULL);
 	if (!head || fyai_media_sniff(head, len, &type)) {
 		free(head);
 		return fy_invalid;
@@ -2055,7 +2055,7 @@ static fy_generic tool_write_file(struct fyai_ctx *ctx, fy_generic args,
 	/* The directories above the file are made, as apply_patch makes them. */
 	rc = fyai_patch_ensure_parent_dir(path);
 	if (!rc)
-		rc = encoded ? write_file_bytes(path, bytes, len) :
+		rc = encoded ? fyut_write_file_bytes(path, bytes, len) :
 			       write_text_file(path, content);
 	free(bytes);
 	err = errno;
@@ -2107,7 +2107,7 @@ static char *tool_list_format(struct fyai_ctx *ctx,
 	bool any = false;
 
 	(void)ctx;
-	data = parse_json_string(gb, result);
+	data = fyut_parse_json_string(gb, result);
 	if (!fy_is_mapping(data))
 		return NULL;
 	mf = open_memstream(&out, &len);
@@ -2161,7 +2161,7 @@ static char *tool_project_view_format(struct fyai_ctx *ctx,
 	FILE *mf;
 
 	(void)ctx;
-	data = parse_json_string(gb, result);
+	data = fyut_parse_json_string(gb, result);
 	rows = fy_get(data, "changes", fy_invalid);
 	if (!fy_is_mapping(data) || !fy_is_sequence(rows))
 		return NULL;
@@ -3006,7 +3006,7 @@ int fyai_run_tool_verb(struct fyai_ctx *ctx)
 	if (!args_text || !*args_text)
 		args_text = "{}";
 
-	args = parse_json_string(ctx->transient->gb, args_text);
+	args = fyut_parse_json_string(ctx->transient->gb, args_text);
 	fyai_error_check(ctx, fy_is_valid(args), out,
 			 "invalid JSON arguments");
 

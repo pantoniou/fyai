@@ -217,7 +217,7 @@ static int auth_parse_content(struct fyai_cred *cred, struct fyai_credentials *c
 
 	gb = auth_builder(cred);
 	credentials_clear(c);
-	doc = parse_json_string_size(auth_gb(cred), text, len);
+	doc = fyut_parse_json_string_size(auth_gb(cred), text, len);
 	if (!fy_is_mapping(doc))
 		return -1;
 	c->registrations = fy_gb_internalize(gb, fy_get(doc, "registrations", fy_map_empty));
@@ -355,7 +355,7 @@ static const char *auth_json(struct fyai_cred *cred, struct fyai_credentials *c)
 	}
 	doc = fy_assoc(auth_gb(cred), doc, "registrations",
 		fy_is_mapping(c->registrations) ? c->registrations : fy_map_empty);
-	return emit_json_string(auth_gb(cred), doc);
+	return fyut_emit_json_string(auth_gb(cred), doc);
 }
 
 #define AUTH_KEYRING_SERVICE "org.fyai.Auth"
@@ -839,7 +839,7 @@ static void fyai_auth_login_http_complete(struct fyai_curl_transfer *transfer,
 	fyai_diag_check(request->cred->diag, status / 100 == 2, failed,
 		"authentication request failed (HTTP %ld)", status);
 	if (request->state == FYAILS_TOKEN_EXCHANGE) {
-		doc = parse_json_string(auth_gb(request->cred), request->response.data);
+		doc = fyut_parse_json_string(auth_gb(request->cred), request->response.data);
 		rc = fyai_auth_parse_tokens(request->cred, &request->credentials, doc, false);
 		fyai_diag_check(request->cred->diag, !rc, failed, "invalid subscription token response");
 		request->state = FYAILS_JWKS;
@@ -847,7 +847,7 @@ static void fyai_auth_login_http_complete(struct fyai_curl_transfer *transfer,
 		fyai_diag_check(request->cred->diag, !rc, failed, "could not fetch OpenAI signing keys");
 		return;
 	}
-	jwks = parse_json_string(auth_gb(request->cred), request->response.data);
+	jwks = fyut_parse_json_string(auth_gb(request->cred), request->response.data);
 	rc = auth_validate_tokens(request->cred, auth_gb(request->cred),
 				  &request->credentials, jwks, request->pkce.nonce);
 	if (rc)
@@ -916,7 +916,7 @@ static int auth_register_pending(struct fyai_cred *cred, struct fyai_credentials
 	registration.expires_at = 0;
 	registration.registrations = fy_invalid;
 	encoded = auth_json(cred, &registration);
-	record = parse_json_string(auth_gb(cred), encoded);
+	record = fyut_parse_json_string(auth_gb(cred), encoded);
 	/* A registration record has no registry of its own. */
 	record = fy_delete_at_path(auth_gb(cred), record, "registrations");
 	active.host_id = pending->host_id;
@@ -1055,7 +1055,7 @@ struct fyai_auth_login_request *fyai_auth_login_submit(struct fyai_cred *cred,
 				fyai_diag_type(cred->diag, FYAIET_ERROR, "unknown ChatGPT registration; run `fyai auth accounts`");
 				goto failed;
 			}
-			selected_json = emit_json_string(auth_gb(cred), selected);
+			selected_json = fyut_emit_json_string(auth_gb(cred), selected);
 			if (!selected_json)
 				goto failed;
 			rc = auth_parse_content(cred, &request->credentials,
@@ -1313,8 +1313,8 @@ static void fyai_auth_refresh_complete(
 			 "refresh failed (HTTP %ld); run `fyai auth login`",
 			 status);
 	if (!request->refreshing) {
-		request->jwks = parse_json_string(request->gb,
-						  request->response.data);
+		request->jwks = fyut_parse_json_string(request->gb,
+						       request->response.data);
 		fyai_diag_check(cred->diag, fy_is_sequence(fy_get(request->jwks, "keys", fy_invalid)),
 			done, "invalid OpenAI signing keys");
 		free(request->response.data);
@@ -1331,7 +1331,7 @@ static void fyai_auth_refresh_complete(
 	}
 	request->credentials = cred->auth;
 	rc = fyai_auth_parse_tokens(cred, &request->credentials,
-		parse_json_string(request->gb, request->response.data), true);
+		fyut_parse_json_string(request->gb, request->response.data), true);
 	fyai_diag_check(cred->diag, !rc, done, "invalid refreshed subscription tokens");
 	rc = auth_validate_tokens(cred, request->gb, &request->credentials,
 				  request->jwks, NULL);
@@ -1681,7 +1681,7 @@ static void auth_logout_fetched(void *owner)
 	}
 	if (f->code != CURLE_OK || f->response.status != 200)
 		goto unconfirmed;
-	discovery = parse_json_string(auth_gb(cred), f->response.data);
+	discovery = fyut_parse_json_string(auth_gb(cred), f->response.data);
 	endpoint = fy_get(discovery, "revocation_endpoint", "");
 	if (strncmp(endpoint, AUTH_ISSUER "/", strlen(AUTH_ISSUER "/")))
 		goto unconfirmed;
@@ -2088,7 +2088,7 @@ fy_generic fyai_auth_models_collect(const struct fyai_auth_models_request *reque
 
 	if (!request || request->state != FYAIMS_COMPLETED)
 		return fy_invalid;
-	doc = parse_json_string(gb, request->fetch.response.data);
+	doc = fyut_parse_json_string(gb, request->fetch.response.data);
 	if (fy_is_invalid(doc))
 		return fy_invalid;
 	models = fy_get(doc, "models");

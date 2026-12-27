@@ -74,7 +74,7 @@ static fy_generic chat_input(struct fyai_ctx *ctx, fy_generic messages)
 		if (fyai_item_type_is_call(type)) {
 			if (fy_equal(type, "shell_call")) {
 				cmd = fy_cast(fy_get_at_path(m, "action", "commands", 0), "");
-				args = emit_json_string(gb, fy_mapping("command", cmd));
+				args = fyut_emit_json_string(gb, fy_mapping("command", cmd));
 				function = fy_mapping(
 						"name", FYAI_TOOL_EXEC_WIRE_NAME,
 						"arguments", args ? args : "{}");

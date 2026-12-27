@@ -102,7 +102,7 @@ static void source_write(struct source_lines *s, fy_generic frame)
 
 	if (s->failed)
 		return;
-	line = emit_json_string(s->gb, fy_assoc(s->gb, frame, "jsonrpc", "2.0"));
+	line = fyut_emit_json_string(s->gb, fy_assoc(s->gb, frame, "jsonrpc", "2.0"));
 	if (!line) {
 		fyai_warning(source_lines_ctx(s), "source: could not encode a frame");
 		return;
@@ -209,7 +209,7 @@ static void source_line(struct source_lines *s, const char *line, size_t len,
 
 	fy_generic_builder_reset(s->gb);
 	if (s->json) {
-		data = parse_json_string_size(s->gb, line, len);
+		data = fyut_parse_json_string_size(s->gb, line, len);
 		if (fy_is_invalid(data)) {
 			fyai_warning(source_lines_ctx(s), "source: line at %lld is not JSON; "
 				     "it is skipped", start);
@@ -491,7 +491,7 @@ static void source_frame(struct source_lines *s, const char *line, size_t len)
 	const char *method;
 
 	fy_generic_builder_reset(s->gb);
-	doc = parse_json_string_size(s->gb, line, len);
+	doc = fyut_parse_json_string_size(s->gb, line, len);
 	if (!fy_is_mapping(doc))
 		return;
 	method = fy_get(doc, "method", "");
@@ -659,7 +659,7 @@ int fyai_cmd_source_lines(struct fyai_cmd_call *call, fy_generic *result)
 				fclose(mf);
 		}
 		fclose(f);
-		schema = text ? parse_json_string(s.keep, text) : fy_invalid;
+		schema = text ? fyut_parse_json_string(s.keep, text) : fy_invalid;
 		fyai_error_check(ctx, fy_is_mapping(schema) || fy_is_bool(schema),
 				 out, "source lines: %s is not a JSON schema",
 				 schema_file);
@@ -669,7 +669,7 @@ int fyai_cmd_source_lines(struct fyai_cmd_call *call, fy_generic *result)
 				 "source lines: %s cannot be checked", schema_file);
 		s.schema = schema;
 	} else if (schema_json) {
-		schema = parse_json_string(s.keep, schema_json);
+		schema = fyut_parse_json_string(s.keep, schema_json);
 		fyai_error_check(ctx, fy_is_mapping(schema) || fy_is_bool(schema),
 				 out, "source lines: --schema-json is not a JSON "
 				 "schema");

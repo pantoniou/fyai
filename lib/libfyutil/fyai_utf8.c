@@ -84,7 +84,7 @@ size_t fyai_utf8_text_len(const unsigned char *s, size_t left)
 	return (size_t)n;
 }
 
-bool data_is_wire_text(const char *data, size_t len)
+bool fyut_data_is_wire_text(const char *data, size_t len)
 {
 	const unsigned char *p = (const unsigned char *)data;
 	ssize_t n;

@@ -663,14 +663,14 @@ static fy_generic sdk_mcp_servers(struct fy_generic_builder *gb,
 	while (*text == ' ')
 		text++;
 	if (*text != '{') {
-		file = read_text_file(text);
+		file = fyut_read_text_file(text);
 		if (!file) {
 			*whyp = fy_sprintfa("cannot read '%s'", text);
 			return fy_invalid;
 		}
 		text = file;
 	}
-	doc = parse_json_string(gb, text);
+	doc = fyut_parse_json_string(gb, text);
 	free(file);
 	servers = fy_get(doc, "mcpServers", fy_invalid);
 	if (!fy_is_mapping(servers)) {
@@ -774,7 +774,7 @@ static int sdk_session_setting(void *data, const char *key, const char *value,
 	fy_generic v;
 	int rc;
 
-	v = quoted ? fy_value(gb, value) : parse_json_string(gb, value);
+	v = quoted ? fy_value(gb, value) : fyut_parse_json_string(gb, value);
 	rc = fy_is_valid(v) ? fyai_config_invocation_set(ctx, key, v) : -1;
 	if (rc)
 		fyai_error(ctx, "claude-sdk: cannot set %s for the session",
@@ -825,7 +825,7 @@ int fyai_cmd_claude_sdk_early(struct fyai_cfg *cfg, fy_generic args)
 
 	text = fy_get(args, "json_schema", (const char *)NULL);
 	if (text) {
-		v = parse_json_string(cfg->gb, text);
+		v = fyut_parse_json_string(cfg->gb, text);
 		fyai_cfg_error_check(cfg, fy_is_mapping(v), err,
 				     "claude-sdk: --json-schema is not a JSON "
 				     "object");
@@ -918,7 +918,7 @@ system_prompt:
 	prompt = fy_get(args, "system_prompt", (const char *)NULL);
 	path = fy_get(args, "system_prompt_file", (const char *)NULL);
 	if (path) {
-		file = read_text_file(path);
+		file = fyut_read_text_file(path);
 		fyai_cfg_error_check(cfg, file, err,
 				     "claude-sdk: cannot read the system prompt "
 				     "file '%s'", path);
@@ -926,7 +926,7 @@ system_prompt:
 	}
 	if (prompt && *prompt) {
 		/* A JSON string keeps the line breaks that YAML would fold. */
-		encoded = emit_json_string(cfg->gb, fy_value(cfg->gb, prompt));
+		encoded = fyut_emit_json_string(cfg->gb, fy_value(cfg->gb, prompt));
 		rc = encoded ? fyai_config_queue_set(cfg, "system_prompt",
 						     encoded, false) : -1;
 		fyai_cfg_error_check(cfg, !rc, err,
@@ -2074,7 +2074,7 @@ static void sdk_mcp_done(struct sdk_server *srv, struct sdk_pending *p,
 	reply = fy_get(response, "mcp_response", fy_invalid);
 	if (error && p->rpc_id_json) {
 		/* The request of the server still needs its answer. */
-		id = parse_json_string(gb, p->rpc_id_json);
+		id = fyut_parse_json_string(gb, p->rpc_id_json);
 		reply = fy_mapping(gb, "jsonrpc", "2.0", "id", id,
 			"error", fy_mapping(gb, "code", -32603LL,
 					    "message", error));
@@ -2102,7 +2102,7 @@ static int sdk_mcp_send(void *userdata, fy_generic frame)
 	p->tunnel = t;
 	id = fy_get(frame, "id", fy_invalid);
 	if (fy_is_valid(id) && fy_is_valid(fy_get(frame, "method", fy_invalid))) {
-		json = emit_json_string(gb, id);
+		json = fyut_emit_json_string(gb, id);
 		p->rpc_id_json = json ? strdup(json) : NULL;
 	}
 	return 0;
@@ -3405,8 +3405,8 @@ static void sdk_conv_call_done(struct fyai_mcp_call_request *req, void *data)
 	gb = fyai_ctx_transient_gb(sdk_server_ctx(srv));
 	result = fyai_mcp_call_collect(req, &ok);
 	text = fy_is_string(result) ? fy_castp(&result, "") :
-	       fy_is_valid(result) ? emit_json_string(gb, result) : "";
-	id = parse_json_string(gb, call->rpc_id);
+	       fy_is_valid(result) ? fyut_emit_json_string(gb, result) : "";
+	id = fyut_parse_json_string(gb, call->rpc_id);
 	part = fy_mapping(gb, "type", "text", "text", text ? text : "");
 	content = fy_sequence(gb, part);
 	answer = fy_mapping(gb, "content", content, "isError", !ok);
@@ -3490,7 +3490,7 @@ static fy_generic sdk_conv_tool_call(void *data, struct fy_generic_builder *gb,
 			args = fy_assoc(gb, args, "event", m->events[0]);
 	}
 	call = calloc(1, sizeof(*call));
-	json = emit_json_string(gb, id);
+	json = fyut_emit_json_string(gb, id);
 	if (call) {
 		call->srv = srv;
 		call->rid = strdup(fy_castp(&q->rid, ""));
@@ -4263,7 +4263,7 @@ static const char *sdk_mentions(struct sdk_server *srv, const char *prompt)
 			continue;
 		result = read->run(ctx, fy_mapping(gb, "path", path), &ok);
 		content = fy_castp(&result, (const char *)NULL);
-		json = emit_json_string(gb, fy_mapping(gb, "file_path", path));
+		json = fyut_emit_json_string(gb, fy_mapping(gb, "file_path", path));
 		head = json ? fy_gb_intern_string(gb, fy_sprintfa(
 			"\n\nCalled the Read tool with the following input: "
 			"%s\n\nResult of calling the Read tool:\n", json)) :
@@ -4350,7 +4350,7 @@ static void sdk_user(struct sdk_server *srv, fy_generic frame)
 	}
 	origin = fy_get(frame, "origin", fy_invalid);
 	if (fy_is_mapping(origin)) {
-		json = emit_json_string(fyai_ctx_transient_gb(sdk_server_ctx(srv)), origin);
+		json = fyut_emit_json_string(fyai_ctx_transient_gb(sdk_server_ctx(srv)), origin);
 		in->origin_json = json ? strdup(json) : NULL;
 	}
 	*srv->tail = in;
@@ -5027,7 +5027,7 @@ done:
 	/* The origin of the prompt marks the result that answers it. */
 	if (in->origin_json)
 		frame = fy_assoc(gb, frame, "origin",
-				 parse_json_string(gb, in->origin_json));
+				 fyut_parse_json_string(gb, in->origin_json));
 	sdk_send(srv, frame);
 	srv->last_error = !ok;
 	free(cause);
@@ -5839,7 +5839,7 @@ static int sdk_cmd_tools(struct fyai_cmd_call *call, struct sdk_server *srv)
 	/* The structured_output tool takes the schema of the answer. */
 	text = fyai_cmd_arg_str(call, "json_schema");
 	if (text) {
-		ctx->turn->output_schema = parse_json_string(ctx->cfg->gb, text);
+		ctx->turn->output_schema = fyut_parse_json_string(ctx->cfg->gb, text);
 		rc = fyai_setup_transient_builder(ctx);
 		if (!rc) {
 			ctx->toolspec->spec = fy_invalid;

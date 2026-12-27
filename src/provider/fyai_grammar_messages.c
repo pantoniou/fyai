@@ -158,7 +158,7 @@ static fy_generic messages_blocks(struct fyai_ctx *ctx, fy_generic messages,
 		    messages_has_tool_use(out, fy_get(m, "call_id", fy_invalid)))
 			continue;
 		if (fy_equal(type, "function_call")) {
-			input = parse_json_string(gb, fy_get(m, "arguments", "{}"));
+			input = fyut_parse_json_string(gb, fy_get(m, "arguments", "{}"));
 			if (fy_is_invalid(input))
 				input = fy_map_empty;
 			tmp = fy_mapping("type", "tool_use",
@@ -186,7 +186,7 @@ static fy_generic messages_blocks(struct fyai_ctx *ctx, fy_generic messages,
 				/* The image goes in the result, as Messages has it. */
 				output = fyai_wire_tool_output(ctx, output, "text");
 			} else if (!fy_is_string(output)) {
-				text = emit_json_string(gb, output);
+				text = fyut_emit_json_string(gb, output);
 				output = fy_value(text ? text : "");
 			}
 			tmp = fy_mapping("type", "tool_result",
@@ -479,7 +479,7 @@ static int messages_hosted_result(struct fyai_stream_parse *p,
 	call = pos >= 0 ? fy_get(messages_stream(p)->hosted, (size_t)pos) :
 			  fy_map_empty;
 	json = fyai_join_strings(gb, fy_get(call, "chunks", fy_seq_empty));
-	args = parse_json_string(gb, fy_castp(&json, ""));
+	args = fyut_parse_json_string(gb, fy_castp(&json, ""));
 	if (!fy_is_mapping(args))
 		args = fy_map_empty;
 	content = fy_get(block, "content");
@@ -692,7 +692,7 @@ static fy_generic messages_stream_finish(struct fyai_stream_parse *p)
 		function = fy_get(tool_call, "function");
 		arguments = fyai_join_strings(gb,
 				fy_get(function, "argument_chunks", fy_seq_empty));
-		input = parse_json_string(gb, fy_cast(arguments, "{}"));
+		input = fyut_parse_json_string(gb, fy_cast(arguments, "{}"));
 		if (fy_is_invalid(input))
 			input = fy_map_empty;
 		content = fy_append(gb, content, fy_mapping(
@@ -776,7 +776,7 @@ static fy_generic messages_history(struct fyai_ctx *ctx, fy_generic wire,
 		fy_foreach(block, content) {
 			type = fy_get(block, "type", fy_invalid);
 			if (fy_equal(type, "tool_use")) {
-				args = emit_json_string(gb, fy_get(block,
+				args = fyut_emit_json_string(gb, fy_get(block,
 						"input", fy_map_empty));
 				out = fy_append(gb, out, fy_mapping(gb,
 					"type", "function_call",

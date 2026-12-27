@@ -104,7 +104,7 @@ static fy_generic config_reload_read(struct fyai_cfg *cfg)
 		fyai_cfg_error(cfg, "reload: cannot read saved state: %s",
 			       strerror(errno));
 	if (!failed && n == 0 && buf.data)
-		state = parse_json_string(cfg->gb, buf.data);
+		state = fyut_parse_json_string(cfg->gb, buf.data);
 	free(buf.data);
 	if (!fy_is_mapping(state))
 		fyai_cfg_error(cfg, "reload: invalid saved state");
@@ -148,8 +148,8 @@ int fyai_config_reload_exec(struct fyai_cfg *cfg)
 		fyai_cfg_error(cfg, "reload: incomplete saved state");
 		return -1;
 	}
-	config = parse_json_string(cfg->gb, cfg->reload_config);
-	session = parse_json_string(cfg->gb, cfg->reload_session);
+	config = fyut_parse_json_string(cfg->gb, cfg->reload_config);
+	session = fyut_parse_json_string(cfg->gb, cfg->reload_session);
 	if (!fy_is_mapping(config) || !fy_is_valid(session)) {
 		fyai_cfg_error(cfg, "reload: cannot restore the saved configuration");
 		return -1;
@@ -159,7 +159,7 @@ int fyai_config_reload_exec(struct fyai_cfg *cfg)
 		"arena", cfg->reload_arena,
 		"key", cfg->reload_key ? fy_value(cfg->gb, cfg->reload_key) :
 			fy_null);
-	text = emit_json_string(cfg->gb, state);
+	text = fyut_emit_json_string(cfg->gb, state);
 	if (!text) {
 		fyai_cfg_error(cfg, "reload: cannot build the saved state");
 		return -1;
@@ -1291,7 +1291,7 @@ static int load_env_file(struct fyai_cfg *cfg, const char *path,
 
 	rc = 0;
 	lineno = 0;
-	content = read_text_file(path);
+	content = fyut_read_text_file(path);
 	if (!content) {
 		fyai_cfg_error(cfg, "--env: cannot read %s", path);
 		return -1;
@@ -1377,7 +1377,7 @@ static void instr_append_file(char **buf, size_t *len, const char *path,
 	size_t clen, hlen, need;
 	int n;
 
-	content = read_text_file(path);
+	content = fyut_read_text_file(path);
 	if (!content)
 		return;
 	clen = strlen(content);

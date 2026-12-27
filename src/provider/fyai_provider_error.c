@@ -259,7 +259,7 @@ bool fyai_provider_error_parse(struct fy_generic_builder *gb, long status,
 		perr_classify(out);
 		return false;
 	}
-	doc = parse_json_string_size(gb, body, len);
+	doc = fyut_parse_json_string_size(gb, body, len);
 	if (!fy_is_valid(doc) || !fy_is_mapping(doc)) {
 		perr_classify(out);
 		return false;

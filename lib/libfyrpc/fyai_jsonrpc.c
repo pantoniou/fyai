@@ -621,7 +621,7 @@ static int jsonrpc_conn_reply(struct jsonrpc_conn *conn, fy_generic id,
 		if (jsonrpc_http_post(conn, frame))
 			goto err_put;
 	} else {
-		body = emit_json_string(gb, frame);
+		body = fyut_emit_json_string(gb, frame);
 		if (!body || jsonrpc_conn_send(conn, body))
 			goto err_put;
 	}
@@ -763,7 +763,7 @@ static void jsonrpc_conn_line(struct jsonrpc_conn *conn, const char *line)
 			   conn->name);
 		return;
 	}
-	doc = parse_json_string(gb, line);
+	doc = fyut_parse_json_string(gb, line);
 	/*
 	 * A handler may keep what a request or a notification holds, and may
 	 * run the loop, which reads the next line. Such a line goes to the
@@ -815,8 +815,8 @@ static void jsonrpc_conn_line(struct jsonrpc_conn *conn, const char *line)
 		conn->batch_active = false;
 		if (!conn->protocol_failed &&
 		    !fy_empty(conn->batch_responses)) {
-			body = emit_json_string(conn->batch_gb,
-						conn->batch_responses);
+			body = fyut_emit_json_string(conn->batch_gb,
+						     conn->batch_responses);
 			if (!body || jsonrpc_conn_send(conn, body)) {
 				fyai_diag_type(conn->diag, FYAIET_ERROR, "%s could not send JSON-RPC batch",
 					   conn->name);
@@ -1290,7 +1290,7 @@ int jsonrpc_conn_send_frame(struct jsonrpc_conn *conn, fy_generic frame)
 	else
 		fy_generic_builder_reset(conn->frame_gb);
 	gb = conn->frame_gb;
-	body = gb ? emit_json_string(gb, frame) : NULL;
+	body = gb ? fyut_emit_json_string(gb, frame) : NULL;
 	fyai_diag_check(conn->diag, body, err,
 			 "%s could not encode a frame", conn->name);
 	rc = jsonrpc_conn_send(conn, body);
@@ -1303,7 +1303,7 @@ err:
 
 const char *jsonrpc_frame_encode(struct fy_generic_builder *gb, fy_generic frame)
 {
-	return emit_json_string(gb, frame);
+	return fyut_emit_json_string(gb, frame);
 }
 
 int jsonrpc_conn_send_encoded(struct jsonrpc_conn *conn, const char *line)
@@ -1359,7 +1359,7 @@ static int jsonrpc_stdio_submit(struct jsonrpc_request *req, fy_generic params)
 			 "method", req->method, "params", params);
 	if (!req->notification)
 		rpc = fy_assoc(gb, rpc, "id", req->id);
-	body = emit_request_body(gb, rpc);
+	body = fyut_emit_request_body(gb, rpc);
 	fyai_diag_check(diag, body, err_put,
 			 "could not encode JSON-RPC stdio request");
 
@@ -1550,7 +1550,7 @@ static void jsonrpc_sse_collect_one(void *userdata, const char *data)
 	struct jsonrpc_sse_collect *c = userdata;
 	fy_generic doc;
 
-	doc = parse_json_string(c->gb, data);
+	doc = fyut_parse_json_string(c->gb, data);
 	c->docs = fy_append(c->gb, c->docs, doc);
 }
 
@@ -1618,7 +1618,7 @@ static fy_generic jsonrpc_sse_parse(struct jsonrpc_conn *conn, const char *json,
 	const char *name;
 
 	gb = jsonrpc_builder_renew(&conn->rx_gb);
-	doc = gb ? parse_json_string(gb, json) : fy_invalid;
+	doc = gb ? fyut_parse_json_string(gb, json) : fy_invalid;
 	if (!fy_is_mapping(doc) || owned)
 		return doc;
 	method = fy_get(doc, "method", fy_invalid);
@@ -1649,7 +1649,7 @@ static fy_generic jsonrpc_http_result(struct jsonrpc_request *req)
 	    (req->status < 200 || req->status >= 300) && req->response.data) {
 		/* An error status may carry a JSON-RPC error body. */
 		gb = jsonrpc_builder_renew(&req->conn->rx_gb);
-		doc = gb ? parse_json_string(gb, req->response.data) : fy_invalid;
+		doc = gb ? fyut_parse_json_string(gb, req->response.data) : fy_invalid;
 		if (fy_is_mapping(doc))
 			jsonrpc_req_note_error(req, fy_get(doc, "error",
 							   fy_invalid));
@@ -1668,12 +1668,12 @@ static fy_generic jsonrpc_http_result(struct jsonrpc_request *req)
 		jsonrpc_sse_serve(req);
 		jsonrpc_sse_unqueue(req);
 		json = req->sse_answer ? req->sse_answer : "";
-		doc = *json ? parse_json_string(gb, json) : fy_invalid;
+		doc = *json ? fyut_parse_json_string(gb, json) : fy_invalid;
 	} else {
 		json = req->response.data ? req->response.data : "";
 		doc = jsonrpc_http_is_sse(req, json) ?
 			jsonrpc_http_sse_answer(req, json) :
-			parse_json_string(gb, json);
+			fyut_parse_json_string(gb, json);
 	}
 	if (!fy_is_valid(doc)) {
 		jsonrpc_parse_error(req->conn, doc, "malformed JSON",
@@ -2058,7 +2058,7 @@ static int jsonrpc_http_send(struct jsonrpc_request *req, fy_generic rpc)
 	gb = jsonrpc_scratch_get(conn);
 	fyai_diag_check(diag, gb, err_out, "%s %s could not acquire "
 			 "encode storage", conn->name, req->method);
-	body = emit_request_body(gb, rpc);
+	body = fyut_emit_request_body(gb, rpc);
 	req->body = body ? strdup(body) : NULL;
 	jsonrpc_scratch_put(conn);
 	fyai_diag_check(diag, body, err_out, "%s %s could not encode request",

@@ -17,7 +17,7 @@
 #include "fyai_json.h"
 
 /* Collect parser diagnostics on the failed value instead of standard error. */
-fy_generic parse_json_string(struct fy_generic_builder *gb, const char *str)
+fy_generic fyut_parse_json_string(struct fy_generic_builder *gb, const char *str)
 {
 	return fy_parse(gb, str,
 		FYOPPF_DISABLE_DIRECTORY |
@@ -27,8 +27,8 @@ fy_generic parse_json_string(struct fy_generic_builder *gb, const char *str)
 		NULL);
 }
 
-fy_generic parse_json_string_size(struct fy_generic_builder *gb,
-				  const char *str, size_t len)
+fy_generic fyut_parse_json_string_size(struct fy_generic_builder *gb,
+				       const char *str, size_t len)
 {
 	const fy_generic_sized_string szstr = {
 		.data = str,
@@ -43,7 +43,7 @@ fy_generic parse_json_string_size(struct fy_generic_builder *gb,
 		NULL);
 }
 
-const char *emit_json_string(struct fy_generic_builder *gb, fy_generic v)
+const char *fyut_emit_json_string(struct fy_generic_builder *gb, fy_generic v)
 {
 	fy_generic emitted;
 	const char *body;
@@ -65,7 +65,7 @@ const char *emit_json_string(struct fy_generic_builder *gb, fy_generic v)
 	return fy_gb_intern_string(gb, body);
 }
 
-const char *emit_request_body(struct fy_generic_builder *gb, fy_generic request)
+const char *fyut_emit_request_body(struct fy_generic_builder *gb, fy_generic request)
 {
 	fy_generic emitted;
 	const char *body;

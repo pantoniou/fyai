@@ -160,7 +160,7 @@ static void codex_frame(struct jsonrpc_conn *conn, fy_generic frame, void *data)
 		q->have_account = true;
 		break;
 	case CODEX_LIMITS:
-		json = fy_is_mapping(result) ? emit_json_string(gb, result) :
+		json = fy_is_mapping(result) ? fyut_emit_json_string(gb, result) :
 					       NULL;
 		free(q->limits);
 		q->limits = json ? strdup(json) : NULL;

@@ -144,10 +144,10 @@ int fyai_mcp_import_client(struct fyai_ctx *ctx)
 	if (st.st_mode & (S_IRWXG | S_IRWXO))
 		fyai_warning(ctx,
 			"MCP OAuth client file is accessible by other users");
-	text = read_text_file(args->file);
+	text = fyut_read_text_file(args->file);
 	fyai_error_check(ctx, text, err_out,
 			 "could not read MCP OAuth client file");
-	doc = parse_json_string(gb, text);
+	doc = fyut_parse_json_string(gb, text);
 	fyai_error_check(ctx, fy_is_mapping(doc), err_out,
 			 "MCP OAuth client file is not valid JSON");
 	client = fy_get(doc, "installed", fy_invalid);

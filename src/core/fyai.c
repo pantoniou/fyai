@@ -777,7 +777,7 @@ static int fyai_model_step_submit_request(struct fyai_model_step *step,
 	cfg = ctx->cfg;
 	/* A body that the request cache made needs no value. */
 	if (!request_body)
-		request_body = emit_request_body(ctx->transient->gb, request);
+		request_body = fyut_emit_request_body(ctx->transient->gb, request);
 	fyai_error_check(ctx, request_body, out,
 			 "could not serialize the model request");
 
@@ -4067,8 +4067,8 @@ int fyai_run(struct fyai_app *app)
 	rc = fyai_execute(ctx);
 	fyai_cfg_error_check(cfg, !rc, err_out, "fyai execution failed");
 	if (cfg->reload_branch) {
-		config = emit_json_string(cfg->gb, cfg->config_doc);
-		session = emit_json_string(cfg->gb,
+		config = fyut_emit_json_string(cfg->gb, cfg->config_doc);
+		session = fyut_emit_json_string(cfg->gb,
 			fy_is_valid(cfg->config_session) ?
 			cfg->config_session : fy_null);
 		fyai_error_check(ctx, config && session, err_out,

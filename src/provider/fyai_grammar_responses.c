@@ -165,8 +165,8 @@ static fy_generic responses_input(struct fyai_ctx *ctx, fy_generic messages)
 		if (!native_shell && fy_equal(type, "shell_call")) {
 			cmdv = fy_get_at_path(m, "action", "commands", 0);
 			cmd = fy_castp(&cmdv, "");
-			args = emit_json_string(ctx->transient->gb,
-						fy_mapping("command", cmd));
+			args = fyut_emit_json_string(ctx->transient->gb,
+						     fy_mapping("command", cmd));
 			input = fy_append(ctx->transient->gb, input,
 					fy_mapping(
 						"type", "function_call",
@@ -178,8 +178,8 @@ static fy_generic responses_input(struct fyai_ctx *ctx, fy_generic messages)
 		if (!native_shell && fy_equal(type, "shell_call_output")) {
 			output = fy_get(m, "output");
 			if (!fy_is_string(output)) {
-				text = emit_json_string(ctx->transient->gb,
-							output);
+				text = fyut_emit_json_string(ctx->transient->gb,
+							     output);
 				output = fy_value(text ? text : "");
 			}
 			input = fy_append(ctx->transient->gb, input,
@@ -631,8 +631,8 @@ static fy_generic responses_history(struct fyai_ctx *ctx, fy_generic wire,
 		if (fy_equal(type, "function_call")) {
 			args = fy_get(item, "arguments", fy_invalid);
 			if (!fy_is_string(args)) {
-				json = emit_json_string(gb, fy_is_mapping(args) ?
-							args : fy_map_empty);
+				json = fyut_emit_json_string(gb, fy_is_mapping(args) ?
+							     args : fy_map_empty);
 				args = fy_value(gb, json ? json : "{}");
 			}
 			out = fy_append(gb, out, fy_mapping(gb,

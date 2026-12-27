@@ -36,7 +36,7 @@ static fy_generic auth_jwt_part(struct fy_generic_builder *gb,
 	free(encoded);
 	if (!decoded)
 		return fy_invalid;
-	value = parse_json_string_size(gb, (const char *)decoded, size);
+	value = fyut_parse_json_string_size(gb, (const char *)decoded, size);
 	free(decoded);
 	return value;
 }

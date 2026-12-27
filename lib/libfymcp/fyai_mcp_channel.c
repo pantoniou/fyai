@@ -177,7 +177,7 @@ int mcp_channel_push(struct mcp_channel *ch, struct fy_generic_builder *gb,
 
 	if (ch->queued >= MCP_CHANNEL_BACKLOG_MAX)
 		return 1;
-	json = emit_json_string(gb, record);
+	json = fyut_emit_json_string(gb, record);
 	if (!json)
 		return -1;
 	len = strlen(json) + 1;
@@ -207,7 +207,7 @@ fy_generic mcp_channel_pop(struct mcp_channel *ch,
 	if (!ch->head)
 		ch->tail = NULL;
 	ch->queued--;
-	record = parse_json_string(gb, m->json);
+	record = fyut_parse_json_string(gb, m->json);
 	free(m);
 	return record;
 }

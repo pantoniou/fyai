@@ -94,7 +94,7 @@ bool fyai_usage_codex_parse(struct fy_generic_builder *gb, const char *body,
 		*out = fy_invalid;
 	if (!gb || !out || !body || !len)
 		return false;
-	doc = parse_json_string_size(gb, body, len);
+	doc = fyut_parse_json_string_size(gb, body, len);
 	main_limit = fy_get(doc, "rateLimits", fy_invalid);
 	if (!fy_is_mapping(main_limit))
 		return false;

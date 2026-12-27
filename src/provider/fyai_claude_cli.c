@@ -524,7 +524,7 @@ static void ccli_forward(struct fyai_claude_cli *cli, fy_generic event)
 
 	if (!call || !call->cb.body)
 		return;
-	json = emit_json_string(gb, event);
+	json = fyut_emit_json_string(gb, event);
 	if (!json) {
 		ccli_fail(cli, FYAI_CLAUDE_CLI_FAILED, 0,
 			  "cannot encode a stream event");
@@ -1222,8 +1222,8 @@ fyai_claude_cli_submit(struct fyai_ctx *ctx, struct fyai_claude_cli **slot,
 	fy_generic req, frame;
 	int rc;
 
-	req = parse_json_string_size(fyai_ctx_transient_gb(ctx),
-				     body ? body : "", body ? len : 0);
+	req = fyut_parse_json_string_size(fyai_ctx_transient_gb(ctx),
+					  body ? body : "", body ? len : 0);
 	fyai_error_check(ctx, fy_is_mapping(req), err_out,
 			 "claude-code: the request is not a JSON object");
 	call = calloc(1, sizeof(*call));

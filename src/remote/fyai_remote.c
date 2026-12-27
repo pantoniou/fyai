@@ -1726,7 +1726,7 @@ static fy_generic remote_record_sessions(char *path, struct fy_generic_builder *
 	n = read(fd, text, (size_t)st.st_size);
 	if (n != st.st_size)
 		goto none;
-	doc = parse_json_string_size(gb, text, (size_t)n);
+	doc = fyut_parse_json_string_size(gb, text, (size_t)n);
 	pid = fy_get(doc, "pid", fy_invalid);
 	if (!fy_is_mapping(doc) || !fy_is_int(pid))
 		goto none;

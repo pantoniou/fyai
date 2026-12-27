@@ -26,7 +26,7 @@
  * under which a strlen-based length would be truncated, so callers must use
  * the real byte length rather than strlen for any reported count.
  */
-bool data_is_binary(const char *data, size_t len)
+bool fyut_data_is_binary(const char *data, size_t len)
 {
 	size_t scan;
 	size_t i;
@@ -40,7 +40,7 @@ bool data_is_binary(const char *data, size_t len)
 	return false;
 }
 
-char *read_text_file_limited(const char *path, size_t max_bytes, size_t *fullp)
+char *fyut_read_text_file_limited(const char *path, size_t max_bytes, size_t *fullp)
 {
 	struct fyai_buf buf = {};
 	char drain[4096];
@@ -81,7 +81,7 @@ char *read_text_file_limited(const char *path, size_t max_bytes, size_t *fullp)
 	if (fullp)
 		*fullp = total;
 
-	if (data_is_binary(buf.data, buf.len)) {
+	if (fyut_data_is_binary(buf.data, buf.len)) {
 		msg = malloc(64);
 		if (msg)
 			snprintf(msg, 64, "binary file: %zu bytes", total);
@@ -101,12 +101,12 @@ err:
 	return NULL;
 }
 
-char *read_text_file_window(const char *path, long long offset,
-			    long long offset_bytes, long long limit,
-			    size_t max_bytes,
-			    struct read_text_info *info)
+char *fyut_read_text_file_window(const char *path, long long offset,
+				 long long offset_bytes, long long limit,
+				 size_t max_bytes,
+				 struct fyut_read_text_info *info)
 {
-	struct read_text_info local = {};
+	struct fyut_read_text_info local = {};
 	struct fyai_buf buf = {};
 	long long lineno, collected;
 	char *line = NULL;
@@ -174,7 +174,7 @@ char *read_text_file_window(const char *path, long long offset,
 	fclose(fp);
 	local.total_lines = lineno;
 
-	if (buf.len && data_is_binary(buf.data, buf.len)) {
+	if (buf.len && fyut_data_is_binary(buf.data, buf.len)) {
 		local.binary = true;
 		msg = malloc(64);
 		if (msg)
@@ -201,13 +201,13 @@ err:
 	return NULL;
 }
 
-char *read_text_file(const char *path)
+char *fyut_read_text_file(const char *path)
 {
-	return read_text_file_limited(path, 0, NULL);
+	return fyut_read_text_file_limited(path, 0, NULL);
 }
 
-char *read_file_bytes(const char *path, size_t offset, size_t max,
-		      size_t *lenp, size_t *fullp)
+char *fyut_read_file_bytes(const char *path, size_t offset, size_t max,
+			   size_t *lenp, size_t *fullp)
 {
 	struct stat st;
 	size_t want, got = 0;
@@ -249,7 +249,7 @@ char *read_file_bytes(const char *path, size_t offset, size_t max,
 	return data;
 }
 
-int write_file_bytes(const char *path, const void *data, size_t len)
+int fyut_write_file_bytes(const char *path, const void *data, size_t len)
 {
 	FILE *fp;
 

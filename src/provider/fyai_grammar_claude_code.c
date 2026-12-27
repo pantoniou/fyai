@@ -116,13 +116,13 @@ static int cc_render(struct fyai_ctx *ctx, struct fyai_buf *buf, fy_generic m)
 				 fy_get(m, "name", ""),
 				 fy_get(m, "arguments", "{}")), NULL);
 	if (fy_equal(type, "shell_call")) {
-		s = emit_json_string(gb, fy_get(m, "action", fy_map_empty));
+		s = fyut_emit_json_string(gb, fy_get(m, "action", fy_map_empty));
 		return cc_append(buf, "[assistant calls shell ", s ? s : "{}");
 	}
 	if (fyai_item_type_is_call_output(type)) {
 		text = fyai_wire_tool_text(ctx, fy_get(m, "output", fy_invalid));
 		if (!fy_is_string(text)) {
-			s = emit_json_string(gb, text);
+			s = fyut_emit_json_string(gb, text);
 			text = fy_value(gb, s ? s : "");
 		}
 		return cc_append(buf, "[tool result]\n", fy_castp(&text, ""));
@@ -228,7 +228,7 @@ static fy_generic cc_build_request(struct fyai_ctx *ctx,
 		output = fyai_wire_tool_text(ctx, fy_get(m, "output",
 							 fy_invalid));
 		if (!fy_is_string(output))
-			output = fy_value(gb, emit_json_string(gb, output));
+			output = fy_value(gb, fyut_emit_json_string(gb, output));
 		result = fy_mapping(gb,
 			"call_id", fy_get(m, "call_id", ""),
 			"output", output);

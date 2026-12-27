@@ -568,7 +568,7 @@ static int fyai_export_turn_messages(struct fyai_ctx *ctx, FILE *fp,
 			gid = fy_get(message, "call_id");
 			gname = fy_get(message, "name");
 			args_text = fy_get(message, "arguments", "{}");
-			args = parse_json_string(gb, args_text);
+			args = fyut_parse_json_string(gb, args_text);
 			rc = fyai_export_tool_call(ctx, fp, calls,
 				fy_castp(&gid, ""), fy_castp(&gname, "tool"), args);
 			fyai_error_check(ctx, !rc, err,
@@ -2579,7 +2579,7 @@ static void fyai_emit_native_item(struct fyai_ctx *ctx, FILE *mf,
 
 	if (fy_equal(c->type, "function_call")) {
 		args_str = fy_get(m, "arguments", "");
-		args = parse_json_string(tgb, args_str);
+		args = fyut_parse_json_string(tgb, args_str);
 		fyai_emit_tool_call(ctx, mf, tgb,
 			fyai_tool_name_canonical(fy_get(m, "name", "?")), args,
 			preview_lines, NULL);
@@ -2850,7 +2850,7 @@ static int fyai_tool_view_init(struct fyai_ctx *ctx, struct fyai_tool_view *tv,
 		tv->name = fyai_tool_name_canonical(
 			fy_get(tool_call, "name", ""));
 		args_text = fy_get(tool_call, "arguments", "");
-		tv->args = parse_json_string(gb, args_text);
+		tv->args = fyut_parse_json_string(gb, args_text);
 	}
 	if (!*tv->name)
 		tv->name = "tool";
@@ -3491,7 +3491,7 @@ static fy_generic fyai_read_map_scan(struct fy_generic_builder *tgb,
 	if (fy_not_equal(fy_get(m, "type"), "function_call") ||
 	    fy_not_equal(fy_get(m, "name"), "read_file"))
 		return reads;
-	args = parse_json_string(tgb, fy_get(m, "arguments", ""));
+	args = fyut_parse_json_string(tgb, fy_get(m, "arguments", ""));
 	gid = fy_get(m, "call_id");
 	gpath = fy_get(args, "path");
 	if (!fy_is_string(gid) || fy_empty(gid) || !fy_is_string(gpath))
@@ -3565,7 +3565,7 @@ static bool stored_call_is_session(struct fyai_ctx *ctx, fy_generic call)
 	args = fy_get(call, "arguments");
 	gb = fyai_ctx_transient_gb(ctx);
 	if (gb && fy_is_string(args))
-		args = parse_json_string(gb, fy_castp(&args, ""));
+		args = fyut_parse_json_string(gb, fy_castp(&args, ""));
 	name = fy_get(args, "name", fy_invalid);
 	return !fy_str_empty(fy_castp(&name, ""));
 }

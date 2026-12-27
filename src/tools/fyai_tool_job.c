@@ -1487,7 +1487,7 @@ static fy_generic fyai_tool_job_serve(struct jsonrpc_conn *conn,
 		return fy_invalid;
 	p = fy_castp(&text, "");
 	len = strlen(p);
-	if (data_is_binary(p, len))
+	if (fyut_data_is_binary(p, len))
 		return fy_invalid;
 	if (job->monitor)
 		fyai_monitor_output(fyai_tool_job_ctx(job), job->monitor, p, len);

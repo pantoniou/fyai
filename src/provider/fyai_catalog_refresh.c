@@ -1430,7 +1430,7 @@ int fyai_catalog_refresh_collect(struct fyai_catalog_refresh_request *request,
 		fyai_error(ctx, "refresh: %s", text);
 		return -1;
 	}
-	api_doc = parse_json_string_size(ctx->arena->gb, body, len);
+	api_doc = fyut_parse_json_string_size(ctx->arena->gb, body, len);
 	if (!fy_is_valid(api_doc)) {
 		parse_diag_report(ctx, api_doc, "not JSON",
 				  "refresh: cannot read the model list");

@@ -1039,7 +1039,7 @@ char *fyai_browser_gitgraph_source(fy_generic rows)
 		goto out;	/* The caller draws the list instead. */
 	config = fy_mapping(gb, "gitGraph", fy_mapping(gb,
 		"mainBranchName", "b0", "showBranches", false));
-	encoded = emit_json_string(gb, config);
+	encoded = fyut_emit_json_string(gb, config);
 	if (!encoded)
 		goto out;
 	fprintf(fp, "%%%%{init: %s}%%%%\ngitGraph\n", encoded);
@@ -1071,7 +1071,7 @@ char *fyai_browser_gitgraph_source(fy_generic rows)
 			fy_get(row, "group", false) ? " [group]" : "",
 			*fy_get(row, "state", "") ? " - " : "",
 			fy_get(row, "state", ""));
-		encoded = emit_json_string(gb, label);
+		encoded = fyut_emit_json_string(gb, label);
 		if (!encoded)
 			goto out;
 		fprintf(fp, "commit id: %s\n", encoded);

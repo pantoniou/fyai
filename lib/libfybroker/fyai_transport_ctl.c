@@ -79,7 +79,7 @@ int fyai_ctl_recv2(int sock, struct fy_generic_builder *gb, fy_generic *doc,
 	}
 
 	buf[n] = '\0';
-	*doc = parse_json_string_size(gb, buf, n);
+	*doc = fyut_parse_json_string_size(gb, buf, n);
 	op = fy_get(*doc, "op", fy_invalid);
 	if (!fy_is_mapping(*doc) || !fy_is_string(op) || fy_empty(op)) {
 		for (i = 0; i < 2; i++)
@@ -119,7 +119,7 @@ int fyai_ctl_send2(int sock, fy_generic doc, int fd, int fd2, int flags)
 						 storage, sizeof(storage));
 	if (!tmp)
 		return -ENOMEM;
-	json = emit_json_string(tmp, doc);
+	json = fyut_emit_json_string(tmp, doc);
 	if (!json) {
 		rc = -EMSGSIZE;
 		goto out;

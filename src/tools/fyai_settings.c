@@ -1545,7 +1545,7 @@ static void settings_proposal_event(struct fyai_ctx *ctx,
 {
 	const char *json;
 
-	json = emit_json_string(gb, result);
+	json = fyut_emit_json_string(gb, result);
 	if (!json || fyai_event_injectf(ctx->waitq, "[config '%s' %s]\n%s", id,
 					fy_get(result, "status", "decided"),
 					json))
@@ -2831,7 +2831,7 @@ static fy_generic settings_export(struct settings_walk *w, bool catalog,
 	if (!fy_is_valid(doc))
 		return fy_value(w->gb, "settings: the document cannot be read");
 	if (!strcmp(format, "json")) {
-		text = emit_json_string(w->gb, doc);
+		text = fyut_emit_json_string(w->gb, doc);
 	} else {
 		emitted = fy_emit(w->gb, doc, FYAI_YAML_EMIT_FLAGS, NULL);
 		text = fy_is_string(emitted) ?
@@ -2992,7 +2992,7 @@ static fy_generic settings_run(struct fyai_ctx *ctx, fy_generic args,
 	result = settings_run_generic(ctx, args, okp);
 	if (!fy_is_mapping(result))
 		return result;
-	text = emit_json_string(gb, result);
+	text = fyut_emit_json_string(gb, result);
 	if (!text) {
 		*okp = false;
 		return fy_value(gb, "settings: the answer could not be "
@@ -3281,7 +3281,7 @@ static char *settings_format(struct fyai_ctx *ctx,
 	FILE *mf;
 
 	(void)ctx;
-	data = parse_json_string(gb, result);
+	data = fyut_parse_json_string(gb, result);
 	if (!fy_is_mapping(data))
 		return NULL;
 	action = fy_get(args, "action", fy_invalid);

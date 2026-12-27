@@ -133,7 +133,7 @@ static int foreign_display_call(struct fyai_ctx *ctx,
 	} else {
 		name = fyai_tool_name_canonical(fy_get(call, "name", "tool"));
 		arguments = fy_get(call, "arguments", "{}");
-		args = parse_json_string(display->gb, arguments);
+		args = fyut_parse_json_string(display->gb, arguments);
 	}
 	fp = open_memstream(&md, &mdlen);
 	fyai_error_check(ctx, fp, err_out, "foreign import: cannot render tool call");
@@ -1044,7 +1044,7 @@ static fy_generic foreign_codex_tool_args(struct foreign_build *build,
 		arg++;
 	end = foreign_json_end(arg);
 	if (end)
-		args = parse_json_string_size(build->gb, arg, (size_t)(end - arg));
+		args = fyut_parse_json_string_size(build->gb, arg, (size_t)(end - arg));
 	else
 		args = fy_invalid;
 	if (!strcmp(tool, "apply_patch") && !fy_is_string(args)) {
@@ -1052,7 +1052,7 @@ static fy_generic foreign_codex_tool_args(struct foreign_build *build,
 		if (assignment) {
 			assignment += strlen("const patch = ");
 			end = foreign_json_end(assignment);
-			patch = end ? parse_json_string_size(build->gb, assignment,
+			patch = end ? fyut_parse_json_string_size(build->gb, assignment,
 						(size_t)(end - assignment)) : fy_invalid;
 			if (fy_is_string(patch))
 				args = fy_mapping(build->gb, "patch", patch);
@@ -1122,7 +1122,7 @@ static fy_generic foreign_codex_wire(struct foreign_build *build,
 		type = fy_value(gb, "function_call");
 	} else if (fy_equal(type, "function_call") &&
 		   fy_equal(fy_get(item, "name"), "exec_command")) {
-		args = parse_json_string(gb, fy_get(item, "arguments", "{}"));
+		args = fyut_parse_json_string(gb, fy_get(item, "arguments", "{}"));
 		args = foreign_codex_args_clean(build, "exec_command", args);
 		if (fy_is_mapping(args))
 			item = fy_assoc(gb, item, "arguments", args);

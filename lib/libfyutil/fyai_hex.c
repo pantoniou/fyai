@@ -11,7 +11,7 @@
 
 #include "fyai_hex.h"
 
-int hex_nibble(char c)
+int fyut_hex_nibble(char c)
 {
 	if (c >= '0' && c <= '9')
 		return c - '0';
@@ -20,7 +20,7 @@ int hex_nibble(char c)
 	return -1;
 }
 
-int hex_decode(const char *text, unsigned char *bytes, size_t *count)
+int fyut_hex_decode(const char *text, unsigned char *bytes, size_t *count)
 {
 	size_t length = strlen(text), i;
 	int high, low;
@@ -30,8 +30,8 @@ int hex_decode(const char *text, unsigned char *bytes, size_t *count)
 		return -1;
 	}
 	for (i = 0; i < length / 2; i++) {
-		high = hex_nibble(text[i * 2]);
-		low = hex_nibble(text[i * 2 + 1]);
+		high = fyut_hex_nibble(text[i * 2]);
+		low = fyut_hex_nibble(text[i * 2 + 1]);
 		if (high < 0 || low < 0) {
 			errno = EINVAL;
 			return -1;
@@ -49,7 +49,7 @@ bool fyai_hex_id_valid(const char *id, size_t length)
 	if (!id)
 		return false;
 	for (i = 0; i < length; i++)
-		if (hex_nibble(id[i]) < 0)
+		if (fyut_hex_nibble(id[i]) < 0)
 			return false;
 	return !id[length];
 }

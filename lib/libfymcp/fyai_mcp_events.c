@@ -1180,7 +1180,7 @@ fy_generic mcp_action_args(struct fyai_mcp_ctx *mcp,
 				 "open; name one with event", tool);
 		return fy_invalid;
 	}
-	data = parse_json_string(gb, found.data);
+	data = fyut_parse_json_string(gb, found.data);
 	bind = mcp_action_bind(fy_get(kinds, found.kind, fy_invalid), tool);
 	fy_foreach_key_value(key, v, args)
 		if (!fy_equal(key, "event"))

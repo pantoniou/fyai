@@ -70,7 +70,7 @@ static fy_generic fyai_tool_call_strip_user_owned(struct fyai_ctx *ctx,
 	field = native ? "action" : "arguments";
 	args = fy_get(tool_call, field);
 	if (fy_is_string(args))
-		args = parse_json_string(gb, fy_cast(args, ""));
+		args = fyut_parse_json_string(gb, fy_cast(args, ""));
 	/* A native shell call reads the flag beside the action. */
 	if (fy_is_mapping(tool_call) &&
 	    fy_is_valid(fy_get(tool_call, "_fyai_user_owned")))
@@ -81,7 +81,7 @@ static fy_generic fyai_tool_call_strip_user_owned(struct fyai_ctx *ctx,
 	args = fy_disassoc(gb, args, "_fyai_user_owned");
 	/* An action stays a mapping. Other shapes stay a JSON string. */
 	if (!native) {
-		text = emit_json_string(gb, args);
+		text = fyut_emit_json_string(gb, args);
 		if (!text)
 			return tool_call;
 		args = fy_string(text);
@@ -354,7 +354,7 @@ fy_generic fyai_wire_tool_text(struct fyai_ctx *ctx, fy_generic output)
 		return fyai_media_text_references(ctx->transient->gb, output);
 	if (!fy_is_mapping(output))
 		return output;
-	text = emit_json_string(ctx->transient->gb, output);
+	text = fyut_emit_json_string(ctx->transient->gb, output);
 	return fy_value(ctx->transient->gb, text ? text : "");
 }
 
@@ -489,7 +489,7 @@ fy_generic fyai_wire_output_text(struct fyai_ctx *ctx, fy_generic output)
 		}
 		return joined;
 	}
-	json = emit_json_string(gb, output);
+	json = fyut_emit_json_string(gb, output);
 	return fy_value(gb, json ? json : "");
 }
 

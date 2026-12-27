@@ -293,7 +293,7 @@ static fy_generic fleet_tool_run(struct fyai_ctx *ctx, fy_generic args, bool *ok
 	result = fleet_tool_run_generic(ctx, args, okp);
 	if (!*okp)
 		return result;
-	text = emit_json_string(gb, result);
+	text = fyut_emit_json_string(gb, result);
 	if (!text) {
 		*okp = false;
 		return fy_value(gb, "fleet: the answer could not be written");

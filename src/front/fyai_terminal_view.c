@@ -759,7 +759,7 @@ int fyai_terminal_view_feed(struct fyai_terminal_view *view, const char *data,
 	if (!view || !data || !len)
 		return 0;
 
-	if (!view->binary && data_is_binary(data, len))
+	if (!view->binary && fyut_data_is_binary(data, len))
 		view->binary = true;
 	view->raw_bytes += len;
 	/*

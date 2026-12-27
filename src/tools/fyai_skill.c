@@ -401,7 +401,7 @@ static int skill_read_files(struct skill_import *im, const char *dir,
 			rc = -1;
 			break;
 		}
-		text = read_text_file_limited(path, FYAI_SKILL_TEXT_MAX, &full);
+		text = fyut_read_text_file_limited(path, FYAI_SKILL_TEXT_MAX, &full);
 		if (!text) {
 			skill_fail(im, "cannot read %s: %s", path,
 				   strerror(errno));
@@ -409,7 +409,7 @@ static int skill_read_files(struct skill_import *im, const char *dir,
 			break;
 		}
 		if (full > FYAI_SKILL_TEXT_MAX ||
-		    data_is_binary(text, strlen(text)) ||
+		    fyut_data_is_binary(text, strlen(text)) ||
 		    strlen(text) != full) {
 			fyai_notice(ctx, "%s is not a text file of at "
 				    "most %d bytes; left out", path,
@@ -482,7 +482,7 @@ static int skill_import_one(struct skill_import *im, const char *md,
 	size_t full, total;
 	int rc;
 
-	text = read_text_file_limited(md, FYAI_SKILL_TEXT_MAX, &full);
+	text = fyut_read_text_file_limited(md, FYAI_SKILL_TEXT_MAX, &full);
 	if (!text) {
 		skill_fail(im, "cannot read %s: %s", md, strerror(errno));
 		return -1;
@@ -958,7 +958,7 @@ int fyai_skill_import_file(struct fyai_ctx *ctx, const char *name,
 	fyai_error_check(ctx, strcmp(rel, "SKILL.md"), err,
 			 "SKILL.md is the skill itself; edit it with skill "
 			 "edit %s, or import its directory with --force", name);
-	text = read_text_file_limited(path, FYAI_SKILL_TEXT_MAX, &full);
+	text = fyut_read_text_file_limited(path, FYAI_SKILL_TEXT_MAX, &full);
 	fyai_error_check(ctx, text, err, "cannot read %s: %s", path,
 			 strerror(errno));
 	if (full > FYAI_SKILL_TEXT_MAX || strlen(text) != full) {
@@ -1118,7 +1118,7 @@ int fyai_skill_update(struct fyai_ctx *ctx, const char *name,
 		fyai_error_check(ctx, fyai_skill_rel_path_ok(file), err,
 				 "'%s' is not a relative path under the skill",
 				 file);
-		fyai_error_check(ctx, !data_is_binary(text, len), err,
+		fyai_error_check(ctx, !fyut_data_is_binary(text, len), err,
 				 "the file '%s' is not text", file);
 		files = fy_get(skill, "files", fy_map_empty);
 		files = fy_is_mapping(files) ? files : fy_map_empty;

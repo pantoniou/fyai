@@ -227,7 +227,7 @@ fy_generic fyai_bytes_to_generic(struct fy_generic_builder *gb,
 	if (!gb || !data)
 		return fy_invalid;
 
-	if (data_is_wire_text(data, len)) {
+	if (fyut_data_is_wire_text(data, len)) {
 		copy = malloc(len + 1);
 		if (!copy)
 			return fy_invalid;
@@ -449,7 +449,7 @@ err:
 /* Preserve parser diagnostics on the returned value. */
 fy_generic parse_response(struct fy_generic_builder *gb, const char *response)
 {
-	return parse_json_string(gb, response);
+	return fyut_parse_json_string(gb, response);
 }
 
 void parse_diag_report(struct fyai_ctx *ctx, fy_generic v,

@@ -364,7 +364,7 @@ redirect_done:
 				 "MCP OAuth scope must not be empty");
 		emitted = fy_append(mcp_gb(mc), emitted, scope_text);
 	}
-	scope_text = emit_json_string(mcp_gb(mc), emitted);
+	scope_text = fyut_emit_json_string(mcp_gb(mc), emitted);
 	fyai_diag_check(mc->diag, scope_text, err_out,
 			 "could not retain MCP OAuth scopes");
 	/*
@@ -606,7 +606,7 @@ static int mcp_oauth_store_load(struct fyai_mcp_ctx *mcp)
 	if (!text)
 		return 0;
 	gb = fyai_transient_get(mcp_owner(mcp)->transient);
-	doc = parse_json_string(gb, text);
+	doc = fyut_parse_json_string(gb, text);
 	free(text);
 	if (!fy_is_mapping(doc))
 		return -1;
@@ -698,7 +698,7 @@ static int mcp_oauth_store_save(struct fyai_mcp_ctx *mcp)
 		"refresh_token", mcp->oauth_refresh_token ?
 			mcp->oauth_refresh_token : "",
 		"expires_at", (long long)mcp->oauth_expires_at);
-	json = emit_json_string(gb, doc);
+	json = fyut_emit_json_string(gb, doc);
 	mcp_oauth_secret_free(&pem);
 	if (!json)
 		return -1;
@@ -920,7 +920,7 @@ static char *mcp_oauth_scope_base(struct fyai_mcp_ctx *mcp)
 	if (!mcp->oauth_scopes)
 		return strdup(mcp->oauth_scope_hint ? mcp->oauth_scope_hint : "");
 	gb = fyai_transient_get(mcp_owner(mcp)->transient);
-	scopes = parse_json_string(gb, mcp->oauth_scopes);
+	scopes = fyut_parse_json_string(gb, mcp->oauth_scopes);
 	if (!fy_is_sequence(scopes))
 		return NULL;
 	len = 1;
@@ -1526,8 +1526,8 @@ static void mcp_oauth_discovery_complete(
 	gb = fyai_transient_get(mcp_owner(mcp)->transient);
 	doc = fy_invalid;
 	if (code == CURLE_OK && status >= 200 && status < 300)
-		doc = parse_json_string(gb, od->response.data ?
-					od->response.data : "");
+		doc = fyut_parse_json_string(gb, od->response.data ?
+					     od->response.data : "");
 	if (!fy_is_mapping(doc) && (od->state == MCP_OD_RESOURCE ||
 				    od->state == MCP_OD_AUTHORIZATION_SERVER) &&
 	    od->icand + 1 < od->ncand) {
@@ -1554,8 +1554,8 @@ static void mcp_oauth_discovery_complete(
 	}
 	if (od->state == MCP_OD_TOKEN && !od->nonce_retried &&
 	    mcp->dpop == MCP_DPOP_ACTIVE && (status == 400 || status == 401)) {
-		doc = parse_json_string(gb, od->response.data ?
-					od->response.data : "");
+		doc = fyut_parse_json_string(gb, od->response.data ?
+					     od->response.data : "");
 		if (fy_equal(fy_get(doc, "error", fy_invalid),
 			     "use_dpop_nonce")) {
 			/* The same request, with the nonce in its proof. */
@@ -1707,7 +1707,7 @@ static void mcp_oauth_discovery_complete(
 		return;
 	}
 	mcp->oauth_token_auth_method = mcp_oauth_pick_auth(doc, false);
-	body = emit_json_string(gb, fy_mapping(gb,
+	body = fyut_emit_json_string(gb, fy_mapping(gb,
 		"client_name", "fyai",
 		"redirect_uris", fy_sequence(gb, od->redirect),
 		"grant_types", fy_sequence(gb, "authorization_code",

@@ -1627,7 +1627,7 @@ static int generic_to_object(fy_generic value, struct fyai_mobject *object,
 	} else if (object->kind == FYAI_PROJECT_SYMLINK) {
 		text = fy_get(value, "target_hex", "");
 		name = fyai_scratch_alloc(scratch, strlen(text) / 2 + 1);
-		if (!name || hex_decode(text, name, &length))
+		if (!name || fyut_hex_decode(text, name, &length))
 			goto invalid;
 		object->target = name;
 		object->target_length = length;
@@ -1640,7 +1640,7 @@ static int generic_to_object(fy_generic value, struct fyai_mobject *object,
 		fy_foreach(item, list) {
 			text = fy_get(item, "name_hex", "");
 			name = fyai_scratch_alloc(scratch, strlen(text) / 2 + 1);
-			if (!name || hex_decode(text, name, &length))
+			if (!name || fyut_hex_decode(text, name, &length))
 				goto invalid;
 			(*entries)[i].name = name;
 			(*entries)[i].name_length = length;
@@ -1694,7 +1694,7 @@ int fyai_manifest_from_snapshot(struct fyai_manifest *manifest, fy_generic snaps
 	fy_foreach_key_value(key, value, attributes) {
 		name = fy_castp(&key, "");
 		path = fyai_scratch_alloc(&scratch, strlen(name) / 2 + 1);
-		if (!path || hex_decode(name, path, &length) ||
+		if (!path || fyut_hex_decode(name, path, &length) ||
 		    fyai_manifest_builder_attribute(&builder, path, length,
 						    fy_get(value, "mtime_sec", 0LL),
 						    (uint32_t)fy_get(value, "mtime_nsec", 0LL)))

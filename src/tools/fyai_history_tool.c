@@ -65,7 +65,7 @@ static fy_generic history_tool_run(struct fyai_ctx *ctx, fy_generic args,
 	}
 	if (rc)
 		return history_tool_failed(ctx, gb);
-	text = emit_json_string(gb, out);
+	text = fyut_emit_json_string(gb, out);
 	if (!text)
 		return fy_value(gb, "history_search: the answer could not be "
 				"written");

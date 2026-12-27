@@ -134,7 +134,7 @@ static int fleet_child(struct fyai_ctx *ctx, struct fy_generic_builder *gb,
 				WIFEXITED(status) ? "exited with status" :
 				"ended by signal", WIFEXITED(status) ?
 				WEXITSTATUS(status) : WTERMSIG(status)));
-	*rowsp = parse_json_string(gb, out.data);
+	*rowsp = fyut_parse_json_string(gb, out.data);
 	fyai_error_check(ctx, fy_is_sequence(*rowsp), out,
 			 "fleet: the scan gave no rows");
 	rc = 0;

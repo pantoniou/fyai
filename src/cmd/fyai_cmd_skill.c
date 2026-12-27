@@ -382,7 +382,7 @@ static void skill_edit_service(void *userdata)
 			   e->path);
 		goto out;
 	}
-	text = read_text_file(e->path);
+	text = fyut_read_text_file(e->path);
 	if (!text) {
 		fyai_error(ctx, "cannot read %s: %s", e->path, strerror(errno));
 		rc = -1;

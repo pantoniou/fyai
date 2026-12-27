@@ -112,7 +112,7 @@ static void mcp_decision_wake(struct mcp_decision *d)
 {
 	struct fyai_mcp *mc = d->feed->mc;
 	struct fy_generic_builder *gb = fyai_transient_get(mc->transient);
-	fy_generic record = gb ? parse_json_string(gb, d->record) : fy_invalid;
+	fy_generic record = gb ? fyut_parse_json_string(gb, d->record) : fy_invalid;
 
 	if (fy_is_mapping(record))
 		fyai_evcore_deliver(&d->feed->core, gb, record, d->cursor,
@@ -134,7 +134,7 @@ static void mcp_decision_handled(struct mcp_decision *d, const char *how)
 	struct fyai_mcp_feed *feed = d->feed;
 	struct fyai_mcp *mc = feed->mc;
 	struct fy_generic_builder *gb = fyai_transient_get(mc->transient);
-	fy_generic record = gb ? parse_json_string(gb, d->record) : fy_invalid;
+	fy_generic record = gb ? fyut_parse_json_string(gb, d->record) : fy_invalid;
 	fy_generic id = fy_get(record, "id", fy_invalid);
 
 	fyai_evcore_credit(&feed->core);
@@ -221,7 +221,7 @@ static void mcp_decision_done(void *data, int status, const char *out)
 	long long seconds;
 
 	d->job = NULL;			/* the job frees itself after this */
-	answer = gb && status == 0 ? parse_json_string(gb, out) : fy_invalid;
+	answer = gb && status == 0 ? fyut_parse_json_string(gb, out) : fy_invalid;
 	choice = fy_get(answer, "decision", fy_invalid);
 	if (!fy_is_string(choice)) {
 		fyai_diag_type(mc->diag, FYAIET_WARNING, "MCP server '%s': the "
@@ -239,14 +239,14 @@ static void mcp_decision_done(void *data, int status, const char *out)
 	d->feed->core.decided++;
 	name = fy_castp(&choice, "");
 	args = fy_get(answer, "arguments", fy_map_empty);
-	json = emit_json_string(gb, args);
+	json = fyut_emit_json_string(gb, args);
 	d->line = strdup(fy_sprintfa("The decider %s chose %s: %s", d->decider,
 				      name, json ? json : "{}"));
 	if (!strcmp(name, "drop")) {
 		mcp_decision_handled(d, "dropped");
 		return;
 	}
-	record = parse_json_string(gb, d->record);
+	record = fyut_parse_json_string(gb, d->record);
 	if (!strcmp(name, "reply") && fy_is_mapping(record) &&
 	    mcp_decision_reply(d, gb, record, args))
 		return;
@@ -284,9 +284,9 @@ static void mcp_decision_start(struct fyai_mcp_feed *feed,
 	 * its requests go: the settings of this invocation are not stored.
 	 */
 	resolved = fyai_decider_get(feed_ctx(feed)->cfg, gb, fy_castp(&decider, ""), &why);
-	spec = fy_is_mapping(resolved) ? emit_json_string(gb, resolved) : NULL;
+	spec = fy_is_mapping(resolved) ? fyut_emit_json_string(gb, resolved) : NULL;
 	d = calloc(1, sizeof(*d));
-	json = emit_json_string(gb, record);
+	json = fyut_emit_json_string(gb, record);
 	if (!d || !json || !spec)
 		goto lost;
 	d->feed = feed;

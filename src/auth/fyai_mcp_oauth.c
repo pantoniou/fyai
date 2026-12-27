@@ -166,7 +166,7 @@ static int record_save(struct fyai_mcp_oauth_refresh *r, const char *access,
 		"auth_method", fyai_mcp_oauth_client_auth_name(r->auth),
 		"token_type", r->dpop_token ? "DPoP" : "Bearer",
 		"dpop_key", r->dpop_key);
-	json = emit_json_string(gb, doc);
+	json = fyut_emit_json_string(gb, doc);
 	if (!json)
 		return -1;
 	name = fy_sprintfa("mcp-auth-%s.json", r->server);
@@ -228,8 +228,8 @@ static void token_complete(struct fyai_curl_transfer *transfer, void *ud)
 		goto fail;
 	}
 	gb = fyai_ctx_transient_gb(fyai_mcp_oauth_refresh_ctx(r));
-	doc = gb ? parse_json_string(gb, r->response.data ?
-				     r->response.data : "") : fy_invalid;
+	doc = gb ? fyut_parse_json_string(gb, r->response.data ?
+					  r->response.data : "") : fy_invalid;
 	access = "";
 	if (fy_is_mapping(doc))
 		access = fy_get(doc, "access_token", "");
@@ -346,7 +346,7 @@ static void refresh_locked(struct fyai_mcp_oauth_refresh *r)
 
 	name = fy_sprintfa("mcp-auth-%s.json", r->server);
 	text = fyai_auth_store_read(fyai_mcp_oauth_refresh_ctx(r), name);
-	doc = text && gb ? parse_json_string(gb, text) : fy_invalid;
+	doc = text && gb ? fyut_parse_json_string(gb, text) : fy_invalid;
 	free(text);
 	if (fy_is_mapping(doc) &&
 	    fy_equal(fy_get(doc, "issuer", ""), r->issuer) &&

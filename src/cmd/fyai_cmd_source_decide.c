@@ -87,7 +87,7 @@ static int proxy_write_line(int fd, const char *line)
 
 static int proxy_write_frame(struct source_proxy *p, int fd, fy_generic frame)
 {
-	const char *line = emit_json_string(p->gb,
+	const char *line = fyut_emit_json_string(p->gb,
 		fy_assoc(p->gb, frame, "jsonrpc", "2.0"));
 
 	return line ? proxy_write_line(fd, line) : -1;
@@ -174,12 +174,12 @@ static void proxy_pump(struct source_proxy *p)
 
 	while (!p->deciding && (ev = p->queue)) {
 		fy_generic_builder_reset(p->gb);
-		frame = parse_json_string(p->gb, ev->line);
+		frame = fyut_parse_json_string(p->gb, ev->line);
 		params = fy_get(frame, "params", fy_invalid);
 		input = fy_mapping(p->gb, "kind", fy_get(params, "name", fy_null),
 				   "id", fy_get(params, "eventId", fy_null),
 				   "data", fy_get(params, "data", fy_null));
-		line = p->decider_gone ? NULL : emit_json_string(p->gb, input);
+		line = p->decider_gone ? NULL : fyut_emit_json_string(p->gb, input);
 		if (line && !proxy_write_line(p->decide.to_fd, line)) {
 			p->deciding = true;
 			return;
@@ -209,9 +209,9 @@ static void proxy_decided(struct source_proxy *p, const char *line)
 		p->tail = &p->queue;
 	p->deciding = false;
 	fy_generic_builder_reset(p->gb);
-	answer = parse_json_string(p->gb, line);
+	answer = fyut_parse_json_string(p->gb, line);
 	choice = fy_get(answer, "decision", fy_invalid);
-	frame = parse_json_string(p->gb, ev->line);
+	frame = fyut_parse_json_string(p->gb, ev->line);
 	params = fy_get(frame, "params", fy_invalid);
 	if (fy_equal(choice, "drop")) {
 		/* Handled: its credit goes back, and no cursor passes it. */
@@ -256,7 +256,7 @@ static void proxy_source_line(struct source_proxy *p, const char *line)
 	fy_generic frame;
 
 	fy_generic_builder_reset(p->gb);
-	frame = parse_json_string(p->gb, line);
+	frame = fyut_parse_json_string(p->gb, line);
 	if (!fy_equal(fy_get(frame, "method", fy_invalid),
 		      "notifications/events/event")) {
 		(void)proxy_write_line(STDOUT_FILENO, line);

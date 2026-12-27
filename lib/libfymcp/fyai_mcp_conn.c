@@ -90,7 +90,7 @@ static const char *mcp_header_value(struct fy_generic_builder *gb,
 	if (fy_is_string(v))
 		return fy_gb_intern_string(gb, fy_castp(&v, ""));
 	if (fy_is_bool(v) || fy_is_int(v) || fy_is_float(v))
-		return emit_json_string(gb, v);
+		return fyut_emit_json_string(gb, v);
 	return NULL;
 }
 

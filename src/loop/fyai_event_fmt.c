@@ -131,7 +131,7 @@ char *fyai_event_yaml(const char *text, size_t len, int width)
 
 	if (!gb)
 		return NULL;
-	v = parse_json_string_size(gb, text, len);
+	v = fyut_parse_json_string_size(gb, text, len);
 	if (fy_is_valid(v) && !fy_is_null(v))
 		out = fyai_yaml_view(gb, v, width);
 	fy_generic_builder_destroy(gb);
@@ -296,7 +296,7 @@ static bool event_render_get(struct fy_generic_builder *gb, const char *body,
 	end = memchr(start, '\'', (size_t)(line_end - start));
 	if (!end)
 		return false;
-	v = parse_json_string_size(gb, start, (size_t)(end - start));
+	v = fyut_parse_json_string_size(gb, start, (size_t)(end - start));
 	if (!fy_is_mapping(v))
 		return false;
 	title = fy_get(v, "title", fy_invalid);
@@ -410,7 +410,7 @@ static bool event_data_draw(FILE *mf, const char *body, const char *json,
 
 	if (!gb)
 		return false;
-	data = parse_json_string_size(gb, json, jlen);
+	data = fyut_parse_json_string_size(gb, json, jlen);
 	if (fy_is_invalid(data)) {
 		fy_generic_builder_destroy(gb);
 		return false;

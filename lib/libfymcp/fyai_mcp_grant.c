@@ -66,11 +66,11 @@ int fyai_mcp_form_assertion(struct fyai_buf *body, EVP_PKEY *key,
 			    "aud", fy_value(gb, audience),
 			    "jti", fy_value(gb, id), "iat", now,
 			    "exp", now + GRANT_ASSERTION_LIFETIME);
-	json = emit_json_string(gb, claims);
+	json = fyut_emit_json_string(gb, claims);
 	if (!json)
 		goto out;
-	header = emit_json_string(gb, fy_mapping(gb, "typ", "JWT",
-						 "alg", fy_value(gb, alg)));
+	header = fyut_emit_json_string(gb, fy_mapping(gb, "typ", "JWT",
+						      "alg", fy_value(gb, alg)));
 	if (!header)
 		goto out;
 	jwt = fyai_jose_sign(key, header, json);

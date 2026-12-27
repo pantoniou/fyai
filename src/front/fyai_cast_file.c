@@ -36,7 +36,7 @@ int fyai_cast_file_open(struct fyai_ctx *ctx, struct fyai_cast_file *f,
 	fyai_error_check(ctx, f->gb, err, "cast: cannot make a builder");
 	got = getline(&f->line, &f->cap, f->fp);
 	fyai_error_check(ctx, got > 0, err, "cast: %s has no header", path);
-	*header = parse_json_string(f->gb, f->line);
+	*header = fyut_parse_json_string(f->gb, f->line);
 	fyai_error_check(ctx, fy_is_mapping(*header) &&
 			 fy_get(*header, "version", 0LL) == 2, err,
 			 "cast: %s is not an asciicast v2 recording", path);
@@ -66,7 +66,7 @@ fy_generic fyai_cast_file_next(struct fyai_cast_file *f)
 	for (;;) {
 		if (getline(&f->line, &f->cap, f->fp) <= 0)
 			return fy_invalid;
-		v = parse_json_string(f->gb, f->line);
+		v = fyut_parse_json_string(f->gb, f->line);
 		if (fy_is_sequence(v) && fy_len(v) == 3)
 			return v;
 	}

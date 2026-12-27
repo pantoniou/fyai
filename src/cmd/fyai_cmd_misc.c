@@ -787,9 +787,9 @@ int fyai_cmd_render(struct fyai_cmd_call *call, fy_generic *result)
 	if (fy_str_empty(file) || !strcmp(file, "-"))
 		md = read_stdin_bytes(&len);
 	else {
-		md = read_file_bytes(file, 0, 0, &len, NULL);
+		md = fyut_read_file_bytes(file, 0, 0, &len, NULL);
 		if (!md)
-			md = read_text_file(file);	/* a pipe, say */
+			md = fyut_read_text_file(file);	/* a pipe, say */
 	}
 	fyai_error_check(fyai_cmd_call_ctx(call), md, err,
 			 "render: cannot read %s", fy_str_empty(file) ||
