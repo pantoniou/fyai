@@ -207,8 +207,12 @@ int orphan_stop_members(void)
 	FYAI_TCHECK(fyai_orphans_count(b.set) == 2);
 	FYAI_TCHECK(fyai_orphans_stop(b.set, "slow", &member, 0, 60000) == 1);
 	fyai_orphans_sweep(b.set, 60000);
-	/* A second sweep while the first waits ends them now. */
-	fyai_orphans_sweep(b.set, 60000);
+	/* A second sweep leaves them their time. */
+	fyai_orphans_sweep(b.set, 0);
+	run_loop(&b, 100);
+	FYAI_TCHECK(fyai_orphans_count(b.set) == 2);
+	FYAI_TCHECK(!waitpid(kept, NULL, WNOHANG));
+	fyai_orphans_release(b.set, 100);
 	FYAI_TCHECK(ended_by(pid) == SIGKILL);
 	FYAI_TCHECK(ended_by(kept) == SIGKILL);
 	FYAI_TCHECK(!fyai_orphans_count(b.set));
@@ -239,7 +243,7 @@ int orphan_stop_members(void)
 int orphan_sweep_kills(void)
 {
 	struct orphan_box b;
-	pid_t pid;
+	pid_t pid, later;
 
 	orphan_open(&b);
 	pid = leave("stubborn", "trap '' TERM; exec sleep 60");
@@ -250,6 +254,22 @@ int orphan_sweep_kills(void)
 	run_loop(&b, 500);
 	FYAI_TCHECK(!fyai_orphans_count(b.set));
 	FYAI_TCHECK(ended_by(pid) == SIGKILL);
+
+	/* A later sweep gives a later process its own grace time. */
+	pid = leave("first", "trap '' TERM; exec sleep 60");
+	wait_name(pid, "sleep");
+	fyai_orphans_track(b.set, fyai_orphan_children(b.gb));
+	fyai_orphans_sweep(b.set, 100);
+	later = leave("later", "trap '' TERM; exec sleep 60");
+	wait_name(later, "sleep");
+	fyai_orphans_track(b.set, fyai_orphan_children(b.gb));
+	fyai_orphans_sweep(b.set, 60000);
+	run_loop(&b, 500);
+	FYAI_TCHECK(ended_by(pid) == SIGKILL);
+	FYAI_TCHECK(!waitpid(later, NULL, WNOHANG));
+	FYAI_TCHECK(fyai_orphans_count(b.set) == 1);
+	fyai_orphans_release(b.set, 0);
+	FYAI_TCHECK(ended_by(later) == SIGKILL);
 	orphan_close(&b);
 	return 0;
 }
