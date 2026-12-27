@@ -439,11 +439,11 @@ parses it. The change:
 ### 7.2 Stream requests
 
 ```c
-typedef void (*jsonrpc_stream_fn)(struct jsonrpc_request *req,
+typedef void (*jsonrpc_stream_fn)(struct fyrpc_request *req,
 				  fy_generic message, void *userdata);
 
-struct jsonrpc_request *
-fyrpc_request_submit_stream(struct jsonrpc_conn *conn, const char *method,
+struct fyrpc_request *
+fyrpc_request_submit_stream(struct fyrpc_conn *conn, const char *method,
 			      fy_generic params, jsonrpc_stream_fn on_message,
 			      jsonrpc_complete_fn done, void *userdata);
 ```
@@ -589,7 +589,7 @@ struct mcp_events_sub {
 	char *name;
 	fy_generic arguments;
 	enum { MCP_SUB_PUSH, MCP_SUB_POLL } mode;
-	struct jsonrpc_request *req;	/* the events/stream, or the poll */
+	struct fyrpc_request *req;	/* the events/stream, or the poll */
 	char *cursor_stored;		/* cursor of the newest published event */
 	char *cursor_seen;		/* cursor of the newest received event */
 	unsigned int in_flight;		/* received, not yet published */
