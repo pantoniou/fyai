@@ -62,7 +62,8 @@ function(fyai_add_unit_tests PREFIX TARGET)
         # A hung test must not hold a job slot for the CTest default of
         # 1500 s. The limit is above the 120 s wait bound inside the tests.
         math(EXPR _timeout "180 * ${FYAI_TIMEOUT_SCALE}")
-        set_tests_properties(${_test} PROPERTIES TIMEOUT ${_timeout})
+        set_tests_properties(${_test} PROPERTIES TIMEOUT ${_timeout}
+            SKIP_RETURN_CODE 77)
         if(FYAI_FILC AND "${_suite}/${_name}" IN_LIST FYAI_FILC_DISABLED_UNIT)
             set_tests_properties(${_test} PROPERTIES DISABLED TRUE)
         endif()
@@ -83,6 +84,9 @@ function(fyai_add_library_tests)
         if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
             list(FILTER _tests EXCLUDE REGEX
                 "/fyai_transport_((server_|client_|ctl_)?test|mock)\\.c$")
+        endif()
+        if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            list(FILTER _tests EXCLUDE REGEX "_linux_test\\.c$")
         endif()
         if(NOT APPLE)
             list(FILTER _tests EXCLUDE REGEX "_macos_test\\.c$")
