@@ -94,6 +94,21 @@ Still not covered by a test of the library:
 
 The counts are of one Linux host. A test that skips there covers nothing.
 
+### External specification suites
+
+As in libfyaml, `cmake/spec-tests.cmake` pins each suite to a commit, fetches
+it at configure time and adds a test for each of its files, with the label
+`spec`. Configure with `-DENABLE_NETWORK=OFF` to leave them out.
+
+| Suite | Tests | Library | Cases that pass |
+| ----- | ----- | ------- | --------------- |
+| JSON Schema Test Suite, draft 2020-12 | `spec/jsonschema/*` | `libfyschema` | 1114 of 1613 (Linux) |
+
+`lib/libfyschema/test/spec/jsonschema-xfail.txt` lists each known failure. A
+new failure fails its test, and so does a listed case that passes, so a fix
+removes its lines. `fyai_schema_spec DIR FILE /dev/null --list` prints the
+lines of a file.
+
 ## 5. Known intermittent and failing cases
 
 See `potential-bugs.md` for the intermittent cases on Linux (entries 7 to 11, 13 and 14).
