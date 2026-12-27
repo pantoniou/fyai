@@ -44,7 +44,7 @@ struct fyai_codex_query {
 	pid_t pid;
 	int in_fd;		/* the standard input of the program */
 	int out_fd;		/* its standard output */
-	struct jsonrpc_conn *conn;
+	struct fyrpc_conn *conn;
 	struct fyai_event_source *timer;
 	char *limits;
 	char *email;
@@ -76,8 +76,8 @@ static void codex_stop(struct fyai_codex_query *q, bool sync)
 		fyai_event_source_remove(q->timer);
 	q->timer = NULL;
 	if (q->conn) {
-		jsonrpc_conn_expect_close(q->conn);
-		jsonrpc_conn_destroy(q->conn);
+		fyrpc_conn_expect_close(q->conn);
+		fyrpc_conn_destroy(q->conn);
 	}
 	q->conn = NULL;
 	if (q->in_fd >= 0)
@@ -128,10 +128,10 @@ static int codex_send(struct fyai_codex_query *q, const char *method,
 		frame = fy_assoc(gb, frame, "id", id);
 	if (fy_is_valid(params))
 		frame = fy_assoc(gb, frame, "params", params);
-	return jsonrpc_conn_send_frame(q->conn, frame);
+	return fyrpc_conn_send_frame(q->conn, frame);
 }
 
-static void codex_frame(struct jsonrpc_conn *conn, fy_generic frame, void *data)
+static void codex_frame(struct fyrpc_conn *conn, fy_generic frame, void *data)
 {
 	struct fyai_codex_query *q = data;
 	struct fy_generic_builder *gb = fyai_ctx_transient_gb(fyai_codex_query_ctx(q));
@@ -269,10 +269,10 @@ struct fyai_codex_query *fyai_codex_query_start(struct fyai_ctx *ctx,
 	q->in_fd = q->out_fd = -1;
 	if (codex_spawn(q))
 		goto err;
-	q->conn = jsonrpc_conn_stdio(fyai_jsonrpc_cfg(ctx), q->in_fd, q->out_fd, 0, "codex", NULL);
-	if (!q->conn || jsonrpc_conn_frames(q->conn, codex_frame, q))
+	q->conn = fyrpc_conn_stdio(fyai_jsonrpc_cfg(ctx), q->in_fd, q->out_fd, 0, "codex", NULL);
+	if (!q->conn || fyrpc_conn_frames(q->conn, codex_frame, q))
 		goto err;
-	jsonrpc_conn_on_close(q->conn, codex_closed, q);
+	fyrpc_conn_on_close(q->conn, codex_closed, q);
 	if (fyai_event_add_timer(el, CODEX_TIMEOUT_MS, 0, codex_timeout, q,
 				 &q->timer))
 		goto err;

@@ -16,7 +16,7 @@
 
 #include "fyai_mcp_state.h"
 
-struct jsonrpc_conn;
+struct fyrpc_conn;
 struct fyai_mcp_call_request;
 
 /*
@@ -61,12 +61,12 @@ int fyai_mcp_add(struct fyai_mcp *mc, const char *name, fy_generic config);
 /*
  * Start server @name whose frames the caller carries: @send takes each
  * frame, and the caller gives each frame of the server to
- * jsonrpc_conn_tunnel_receive() on *@connp. The connection lives until MCP
+ * fyrpc_conn_tunnel_receive() on *@connp. The connection lives until MCP
  * stops.
  */
 int fyai_mcp_add_tunnel(struct fyai_mcp *mc, const char *name,
 			int (*send)(void *userdata, fy_generic frame),
-			void *userdata, struct jsonrpc_conn **connp);
+			void *userdata, struct fyrpc_conn **connp);
 /*
  * Register an externally attached event source (doc/event-attach-sdd.md).
  * Fails with a reason in *@whyp if @name is already claimed. Outbound frames

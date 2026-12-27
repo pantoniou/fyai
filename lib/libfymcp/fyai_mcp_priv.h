@@ -129,7 +129,7 @@ enum mcp_ev_window {
 struct fyai_mcp_ctx {
 	struct fyai_mcp_ctx *next;
 	struct fyai_mcp *owner;
-	struct jsonrpc_conn *conn;
+	struct fyrpc_conn *conn;
 	struct mcp_startup *startup;
 	struct mcp_oauth_discovery *oauth_discovery;
 	/* The token refresh: its request, and the startup that waits for it. */
@@ -196,14 +196,14 @@ struct fyai_mcp_ctx {
 	unsigned int restarts;
 	/* The kinds, credits, trust and routes: the host keeps them. */
 	struct fyai_mcp_feed *feed;
-	struct jsonrpc_request *event_relist;
+	struct fyrpc_request *event_relist;
 	bool events_dirty;		/* changed again during the relist */
 	/* The tool list again, after notifications/tools/list_changed. */
-	struct jsonrpc_request *tools_relist;
+	struct fyrpc_request *tools_relist;
 	fy_generic tools_new, tools_raw_new;	/* gathered until whole */
 	bool tools_dirty;		/* changed again during the relist */
 	bool tools_list_changed;	/* the server declared tools.listChanged */
-	struct jsonrpc_request *listen_req;	/* modern subscriptions/listen */
+	struct fyrpc_request *listen_req;	/* modern subscriptions/listen */
 	/* The restart of a listen that the server ended. */
 	struct fyai_event_source *listen_timer;
 	unsigned int listen_fails;	/* ends with no message in between */
@@ -312,7 +312,7 @@ enum mcp_startup_phase {
  * request completion. */
 struct mcp_startup {
 	struct fyai_mcp_ctx *mcp;
-	struct jsonrpc_request *req;
+	struct fyrpc_request *req;
 	struct fyai_event_source *timer;
 	char *cursor;
 	long long id;			/* current request id, reused across retry */
@@ -338,7 +338,7 @@ struct mcp_ev_stream {
 	enum mcp_ev_end end;
 	enum mcp_ev_report report;
 	struct fyai_mcp_ctx *mcp;
-	struct jsonrpc_request *req;
+	struct fyrpc_request *req;
 	char *name;
 	bool poll;			/* events/poll on a timer, not a stream */
 	bool removed;			/* its type went: freed when it ends */
@@ -465,7 +465,7 @@ enum fyai_mcp_call_state {
 struct fyai_mcp_call_request {
 	struct fyai_mcp *owner;
 	struct fyai_mcp_ctx *mcp;
-	struct jsonrpc_request *req;
+	struct fyrpc_request *req;
 	struct fyai_event_source *wait_timer;	/* armed while FYAIMCS_WAITING */
 	int wait_remaining_ms;			/* park budget left */
 	fyai_mcp_call_complete_fn complete;
@@ -546,7 +546,7 @@ void mcp_startup_enter(struct mcp_startup *su,
 void mcp_startup_begin(struct fyai_mcp_ctx *mcp);
 int mcp_stdio_spawn(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp,
 			   fy_generic config);
-struct jsonrpc_conn *mcp_stdio_conn(struct fyai_mcp *mc,
+struct fyrpc_conn *mcp_stdio_conn(struct fyai_mcp *mc,
 					   struct fyai_mcp_ctx *mcp);
 
 /* fyai_mcp_catalog.c */
@@ -605,7 +605,7 @@ fy_generic mcp_elicit_create(struct fyai_mcp_ctx *mcp, fy_generic params,
 				    fy_generic id, struct fy_generic_builder *gb,
 				    void (*cb)(void *, const char *, fy_generic),
 				    void *cbdata, const char *key);
-fy_generic mcp_serve(struct jsonrpc_conn *conn, const char *method,
+fy_generic mcp_serve(struct fyrpc_conn *conn, const char *method,
 			    fy_generic params, fy_generic id, void *userdata,
 			    fy_generic *errorp);
 

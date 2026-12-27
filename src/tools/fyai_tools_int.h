@@ -76,8 +76,8 @@ struct fyai_tool_job {
 	struct fyai_ctx *ctx;		/* the loop the job's sources live on */
 	fy_generic call;		/* the tool call, sent as tool/run */
 	struct fy_generic_builder *call_gb; /* owns the call across turn cleanup */
-	struct jsonrpc_conn *conn;	/* control channel to the child */
-	struct jsonrpc_request *run;	/* the outstanding tool/run */
+	struct fyrpc_conn *conn;	/* control channel to the child */
+	struct fyrpc_request *run;	/* the outstanding tool/run */
 	fy_generic result;
 	fy_generic display;		/* tool-resolved presentation, if any */
 	fy_generic diag;		/* diagnostics collected by the child */

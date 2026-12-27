@@ -114,7 +114,7 @@ struct remote_ui_command {
 
 struct fyai_remote_ui {
 	struct fyai_ctx *ctx;
-	struct jsonrpc_conn *conn;
+	struct fyrpc_conn *conn;
 	/* The frames that arrived, served at the next step: a frame callback
 	 * does not draw. */
 	struct fy_generic_builder *inbox_gb;
@@ -220,7 +220,7 @@ static int remote_ui_request(struct fyai_remote_ui *view, const char *subtype,
 	view->requests++;
 	id = fy_gb_intern_string(gb, fy_sprintfa("ui-%s-%llu", subtype,
 						 view->requests));
-	return jsonrpc_conn_send_frame(view->conn, fy_mapping(gb,
+	return fyrpc_conn_send_frame(view->conn, fy_mapping(gb,
 		"type", "control_request", "request_id", id,
 		"request", fy_assoc(gb, fields, "subtype", subtype)));
 }
@@ -252,7 +252,7 @@ static int remote_ui_intent(void *data, const char *subtype,
 	 */
 	raw = fy_get(request, "bytes", fy_invalid);
 	if (!strcmp(subtype, "fyai_attach") && fy_is_valid(raw) &&
-	    !jsonrpc_conn_image(view->conn)) {
+	    !fyrpc_conn_image(view->conn)) {
 		bytes = fy_castp(&raw, fy_szstr_empty);
 		b64 = fyai_base64_encode((const unsigned char *)bytes.data,
 					 bytes.size);
@@ -1997,7 +1997,7 @@ static enum fyai_event_action remote_ui_timeout(const struct fyai_event *ev)
 }
 
 struct fyai_remote_ui *fyai_remote_ui_open(struct fyai_ctx *ctx,
-					   struct jsonrpc_conn *conn)
+					   struct fyrpc_conn *conn)
 {
 	struct fyai_remote_ui *view;
 	int rc;
@@ -2088,7 +2088,7 @@ static int remote_ui_watch_line(struct fyai_remote_ui *view, const char *line)
 			     "message, or ^C to leave");
 		return 0;
 	}
-	return jsonrpc_conn_send_frame(view->conn, fy_mapping(gb,
+	return fyrpc_conn_send_frame(view->conn, fy_mapping(gb,
 		"type", "control_request",
 		"request_id", fy_stringf(gb, "watch-send-%llu", ++view->requests),
 		"request", fy_mapping(gb, "subtype", "fyai_session_send",
@@ -2110,7 +2110,7 @@ static int remote_ui_line(struct fyai_remote_ui *view, const char *line)
 		return remote_ui_watch_line(view, line);
 	/* A line for an attached agent is not a message of the session. */
 	if (view->av_attached)
-		return jsonrpc_conn_send_frame(view->conn, fy_mapping(gb,
+		return fyrpc_conn_send_frame(view->conn, fy_mapping(gb,
 			"type", "user", "message", fy_mapping(gb, "role",
 				"user", "content", line)));
 	fyai_echo_user_turn(fyai_remote_ui_ctx(view), line);
@@ -2119,7 +2119,7 @@ static int remote_ui_line(struct fyai_remote_ui *view, const char *line)
 	if (fyai_uidraw_echoed(fyai_remote_ui_ctx(view), line))
 		return -1;
 
-	return jsonrpc_conn_send_frame(view->conn, fy_mapping(gb,
+	return fyrpc_conn_send_frame(view->conn, fy_mapping(gb,
 		"type", "user", "message", fy_mapping(gb, "role", "user",
 						      "content", line)));
 }
@@ -2130,7 +2130,7 @@ static int remote_ui_queued(struct fyai_remote_ui *view, const char *line)
 {
 	struct fy_generic_builder *gb = fyai_ctx_transient_gb(fyai_remote_ui_ctx(view));
 
-	return jsonrpc_conn_send_frame(view->conn, fy_mapping(gb,
+	return fyrpc_conn_send_frame(view->conn, fy_mapping(gb,
 		"type", "user", "queued", true,
 		"message", fy_mapping(gb, "role", "user", "content", line)));
 }

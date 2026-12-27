@@ -16,7 +16,7 @@
 static int
 fyai_mcp_call_submit_phase(struct fyai_mcp_call_request *request);
 static void mcp_task_untrack(struct fyai_mcp_call_request *request);
-static void fyai_mcp_call_req_done(struct jsonrpc_request *req, void *userdata);
+static void fyai_mcp_call_req_done(struct fyrpc_request *req, void *userdata);
 
 /* The component that this request stands on. */
 static inline struct fyai_mcp *fyai_mcp_call_request_owner(const struct fyai_mcp_call_request *o)
@@ -237,7 +237,7 @@ static void mcp_call_input_resume(struct fyai_mcp_call_request *request)
 		request->state = FYAIMCS_TASK_UPDATE;
 	} else {
 		request->state = FYAIMCS_PRIMARY;
-		request->id = jsonrpc_conn_next_id(request->mcp->conn);
+		request->id = fyrpc_conn_next_id(request->mcp->conn);
 	}
 	if (fyai_mcp_call_submit_phase(request))
 		fyai_mcp_call_finish(request, FYAIMCS_FAILED,
@@ -386,7 +386,7 @@ fyai_mcp_call_submit_phase(struct fyai_mcp_call_request *request)
 		break;
 	case FYAIMCS_RECOVER_INITIALIZE:
 		method = "initialize";
-		id = jsonrpc_conn_next_id(request->mcp->conn);
+		id = fyrpc_conn_next_id(request->mcp->conn);
 		params = fy_mapping(mc->transient->gb,
 			"protocolVersion", request->mcp->protocol_version,
 			"capabilities", mcp_client_capabilities(request->mcp,
@@ -402,13 +402,13 @@ fyai_mcp_call_submit_phase(struct fyai_mcp_call_request *request)
 		break;
 	case FYAIMCS_TASK_POLL:
 		method = "tasks/get";
-		id = jsonrpc_conn_next_id(request->mcp->conn);
+		id = fyrpc_conn_next_id(request->mcp->conn);
 		params = mcp_request_params(request->mcp, mc->transient->gb,
 			fy_mapping(mc->transient->gb, "taskId", request->task_id));
 		break;
 	case FYAIMCS_TASK_UPDATE:
 		method = "tasks/update";
-		id = jsonrpc_conn_next_id(request->mcp->conn);
+		id = fyrpc_conn_next_id(request->mcp->conn);
 		params = mcp_request_params(request->mcp, mc->transient->gb,
 			fy_mapping(mc->transient->gb, "taskId", request->task_id,
 				   "inputResponses", request->input_responses));
@@ -418,9 +418,9 @@ fyai_mcp_call_submit_phase(struct fyai_mcp_call_request *request)
 	}
 	fyai_diag_check(mc->diag, fy_is_valid(params), err_out,
 			 "MCP call parameters are invalid");
-	request->req = jsonrpc_request_submit(request->mcp->conn, method,
-					      params, id, notification,
-					      fyai_mcp_call_req_done, request);
+	request->req = fyrpc_request_submit(request->mcp->conn, method,
+					    params, id, notification,
+					    fyai_mcp_call_req_done, request);
 	fyai_diag_check(mc->diag, request->req, err_out,
 			 "MCP %s could not submit %s", request->mcp->name,
 			 method);
@@ -715,46 +715,46 @@ static void mcp_task_status(struct fyai_mcp_call_request *request,
 	}
 }
 
-static void mcp_task_cancel_done(struct jsonrpc_request *req, void *userdata)
+static void mcp_task_cancel_done(struct fyrpc_request *req, void *userdata)
 {
 	(void)userdata;
-	jsonrpc_request_destroy(req);
+	fyrpc_request_destroy(req);
 }
 
 /* Tell the server that the call is cancelled: cooperative. */
 static void mcp_task_cancel(struct fyai_mcp_call_request *request)
 {
 	struct fyai_mcp *mc = fyai_mcp_call_request_owner(request);
-	struct jsonrpc_request *r;
+	struct fyrpc_request *r;
 	fy_generic params;
 
 	if (!request->task_id || !request->mcp->conn)
 		return;
 	params = mcp_request_params(request->mcp, mc->transient->gb,
 		fy_mapping(mc->transient->gb, "taskId", request->task_id));
-	r = jsonrpc_request_submit(request->mcp->conn, "tasks/cancel", params,
-		jsonrpc_conn_next_id(request->mcp->conn), false,
+	r = fyrpc_request_submit(request->mcp->conn, "tasks/cancel", params,
+		fyrpc_conn_next_id(request->mcp->conn), false,
 		mcp_task_cancel_done, NULL);
 	if (r)
-		jsonrpc_request_quiet(r);
+		fyrpc_request_quiet(r);
 }
 
-static void fyai_mcp_call_req_done(struct jsonrpc_request *req, void *userdata)
+static void fyai_mcp_call_req_done(struct fyrpc_request *req, void *userdata)
 {
 	struct fyai_mcp_call_request *request = userdata;
 	struct fyai_mcp *mc = fyai_mcp_call_request_owner(request);
-	fy_generic result = jsonrpc_request_result(req);
-	bool ok = jsonrpc_request_ok(req);
-	long status = jsonrpc_request_http_status(req);
-	CURLcode code = jsonrpc_request_curl_code(req);
+	fy_generic result = fyrpc_request_result(req);
+	bool ok = fyrpc_request_ok(req);
+	long status = fyrpc_request_http_status(req);
+	CURLcode code = fyrpc_request_curl_code(req);
 	const char *protocol;
 	const char *challenge;
 	const char *response_body;
 	const char *tool_error;
 	const char *kind;
 
-	challenge = jsonrpc_request_response_header(req, "WWW-Authenticate");
-	response_body = jsonrpc_request_response_body(req);
+	challenge = fyrpc_request_response_header(req, "WWW-Authenticate");
+	response_body = fyrpc_request_response_body(req);
 	free(request->stepup_scope);
 	request->stepup_scope = NULL;
 	if (status == 403 && challenge) {
@@ -766,12 +766,12 @@ static void fyai_mcp_call_req_done(struct jsonrpc_request *req, void *userdata)
 	}
 	request->url_elicits = fy_invalid;
 	if (!ok && request->state == FYAIMCS_PRIMARY && request->url_retry == MCP_URL_NONE &&
-	    jsonrpc_request_error_code(req) == MCP_ERR_URL_ELICITATION) {
+	    fyrpc_request_error_code(req) == MCP_ERR_URL_ELICITATION) {
 		if (!request->gb)
 			request->gb = mcp_object_builder(mc);
 		if (request->gb)
 			request->url_elicits = fy_gb_internalize(request->gb,
-				fy_get(jsonrpc_request_error_data(req),
+				fy_get(fyrpc_request_error_data(req),
 				       "elicitations", fy_invalid));
 	}
 	if (status == 401 && challenge) {
@@ -799,7 +799,7 @@ static void fyai_mcp_call_req_done(struct jsonrpc_request *req, void *userdata)
 	}
 	/* The answer goes with the request: copy what is read after it. */
 	result = fy_gb_internalize(mc->transient->gb, result);
-	jsonrpc_request_destroy(req);
+	fyrpc_request_destroy(req);
 	request->req = NULL;
 
 	if (request->state == FYAIMCS_CANCELLING) {
@@ -975,7 +975,7 @@ fyai_mcp_call_submit(struct fyai_mcp *mc, const char *name,
 	request->tool_name = strdup(tool_name);
 	request->method = "tools/call";
 	request->params_text = strdup(params_text);
-	request->id = jsonrpc_conn_next_id(mcp->conn);
+	request->id = fyrpc_conn_next_id(mcp->conn);
 	request->result = fy_invalid;
 	request->input_responses = fy_invalid;
 	request->url_elicits = fy_invalid;
@@ -1029,7 +1029,7 @@ void fyai_mcp_call_cancel(struct fyai_mcp_call_request *request)
 	}
 	request->state = FYAIMCS_CANCELLING;
 	if (request->req)
-		jsonrpc_request_cancel(request->req);
+		fyrpc_request_cancel(request->req);
 }
 
 bool fyai_mcp_call_done(const struct fyai_mcp_call_request *request)
@@ -1056,7 +1056,7 @@ void fyai_mcp_call_destroy(struct fyai_mcp_call_request *request)
 	if (request->task_timer)
 		fyai_event_source_remove(request->task_timer);
 	free(request->task_id);
-	jsonrpc_request_destroy(request->req);
+	fyrpc_request_destroy(request->req);
 	free(request->request_state);
 	free(request->tool_name);
 	free(request->params_text);
@@ -1089,7 +1089,7 @@ mcp_raw_submit(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp,
 	request->raw_result = true;
 	request->raw_max = max;
 	request->params_text = strdup(json);
-	request->id = jsonrpc_conn_next_id(mcp->conn);
+	request->id = fyrpc_conn_next_id(mcp->conn);
 	request->result = fy_invalid;
 	request->input_responses = fy_invalid;
 	request->url_elicits = fy_invalid;

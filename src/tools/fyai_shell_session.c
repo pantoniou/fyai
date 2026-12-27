@@ -509,8 +509,8 @@ void fyai_shell_session_reply(const char *data, size_t len, void *user)
 	gb = fyai_ctx_transient_gb(fyai_shell_session_ctx(sess));
 	if (!gb)
 		return;
-	(void)jsonrpc_notify(sess->job->conn, "shell/write",
-			     fyai_bytes_to_generic(gb, data, len));
+	(void)fyrpc_notify(sess->job->conn, "shell/write",
+			   fyai_bytes_to_generic(gb, data, len));
 }
 
 static const struct fyai_workpane_tile_ops fyai_shell_session_tile_ops;
@@ -685,7 +685,7 @@ static void fyai_shell_session_apply_grant(void *owner, int rows, int cols)
 	gb = fyai_ctx_transient_gb(fyai_shell_session_ctx(sess));
 	if (!gb)
 		return;
-	if (!jsonrpc_notify(sess->job->conn, "tty/resize",
+	if (!fyrpc_notify(sess->job->conn, "tty/resize",
 			     fy_gb_mapping(gb, "rows", (long long)rows,
 					   "cols", (long long)cols))) {
 		sess->resize_rows = rows;
@@ -1243,8 +1243,8 @@ void fyai_shell_session_close(struct fyai_shell_session *sess, bool force)
 		return;
 	if (sess->stop == FYAI_SESSION_STOP_NONE)
 		sess->stop = FYAI_SESSION_STOP_CLOSE;
-	(void)jsonrpc_notify(sess->job->conn, "shell/close",
-			     fy_mapping("force", force));
+	(void)fyrpc_notify(sess->job->conn, "shell/close",
+			   fy_mapping("force", force));
 	if (force && sess->job->pid > 0)
 		(void)fyai_kill_group(sess->job->pid, SIGKILL);
 }
@@ -1702,8 +1702,8 @@ fy_generic fyai_shell_input_tool(struct fyai_ctx *ctx, fy_generic args,
 				"the call waited");
 	}
 
-	(void)jsonrpc_notify(sess->job->conn, "shell/write",
-			     fyai_bytes_to_generic(gb, in.data, in.len));
+	(void)fyrpc_notify(sess->job->conn, "shell/write",
+			   fyai_bytes_to_generic(gb, in.data, in.len));
 	free(in.data);
 	in.data = NULL;
 

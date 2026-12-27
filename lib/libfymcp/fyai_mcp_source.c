@@ -54,7 +54,7 @@ static void mcp_remove_keep(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp,
 	if (mcp->startup) {
 		if (mcp->startup->timer)
 			fyai_event_source_remove(mcp->startup->timer);
-		jsonrpc_request_destroy(mcp->startup->req);
+		fyrpc_request_destroy(mcp->startup->req);
 		free(mcp->startup->cursor);
 		free(mcp->startup);
 		mcp->startup = NULL;
@@ -62,9 +62,9 @@ static void mcp_remove_keep(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp,
 	mcp->removed = true;
 	mcp->state = MCP_SRV_FAILED;
 	if (mcp->transport == MCP_TRANSPORT_TUNNEL)
-		jsonrpc_conn_tunnel_close(mcp->conn, why);
+		fyrpc_conn_tunnel_close(mcp->conn, why);
 	else
-		jsonrpc_conn_shutdown(mcp->conn, why);
+		fyrpc_conn_shutdown(mcp->conn, why);
 	mcp_teardown_begin(mc, mcp);
 	mcp_hold(mcp, false);
 	fyai_mcp_publish_tools(mc);
@@ -239,12 +239,12 @@ int fyai_mcp_attach(struct fyai_mcp *mc, const char *name,
 	mcp->lost_data = userdata;
 	if (mcp->name && mcp->protocol_version &&
 	    !mcp_feed(mcp)->policy(mcp->feed, config))
-		mcp->conn = jsonrpc_conn_tunnel(mc->host->rpc_cfg(mc->host_data),
+		mcp->conn = fyrpc_conn_tunnel(mc->host->rpc_cfg(mc->host_data),
 				mcp->timeout, mcp->name, "mcp", send, userdata);
-	if (!mcp->conn || jsonrpc_conn_serve(mcp->conn, mcp_serve, mcp)) {
+	if (!mcp->conn || fyrpc_conn_serve(mcp->conn, mcp_serve, mcp)) {
 		*whyp = "the source cannot be set up (see the configuration of "
 			"its route)";
-		jsonrpc_conn_destroy(mcp->conn);
+		fyrpc_conn_destroy(mcp->conn);
 		mcp_channel_destroy(mcp->channel);
 		mcp_feed(mcp)->destroy(mcp->feed);
 		free(mcp);
@@ -291,7 +291,7 @@ void fyai_mcp_attach_receive(struct fyai_mcp *mc, const char *name,
 	struct fyai_mcp_ctx *mcp = mc ? mcp_find_server(mc, name) : NULL;
 
 	if (mcp && mcp->attached)
-		jsonrpc_conn_tunnel_receive(mcp->conn, frame);
+		fyrpc_conn_tunnel_receive(mcp->conn, frame);
 }
 
 /*

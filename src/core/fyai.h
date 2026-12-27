@@ -82,7 +82,7 @@ struct fyai_uiwork;
 struct fyai_uitranscript;
 struct fyai_uidraw;
 struct fyai_ask_entry;
-struct jsonrpc_conn;
+struct fyrpc_conn;
 struct fyai_display_output;
 struct fyai_tool_job;
 struct fyai_btw_run;
@@ -930,7 +930,7 @@ struct fyai_ctx {
 	 */
 	struct fyai_agents_source *agents_src;
 	/* ACP worker notifications share the active turn's event loop. */
-	struct jsonrpc_conn *acp_rpc;
+	struct fyrpc_conn *acp_rpc;
 	const char *acp_agent_message_id;
 	/* The usage accounting component, owned by struct fyai_app. */
 	struct fyai_usage *usage;
@@ -1019,7 +1019,7 @@ int fyai_view_enter(struct fyai_cfg *cfg, const struct fyai_fsview *view,
 		    int status_fd, int announce_fd);
 
 /* What a JSON-RPC connection of this run stands on. */
-struct jsonrpc_cfg fyai_jsonrpc_cfg(struct fyai_ctx *ctx);
+struct fyrpc_cfg fyai_jsonrpc_cfg(struct fyai_ctx *ctx);
 /* The image feature of this run, or NULL: $FYAI_REMOTE_NO_IMAGE turns it off. */
 const char *fyai_jsonrpc_image_feature(void);
 

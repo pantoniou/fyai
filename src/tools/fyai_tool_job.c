@@ -147,7 +147,7 @@ void fyai_tool_jobs_resize(struct fyai_ctx *ctx, int rows, int cols)
 		/* Displayed terminals use their post-layout tile size. */
 		if ((job->session && job->session->surface) || job->surface)
 			continue;
-		(void)jsonrpc_notify(job->conn, "tty/resize",
+		(void)fyrpc_notify(job->conn, "tty/resize",
 				fy_gb_mapping(gb, "rows", (long long)rows,
 					      "cols", (long long)cols));
 	}
@@ -286,7 +286,7 @@ const char *fyai_tool_agent_live_branch(struct fyai_ctx *ctx, const char *name)
 }
 
 bool fyai_tool_agent_foreground_wait(struct fyai_ctx *ctx,
-				     struct jsonrpc_conn *conn)
+				     struct fyrpc_conn *conn)
 {
 	struct fyai_tool_job *job;
 	fy_generic args;
@@ -304,7 +304,7 @@ bool fyai_tool_agent_foreground_wait(struct fyai_ctx *ctx,
 
 /* Present a named sub-agent's question and return the user's answer. */
 static fy_generic fyai_ask_user_for_child(struct fyai_tool_job *job,
-					  struct jsonrpc_conn *conn,
+					  struct fyrpc_conn *conn,
 					  fy_generic id, fy_generic params)
 {
 	fy_generic result;
@@ -322,7 +322,7 @@ static fy_generic fyai_ask_user_for_child(struct fyai_tool_job *job,
 			   who, fy_castp(&result, ""));
 		result = fyai_ask_declined(fyai_tool_job_ctx(job));
 	}
-	rc = jsonrpc_conn_respond(conn, id, result, fy_invalid);
+	rc = fyrpc_conn_respond(conn, id, result, fy_invalid);
 	fyai_error_check(fyai_tool_job_ctx(job), !rc, err,
 			 "agent: could not return the user's answer to '%s'", who);
 
@@ -352,9 +352,9 @@ int fyai_tool_agent_respond(struct fyai_ctx *ctx, const char *branch,
 	job = fyai_tool_job_by_branch(ctx, branch);
 	if (!job || !job->conn)
 		return -1;
-	return jsonrpc_conn_respond(job->conn,
-				    fy_value(fyai_ctx_transient_gb(ctx), rpc_id),
-				    result, fy_invalid);
+	return fyrpc_conn_respond(job->conn,
+				  fy_value(fyai_ctx_transient_gb(ctx), rpc_id),
+				  result, fy_invalid);
 }
 
 uint64_t fyai_tool_agent_transport_exec(struct fyai_ctx *ctx, const char *name)
@@ -648,12 +648,12 @@ static void fyai_tool_job_close_channel(struct fyai_tool_job *job)
 	if (job->agent && job->branch)
 		fyai_agents_message_branch_closed(fyai_tool_job_ctx(job), job->branch);
 	if (job->run) {
-		jsonrpc_request_destroy(job->run);
+		fyrpc_request_destroy(job->run);
 		job->run = NULL;
 	}
 	if (job->conn) {
 		fyai_agents_conn_closed(fyai_tool_job_ctx(job), job->conn);
-		jsonrpc_conn_destroy(job->conn);
+		fyrpc_conn_destroy(job->conn);
 		job->conn = NULL;
 	}
 	if (job->rfd >= 0)
@@ -1370,7 +1370,7 @@ static void fyai_tool_job_progress_retain(struct fyai_tool_job *job,
  * With no gate, the call runs as it would here.
  */
 static fy_generic fyai_tool_job_gate(struct fyai_tool_job *job,
-				     struct jsonrpc_conn *conn, fy_generic id,
+				     struct fyrpc_conn *conn, fy_generic id,
 				     fy_generic params)
 {
 	struct fyai_ctx *ctx = fyai_tool_job_ctx(job);
@@ -1383,11 +1383,11 @@ static fy_generic fyai_tool_job_gate(struct fyai_tool_job *job,
 		return after ? fy_mapping(gb, "stop", false) :
 			       fy_mapping(gb, "allow", true);
 	/* The gate can answer during the relay. */
-	jsonrpc_conn_defer(conn);
+	fyrpc_conn_defer(conn);
 	rc = fyai_tool_gate_relay(ctx, job->branch, fy_cast(id, -1LL), params);
 	if (!rc)
 		return fy_invalid;
-	rc = jsonrpc_conn_respond(conn, id, after ?
+	rc = fyrpc_conn_respond(conn, id, after ?
 		fy_mapping(gb, "stop", false) :
 		fy_mapping(gb, "allow", false,
 			   "message", "the tool call could not be decided",
@@ -1399,7 +1399,7 @@ static fy_generic fyai_tool_job_gate(struct fyai_tool_job *job,
 }
 
 /* The child's tool/progress notifications: its live output. */
-static fy_generic fyai_tool_job_serve(struct jsonrpc_conn *conn,
+static fy_generic fyai_tool_job_serve(struct fyrpc_conn *conn,
 				      const char *method, fy_generic params,
 				      fy_generic id, void *userdata,
 				      fy_generic *errorp)
@@ -1509,15 +1509,15 @@ static fy_generic fyai_tool_job_serve(struct jsonrpc_conn *conn,
 	return fy_invalid;
 }
 
-static void fyai_tool_job_run_done(struct jsonrpc_request *req, void *userdata)
+static void fyai_tool_job_run_done(struct fyrpc_request *req, void *userdata)
 {
 	struct fyai_tool_job *job = userdata;
 	fy_generic r;
 	struct fy_generic_builder *gb;
 
 	job->phase = FYAI_JOB_ANSWERED;
-	if (jsonrpc_request_ok(req)) {
-		r = jsonrpc_request_result(req);
+	if (fyrpc_request_ok(req)) {
+		r = fyrpc_request_result(req);
 
 		job->result = fy_get(r, "result", fy_invalid);
 		fyai_tool_job_verdict_set(job, fy_get(r, "ok", false));
@@ -1567,11 +1567,11 @@ static int fyai_tool_job_attach(struct fyai_ctx *ctx,
 	fyai_error_check(ctx, gb, err,
 			 "tool job requires transient storage");
 
-	job->conn = jsonrpc_conn_stdio(fyai_jsonrpc_cfg(ctx), job->pfd, job->rfd, 0,
-				       "tool", NULL);
+	job->conn = fyrpc_conn_stdio(fyai_jsonrpc_cfg(ctx), job->pfd, job->rfd, 0,
+				     "tool", NULL);
 	fyai_error_check(ctx, job->conn, err,
 			 "could not open the tool control channel");
-	rc = jsonrpc_conn_serve(job->conn, fyai_tool_job_serve, job);
+	rc = fyrpc_conn_serve(job->conn, fyai_tool_job_serve, job);
 	fyai_error_check(ctx, !rc, err,
 			 "could not serve the tool control channel");
 
@@ -1594,9 +1594,9 @@ static int fyai_tool_job_attach(struct fyai_ctx *ctx,
 					"cols", (long long)job->start_cols));
 	fyai_error_check(ctx, fy_is_mapping(params), err,
 			 "could not build the tool call request");
-	job->run = jsonrpc_request_submit(job->conn, "tool/run", params,
-					  jsonrpc_conn_next_id(job->conn),
-					  false, fyai_tool_job_run_done, job);
+	job->run = fyrpc_request_submit(job->conn, "tool/run", params,
+					fyrpc_conn_next_id(job->conn),
+					false, fyai_tool_job_run_done, job);
 	fyai_error_check(ctx, job->run, err,
 			 "could not dispatch the tool call");
 
@@ -1639,7 +1639,7 @@ void fyai_tool_job_cancel(struct fyai_tool_job *job)
 	if (!job || job->reaped || job->pid <= 0 || job->terminating)
 		return;
 	job->terminating = true;
-	jsonrpc_conn_expect_close(job->conn);
+	fyrpc_conn_expect_close(job->conn);
 
 	el = fyai_ctx_loop(fyai_tool_job_ctx(job));
 	if (el) {

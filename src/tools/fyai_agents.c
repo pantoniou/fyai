@@ -120,7 +120,7 @@ err_out:
 
 struct agent_record {
 	struct agent_record *next;
-	struct jsonrpc_conn *route;
+	struct fyrpc_conn *route;
 	long long execution, parent, sequence, started;
 	const char *branch, *model;
 	char *source;
@@ -132,8 +132,8 @@ struct agent_record {
 struct agent_forward {
 	struct agent_forward *next;
 	struct fyai_ctx *ctx;
-	struct jsonrpc_conn *from, *to;
-	struct jsonrpc_request *request;
+	struct fyrpc_conn *from, *to;
+	struct fyrpc_request *request;
 	struct fy_generic_builder *gb;
 	fy_generic id;
 };
@@ -147,7 +147,7 @@ static inline struct fyai_ctx *agent_forward_ctx(const struct agent_forward *o)
 struct agent_question {
 	struct agent_question *next;
 	struct fyai_ctx *ctx;	/* the context that puts it to the user */
-	struct jsonrpc_conn *from;
+	struct fyrpc_conn *from;
 	struct fy_generic_builder *gb;
 	fy_generic id, params;
 	/* The replies a terminal without a page has read so far. */
@@ -178,7 +178,7 @@ enum agent_ack_state {
 struct agent_message_ack {
 	struct agent_message_ack *next;
 	struct fyai_ctx *ctx;
-	struct jsonrpc_request *request;
+	struct fyrpc_request *request;
 	char *name;
 	char *agent;
 	char *branch, *from, *text, *reply_to;
@@ -362,29 +362,29 @@ static void agents_forward_free(struct agent_forward *f)
 		p = &(*p)->next;
 	if (*p)
 		*p = f->next;
-	jsonrpc_request_destroy(f->request);
+	fyrpc_request_destroy(f->request);
 	fy_generic_builder_destroy(f->gb);
 	free(f);
 }
 
-static void agents_forward_done(struct jsonrpc_request *req, void *user)
+static void agents_forward_done(struct fyrpc_request *req, void *user)
 {
 	struct agent_forward *f;
 	fy_generic result, error;
 
 	f = user;
-	result = jsonrpc_request_result(req);
+	result = fyrpc_request_result(req);
 	error = fy_invalid;
-	if (!jsonrpc_request_ok(req))
+	if (!fyrpc_request_ok(req))
 		error = fy_mapping(f->gb, "code", -32000LL,
 			"message", "agent route disconnected");
-	if (jsonrpc_conn_respond(f->from, f->id, result, error))
+	if (fyrpc_conn_respond(f->from, f->id, result, error))
 		fyai_warning(agent_forward_ctx(f), "an agent is still waiting for its answer");
 	agents_forward_free(f);
 }
 
-static int agents_forward(struct fyai_ctx *ctx, struct jsonrpc_conn *from,
-			  struct jsonrpc_conn *to, const char *method,
+static int agents_forward(struct fyai_ctx *ctx, struct fyrpc_conn *from,
+			  struct fyrpc_conn *to, const char *method,
 			  fy_generic params, fy_generic id)
 {
 	struct fy_generic_builder_cfg cfg = {
@@ -397,7 +397,7 @@ static int agents_forward(struct fyai_ctx *ctx, struct jsonrpc_conn *from,
 	if (!a || !to || from == to)
 		return -1;
 	if (!fy_is_valid(id))
-		return jsonrpc_notify(to, method, params);
+		return fyrpc_notify(to, method, params);
 	f = calloc(1, sizeof(*f));
 	fyai_error_check(ctx, f, err_out, "cannot allocate an agent route");
 	/*
@@ -416,14 +416,14 @@ static int agents_forward(struct fyai_ctx *ctx, struct jsonrpc_conn *from,
 	f->id = fy_gb_internalize(f->gb, id);
 	f->next = a->forwards;
 	a->forwards = f;
-	f->request = jsonrpc_request_submit(to, method, params,
-		jsonrpc_conn_next_id(to), false, agents_forward_done, f);
+	f->request = fyrpc_request_submit(to, method, params,
+		fyrpc_conn_next_id(to), false, agents_forward_done, f);
 	if (!f->request) {
 		fyai_error(ctx, "cannot forward %s to the agent route", method);
 		agents_forward_free(f);
 		return -1;
 	}
-	jsonrpc_conn_defer(from);
+	fyrpc_conn_defer(from);
 	return 0;
 
 err_out:
@@ -514,7 +514,7 @@ static void agents_pstatus(struct fyai_agents *a, const struct agent_record *r)
 }
 
 static struct agent_record *agents_add(struct fyai_agents *a,
-				      struct jsonrpc_conn *route,
+				      struct fyrpc_conn *route,
 				      fy_generic params, long long execution)
 {
 	struct agent_record *r;
@@ -547,7 +547,7 @@ err_out:
 	return NULL;
 }
 
-static void agents_event(struct fyai_ctx *ctx, struct jsonrpc_conn *from,
+static void agents_event(struct fyai_ctx *ctx, struct fyrpc_conn *from,
 			 fy_generic params)
 {
 	struct fyai_agents *a;
@@ -605,7 +605,7 @@ static void agents_event(struct fyai_ctx *ctx, struct jsonrpc_conn *from,
 	}
 	agents_changed(a);
 	if (ctx->astate->execution && ctx->jobs->rpc) {
-		rc = jsonrpc_notify(ctx->jobs->rpc, "agent/event", params);
+		rc = fyrpc_notify(ctx->jobs->rpc, "agent/event", params);
 		fyai_error_check(ctx, !rc, err_out,
 				 "cannot pass on the event of agent %s", r->branch);
 	}
@@ -649,7 +649,7 @@ static int agents_publish(struct fyai_ctx *ctx, const char *state)
 		if (source)
 			params = fy_assoc(gb, params, "source", source);
 	}
-	rc = jsonrpc_notify(ctx->jobs->rpc, "agent/event", params);
+	rc = fyrpc_notify(ctx->jobs->rpc, "agent/event", params);
 	fyai_error_check(ctx, !rc, err_out, "cannot report the agent state to the parent");
 	return 0;
 
@@ -661,7 +661,7 @@ static enum fyai_event_action agents_tick(const struct fyai_event *event)
 {
 	struct fyai_ctx *ctx = event->userdata;
 
-	if (jsonrpc_conn_closed(ctx->jobs->rpc)) {
+	if (fyrpc_conn_closed(ctx->jobs->rpc)) {
 		fyai_loop_set_interrupted(ctx->loop, true);
 		fyai_loop_set_terminating(ctx->loop, true);
 		return FYAIEA_CONTINUE;
@@ -731,7 +731,7 @@ void fyai_agents_output(struct fyai_ctx *ctx)
 		(void)agents_publish(ctx, ctx->astate->registry->activity);
 }
 
-static int agents_question(struct fyai_ctx *ctx, struct jsonrpc_conn *conn,
+static int agents_question(struct fyai_ctx *ctx, struct fyrpc_conn *conn,
 			   fy_generic params, fy_generic id)
 {
 	struct fy_generic_builder_cfg cfg = {
@@ -761,7 +761,7 @@ static int agents_question(struct fyai_ctx *ctx, struct jsonrpc_conn *conn,
 	q->params = fy_gb_internalize(q->gb, params);
 	*a->question_tail = q;
 	a->question_tail = &q->next;
-	jsonrpc_conn_defer(conn);
+	fyrpc_conn_defer(conn);
 	agents_changed(a);
 	fyai_ui_wake(ctx);
 	return 0;
@@ -783,7 +783,7 @@ enum agents_served {
  * answer one, so the method is left unserved.
  */
 static enum agents_served agents_serve_ask(struct fyai_ctx *ctx,
-					   struct jsonrpc_conn *conn,
+					   struct fyrpc_conn *conn,
 					   fy_generic params, fy_generic id)
 {
 	int rc;
@@ -809,7 +809,7 @@ static enum agents_served agents_serve_ask(struct fyai_ctx *ctx,
 static enum agents_served agents_serve_admit(struct fyai_ctx *ctx,
 					     struct fyai_agents *a,
 					     struct fy_generic_builder *gb,
-					     struct jsonrpc_conn *conn,
+					     struct fyrpc_conn *conn,
 					     fy_generic params, fy_generic id,
 					     fy_generic *result)
 {
@@ -896,7 +896,7 @@ err_out:
 static enum agents_served agents_serve_control(struct fyai_ctx *ctx,
 					       struct fyai_agents *a,
 					       struct fy_generic_builder *gb,
-					       struct jsonrpc_conn *conn,
+					       struct fyrpc_conn *conn,
 					       fy_generic params, fy_generic id,
 					       fy_generic *result)
 {
@@ -958,7 +958,7 @@ static struct agent_parent_ask *agents_parent_ask_reply(struct fyai_agents *a,
 
 static enum agents_served agents_serve_message(struct fyai_ctx *ctx,
 		struct fyai_agents *a, struct fy_generic_builder *gb,
-		struct jsonrpc_conn *conn, fy_generic params, fy_generic id,
+		struct fyrpc_conn *conn, fy_generic params, fy_generic id,
 		fy_generic *result)
 {
 	struct agent_record *r;
@@ -1041,7 +1041,7 @@ err_out:
 	return AGENTS_SERVED_FAIL;
 }
 
-bool fyai_agents_serve(struct fyai_ctx *ctx, struct jsonrpc_conn *conn,
+bool fyai_agents_serve(struct fyai_ctx *ctx, struct fyrpc_conn *conn,
 		       const char *method, fy_generic params, fy_generic id,
 		       fy_generic *result, fy_generic *error)
 {
@@ -1089,7 +1089,7 @@ int fyai_agents_enter(struct fyai_ctx *ctx)
 {
 	struct fyai_agents *a;
 	struct fy_generic_builder *gb;
-	struct jsonrpc_request *request;
+	struct fyrpc_request *request;
 	fy_generic result;
 	int rc;
 
@@ -1097,22 +1097,22 @@ int fyai_agents_enter(struct fyai_ctx *ctx)
 	gb = fyai_ctx_transient_gb(ctx);
 	if (!a || !gb || !ctx->jobs->rpc || !ctx->bstate->agent_branch)
 		return -1;
-	request = jsonrpc_request_submit(ctx->jobs->rpc, "agent/admit",
+	request = fyrpc_request_submit(ctx->jobs->rpc, "agent/admit",
 		fy_mapping(gb, "branch", ctx->bstate->agent_branch,
 			"parent", ctx->astate->parent, "model", ctx->cfg->model),
-		jsonrpc_conn_next_id(ctx->jobs->rpc), false, NULL, NULL);
+		fyrpc_conn_next_id(ctx->jobs->rpc), false, NULL, NULL);
 	fyai_error_check(ctx, request, err_out, "cannot ask the parent for admission");
-	while (!jsonrpc_request_done(request) && !fyai_loop_terminating(ctx->loop)) {
+	while (!fyrpc_request_done(request) && !fyai_loop_terminating(ctx->loop)) {
 		rc = fyai_event_loop_step(fyai_ctx_loop(ctx), -1);
 		if (rc < 0) {
 			fyai_error(ctx, "the event loop stopped while waiting for admission");
 			break;
 		}
 	}
-	result = jsonrpc_request_result(request);
-	ctx->astate->execution = jsonrpc_request_ok(request) ?
+	result = fyrpc_request_result(request);
+	ctx->astate->execution = fyrpc_request_ok(request) ?
 		fy_get(result, "execution", 0LL) : 0;
-	jsonrpc_request_destroy(request);
+	fyrpc_request_destroy(request);
 	fyai_error_check(ctx, ctx->astate->execution, err_out,
 			 "agent admission refused: name is active or agent/max_live_agents reached");
 	rc = fyai_event_add_timer(fyai_ctx_loop(ctx), AGENT_TICK_MS, AGENT_TICK_MS,
@@ -1138,7 +1138,7 @@ void fyai_agents_leave(struct fyai_ctx *ctx, bool ok)
  * A route has gone. Settle everything that named it: a question nobody can
  * answer now, a forward nobody will respond to, and the agents it carried.
  */
-void fyai_agents_conn_closed(struct fyai_ctx *ctx, struct jsonrpc_conn *conn)
+void fyai_agents_conn_closed(struct fyai_ctx *ctx, struct fyrpc_conn *conn)
 {
 	struct fyai_agents *a = ctx->astate->registry;
 	struct agent_record *r;
@@ -1170,7 +1170,7 @@ void fyai_agents_conn_closed(struct fyai_ctx *ctx, struct jsonrpc_conn *conn)
 		if (f->from != conn && f->to != conn)
 			continue;
 		if (f->from != conn)
-			(void)jsonrpc_conn_respond(f->from, f->id, fy_invalid,
+			(void)fyrpc_conn_respond(f->from, f->id, fy_invalid,
 				fy_mapping(f->gb, "code", -32000LL,
 					"message", "agent route disconnected"));
 		agents_forward_free(f);
@@ -1249,7 +1249,7 @@ static int agents_control(struct fyai_ctx *ctx, struct agent_record *r,
 	gb = fyai_ctx_transient_gb(ctx);
 	if (!r || !r->route || !agent_active(r) || !gb)
 		return -1;
-	return jsonrpc_notify(r->route, "agent/control", fy_mapping(gb,
+	return fyrpc_notify(r->route, "agent/control", fy_mapping(gb,
 		"execution", r->execution, "action", action,
 		"text", text ? text : "", "enabled", enabled));
 }
@@ -1517,7 +1517,7 @@ static void agents_settle(struct fyai_ctx *ctx, struct fyai_agents *a,
 
 	result = fyai_ask_result(q->gb, fy_get(q->params, "questions", fy_invalid),
 				 replies, n);
-	rc = jsonrpc_conn_respond(q->from, q->id, result, fy_invalid);
+	rc = fyrpc_conn_respond(q->from, q->id, result, fy_invalid);
 	if (rc)
 		fyai_warning(ctx, "the agent that asked did not take the answer");
 	a->questions = q->next;
@@ -1607,11 +1607,11 @@ int fyai_agents_kill(struct fyai_ctx *ctx, const char *name)
 	return agents_control(ctx, agents_named(ctx, name), "cancel", NULL, false);
 }
 
-static void agents_message_done(struct jsonrpc_request *request, void *userdata)
+static void agents_message_done(struct fyrpc_request *request, void *userdata)
 {
 	struct agent_message_ack *ack = userdata;
-	fy_generic result = jsonrpc_request_result(request);
-	bool queued = jsonrpc_request_ok(request) &&
+	fy_generic result = fyrpc_request_result(request);
+	bool queued = fyrpc_request_ok(request) &&
 		fy_get(result, "ok", false);
 	struct agent_parent_ask *ask;
 	const char *reason = fy_get(result, "reason", "");
@@ -1632,7 +1632,7 @@ static void agents_message_done(struct jsonrpc_request *request, void *userdata)
 			agents_parent_ask_remove(agent_message_ack_ctx(ack)->astate->registry, ask);
 		}
 	}
-	jsonrpc_request_destroy(request);
+	fyrpc_request_destroy(request);
 }
 
 static void agents_message_settle(struct agent_message_ack *ack, bool queued)
@@ -1649,19 +1649,19 @@ static int agents_message_submit(struct agent_message_ack *ack,
 {
 	struct fyai_ctx *ctx = agent_message_ack_ctx(ack);
 	struct fy_generic_builder *gb = fyai_ctx_transient_gb(ctx);
-	struct jsonrpc_conn *route = r ? r->route : ctx->jobs->rpc;
+	struct fyrpc_conn *route = r ? r->route : ctx->jobs->rpc;
 	long long execution = r ? r->execution : ctx->astate->execution;
 
 	if (!gb || !route || !execution)
 		return -1;
-	ack->request = jsonrpc_request_submit(route, "agent/message",
+	ack->request = fyrpc_request_submit(route, "agent/message",
 		fy_mapping(gb, "execution", execution,
 			"target", r ? "agent" : "parent", "from", ack->from,
 			"sender_execution", ctx->astate->execution,
 			"text", ack->text, "message_id", ack->name,
 			"reply_to", ack->reply_to,
 			"ask_parent", ack->ask_parent),
-		jsonrpc_conn_next_id(route), false,
+		fyrpc_conn_next_id(route), false,
 		agents_message_done, ack);
 	if (!ack->request)
 		return -1;
@@ -1718,7 +1718,7 @@ bool fyai_agents_message_cancel(struct fyai_ctx *ctx, const char *name)
 			continue;
 		if (ack->request) {
 			ack->state = AGENT_ACK_CANCELLING;
-			jsonrpc_request_cancel(ack->request);
+			fyrpc_request_cancel(ack->request);
 		} else {
 			ack->state = AGENT_ACK_CANCELLED;
 		}
@@ -2087,7 +2087,7 @@ void fyai_agents_cleanup(struct fyai_ctx *ctx)
 	while ((ack = a->messages)) {
 		a->messages = ack->next;
 		if (ack->request)
-			jsonrpc_request_cancel(ack->request);
+			fyrpc_request_cancel(ack->request);
 		free(ack->name);
 		free(ack->agent);
 		free(ack->branch);
@@ -2104,7 +2104,7 @@ void fyai_agents_cleanup(struct fyai_ctx *ctx)
 		agents_forward_free(a->forwards);
 	while ((q = a->questions)) {
 		a->questions = q->next;
-		(void)jsonrpc_conn_respond(q->from, q->id,
+		(void)fyrpc_conn_respond(q->from, q->id,
 			fy_mapping(q->gb, "answer", ""), fy_invalid);
 		fy_generic_builder_destroy(q->gb);
 		free(q);

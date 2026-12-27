@@ -83,7 +83,7 @@ struct fyai_claude_cli {
 	int in_fd;		/* the standard input of the CLI */
 	int out_fd;		/* its standard output */
 	int err_fd;		/* its standard error */
-	struct jsonrpc_conn *conn;
+	struct fyrpc_conn *conn;
 	struct fyai_event_source *err_src;
 	struct fyai_buf err;	/* the end of its standard error */
 	struct fy_generic_builder *gb;	/* the session values below */
@@ -284,7 +284,7 @@ static void ccli_fail(struct fyai_claude_cli *cli, enum fyai_claude_cli_end end,
 static int ccli_send(struct fyai_claude_cli *cli, fy_generic frame)
 {
 	if (cli->retired || fy_is_invalid(frame) ||
-	    jsonrpc_conn_send_frame(cli->conn, frame)) {
+	    fyrpc_conn_send_frame(cli->conn, frame)) {
 		ccli_fail(cli, FYAI_CLAUDE_CLI_LOST, 0,
 			  "cannot write to the Claude Code CLI");
 		return -1;
@@ -628,7 +628,7 @@ static void ccli_result(struct fyai_claude_cli *cli, fy_generic frame)
 	ccli_retire(cli);
 }
 
-static void ccli_frame(struct jsonrpc_conn *conn, fy_generic frame, void *data)
+static void ccli_frame(struct fyrpc_conn *conn, fy_generic frame, void *data)
 {
 	struct fyai_claude_cli *cli = data;
 	const char *type;
@@ -746,8 +746,8 @@ static void ccli_free(struct fyai_claude_cli *cli, bool sync)
 		fyai_event_source_remove(cli->err_src);
 	cli->err_src = NULL;
 	if (cli->conn) {
-		jsonrpc_conn_expect_close(cli->conn);
-		jsonrpc_conn_destroy(cli->conn);
+		fyrpc_conn_expect_close(cli->conn);
+		fyrpc_conn_destroy(cli->conn);
 	}
 	cli->conn = NULL;
 	if (cli->in_fd >= 0)
@@ -1085,14 +1085,14 @@ ccli_start(struct fyai_ctx *ctx, const struct fyai_claude_cli_opts *opts,
 	rc = ccli_spawn(cli, req);
 	if (rc)
 		goto err_free;
-	cli->conn = jsonrpc_conn_stdio(fyai_jsonrpc_cfg(ctx), cli->in_fd, cli->out_fd, 0,
-				       "claude-code", NULL);
+	cli->conn = fyrpc_conn_stdio(fyai_jsonrpc_cfg(ctx), cli->in_fd, cli->out_fd, 0,
+				     "claude-code", NULL);
 	fyai_error_check(ctx, cli->conn, err_free,
 			 "claude-code: cannot open the CLI channel");
-	rc = jsonrpc_conn_frames(cli->conn, ccli_frame, cli);
+	rc = fyrpc_conn_frames(cli->conn, ccli_frame, cli);
 	fyai_error_check(ctx, !rc, err_free,
 			 "claude-code: cannot read the CLI channel");
-	jsonrpc_conn_on_close(cli->conn, ccli_closed, cli);
+	fyrpc_conn_on_close(cli->conn, ccli_closed, cli);
 	rc = fyai_event_add_fd(el, cli->err_fd, FYAIEV_READ, ccli_err_event,
 			       cli, &cli->err_src);
 	fyai_error_check(ctx, !rc, err_free,
@@ -1102,7 +1102,7 @@ ccli_start(struct fyai_ctx *ctx, const struct fyai_claude_cli_opts *opts,
 		"request_id", "fyai-init",
 		"request", fy_mapping(tgb, "subtype", "initialize",
 				      "hooks", fy_null));
-	rc = jsonrpc_conn_send_frame(cli->conn, init);
+	rc = fyrpc_conn_send_frame(cli->conn, init);
 	fyai_error_check(ctx, !rc, err_free,
 			 "claude-code: cannot write to the CLI");
 	return cli;

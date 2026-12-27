@@ -7,7 +7,7 @@
 #include <libfyaml/libfyaml-generic.h>
 
 struct fyai_ctx;
-struct jsonrpc_conn;
+struct fyrpc_conn;
 struct fyai_remote_ui;
 
 /*
@@ -25,7 +25,7 @@ struct fyai_remote_ui;
  * closed. NULL with a diagnostic.
  */
 struct fyai_remote_ui *fyai_remote_ui_open(struct fyai_ctx *ctx,
-					   struct jsonrpc_conn *conn);
+					   struct fyrpc_conn *conn);
 /*
  * A watching view sends the worker no input: not a line, a key, an answer or
  * an interrupt. It asks for the model of the UI and for stored turns only.

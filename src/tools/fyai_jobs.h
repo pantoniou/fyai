@@ -25,7 +25,7 @@ struct fyai_monitor_run;
 struct fyai_patch_display;
 struct fyai_shell_session;
 struct fyai_tool_job;
-struct jsonrpc_conn;
+struct fyrpc_conn;
 
 /*
  * The work that the tool calls of a run start: the live tool jobs, the side
@@ -70,7 +70,7 @@ struct fyai_jobs {
 	/* Resolved display data for the active patch call. */
 	char *patch_display;
 	/* Forked tool control channel. */
-	struct jsonrpc_conn *rpc;
+	struct fyrpc_conn *rpc;
 	char *submit_error;
 	/* Set once a tool row has been drawn live. */
 	bool output_displayed;

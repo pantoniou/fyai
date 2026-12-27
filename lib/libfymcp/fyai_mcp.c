@@ -300,22 +300,22 @@ static int mcp_create_server(struct fyai_mcp *mc, const char *server_name,
 		}
 		mcp->conn = mcp_stdio_conn(mc, mcp);
 	} else {
-		struct jsonrpc_http_hooks hooks = {
+		struct fyrpc_http_hooks hooks = {
 			.userdata = mcp,
 			.user_agent = mcp_http_user_agent,
 			.add_headers = mcp_http_add_headers,
 			.response_header = mcp_http_response_header,
 			.retry = mcp_http_retry,
 		};
-		mcp->conn = jsonrpc_conn_http(mc->host->rpc_cfg(mc->host_data), mcp_options(mc).pump,
+		mcp->conn = fyrpc_conn_http(mc->host->rpc_cfg(mc->host_data), mcp_options(mc).pump,
 				mcp->endpoint, mcp->timeout,
 				mcp->name, "mcp", &hooks);
 		/* A server can send messages within its answers too. */
 		if (mcp->conn)
-			(void)jsonrpc_conn_serve(mcp->conn, mcp_serve, mcp);
+			(void)fyrpc_conn_serve(mcp->conn, mcp_serve, mcp);
 		if (mcp->conn && mcp->era == MCP_ERA_LEGACY) {
-			jsonrpc_conn_cancel_post(mcp->conn, true);
-			jsonrpc_conn_resume(mcp->conn, true);
+			fyrpc_conn_cancel_post(mcp->conn, true);
+			fyrpc_conn_resume(mcp->conn, true);
 		}
 	}
 	fyai_diag_check(mc->diag, mcp->conn, err_out,
@@ -350,7 +350,7 @@ err_out:
 	}
 	mcp_events_release(mcp);
 	mcp_elicit_release(mcp);
-	jsonrpc_conn_destroy(mcp->conn);
+	fyrpc_conn_destroy(mcp->conn);
 	if (mcp->curl)
 		curl_easy_cleanup(mcp->curl);
 	mcp_stdio_stop(mc, mcp);
@@ -557,7 +557,7 @@ static const char *mcp_source_state(const struct fyai_mcp_ctx *mcp)
 		return "failed";
 	if (mcp->restart_timer)
 		return "restarting";
-	if (!mcp->conn || jsonrpc_conn_closed(mcp->conn))
+	if (!mcp->conn || fyrpc_conn_closed(mcp->conn))
 		return "down";
 	if (!mcp->events_supported)
 		return "no-events";
@@ -974,7 +974,7 @@ err:
 
 int fyai_mcp_add_tunnel(struct fyai_mcp *mc, const char *name,
 			int (*send)(void *userdata, fy_generic frame),
-			void *userdata, struct jsonrpc_conn **connp)
+			void *userdata, struct fyrpc_conn **connp)
 {
 	struct fyai_mcp_ctx *mcp, **tail;
 
@@ -1010,18 +1010,18 @@ int fyai_mcp_add_tunnel(struct fyai_mcp *mc, const char *name,
 	mcp->proto_mode = MCP_PROTO_LEGACY;
 	mcp->era = MCP_ERA_LEGACY;
 	mcp->timeout = mcp_options(mc).timeout;
-	mcp->conn = mcp->name ? jsonrpc_conn_tunnel(mc->host->rpc_cfg(mc->host_data), mcp->timeout,
+	mcp->conn = mcp->name ? fyrpc_conn_tunnel(mc->host->rpc_cfg(mc->host_data), mcp->timeout,
 					mcp->name, "mcp", send, userdata) : NULL;
 	if (!mcp->conn || !mcp->protocol_version) {
 		fyai_diag_type(mc->diag, FYAIET_ERROR, "MCP server '%s' could not create connection",
 			   name);
-		jsonrpc_conn_destroy(mcp->conn);
+		fyrpc_conn_destroy(mcp->conn);
 		mcp_channel_destroy(mcp->channel);
 		mcp_feed(mcp)->destroy(mcp->feed);
 		free(mcp);
 		goto err;
 	}
-	jsonrpc_conn_cancel_notify(mcp->conn, true);
+	fyrpc_conn_cancel_notify(mcp->conn, true);
 	tail = &mc->conns;
 	while (*tail)
 		tail = &(*tail)->next;
@@ -1246,7 +1246,7 @@ int fyai_mcp_stop(struct fyai_mcp *mc)
 
 			if (su->timer)
 				fyai_event_source_remove(su->timer);
-			jsonrpc_request_destroy(su->req);
+			fyrpc_request_destroy(su->req);
 			free(su->cursor);
 			free(su);
 			mcp->startup = NULL;
@@ -1277,7 +1277,7 @@ void fyai_mcp_stop_finish(struct fyai_mcp *mc)
 		curl_slist_free_all(mcp->del_headers);
 		free(mcp->del_resp.data);
 		mcp_events_release(mcp);
-		jsonrpc_conn_destroy(mcp->conn);
+		fyrpc_conn_destroy(mcp->conn);
 		if (mcp->curl)
 			curl_easy_cleanup(mcp->curl);
 		free(mcp->oauth_resource_metadata);

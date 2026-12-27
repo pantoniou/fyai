@@ -321,9 +321,9 @@ static void mcp_stream_listen(struct fyai_mcp_ctx *mcp)
 
 	if (mcp->transport != MCP_TRANSPORT_HTTP ||
 	    mcp->era != MCP_ERA_LEGACY ||
-	    jsonrpc_conn_listening(mcp->conn))
+	    fyrpc_conn_listening(mcp->conn))
 		return;
-	if (jsonrpc_conn_listen(mcp->conn, NULL, NULL))
+	if (fyrpc_conn_listen(mcp->conn, NULL, NULL))
 		fyai_diag_type(mc->diag, FYAIET_WARNING,
 			       "MCP server '%s' could not open its stream of "
 			       "notifications", mcp->name);
@@ -340,7 +340,7 @@ void mcp_startup_settle(struct mcp_startup *su,
 		su->timer = NULL;
 	}
 	if (su->req) {
-		jsonrpc_request_destroy(su->req);
+		fyrpc_request_destroy(su->req);
 		su->req = NULL;
 	}
 	mcp->state = state;
@@ -656,8 +656,8 @@ static void mcp_probe_fallback(struct mcp_startup *su)
 		return;
 	}
 	mcp->era = MCP_ERA_LEGACY;
-	jsonrpc_conn_cancel_post(mcp->conn, true);
-	jsonrpc_conn_resume(mcp->conn, true);
+	fyrpc_conn_cancel_post(mcp->conn, true);
+	fyrpc_conn_resume(mcp->conn, true);
 	mcp->protocol_version = mcp->legacy_version;
 	mcp_startup_enter(su, MCP_SU_INIT);
 }
@@ -742,25 +742,25 @@ static enum fyai_event_action mcp_probe_timeout(const struct fyai_event *ev)
 	su->timer = NULL;
 	su->probe_timed_out = true;
 	if (su->req)
-		jsonrpc_request_cancel(su->req);
+		fyrpc_request_cancel(su->req);
 	return FYAIEA_CONTINUE;
 }
 
-static void mcp_startup_req_done(struct jsonrpc_request *req, void *userdata)
+static void mcp_startup_req_done(struct fyrpc_request *req, void *userdata)
 {
 	struct mcp_startup *su = userdata;
 	struct fyai_mcp_ctx *mcp = su->mcp;
 	struct fyai_mcp *mc = mcp_owner(mcp);
-	bool ok = jsonrpc_request_ok(req);
-	fy_generic result = jsonrpc_request_result(req);
-	long status = jsonrpc_request_http_status(req);
-	CURLcode code = jsonrpc_request_curl_code(req);
+	bool ok = fyrpc_request_ok(req);
+	fy_generic result = fyrpc_request_result(req);
+	long status = fyrpc_request_http_status(req);
+	CURLcode code = fyrpc_request_curl_code(req);
 	struct fyai_event_loop *el;
 	const char *protocol, *cursor;
 	const char *challenge;
 	const char *response_body;
-	long long ecode = jsonrpc_request_error_code(req);
-	fy_generic edata = jsonrpc_request_error_data(req);
+	long long ecode = fyrpc_request_error_code(req);
+	fy_generic edata = fyrpc_request_error_data(req);
 	struct fy_generic_builder *gb;
 	fy_generic caps, tools;
 
@@ -768,8 +768,8 @@ static void mcp_startup_req_done(struct jsonrpc_request *req, void *userdata)
 		fyai_event_source_remove(su->timer);
 		su->timer = NULL;
 	}
-	challenge = jsonrpc_request_response_header(req, "WWW-Authenticate");
-	response_body = jsonrpc_request_response_body(req);
+	challenge = fyrpc_request_response_header(req, "WWW-Authenticate");
+	response_body = fyrpc_request_response_body(req);
 	if (status == 401 && challenge) {
 		free(mcp->oauth_resource_metadata);
 		mcp->oauth_resource_metadata = mcp_auth_param(
@@ -790,7 +790,7 @@ static void mcp_startup_req_done(struct jsonrpc_request *req, void *userdata)
 	gb = fyai_transient_get(mc->transient);
 	result = gb ? fy_gb_internalize(gb, result) : fy_invalid;
 	edata = gb ? fy_gb_internalize(gb, edata) : fy_invalid;
-	jsonrpc_request_destroy(req);
+	fyrpc_request_destroy(req);
 	su->req = NULL;
 
 	if (!ok) {
@@ -1011,7 +1011,7 @@ static void mcp_startup_step(struct mcp_startup *su)
 	}
 	if (su->phase != MCP_SU_INIT && su->phase != MCP_SU_NOTIFY)
 		params = mcp_request_params(mcp, gb, params);
-	su->req = jsonrpc_request_submit(mcp->conn, method, params, su->id,
+	su->req = fyrpc_request_submit(mcp->conn, method, params, su->id,
 			notification, mcp_startup_req_done, su);
 	if (!su->req) {
 		mcp_startup_settle(su, MCP_SRV_FAILED);
@@ -1019,7 +1019,7 @@ static void mcp_startup_step(struct mcp_startup *su)
 	}
 	/* A failed probe is an answer, not an error: the era falls back. */
 	if (su->phase == MCP_SU_PROBE) {
-		jsonrpc_request_quiet(su->req);
+		fyrpc_request_quiet(su->req);
 		su->probe_timed_out = false;
 		el = fyai_loop_get(mc->loop);
 		if (el)
@@ -1037,7 +1037,7 @@ void mcp_startup_enter(struct mcp_startup *su,
 	su->phase = phase;
 	su->attempt = 0;
 	su->id = phase == MCP_SU_NOTIFY ? 0 :
-		jsonrpc_conn_next_id(su->mcp->conn);
+		fyrpc_conn_next_id(su->mcp->conn);
 	mcp_startup_step(su);
 }
 
@@ -1171,20 +1171,20 @@ err_out:
 }
 
 /* The connection to the process of a stdio server. */
-struct jsonrpc_conn *mcp_stdio_conn(struct fyai_mcp *mc,
+struct fyrpc_conn *mcp_stdio_conn(struct fyai_mcp *mc,
 					   struct fyai_mcp_ctx *mcp)
 {
-	struct jsonrpc_conn *conn;
+	struct fyrpc_conn *conn;
 
-	conn = jsonrpc_conn_stdio(mc->host->rpc_cfg(mc->host_data), mcp->stdin_fd,
-				  mcp->stdout_fd, mcp->timeout, mcp->name, "mcp");
+	conn = fyrpc_conn_stdio(mc->host->rpc_cfg(mc->host_data), mcp->stdin_fd,
+				mcp->stdout_fd, mcp->timeout, mcp->name, "mcp");
 	if (!conn)
 		return NULL;
-	jsonrpc_conn_cancel_notify(conn, true);
+	fyrpc_conn_cancel_notify(conn, true);
 	/* Events, their kinds and ping arrive unasked. */
-	(void)jsonrpc_conn_serve(conn, mcp_serve, mcp);
+	(void)fyrpc_conn_serve(conn, mcp_serve, mcp);
 	if (fy_is_mapping(mcp->spawn_config))
-		jsonrpc_conn_on_close(conn, mcp_source_closed, mcp);
+		fyrpc_conn_on_close(conn, mcp_source_closed, mcp);
 	return conn;
 }
 
@@ -1245,17 +1245,17 @@ static enum fyai_event_action mcp_source_restart(const struct fyai_event *ev)
 	if (mcp->startup) {
 		if (mcp->startup->timer)
 			fyai_event_source_remove(mcp->startup->timer);
-		jsonrpc_request_destroy(mcp->startup->req);
+		fyrpc_request_destroy(mcp->startup->req);
 		free(mcp->startup->cursor);
 		free(mcp->startup);
 		mcp->startup = NULL;
 	}
 	if (mcp->event_relist) {
-		jsonrpc_request_destroy(mcp->event_relist);
+		fyrpc_request_destroy(mcp->event_relist);
 		mcp->event_relist = NULL;
 	}
 	if (mcp->tools_relist) {
-		jsonrpc_request_destroy(mcp->tools_relist);
+		fyrpc_request_destroy(mcp->tools_relist);
 		mcp->tools_relist = NULL;
 	}
 	mcp_listen_release(mcp);
@@ -1265,7 +1265,7 @@ static enum fyai_event_action mcp_source_restart(const struct fyai_event *ev)
 	if (mcp->feed)
 		mcp_feed(mcp)->drop_waiting(mcp->feed);
 	mcp_elicit_release(mcp);
-	jsonrpc_conn_destroy(mcp->conn);
+	fyrpc_conn_destroy(mcp->conn);
 	mcp->conn = NULL;
 	if (mcp->stdin_fd >= 0)
 		close(mcp->stdin_fd);

@@ -60,9 +60,9 @@ struct echo {
 	bool cause_is_curl;
 };
 
-static struct jsonrpc_cfg echo_rpc_cfg(struct echo *e)
+static struct fyrpc_cfg echo_rpc_cfg(struct echo *e)
 {
-	struct jsonrpc_cfg cfg = {
+	struct fyrpc_cfg cfg = {
 		.diag = e->diag,
 		.loop = e->loop,
 		.transient = &e->transient,
@@ -119,7 +119,7 @@ err:
 }
 
 /* The method of both servers: the result is the parameters. */
-static fy_generic echo_serve(struct jsonrpc_conn *conn, const char *method,
+static fy_generic echo_serve(struct fyrpc_conn *conn, const char *method,
 			     fy_generic params, fy_generic id, void *userdata,
 			     fy_generic *errorp)
 {
@@ -135,39 +135,39 @@ static fy_generic echo_serve(struct jsonrpc_conn *conn, const char *method,
 	return params;
 }
 
-static void echo_complete(struct jsonrpc_request *req, void *userdata)
+static void echo_complete(struct fyrpc_request *req, void *userdata)
 {
 	struct echo *e = userdata;
 	fy_generic result;
 
 	e->ok = false;
-	e->code = jsonrpc_request_curl_code(req);
-	e->status = jsonrpc_request_http_status(req);
-	if (jsonrpc_request_ok(req)) {
-		result = jsonrpc_request_result(req);
+	e->code = fyrpc_request_curl_code(req);
+	e->status = fyrpc_request_http_status(req);
+	if (fyrpc_request_ok(req)) {
+		result = fyrpc_request_result(req);
 		e->ok = !strcmp(fy_get(result, "text", ""), ECHO_TEXT);
 	}
 	e->done = true;
 }
 
 /* Call "echo" on @conn and wait for the answer. */
-static int echo_call(struct echo *e, struct jsonrpc_conn *conn)
+static int echo_call(struct echo *e, struct fyrpc_conn *conn)
 {
-	struct jsonrpc_request *req;
+	struct fyrpc_request *req;
 	int rc;
 
 	e->done = false;
 	e->ok = false;
 	e->code = CURLE_OK;
 	e->status = 0;
-	req = jsonrpc_request_submit(conn, "echo",
-				     fy_mapping(e->gb, "text", ECHO_TEXT),
-				     jsonrpc_conn_next_id(conn), false,
-				     echo_complete, e);
+	req = fyrpc_request_submit(conn, "echo",
+				   fy_mapping(e->gb, "text", ECHO_TEXT),
+				   fyrpc_conn_next_id(conn), false,
+				   echo_complete, e);
 	fyai_diag_check(e->diag, req, err, "cannot submit the request");
 	rc = fyai_event_loop_run_until(fyai_loop_get(e->loop), &e->done,
 				       ECHO_BOUND_MS);
-	jsonrpc_request_destroy(req);
+	fyrpc_request_destroy(req);
 	fyai_diag_check(e->diag, rc >= 0 && e->done, err,
 			"the request did not complete");
 	/* Only the caller knows that this failure matters, so it reports it. */
@@ -192,31 +192,31 @@ static void echo_peer_closed(void *data)
 /* The child: serve @fd until the client closes it. */
 static int echo_stdio_server(struct fyai_diag *diag, int fd)
 {
-	struct jsonrpc_conn *conn;
+	struct fyrpc_conn *conn;
 	struct echo e;
 	int rc = -1;
 
 	if (echo_open(&e, diag))
 		return -1;
-	conn = jsonrpc_conn_socket(echo_rpc_cfg(&e), fd, 0, "server", NULL);
+	conn = fyrpc_conn_socket(echo_rpc_cfg(&e), fd, 0, "server", NULL);
 	fyai_diag_check(diag, conn, out, "cannot serve the socket");
-	jsonrpc_conn_expect_close(conn);
-	jsonrpc_conn_on_close(conn, echo_peer_closed, &e);
-	fyai_diag_check(diag, !jsonrpc_conn_serve(conn, echo_serve, &e), out,
+	fyrpc_conn_expect_close(conn);
+	fyrpc_conn_on_close(conn, echo_peer_closed, &e);
+	fyai_diag_check(diag, !fyrpc_conn_serve(conn, echo_serve, &e), out,
 			"cannot serve requests");
 	fyai_diag_check(diag, fyai_event_loop_run_until(fyai_loop_get(e.loop),
 				&e.done, ECHO_BOUND_MS) >= 0 && e.done, out,
 			"the client did not close");
 	rc = 0;
 out:
-	jsonrpc_conn_destroy(conn);
+	fyrpc_conn_destroy(conn);
 	echo_close(&e);
 	return rc;
 }
 
 static int echo_stdio(struct fyai_diag *diag)
 {
-	struct jsonrpc_conn *conn = NULL;
+	struct fyrpc_conn *conn = NULL;
 	struct echo e;
 	int fds[2], status, rc = -1;
 	pid_t pid;
@@ -236,12 +236,12 @@ static int echo_stdio(struct fyai_diag *diag)
 
 	if (echo_open(&e, diag))
 		goto err_child;
-	conn = jsonrpc_conn_socket(echo_rpc_cfg(&e), fds[0], ECHO_TIMEOUT_S,
-				   "stdio", NULL);
+	conn = fyrpc_conn_socket(echo_rpc_cfg(&e), fds[0], ECHO_TIMEOUT_S,
+				 "stdio", NULL);
 	fyai_diag_check(diag, conn, out, "cannot use the socket");
 	rc = echo_call(&e, conn);
 out:
-	jsonrpc_conn_destroy(conn);
+	fyrpc_conn_destroy(conn);
 	echo_close(&e);
 err_child:
 	/* The connection has its own descriptor: this close ends the peer. */
@@ -286,14 +286,14 @@ static void echo_http_request(void *data, struct fyai_httpd_conn *c,
 static int echo_http_call(struct echo *e, struct fyai_curl_pump *pump,
 			  const char *url)
 {
-	struct jsonrpc_conn *conn;
+	struct fyrpc_conn *conn;
 	int rc;
 
-	conn = jsonrpc_conn_http(echo_rpc_cfg(e), pump, url, ECHO_TIMEOUT_S,
-				 "http", NULL, NULL);
+	conn = fyrpc_conn_http(echo_rpc_cfg(e), pump, url, ECHO_TIMEOUT_S,
+			       "http", NULL, NULL);
 	fyai_diag_check(e->diag, conn, err, "cannot make a client for %s", url);
 	rc = echo_call(e, conn);
-	jsonrpc_conn_destroy(conn);
+	fyrpc_conn_destroy(conn);
 	return rc;
 err:
 	return -1;

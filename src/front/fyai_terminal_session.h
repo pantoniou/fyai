@@ -76,10 +76,10 @@ void fyai_terminal_session_resize(struct fyai_ctx *ctx, int rows, int cols);
 /* Keep the active pseudo-terminal at the user's window size. */
 /* Drive a session PTY and notify the parent of output and exit. */
 struct fyai_terminal_relay;
-struct jsonrpc_conn;
+struct fyrpc_conn;
 
 struct fyai_terminal_relay *
-fyai_terminal_relay_start(struct fyai_ctx *ctx, struct jsonrpc_conn *conn,
+fyai_terminal_relay_start(struct fyai_ctx *ctx, struct fyrpc_conn *conn,
 			  const char *command,
 			  const struct fyai_sandbox_spec *sandbox,
 			  const struct fyai_terminal_opts *opts);

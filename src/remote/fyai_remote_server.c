@@ -88,7 +88,7 @@ struct fyai_remote_peer {
 	struct fyai_remote_server *server;
 	struct fyai_remote_session *session;
 	struct fyai_remote_run *run;		/* the command the client runs, or NULL */
-	struct jsonrpc_conn *conn;
+	struct fyrpc_conn *conn;
 	struct fyai_event_source *deadline;
 	unsigned long id;		/* names the client in the log */
 	char *dir;			/* the directory of the client, or NULL */
@@ -166,7 +166,7 @@ struct fyai_remote_session {
 	/* The snapshot of the UI model that answers an initialize goes to the
 	 * client that asked for it alone. */
 	struct fyai_remote_peer *snapshot_peer;
-	struct jsonrpc_conn *worker;
+	struct fyrpc_conn *worker;
 	int fd;
 	pid_t pid;
 	bool snapshot;
@@ -403,17 +403,17 @@ static void remote_peer_send_wire(struct fyai_remote_peer *peer,
 	if (!peer || peer->failed)
 		return;
 	server = peer->server;
-	if (jsonrpc_conn_output_size(peer->conn) >= REMOTE_OUTPUT_MAX) {
+	if (fyrpc_conn_output_size(peer->conn) >= REMOTE_OUTPUT_MAX) {
 		peer->failed = true;
 		return;
 	}
-	if (jsonrpc_conn_image(peer->conn)) {
+	if (fyrpc_conn_image(peer->conn)) {
 		if (!wire->image)
-			wire->image = jsonrpc_image_encode(peer->conn,
-							   wire->frame, &wire->size);
+			wire->image = fyrpc_image_encode(peer->conn,
+							 wire->frame, &wire->size);
 		fyai_error_check(fyai_cmd_call_ctx(server->call), wire->image, err,
 				 "cannot encode an image for a watcher");
-		rc = jsonrpc_conn_send_image(peer->conn, wire->image, wire->size);
+		rc = fyrpc_conn_send_image(peer->conn, wire->image, wire->size);
 	} else {
 		if (!wire->line) {
 			if (!server->frame_gb)
@@ -422,12 +422,12 @@ static void remote_peer_send_wire(struct fyai_remote_peer *peer,
 				fy_generic_builder_reset(server->frame_gb);
 			fyai_error_check(fyai_cmd_call_ctx(server->call), server->frame_gb, err,
 					 "cannot make a builder for the frames of watchers");
-			wire->line = jsonrpc_frame_encode(server->frame_gb,
-							  wire->frame);
+			wire->line = fyrpc_frame_encode(server->frame_gb,
+							wire->frame);
 		}
 		fyai_error_check(fyai_cmd_call_ctx(server->call), wire->line, err,
 				 "cannot encode a frame for a watcher");
-		rc = jsonrpc_conn_send_encoded(peer->conn, wire->line);
+		rc = fyrpc_conn_send_encoded(peer->conn, wire->line);
 	}
 	if (rc)
 		peer->failed = true;
@@ -631,7 +631,7 @@ static void remote_worker_driven(struct fyai_remote_session *session,
 static void remote_idle_answer(struct fyai_remote_session *session,
 			       fy_generic response);
 
-static void remote_worker_frame(struct jsonrpc_conn *conn, fy_generic frame,
+static void remote_worker_frame(struct fyrpc_conn *conn, fy_generic frame,
 				void *data)
 {
 	struct fyai_remote_session *session = data;
@@ -798,7 +798,7 @@ static void remote_worker_frame(struct jsonrpc_conn *conn, fy_generic frame,
 		if (!watcher->quiet)
 			remote_peer_send_wire(watcher, &wire);
 	if (wire.image)
-		jsonrpc_image_free(wire.image);
+		fyrpc_image_free(wire.image);
 }
 
 /*
@@ -1019,15 +1019,15 @@ static int remote_spawn_worker(struct fyai_remote_server *server,
 	session->peer = peer;
 	session->pid = pid;
 	session->fd = channel[0];
-	session->worker = jsonrpc_conn_socket(fyai_jsonrpc_cfg(ctx), channel[0], 0,
-					      "remote worker", NULL);
+	session->worker = fyrpc_conn_socket(fyai_jsonrpc_cfg(ctx), channel[0], 0,
+					    "remote worker", NULL);
 	fyai_error_check(ctx, session->worker, out,
 			 "cannot open the channel of a worker");
-	jsonrpc_conn_expect_close(session->worker);
+	fyrpc_conn_expect_close(session->worker);
 	/* Both ends are this program: the worker sets the same mode. */
-	(void)jsonrpc_conn_set_image(session->worker);
-	rc = jsonrpc_conn_frames(session->worker, remote_worker_frame,
-				 session);
+	(void)fyrpc_conn_set_image(session->worker);
+	rc = fyrpc_conn_frames(session->worker, remote_worker_frame,
+			       session);
 	fyai_error_check(ctx, !rc, out, "cannot read the channel of a worker");
 	rc = fyai_event_add_child(fyai_ctx_loop(ctx), pid, remote_worker_exit,
 				  session, &session->child);
@@ -1060,7 +1060,7 @@ out:
 			close(sync[i]);
 	}
 	if (session) {
-		jsonrpc_conn_destroy(session->worker);
+		fyrpc_conn_destroy(session->worker);
 		free(session);
 	}
 	if (rc && pid > 0)
@@ -1938,7 +1938,7 @@ static void remote_root_check(struct fyai_remote_server *server)
  */
 struct fyai_remote_run {
 	struct fyai_remote_peer *peer;
-	struct jsonrpc_conn *out;
+	struct fyrpc_conn *out;
 	struct fyai_event_source *child, *err_src, *in_src;
 	char *name;			/* the first words of the command, for the log */
 	char *input;			/* input that the command did not read yet */
@@ -1949,7 +1949,7 @@ struct fyai_remote_run {
 	bool exited, err_closed, input_closed, reported;
 };
 
-static void remote_run_frame(struct jsonrpc_conn *conn, fy_generic frame,
+static void remote_run_frame(struct fyrpc_conn *conn, fy_generic frame,
 			     void *data)
 {
 	struct fyai_remote_run *run = data;
@@ -2066,7 +2066,7 @@ static void remote_run_free(struct fyai_remote_run *run)
 	loop = fyai_ctx_loop(fyai_cmd_call_ctx(run->peer->server->call));
 	fyai_event_source_remove(run->in_src);
 	fyai_event_source_remove(run->err_src);
-	jsonrpc_conn_destroy(run->out);
+	fyrpc_conn_destroy(run->out);
 	if (run->out_fd >= 0)
 		close(run->out_fd);
 	if (run->err_fd >= 0)
@@ -2185,10 +2185,10 @@ static int remote_run_start(struct fyai_remote_peer *peer, fy_generic words,
 				       remote_run_stderr, run, &run->err_src);
 	fyai_error_check(ctx, !rc, fail_run, "cannot read the standard error of a "
 			 "command");
-	run->out = jsonrpc_conn_socket(fyai_jsonrpc_cfg(ctx), run->out_fd, 0, "remote command", NULL);
+	run->out = fyrpc_conn_socket(fyai_jsonrpc_cfg(ctx), run->out_fd, 0, "remote command", NULL);
 	fyai_error_check(ctx, run->out, fail_run, "cannot open the output of a command");
-	jsonrpc_conn_expect_close(run->out);
-	rc = jsonrpc_conn_frames(run->out, remote_run_frame, run);
+	fyrpc_conn_expect_close(run->out);
+	rc = fyrpc_conn_frames(run->out, remote_run_frame, run);
 	fyai_error_check(ctx, !rc, fail_run, "cannot read the output of a command");
 	peer->run = run;
 	remote_log(server, "client %lu: started the command %ld: %s", peer->id,
@@ -2226,7 +2226,7 @@ static void remote_run_settle(struct fyai_remote_peer *peer)
 	int code;
 
 	if (!run || run->reported || !run->exited || !run->err_closed ||
-	    !jsonrpc_conn_closed(run->out))
+	    !fyrpc_conn_closed(run->out))
 		return;
 	run->reported = true;
 	code = WIFEXITED(run->status) ? WEXITSTATUS(run->status) :
@@ -2368,7 +2368,7 @@ static void remote_authenticate(struct fyai_remote_peer *peer, fy_generic frame)
 	peer->role = REMOTE_PEER_CLIENT;
 	fyai_event_source_remove(peer->deadline);
 	peer->deadline = NULL;
-	if (jsonrpc_conn_send_frame(peer->conn, fy_mapping(gb,
+	if (fyrpc_conn_send_frame(peer->conn, fy_mapping(gb,
 	    "type", "control_response", "response", fy_mapping(gb,
 	    "subtype", "success", "request_id", "auth",
 	    "response", fy_map_empty))))
@@ -2786,7 +2786,7 @@ static void remote_hand_over(struct fyai_remote_peer *peer, fy_generic id,
 	text = fyut_emit_json_string(gb, fy_mapping(gb, "client", (long long)peer->id,
 						    "dir", dir, "request_id", id,
 						    "native", peer->native,
-						    "image", jsonrpc_conn_image(peer->conn)));
+						    "image", fyrpc_conn_image(peer->conn)));
 	if (!text || remote_send_fd(project->fd, text, peer->fd)) {
 		remote_log(server, "client %lu: cannot give the client to the project "
 			   "server %ld: %s", peer->id, (long)project->pid,
@@ -3235,7 +3235,7 @@ static void remote_hello_answer(struct fyai_remote_peer *peer, fy_generic id,
 	fy_foreach(feature, common)
 		if (fyai_jsonrpc_image_feature() && !peer->lines_only &&
 		    !strcmp(feature, fyai_jsonrpc_image_feature()))
-			(void)jsonrpc_conn_set_image(peer->conn);
+			(void)fyrpc_conn_set_image(peer->conn);
 }
 
 /* A request of the fyai protocol from a client that did not say hello. */
@@ -3441,8 +3441,8 @@ static void remote_adopt(struct fyai_remote_peer *peer, fy_generic id,
 	 */
 	session->worker = peer->conn;
 	session->fd = peer->fd;
-	jsonrpc_conn_expect_close(session->worker);
-	(void)jsonrpc_conn_frames(session->worker, remote_worker_frame, session);
+	fyrpc_conn_expect_close(session->worker);
+	(void)fyrpc_conn_frames(session->worker, remote_worker_frame, session);
 	session->next = server->sessions;
 	server->sessions = session;
 	server->started = true;
@@ -3570,7 +3570,7 @@ static void remote_session_close(struct fyai_remote_peer *peer, fy_generic id,
 	if (!session->adopted)
 		return;
 	/* Adopted worker has no child watcher; tear down channel directly. */
-	jsonrpc_conn_destroy(session->worker);
+	fyrpc_conn_destroy(session->worker);
 	session->worker = NULL;
 	if (session->fd >= 0)
 		close(session->fd);
@@ -3584,7 +3584,7 @@ static void remote_session_close(struct fyai_remote_peer *peer, fy_generic id,
 		watcher->failed = true;
 }
 
-static void remote_admit_frame(struct jsonrpc_conn *conn, fy_generic frame,
+static void remote_admit_frame(struct fyrpc_conn *conn, fy_generic frame,
 			       void *data)
 {
 	struct fyai_remote_peer *peer = data;
@@ -3806,13 +3806,13 @@ static struct fyai_remote_peer *remote_peer_add(struct fyai_remote_server *serve
 	peer->fd = fd;
 	peer->next = server->peers;
 	server->peers = peer;
-	peer->conn = jsonrpc_conn_socket(fyai_jsonrpc_cfg(ctx), fd, 0, "remote client", NULL);
+	peer->conn = fyrpc_conn_socket(fyai_jsonrpc_cfg(ctx), fd, 0, "remote client", NULL);
 	if (!peer->conn) {
 		peer->failed = true;
 		return peer;
 	}
-	jsonrpc_conn_expect_close(peer->conn);
-	rc = jsonrpc_conn_frames(peer->conn, remote_admit_frame, peer);
+	fyrpc_conn_expect_close(peer->conn);
+	rc = fyrpc_conn_frames(peer->conn, remote_admit_frame, peer);
 	if (!rc && !authenticated)
 		rc = fyai_event_add_timer(fyai_ctx_loop(ctx), REMOTE_ADMIT_MS,
 					  0, remote_auth_timeout, peer,
@@ -4075,7 +4075,7 @@ static enum fyai_event_action remote_front_receive(const struct fyai_event *ev)
 	peer->native = fy_get(msg, "native", false);
 	/* The client switched to images when it said hello to the front. */
 	if (fy_get(msg, "image", false))
-		(void)jsonrpc_conn_set_image(peer->conn);
+		(void)fyrpc_conn_set_image(peer->conn);
 	peer->dir = strdup(dir);
 	if (!peer->dir) {
 		remote_reply(peer, id, "cannot keep the directory", fy_invalid);
@@ -4105,7 +4105,7 @@ static void remote_session_free(struct fyai_remote_session *session)
 	free(session->question_sent);
 	if (session->question_gb)
 		fy_generic_builder_destroy(session->question_gb);
-	jsonrpc_conn_destroy(session->worker);
+	fyrpc_conn_destroy(session->worker);
 	if (session->fd >= 0)
 		close(session->fd);
 	fyai_event_source_remove(session->child);
@@ -4130,14 +4130,14 @@ static void remote_reap(struct fyai_remote_server *server)
 	while ((peer = *link)) {
 		remote_run_settle(peer);
 		/* Let draining peers flush pending output before disconnect. */
-		if (peer->drain && !peer->failed && !jsonrpc_conn_closed(peer->conn) &&
-		    jsonrpc_conn_has_output(peer->conn)) {
+		if (peer->drain && !peer->failed && !fyrpc_conn_closed(peer->conn) &&
+		    fyrpc_conn_has_output(peer->conn)) {
 			link = &peer->next;
 			continue;
 		}
 		if (peer->drain)
 			peer->failed = true;
-		if (!peer->failed && !jsonrpc_conn_closed(peer->conn)) {
+		if (!peer->failed && !fyrpc_conn_closed(peer->conn)) {
 			link = &peer->next;
 			continue;
 		}
@@ -4161,7 +4161,7 @@ static void remote_reap(struct fyai_remote_server *server)
 				for (watcher = session->watchers; watcher;
 				     watcher = watcher->wnext)
 					watcher->failed = true;
-				jsonrpc_conn_destroy(session->worker);
+				fyrpc_conn_destroy(session->worker);
 				session->worker = NULL;
 				close(session->fd);
 				session->fd = -1;
@@ -4172,7 +4172,7 @@ static void remote_reap(struct fyai_remote_server *server)
 					     peer->source);
 		remote_run_free(peer->run);
 		fyai_event_source_remove(peer->deadline);
-		jsonrpc_conn_destroy(peer->conn);
+		fyrpc_conn_destroy(peer->conn);
 		if (peer->fd >= 0)
 			close(peer->fd);
 		free(peer->source);
@@ -4183,7 +4183,7 @@ static void remote_reap(struct fyai_remote_server *server)
 	/* Adopted workers lack a child watcher; detect exit via EOF. */
 	for (session = server->sessions; session; session = session->next)
 		if (session->adopted && !session->exited &&
-		    jsonrpc_conn_closed(session->worker)) {
+		    fyrpc_conn_closed(session->worker)) {
 			session->exited = true;
 			server->dirty = true;
 			remote_session_ended(session);
@@ -4611,7 +4611,7 @@ int fyai_cmd_remote_serve(struct fyai_cmd_call *call, fy_generic *result)
 	deadline = fyai_event_now_ms() + 1000;
 	for (;;) {
 		for (peer = server.peers; peer; peer = peer->next)
-			if (!peer->failed && jsonrpc_conn_has_output(peer->conn))
+			if (!peer->failed && fyrpc_conn_has_output(peer->conn))
 				break;
 		if (!peer || fyai_event_now_ms() >= deadline ||
 		    fyai_event_loop_step(loop, 100) < 0)

@@ -46,7 +46,7 @@ static void mcp_ev_stream_free(struct mcp_ev_stream *st)
 	if (st->timer)
 		fyai_event_source_remove(st->timer);
 	if (st->req)
-		jsonrpc_request_destroy(st->req);
+		fyrpc_request_destroy(st->req);
 	free(st->poll_cursor);
 	free(st->name);
 	free(st);
@@ -65,7 +65,7 @@ static void mcp_ev_stream_remove(struct mcp_ev_stream *st)
 		return;
 	}
 	st->end = MCP_EVEND_CANCELLED;
-	jsonrpc_request_cancel(st->req);
+	fyrpc_request_cancel(st->req);
 }
 
 static void mcp_ev_stream_arm(struct mcp_ev_stream *st)
@@ -115,7 +115,7 @@ static bool mcp_ev_stream_wanted(struct mcp_ev_stream *st)
 
 	return !mcp_owner(mcp)->stopping && mcp->ev_window == MCP_EVWIN_OPEN &&
 	       mcp->conn &&
-	       !jsonrpc_conn_closed(mcp->conn) && mcp->state == MCP_SRV_READY;
+	       !fyrpc_conn_closed(mcp->conn) && mcp->state == MCP_SRV_READY;
 }
 
 static enum fyai_event_action mcp_ev_stream_restart(const struct fyai_event *ev)
@@ -169,7 +169,7 @@ static void mcp_attach_lost(struct fyai_mcp_ctx *mcp)
 	char *name;
 
 	if (mcp->removed || mc->stopping || !mcp->conn ||
-	    jsonrpc_conn_closed(mcp->conn))
+	    fyrpc_conn_closed(mcp->conn))
 		return;
 	fyai_diag_type(mc->diag, FYAIET_WARNING,
 		       "source '%s' sent nothing for three heartbeats: it is "
@@ -200,7 +200,7 @@ static enum fyai_event_action mcp_ev_stream_silent(const struct fyai_event *ev)
 		       "subscribing again", st->mcp->name, st->name);
 	if (st->req) {
 		st->end = MCP_EVEND_CANCELLED;
-		jsonrpc_request_cancel(st->req);	/* its end restarts it */
+		fyrpc_request_cancel(st->req);	/* its end restarts it */
 	} else {
 		mcp_ev_stream_backoff(st);
 	}
@@ -208,7 +208,7 @@ static enum fyai_event_action mcp_ev_stream_silent(const struct fyai_event *ev)
 }
 
 /* A notification on an events/stream request. */
-static void mcp_ev_stream_message(struct jsonrpc_request *req, fy_generic msg,
+static void mcp_ev_stream_message(struct fyrpc_request *req, fy_generic msg,
 				  void *userdata)
 {
 	struct mcp_ev_stream *st = userdata;
@@ -239,14 +239,14 @@ static void mcp_ev_stream_message(struct jsonrpc_request *req, fy_generic msg,
 		/* The end of the request follows, or we cancel it now. */
 		if (st->req) {
 			st->end = MCP_EVEND_CANCELLED;
-			jsonrpc_request_cancel(st->req);
+			fyrpc_request_cancel(st->req);
 		}
 		return;
 	}
 	mcp_ev_stream_arm(st);
 }
 
-static void mcp_ev_stream_done(struct jsonrpc_request *req, void *userdata)
+static void mcp_ev_stream_done(struct fyrpc_request *req, void *userdata)
 {
 	struct mcp_ev_stream *st = userdata;
 
@@ -254,7 +254,7 @@ static void mcp_ev_stream_done(struct jsonrpc_request *req, void *userdata)
 		mcp_ev_stream_free(st);
 		return;
 	}
-	if (st->end == MCP_EVEND_OPEN && !jsonrpc_request_ok(req) &&
+	if (st->end == MCP_EVEND_OPEN && !fyrpc_request_ok(req) &&
 	    st->report == MCP_EVREP_NONE && !mcp_owner(st->mcp)->stopping) {
 		st->report = MCP_EVREP_TOLD;
 		fyai_diag_type(mcp_owner(st->mcp)->diag, FYAIET_WARNING,
@@ -263,7 +263,7 @@ static void mcp_ev_stream_done(struct jsonrpc_request *req, void *userdata)
 			       st->name);
 	}
 	st->end = MCP_EVEND_OPEN;
-	jsonrpc_request_destroy(req);
+	fyrpc_request_destroy(req);
 	st->req = NULL;
 	if (st->silence) {
 		fyai_event_source_remove(st->silence);
@@ -295,7 +295,7 @@ bool fyai_mcp_server_full(struct fyai_mcp_ctx *mcp)
 		}
 		if (st->req) {
 			st->end = MCP_EVEND_CANCELLED;
-			jsonrpc_request_cancel(st->req);
+			fyrpc_request_cancel(st->req);
 		}
 	}
 	return true;
@@ -334,8 +334,8 @@ static void mcp_ev_stream_start(struct mcp_ev_stream *st)
 			    "cursor", cur ? fy_value(gb, cur) : fy_null,
 			    "heartbeatMs", st->heartbeat_ms);
 	params = mcp_request_params(mcp, gb, params);
-	st->req = jsonrpc_request_submit_stream(mcp->conn, "events/stream",
-		params, jsonrpc_conn_next_id(mcp->conn),
+	st->req = fyrpc_request_submit_stream(mcp->conn, "events/stream",
+		params, fyrpc_conn_next_id(mcp->conn),
 		mcp_ev_stream_message, mcp_ev_stream_done, st);
 	if (!st->req)
 		mcp_ev_stream_backoff(st);
@@ -343,13 +343,13 @@ static void mcp_ev_stream_start(struct mcp_ev_stream *st)
 		mcp_ev_stream_arm(st);
 }
 
-static void mcp_ev_poll_done(struct jsonrpc_request *req, void *userdata)
+static void mcp_ev_poll_done(struct fyrpc_request *req, void *userdata)
 {
 	struct mcp_ev_stream *st = userdata;
 	struct fyai_mcp_ctx *mcp = st->mcp;
 	struct fyai_mcp *mc = mcp_owner(mcp);
-	bool ok = jsonrpc_request_ok(req);
-	fy_generic result = jsonrpc_request_result(req), ev, cursor;
+	bool ok = fyrpc_request_ok(req);
+	fy_generic result = fyrpc_request_result(req), ev, cursor;
 	long long next = 30000;
 
 	if (st->removed) {
@@ -380,7 +380,7 @@ static void mcp_ev_poll_done(struct jsonrpc_request *req, void *userdata)
 			       "MCP server '%s': polling '%s' failed; trying "
 			       "again later", mcp->name, st->name);
 	}
-	jsonrpc_request_destroy(req);
+	fyrpc_request_destroy(req);
 	st->req = NULL;
 	mcp_ev_stream_later(st, (unsigned int)next);
 }
@@ -400,8 +400,8 @@ static void mcp_ev_poll_start(struct mcp_ev_stream *st)
 			    "cursor", cur ? fy_value(gb, cur) : fy_null,
 			    "maxEvents", (long long)mcp_feed(mcp)->window(mcp->feed));
 	params = mcp_request_params(mcp, gb, params);
-	st->req = jsonrpc_request_submit(mcp->conn, "events/poll", params,
-		jsonrpc_conn_next_id(mcp->conn), false, mcp_ev_poll_done, st);
+	st->req = fyrpc_request_submit(mcp->conn, "events/poll", params,
+		fyrpc_conn_next_id(mcp->conn), false, mcp_ev_poll_done, st);
 	if (!st->req)
 		mcp_ev_stream_later(st, 30000);
 }
@@ -501,14 +501,14 @@ void mcp_ev_streams_release(struct fyai_mcp_ctx *mcp)
 		if (st->timer)
 			fyai_event_source_remove(st->timer);
 		if (st->req)
-			jsonrpc_request_destroy(st->req);
+			fyrpc_request_destroy(st->req);
 		free(st->poll_cursor);
 		free(st->name);
 		free(st);
 	}
 }
 
-static void mcp_listen_message(struct jsonrpc_request *req, fy_generic msg,
+static void mcp_listen_message(struct fyrpc_request *req, fy_generic msg,
 			       void *userdata)
 {
 	struct fyai_mcp_ctx *mcp = userdata;
@@ -539,13 +539,13 @@ static enum fyai_event_action mcp_listen_retry(const struct fyai_event *ev)
 }
 
 /* The server ended the listen, or it failed: listen again, a little later. */
-static void mcp_listen_done(struct jsonrpc_request *req, void *userdata)
+static void mcp_listen_done(struct fyrpc_request *req, void *userdata)
 {
 	struct fyai_mcp_ctx *mcp = userdata;
 	struct fyai_mcp *mc = mcp_owner(mcp);
 	struct fyai_event_loop *el;
 
-	jsonrpc_request_destroy(req);
+	fyrpc_request_destroy(req);
 	mcp->listen_req = NULL;
 	if (mc->stopping)
 		return;
@@ -570,7 +570,7 @@ void mcp_listen_release(struct fyai_mcp_ctx *mcp)
 		mcp->listen_timer = NULL;
 	}
 	if (mcp->listen_req) {
-		jsonrpc_request_destroy(mcp->listen_req);
+		fyrpc_request_destroy(mcp->listen_req);
 		mcp->listen_req = NULL;
 	}
 }
@@ -603,8 +603,8 @@ void mcp_subscribe(struct fyai_mcp_ctx *mcp)
 	}
 	params = mcp_request_params(mcp, gb, fy_mapping(gb, "notifications",
 							filters));
-	mcp->listen_req = jsonrpc_request_submit_stream(mcp->conn,
-		"subscriptions/listen", params, jsonrpc_conn_next_id(mcp->conn),
+	mcp->listen_req = fyrpc_request_submit_stream(mcp->conn,
+		"subscriptions/listen", params, fyrpc_conn_next_id(mcp->conn),
 		mcp_listen_message, mcp_listen_done, mcp);
 }
 
@@ -845,13 +845,13 @@ fy_generic mcp_events_collect(struct fyai_mcp_ctx *mcp,
 	return kinds;
 }
 
-static void mcp_events_relist_done(struct jsonrpc_request *req,
+static void mcp_events_relist_done(struct fyrpc_request *req,
 				   void *userdata)
 {
 	struct fyai_mcp_ctx *mcp = userdata;
 	struct fyai_mcp *mc = mcp_owner(mcp);
-	fy_generic result = jsonrpc_request_result(req);
-	bool ok = jsonrpc_request_ok(req), more = false;
+	fy_generic result = fyrpc_request_result(req);
+	bool ok = fyrpc_request_ok(req), more = false;
 	char *cursor = NULL;
 
 	if (ok) {
@@ -860,7 +860,7 @@ static void mcp_events_relist_done(struct jsonrpc_request *req,
 		cursor = strdup(fy_get(result, "nextCursor", ""));
 		ok = cursor != NULL;
 	}
-	jsonrpc_request_destroy(req);
+	fyrpc_request_destroy(req);
 	mcp->event_relist = NULL;
 	if (ok && *cursor) {
 		more = mcp_events_relist_submit(mcp, cursor);
@@ -897,8 +897,8 @@ static bool mcp_events_relist_submit(struct fyai_mcp_ctx *mcp,
 		return false;
 	params = cursor ? fy_mapping(gb, "cursor", cursor) : fy_map_empty;
 	params = mcp_request_params(mcp, gb, params);
-	mcp->event_relist = jsonrpc_request_submit(mcp->conn,
-		"events/list", params, jsonrpc_conn_next_id(mcp->conn),
+	mcp->event_relist = fyrpc_request_submit(mcp->conn,
+		"events/list", params, fyrpc_conn_next_id(mcp->conn),
 		false, mcp_events_relist_done, mcp);
 	return mcp->event_relist != NULL;
 }
@@ -927,11 +927,11 @@ void mcp_events_relist(struct fyai_mcp_ctx *mcp)
 void mcp_events_release_keep(struct fyai_mcp_ctx *mcp, bool keep)
 {
 	if (mcp->event_relist) {
-		jsonrpc_request_destroy(mcp->event_relist);
+		fyrpc_request_destroy(mcp->event_relist);
 		mcp->event_relist = NULL;
 	}
 	if (mcp->tools_relist) {
-		jsonrpc_request_destroy(mcp->tools_relist);
+		fyrpc_request_destroy(mcp->tools_relist);
 		mcp->tools_relist = NULL;
 	}
 	mcp_listen_release(mcp);
@@ -1228,14 +1228,14 @@ struct fyai_mcp_feed *fyai_mcp_server_feed(struct fyai_mcp *mc,
 	if (mcp && mcp->detached)
 		return mcp->feed;
 	if (!mcp || !mcp->events_supported || !mcp->conn ||
-	    jsonrpc_conn_closed(mcp->conn))
+	    fyrpc_conn_closed(mcp->conn))
 		return NULL;
 	return mcp->feed;
 }
 
 bool fyai_mcp_server_connected(const struct fyai_mcp_ctx *mcp)
 {
-	return mcp->conn && !jsonrpc_conn_closed(mcp->conn);
+	return mcp->conn && !fyrpc_conn_closed(mcp->conn);
 }
 
 /*
@@ -1258,7 +1258,7 @@ void fyai_mcp_server_outcome(struct fyai_mcp_ctx *mcp,
 		params = fy_assoc(gb, params, "branch", branch);
 	if (reason)
 		params = fy_assoc(gb, params, "reason", reason);
-	(void)jsonrpc_notify(mcp->conn, MCP_NOTIFY_OUTCOME, params);
+	(void)fyrpc_notify(mcp->conn, MCP_NOTIFY_OUTCOME, params);
 }
 
 void fyai_mcp_server_rejected(struct fyai_mcp_ctx *mcp,
@@ -1267,7 +1267,7 @@ void fyai_mcp_server_rejected(struct fyai_mcp_ctx *mcp,
 {
 	if (!mcp->delivery || mcp->detached || !id)
 		return;
-	(void)jsonrpc_notify(mcp->conn, MCP_NOTIFY_OUTCOME, fy_mapping(gb,
+	(void)fyrpc_notify(mcp->conn, MCP_NOTIFY_OUTCOME, fy_mapping(gb,
 		"eventId", id, "outcome", "rejected", "problems", problems));
 }
 

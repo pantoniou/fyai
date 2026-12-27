@@ -66,12 +66,12 @@ static void mcp_tools_relist_collect(struct fyai_mcp_ctx *mcp,
 	mcp->tools_raw = raw;
 }
 
-static void mcp_tools_relist_done(struct jsonrpc_request *req, void *userdata)
+static void mcp_tools_relist_done(struct fyrpc_request *req, void *userdata)
 {
 	struct fyai_mcp_ctx *mcp = userdata;
 	struct fyai_mcp *mc = mcp_owner(mcp);
-	fy_generic result = jsonrpc_request_result(req);
-	bool ok = jsonrpc_request_ok(req), more = false;
+	fy_generic result = fyrpc_request_result(req);
+	bool ok = fyrpc_request_ok(req), more = false;
 	char *cursor = NULL;
 
 	if (ok) {
@@ -79,7 +79,7 @@ static void mcp_tools_relist_done(struct jsonrpc_request *req, void *userdata)
 		cursor = strdup(fy_get(result, "nextCursor", ""));
 		ok = cursor != NULL;
 	}
-	jsonrpc_request_destroy(req);
+	fyrpc_request_destroy(req);
 	mcp->tools_relist = NULL;
 	if (ok && *cursor) {
 		more = mcp_tools_relist_submit(mcp, cursor);
@@ -121,8 +121,8 @@ static bool mcp_tools_relist_submit(struct fyai_mcp_ctx *mcp,
 		return false;
 	params = cursor ? fy_mapping(gb, "cursor", cursor) : fy_map_empty;
 	params = mcp_request_params(mcp, gb, params);
-	mcp->tools_relist = jsonrpc_request_submit(mcp->conn, "tools/list",
-		params, jsonrpc_conn_next_id(mcp->conn), false,
+	mcp->tools_relist = fyrpc_request_submit(mcp->conn, "tools/list",
+		params, fyrpc_conn_next_id(mcp->conn), false,
 		mcp_tools_relist_done, mcp);
 	return mcp->tools_relist != NULL;
 }

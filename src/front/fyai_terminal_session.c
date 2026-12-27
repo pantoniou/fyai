@@ -603,7 +603,7 @@ void fyai_terminal_result_cleanup(struct fyai_terminal_result *result)
 /* Drive a session PTY while the parent interprets and renders its bytes. */
 struct fyai_terminal_relay {
 	struct fyai_ctx *ctx;
-	struct jsonrpc_conn *conn;
+	struct fyrpc_conn *conn;
 	int master;			/* what the program writes; read here */
 	int input;			/* what it reads; the same fd on a PTY */
 	pid_t pid;
@@ -649,7 +649,7 @@ static void relay_notify(struct fyai_terminal_relay *rl, const char *method,
 {
 	if (!rl->conn)
 		return;
-	(void)jsonrpc_notify(rl->conn, method, params);
+	(void)fyrpc_notify(rl->conn, method, params);
 }
 
 /* Tell the parent how the program ended, then stop serving. */
@@ -821,7 +821,7 @@ static enum fyai_event_action relay_kill(const struct fyai_event *ev)
 }
 
 struct fyai_terminal_relay *
-fyai_terminal_relay_start(struct fyai_ctx *ctx, struct jsonrpc_conn *conn,
+fyai_terminal_relay_start(struct fyai_ctx *ctx, struct fyrpc_conn *conn,
 			  const char *command,
 			  const struct fyai_sandbox_spec *sandbox,
 			  const struct fyai_terminal_opts *opts)

@@ -53,8 +53,8 @@ struct acp_session {
 	char *message_id;
 	char *agent_id;
 	fy_generic prompt_id;
-	struct jsonrpc_conn *worker;
-	struct jsonrpc_request *run;
+	struct fyrpc_conn *worker;
+	struct fyrpc_request *run;
 	pid_t pid;
 	int worker_in;
 	int worker_out;
@@ -67,7 +67,7 @@ struct acp_session {
 
 struct acp_server {
 	struct fyai_ctx *ctx;
-	struct jsonrpc_conn *client;
+	struct fyrpc_conn *client;
 	struct acp_session *sessions;
 	bool initialized;
 	int version;
@@ -81,7 +81,7 @@ static inline struct fyai_ctx *acp_server_ctx(const struct acp_server *o)
 
 struct acp_worker {
 	struct fyai_ctx *ctx;
-	struct jsonrpc_conn *conn;
+	struct fyrpc_conn *conn;
 	fy_generic run_id;
 	char *text;
 	char *message_id;
@@ -124,7 +124,7 @@ static bool acp_random_id(char *out, size_t size, const char *prefix)
 static int acp_update_frame(struct acp_server *server, const char *id,
 			    fy_generic update)
 {
-	return jsonrpc_notify(server->client, "session/update",
+	return fyrpc_notify(server->client, "session/update",
 		fy_mapping(fyai_ctx_transient_gb(acp_server_ctx(server)),
 			   "sessionId", id, "update", update));
 }
@@ -253,12 +253,12 @@ static void acp_worker_release(struct acp_session *s)
 	int status;
 
 	if (s->run) {
-		jsonrpc_request_destroy(s->run);
+		fyrpc_request_destroy(s->run);
 		s->run = NULL;
 	}
 	if (s->worker) {
-		jsonrpc_conn_expect_close(s->worker);
-		jsonrpc_conn_destroy(s->worker);
+		fyrpc_conn_expect_close(s->worker);
+		fyrpc_conn_destroy(s->worker);
 		s->worker = NULL;
 	}
 	acp_close_fd(&s->worker_in);
@@ -276,17 +276,17 @@ static void acp_worker_release(struct acp_session *s)
 	s->inserted = s->cancelling = s->update_failed = false;
 }
 
-static void acp_run_complete(struct jsonrpc_request *req, void *userdata)
+static void acp_run_complete(struct fyrpc_request *req, void *userdata)
 {
 	struct acp_session *s = userdata;
 	struct acp_server *server = s->server;
 	struct fyai_ctx *ctx = acp_server_ctx(server);
 	struct fy_generic_builder *gb = fyai_ctx_transient_gb(ctx);
-	bool ok = jsonrpc_request_ok(req);
+	bool ok = fyrpc_request_ok(req);
 	const char *reason;
 
 	if (!s->inserted && fy_is_valid(s->prompt_id)) {
-		if (jsonrpc_conn_respond(server->client, s->prompt_id,
+		if (fyrpc_conn_respond(server->client, s->prompt_id,
 			fy_invalid, acp_error(ctx, -32000,
 				"the prompt could not be inserted")))
 			fyai_error(ctx, "could not report ACP prompt failure");
@@ -294,7 +294,7 @@ static void acp_run_complete(struct jsonrpc_request *req, void *userdata)
 	reason = s->update_failed ? "error" :
 		s->cancelling ? "cancelled" : ok ? "end_turn" : "error";
 	if (s->inserted && server->version == 1) {
-		if (jsonrpc_conn_respond(server->client, s->prompt_id,
+		if (fyrpc_conn_respond(server->client, s->prompt_id,
 			fy_mapping(gb,
 				   "stopReason", s->update_failed ? "refusal" :
 					s->cancelling ? "cancelled" : ok ? "end_turn" :
@@ -311,7 +311,7 @@ static void acp_run_complete(struct jsonrpc_request *req, void *userdata)
 	s->busy = false;
 }
 
-static fy_generic acp_child_serve(struct jsonrpc_conn *conn,
+static fy_generic acp_child_serve(struct fyrpc_conn *conn,
 				  const char *method, fy_generic params,
 				  fy_generic id, void *userdata,
 				  fy_generic *errorp)
@@ -327,7 +327,7 @@ static fy_generic acp_child_serve(struct jsonrpc_conn *conn,
 		if (s->busy && !s->inserted &&
 		    fy_equal(fy_get(params, "messageId"), s->message_id)) {
 			if (server->version == 2 &&
-			    jsonrpc_conn_respond(server->client, s->prompt_id,
+			    fyrpc_conn_respond(server->client, s->prompt_id,
 					fy_mapping(fyai_ctx_transient_gb(acp_server_ctx(server)),
 						   "messageId", s->message_id),
 					fy_invalid)) {
@@ -442,18 +442,18 @@ static int acp_spawn_worker(struct acp_session *s, fy_generic content,
 	s->worker_in = input[1];
 	s->worker_out = output[0];
 	input[1] = output[0] = -1;
-	s->worker = jsonrpc_conn_stdio(fyai_jsonrpc_cfg(ctx), s->worker_in, s->worker_out,
+	s->worker = fyrpc_conn_stdio(fyai_jsonrpc_cfg(ctx), s->worker_in, s->worker_out,
 					0, "acp worker", NULL);
 	fyai_error_check(ctx, s->worker, out,
 			 "could not open ACP worker connection");
-	op_rc = jsonrpc_conn_serve(s->worker, acp_child_serve, s);
+	op_rc = fyrpc_conn_serve(s->worker, acp_child_serve, s);
 	fyai_error_check(ctx, !op_rc, out,
 			 "could not serve ACP worker connection");
 	params = fy_mapping(fyai_ctx_transient_gb(ctx),
 		"text", text, "content", content,
 		"messageId", s->message_id, "agentId", s->agent_id);
-	s->run = jsonrpc_request_submit(s->worker, "acp/run", params,
-		jsonrpc_conn_next_id(s->worker), false, acp_run_complete, s);
+	s->run = fyrpc_request_submit(s->worker, "acp/run", params,
+		fyrpc_conn_next_id(s->worker), false, acp_run_complete, s);
 	fyai_error_check(ctx, s->run, out,
 			 "could not submit ACP worker turn");
 	rc = 0;
@@ -545,7 +545,7 @@ out:
 }
 
 static fy_generic acp_initialize(struct acp_server *server,
-				 struct jsonrpc_conn *conn, fy_generic params,
+				 struct fyrpc_conn *conn, fy_generic params,
 				 fy_generic *errorp)
 {
 	struct fyai_ctx *ctx = acp_server_ctx(server);
@@ -559,7 +559,7 @@ static fy_generic acp_initialize(struct acp_server *server,
 	server->version = fy_get(params, "protocolVersion", 0LL) == 1 ? 1 : 2;
 	server->initialized = true;
 	if (server->version == 2)
-		jsonrpc_conn_accept_batches(conn);
+		fyrpc_conn_accept_batches(conn);
 	if (server->version == 1)
 		return fy_mapping(gb,
 			"protocolVersion", 1LL,
@@ -678,7 +678,7 @@ static fy_generic acp_session_resume(struct acp_server *server,
 }
 
 static fy_generic acp_session_prompt(struct acp_server *server,
-				     struct jsonrpc_conn *conn,
+				     struct fyrpc_conn *conn,
 				     struct acp_session *s,
 				     fy_generic params, fy_generic id,
 				     fy_generic *errorp)
@@ -716,7 +716,7 @@ static fy_generic acp_session_prompt(struct acp_server *server,
 		*errorp = acp_error(ctx, -32000, "cannot start ACP turn");
 		return fy_invalid;
 	}
-	jsonrpc_conn_defer(conn);
+	fyrpc_conn_defer(conn);
 	return fy_invalid;
 }
 
@@ -726,7 +726,7 @@ static fy_generic acp_session_stop(struct acp_server *server,
 {
 	if (s->busy) {
 		s->cancelling = true;
-		if (jsonrpc_notify(s->worker, "acp/cancel", fy_map_empty)) {
+		if (fyrpc_notify(s->worker, "acp/cancel", fy_map_empty)) {
 			*errorp = acp_error(acp_server_ctx(server), -32000,
 				"cannot cancel ACP turn");
 			return fy_invalid;
@@ -737,7 +737,7 @@ static fy_generic acp_session_stop(struct acp_server *server,
 	return close ? fy_map_empty : fy_invalid;
 }
 
-static fy_generic acp_serve(struct jsonrpc_conn *conn, const char *method,
+static fy_generic acp_serve(struct fyrpc_conn *conn, const char *method,
                             fy_generic params, fy_generic id, void *userdata,
                             fy_generic *errorp)
 {
@@ -753,7 +753,7 @@ static fy_generic acp_serve(struct jsonrpc_conn *conn, const char *method,
 		*errorp = acp_error(ctx, -32002, "initialize first");
 		return fy_invalid;
 	}
-	if (jsonrpc_conn_in_batch(conn) && strcmp(method, "session/list")) {
+	if (fyrpc_conn_in_batch(conn) && strcmp(method, "session/list")) {
 		*errorp = acp_error(ctx, -32600, "lifecycle request in batch");
 		return fy_invalid;
 	}
@@ -819,12 +819,12 @@ static int acp_server_run(struct fyai_ctx *ctx)
 
 	if (!el)
 		return -1;
-	server.client = jsonrpc_conn_stdio(fyai_jsonrpc_cfg(ctx), STDOUT_FILENO, STDIN_FILENO,
+	server.client = fyrpc_conn_stdio(fyai_jsonrpc_cfg(ctx), STDOUT_FILENO, STDIN_FILENO,
 					0, "acp", NULL);
 	if (!server.client ||
-	    jsonrpc_conn_serve(server.client, acp_serve, &server))
+	    fyrpc_conn_serve(server.client, acp_serve, &server))
 		goto out;
-	while (!jsonrpc_conn_closed(server.client)) {
+	while (!fyrpc_conn_closed(server.client)) {
 		if (fyai_event_loop_step(el, -1) < 0)
 			goto out;
 		for (s = server.sessions; s; s = s->next)
@@ -834,7 +834,7 @@ static int acp_server_run(struct fyai_ctx *ctx)
 	rc = 0;
 out:
 	acp_server_cleanup(&server);
-	jsonrpc_conn_destroy(server.client);
+	fyrpc_conn_destroy(server.client);
 	return rc;
 }
 
@@ -842,7 +842,7 @@ static int acp_worker_update(struct fyai_ctx *ctx, fy_generic update)
 {
 	if (!ctx->acp_rpc)
 		return 0;
-	return jsonrpc_notify(ctx->acp_rpc, "acp/update",
+	return fyrpc_notify(ctx->acp_rpc, "acp/update",
 		fy_mapping(fyai_ctx_transient_gb(ctx), "update", update));
 }
 
@@ -895,7 +895,7 @@ int fyai_acp_worker_tool(struct fyai_ctx *ctx, const char *tool, bool ok,
 	return acp_worker_update(ctx, update);
 }
 
-static fy_generic acp_worker_serve(struct jsonrpc_conn *conn,
+static fy_generic acp_worker_serve(struct fyrpc_conn *conn,
 				   const char *method, fy_generic params,
 				   fy_generic id, void *userdata,
 				   fy_generic *errorp)
@@ -936,7 +936,7 @@ static fy_generic acp_worker_serve(struct jsonrpc_conn *conn,
 		return fy_invalid;
 	}
 	worker->pending = true;
-	jsonrpc_conn_defer(conn);
+	fyrpc_conn_defer(conn);
 	return fy_invalid;
 }
 
@@ -959,7 +959,7 @@ static int acp_worker_turn(struct acp_worker *worker)
 	ctx->turn->last_message = fy_gb_internalize(ctx->arena->gb, turn);
 	if (fy_is_invalid(ctx->turn->last_message) || fyai_publish_state(ctx))
 		return -1;
-	if (jsonrpc_notify(worker->conn, "acp/inserted",
+	if (fyrpc_notify(worker->conn, "acp/inserted",
 		fy_mapping(gb, "messageId", worker->message_id)))
 		return -1;
 	if (acp_worker_update(ctx, fy_mapping(gb,
@@ -995,13 +995,13 @@ static int acp_worker_run(struct fyai_ctx *ctx)
 
 	if (!el)
 		return -1;
-	worker.conn = jsonrpc_conn_stdio(fyai_jsonrpc_cfg(ctx), STDOUT_FILENO, STDIN_FILENO,
+	worker.conn = fyrpc_conn_stdio(fyai_jsonrpc_cfg(ctx), STDOUT_FILENO, STDIN_FILENO,
 					0, "acp-worker", NULL);
 	if (!worker.conn ||
-	    jsonrpc_conn_serve(worker.conn, acp_worker_serve, &worker))
+	    fyrpc_conn_serve(worker.conn, acp_worker_serve, &worker))
 		goto out;
 	ctx->acp_rpc = worker.conn;
-	while (!worker.done && !jsonrpc_conn_closed(worker.conn)) {
+	while (!worker.done && !fyrpc_conn_closed(worker.conn)) {
 		if (worker.pending) {
 			worker.pending = false;
 			worker.ran = true;
@@ -1012,9 +1012,9 @@ static int acp_worker_run(struct fyai_ctx *ctx)
 			reply = turn_rc ? fy_invalid : fy_mapping(gb, "ok", true);
 			error = turn_rc ? acp_error(ctx, -32000,
 				"ACP turn failed") : fy_invalid;
-			respond_rc = jsonrpc_conn_respond(worker.conn,
-							  worker.run_id,
-							  reply, error);
+			respond_rc = fyrpc_conn_respond(worker.conn,
+							worker.run_id,
+							reply, error);
 			fyai_error_check(ctx, !respond_rc, out,
 				"could not send ACP worker result");
 			worker.done = true;
@@ -1023,13 +1023,13 @@ static int acp_worker_run(struct fyai_ctx *ctx)
 		if (fyai_event_loop_step(el, -1) < 0)
 			goto out;
 	}
-	while (jsonrpc_conn_has_output(worker.conn))
+	while (fyrpc_conn_has_output(worker.conn))
 		if (fyai_event_loop_step(el, 1000) <= 0)
 			break;
 	rc = 0;
 out:
 	ctx->acp_rpc = NULL;
-	jsonrpc_conn_destroy(worker.conn);
+	fyrpc_conn_destroy(worker.conn);
 	free(worker.text);
 	free(worker.message_id);
 	free(worker.agent_id);

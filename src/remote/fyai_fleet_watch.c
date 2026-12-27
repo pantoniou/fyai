@@ -29,7 +29,7 @@
 struct fyai_fleet_watcher {
 	struct fyai_fleet_watcher *next;
 	struct fyai_fleet_watch *owner;
-	struct jsonrpc_conn *conn;
+	struct fyrpc_conn *conn;
 	int in, out;
 	char *name;			/* PROJECT:BRANCH */
 	const char *state;		/* last state reported by server */
@@ -526,7 +526,7 @@ void fyai_fleet_notice(struct fyai_ctx *ctx, const char *name,
 }
 
 /* Handle a session_state frame and emit a `fleet` event when actionable. */
-static void fleet_watch_frame(struct jsonrpc_conn *conn, fy_generic frame,
+static void fleet_watch_frame(struct fyrpc_conn *conn, fy_generic frame,
 			      void *data)
 {
 	struct fyai_fleet_watcher *w = data;
@@ -572,7 +572,7 @@ static void fleet_watcher_free(struct fyai_fleet_watcher *w)
 {
 	free(w->last);
 	free(w->title);
-	jsonrpc_conn_destroy(w->conn);
+	fyrpc_conn_destroy(w->conn);
 	if (w->in >= 0)
 		close(w->in);
 	if (w->out >= 0)
@@ -614,13 +614,13 @@ int fyai_fleet_watch_add(struct fyai_ctx *ctx, const char *name)
 	fyai_error_check(ctx, w->in >= 0 && w->out >= 0, out,
 			 "fleet: cannot keep the connection to '%s': %s", name,
 			 strerror(errno));
-	w->conn = jsonrpc_conn_stdio(fyai_jsonrpc_cfg(ctx), w->out, w->in, 0, "fleet supervisor", NULL);
+	w->conn = fyrpc_conn_stdio(fyai_jsonrpc_cfg(ctx), w->out, w->in, 0, "fleet supervisor", NULL);
 	fyai_error_check(ctx, w->conn, out, "fleet: cannot open the connection to '%s'",
 			 name);
 	if (image)
-		(void)jsonrpc_conn_set_image(w->conn);
-	jsonrpc_conn_on_close(w->conn, fleet_watch_closed, w);
-	rc = jsonrpc_conn_frames(w->conn, fleet_watch_frame, w);
+		(void)fyrpc_conn_set_image(w->conn);
+	fyrpc_conn_on_close(w->conn, fleet_watch_closed, w);
+	rc = fyrpc_conn_frames(w->conn, fleet_watch_frame, w);
 	fyai_error_check(ctx, !rc, out, "fleet: cannot read the connection to '%s'",
 			 name);
 	w->state = state;

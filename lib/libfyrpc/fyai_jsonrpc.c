@@ -70,7 +70,7 @@ struct jsonrpc_sse_msg {
 	char *json;
 };
 
-struct jsonrpc_conn {
+struct fyrpc_conn {
 	/* Dependencies. */
 	struct fyai_diag *diag;
 	struct fyai_loop *loop;
@@ -109,8 +109,8 @@ struct jsonrpc_conn {
 	void *image_rx;
 	size_t image_hint;		/* the size of the last frame sent */
 	size_t tx_off;
-	struct jsonrpc_request *pending;
-	struct jsonrpc_request *flush_wait;	/* notifications awaiting write */
+	struct fyrpc_request *pending;
+	struct fyrpc_request *flush_wait;	/* notifications awaiting write */
 	/*
 	 * Independent facts, not phases. The input and the output of a stdio
 	 * peer end apart: an end of input leaves the output usable, and a
@@ -126,15 +126,15 @@ struct jsonrpc_conn {
 	bool write_failed;			/* the peer takes no more output */
 	bool peer_left;				/* a write found the peer gone */
 	unsigned int late_close_tries;		/* deferred drain count */
-	jsonrpc_serve_fn serve;
+	fyrpc_serve_fn serve;
 	void *serve_userdata;
 	bool serve_deferred;	/* handler will answer later */
 	bool expect_close;
-	jsonrpc_close_fn on_close;		/* once, when the connection closes */
+	fyrpc_close_fn on_close;		/* once, when the connection closes */
 	void *on_close_data;
 	bool accept_batches;
 	/* Every frame goes here, and none is read as JSON-RPC. */
-	jsonrpc_frame_fn frame;
+	fyrpc_frame_fn frame;
 	void *frame_userdata;
 	bool batch_active;
 	fy_generic batch_responses;
@@ -142,31 +142,31 @@ struct jsonrpc_conn {
 	/* http */
 	struct fyai_curl_pump *pump;
 	const char *endpoint;
-	struct jsonrpc_http_hooks hooks;
+	struct fyrpc_http_hooks hooks;
 	bool has_hooks;
 	/*
 	 * The stream of the messages that the server sends on its own: a GET
 	 * that stays open, opened again when it ends.
 	 */
 	bool listening;
-	struct jsonrpc_request *stream;
+	struct fyrpc_request *stream;
 	struct fyai_event_source *stream_timer;
 	struct jsonrpc_sse sse;
 	bool stream_delivered;		/* the open stream delivered a message */
 	long stream_retry_ms;
 	struct jsonrpc_sse_msg *inbox, **inbox_tail;
-	jsonrpc_refused_fn refused;
+	fyrpc_refused_fn refused;
 	void *refused_data;
 
 	/* tunnel: the owner carries each frame to the peer */
-	jsonrpc_tunnel_send_fn tunnel_send;
+	fyrpc_tunnel_send_fn tunnel_send;
 	void *tunnel_userdata;
 };
 
 static void jsonrpc_tunnel_flush(void *userdata);
 
 /* True for a transport that matches responses to pending requests. */
-static bool jsonrpc_conn_framed(const struct jsonrpc_conn *conn)
+static bool jsonrpc_conn_framed(const struct fyrpc_conn *conn)
 {
 	return conn->transport == JSONRPC_STDIO ||
 	       conn->transport == JSONRPC_TUNNEL;
@@ -178,7 +178,7 @@ static bool jsonrpc_conn_framed(const struct jsonrpc_conn *conn)
  * token's pointer when it goes; the callback always frees the token.
  */
 struct jsonrpc_sse_token {
-	struct jsonrpc_request *req;	/* NULL once the request is gone */
+	struct fyrpc_request *req;	/* NULL once the request is gone */
 };
 
 /*
@@ -210,7 +210,7 @@ enum jsonrpc_sse_serve {
  *   OK, FAILED, CANCELLED
  *              final: the completion ran, nothing changes any more
  */
-enum jsonrpc_request_state {
+enum fyrpc_request_state {
 	JSONRPC_REQ_NEW,
 	JSONRPC_REQ_FLUSHING,
 	JSONRPC_REQ_AWAITING,
@@ -260,20 +260,20 @@ static const char *const jsonrpc_req_names[] = {
 	[JSONRPC_REQ_CANCELLED] = "cancelled",
 };
 
-static bool jsonrpc_req_final(enum jsonrpc_request_state st)
+static bool jsonrpc_req_final(enum fyrpc_request_state st)
 {
 	return st >= JSONRPC_REQ_OK;
 }
 
 /* The request has been handed to a transport and has not ended. */
-static bool jsonrpc_req_active(enum jsonrpc_request_state st)
+static bool jsonrpc_req_active(enum fyrpc_request_state st)
 {
 	return st > JSONRPC_REQ_NEW && st < JSONRPC_REQ_CANCELLING;
 }
 
-struct jsonrpc_request {
-	struct jsonrpc_conn *conn;
-	jsonrpc_complete_fn complete;
+struct fyrpc_request {
+	struct fyrpc_conn *conn;
+	fyrpc_complete_fn complete;
 	void *userdata;
 	const char *method;
 	long long id;
@@ -291,14 +291,14 @@ struct jsonrpc_request {
 
 	/* Standard input and output request state. */
 	struct fyai_event_source *timer_src;
-	struct jsonrpc_request *next;
+	struct fyrpc_request *next;
 
 	/* Owns @result and @error_data. */
 	struct fy_generic_builder *gb;
 	fy_generic result;
 	long status;
 	CURLcode code;
-	enum jsonrpc_request_state state;
+	enum fyrpc_request_state state;
 	/* The owner reports a failure itself: no diagnostic from here. */
 	bool quiet;
 	/* The JSON-RPC error of the answer, when it had one. */
@@ -325,12 +325,12 @@ struct jsonrpc_request {
 	bool retried;		/* sent again with new credential headers */
 
 	/* A stream request: no timeout, and the notifications that are its. */
-	jsonrpc_stream_fn on_message;
+	fyrpc_stream_fn on_message;
 	void *stream_data;
 };
 
-static void jsonrpc_request_free(struct jsonrpc_request *req);
-static void jsonrpc_conn_unlink(struct jsonrpc_request *req);
+static void jsonrpc_request_free(struct fyrpc_request *req);
+static void jsonrpc_conn_unlink(struct fyrpc_request *req);
 
 /* Reset the builder at @gbp, or create it. */
 static struct fy_generic_builder *
@@ -344,7 +344,7 @@ jsonrpc_builder_renew(struct fy_generic_builder **gbp)
 }
 
 /* Take the scratch builder; jsonrpc_scratch_put() ends the use. */
-static struct fy_generic_builder *jsonrpc_scratch_get(struct jsonrpc_conn *conn)
+static struct fy_generic_builder *jsonrpc_scratch_get(struct fyrpc_conn *conn)
 {
 	struct fy_generic_builder *gb;
 
@@ -355,13 +355,13 @@ static struct fy_generic_builder *jsonrpc_scratch_get(struct jsonrpc_conn *conn)
 	return gb;
 }
 
-static void jsonrpc_scratch_put(struct jsonrpc_conn *conn)
+static void jsonrpc_scratch_put(struct fyrpc_conn *conn)
 {
 	conn->scratch_depth--;
 }
 
 /* Report the parse of @v that failed, with its cause when it has one. */
-static void jsonrpc_parse_error(struct jsonrpc_conn *conn, fy_generic v,
+static void jsonrpc_parse_error(struct fyrpc_conn *conn, fy_generic v,
 				const char *fallback, const char *what)
 {
 	char why[512];
@@ -374,7 +374,7 @@ static void jsonrpc_parse_error(struct jsonrpc_conn *conn, fy_generic v,
 }
 
 /* The builder of what @req owns: it lasts as long as the request. */
-static struct fy_generic_builder *jsonrpc_req_gb(struct jsonrpc_request *req)
+static struct fy_generic_builder *jsonrpc_req_gb(struct fyrpc_request *req)
 {
 	if (!req->gb)
 		req->gb = fy_generic_builder_create(NULL);
@@ -385,7 +385,7 @@ static struct fy_generic_builder *jsonrpc_req_gb(struct jsonrpc_request *req)
  * The builder of what the peer sends and a handler may keep: a request or a
  * notification. It lasts to the end of the turn.
  */
-static struct fy_generic_builder *jsonrpc_peer_gb(struct jsonrpc_conn *conn)
+static struct fy_generic_builder *jsonrpc_peer_gb(struct fyrpc_conn *conn)
 {
 	return fyai_transient_get(conn->transient);
 }
@@ -394,13 +394,13 @@ static struct fy_generic_builder *jsonrpc_peer_gb(struct jsonrpc_conn *conn)
  * The owner of a connection builds its answers in the builder of the turn,
  * also outside a turn. Make it before a send and before a completion.
  */
-static void jsonrpc_turn_hold(struct jsonrpc_conn *conn)
+static void jsonrpc_turn_hold(struct fyrpc_conn *conn)
 {
 	(void)jsonrpc_peer_gb(conn);
 }
 
 /* Copy @v into the builder of @req. */
-static fy_generic jsonrpc_req_keep(struct jsonrpc_request *req, fy_generic v)
+static fy_generic jsonrpc_req_keep(struct fyrpc_request *req, fy_generic v)
 {
 	struct fy_generic_builder *gb;
 
@@ -411,7 +411,7 @@ static fy_generic jsonrpc_req_keep(struct jsonrpc_request *req, fy_generic v)
 }
 
 /* Keep the code and data of a JSON-RPC @error for the owner of @req. */
-static void jsonrpc_req_note_error(struct jsonrpc_request *req,
+static void jsonrpc_req_note_error(struct fyrpc_request *req,
 				   fy_generic error)
 {
 	if (!fy_is_mapping(error))
@@ -425,8 +425,8 @@ static void jsonrpc_req_note_error(struct jsonrpc_request *req,
  * Move @req to @next. A move that the table does not allow is a bug: it is
  * reported and the state stays, so a final state has no way out.
  */
-static void jsonrpc_req_to(struct jsonrpc_request *req,
-			   enum jsonrpc_request_state next)
+static void jsonrpc_req_to(struct fyrpc_request *req,
+			   enum fyrpc_request_state next)
 {
 	if (!(jsonrpc_req_next[req->state] & JSONRPC_BIT(next))) {
 		fyai_diag_type(req->conn->diag, FYAIET_WARNING, "%s %s: bad request state change %s -> %s",
@@ -438,18 +438,18 @@ static void jsonrpc_req_to(struct jsonrpc_request *req,
 	req->state = next;
 }
 
-static void jsonrpc_user_agent(struct jsonrpc_request *req)
+static void jsonrpc_user_agent(struct fyrpc_request *req)
 {
-	struct jsonrpc_conn *conn = req->conn;
+	struct fyrpc_conn *conn = req->conn;
 
 	if (conn->has_hooks && conn->hooks.user_agent)
 		curl_easy_setopt(req->curl, CURLOPT_USERAGENT,
 				 conn->hooks.user_agent(conn->hooks.userdata));
 }
 
-static void jsonrpc_log(struct jsonrpc_request *req, bool success)
+static void jsonrpc_log(struct fyrpc_request *req, bool success)
 {
-	struct jsonrpc_conn *conn = req->conn;
+	struct fyrpc_conn *conn = req->conn;
 	struct timespec end;
 	double elapsed_ms;
 
@@ -476,16 +476,16 @@ static void jsonrpc_drop_source(struct fyai_event_source **srcp)
 	*srcp = NULL;
 }
 
-static void jsonrpc_stdio_sources_drop(struct jsonrpc_request *req)
+static void jsonrpc_stdio_sources_drop(struct fyrpc_request *req)
 {
 	jsonrpc_drop_source(&req->timer_src);
 }
 
 /* Latch completion once and hand the result to the owner. */
-static void jsonrpc_finish(struct jsonrpc_request *req, bool ok,
+static void jsonrpc_finish(struct fyrpc_request *req, bool ok,
 			   fy_generic result, long status, CURLcode code)
 {
-	enum jsonrpc_request_state next;
+	enum fyrpc_request_state next;
 
 	if (jsonrpc_req_final(req->state))
 		return;
@@ -523,10 +523,10 @@ static void jsonrpc_finish(struct jsonrpc_request *req, bool ok,
 /* Match one framed line against this request. Returns true once the request is
  * finished (matched response, or a fatal parse/transport error). */
 /* Unlink a request from one of the connection's lists. */
-static struct jsonrpc_request **
-jsonrpc_list_find(struct jsonrpc_request **head, struct jsonrpc_request *req)
+static struct fyrpc_request **
+jsonrpc_list_find(struct fyrpc_request **head, struct fyrpc_request *req)
 {
-	struct jsonrpc_request **pp;
+	struct fyrpc_request **pp;
 
 	for (pp = head; *pp; pp = &(*pp)->next)
 		if (*pp == req)
@@ -534,10 +534,10 @@ jsonrpc_list_find(struct jsonrpc_request **head, struct jsonrpc_request *req)
 	return NULL;
 }
 
-static void jsonrpc_list_remove(struct jsonrpc_request **head,
-				struct jsonrpc_request *req)
+static void jsonrpc_list_remove(struct fyrpc_request **head,
+				struct fyrpc_request *req)
 {
-	struct jsonrpc_request **pp;
+	struct fyrpc_request **pp;
 
 	pp = jsonrpc_list_find(head, req);
 	if (pp)
@@ -546,7 +546,7 @@ static void jsonrpc_list_remove(struct jsonrpc_request **head,
 }
 
 /* Remove a request from its connection list. */
-static void jsonrpc_conn_unlink(struct jsonrpc_request *req)
+static void jsonrpc_conn_unlink(struct fyrpc_request *req)
 {
 	if (!req || !req->conn || !jsonrpc_conn_framed(req->conn))
 		return;
@@ -554,10 +554,10 @@ static void jsonrpc_conn_unlink(struct jsonrpc_request *req)
 	jsonrpc_list_remove(&req->conn->flush_wait, req);
 }
 
-static struct jsonrpc_request *jsonrpc_pending_take(struct jsonrpc_conn *conn,
-						    long long id)
+static struct fyrpc_request *jsonrpc_pending_take(struct fyrpc_conn *conn,
+						  long long id)
 {
-	struct jsonrpc_request **pp, *req;
+	struct fyrpc_request **pp, *req;
 
 	for (pp = &conn->pending; *pp; pp = &(*pp)->next) {
 		if ((*pp)->id != id)
@@ -570,11 +570,11 @@ static struct jsonrpc_request *jsonrpc_pending_take(struct jsonrpc_conn *conn,
 	return NULL;
 }
 
-static int jsonrpc_conn_arm_write(struct jsonrpc_conn *conn);
-static int jsonrpc_http_post(struct jsonrpc_conn *conn, fy_generic frame);
+static int jsonrpc_conn_arm_write(struct fyrpc_conn *conn);
+static int jsonrpc_http_post(struct fyrpc_conn *conn, fy_generic frame);
 
 /* Queue one output frame. */
-static int jsonrpc_conn_send(struct jsonrpc_conn *conn, const char *json)
+static int jsonrpc_conn_send(struct fyrpc_conn *conn, const char *json)
 {
 	size_t len = strlen(json);
 	int rc;
@@ -590,7 +590,7 @@ static int jsonrpc_conn_send(struct jsonrpc_conn *conn, const char *json)
 }
 
 /* Answer an inbound request. @error wins when valid, per JSON-RPC. */
-static int jsonrpc_conn_reply(struct jsonrpc_conn *conn, fy_generic id,
+static int jsonrpc_conn_reply(struct fyrpc_conn *conn, fy_generic id,
 			      fy_generic result, fy_generic error)
 {
 	struct fy_generic_builder *gb;
@@ -636,7 +636,7 @@ err:
 }
 
 /* Answer the request @id with an error of the protocol. */
-static int jsonrpc_conn_refuse(struct jsonrpc_conn *conn, fy_generic id,
+static int jsonrpc_conn_refuse(struct fyrpc_conn *conn, fy_generic id,
 			       long long code, const char *message)
 {
 	struct fy_generic_builder *gb;
@@ -657,9 +657,9 @@ static int jsonrpc_conn_refuse(struct jsonrpc_conn *conn, fy_generic id,
  * names the request in _meta["io.modelcontextprotocol/subscriptionId"], or
  * carries the progressToken that is the id of the request.
  */
-static bool jsonrpc_stream_route(struct jsonrpc_conn *conn, fy_generic doc)
+static bool jsonrpc_stream_route(struct fyrpc_conn *conn, fy_generic doc)
 {
-	struct jsonrpc_request *req;
+	struct fyrpc_request *req;
 	fy_generic params, meta, sub;
 	long long id;
 
@@ -685,10 +685,10 @@ static bool jsonrpc_stream_route(struct jsonrpc_conn *conn, fy_generic doc)
 }
 
 /* Process one decoded frame. */
-static void jsonrpc_conn_frame(struct jsonrpc_conn *conn, fy_generic doc)
+static void jsonrpc_conn_frame(struct fyrpc_conn *conn, fy_generic doc)
 {
 	struct fyai_diag *diag = conn->diag;
-	struct jsonrpc_request *req;
+	struct fyrpc_request *req;
 	fy_generic id, method, error, result;
 	const char *name;
 
@@ -741,7 +741,7 @@ static void jsonrpc_conn_frame(struct jsonrpc_conn *conn, fy_generic doc)
 	jsonrpc_finish(req, true, result, 0, CURLE_OK);
 }
 
-static void jsonrpc_conn_line(struct jsonrpc_conn *conn, const char *line)
+static void jsonrpc_conn_line(struct fyrpc_conn *conn, const char *line)
 {
 	struct fy_generic_builder *gb;
 	fy_generic doc, item, method, id, protocol;
@@ -842,22 +842,22 @@ static void jsonrpc_conn_line(struct jsonrpc_conn *conn, const char *line)
 	jsonrpc_conn_frame(conn, doc);
 }
 
-void jsonrpc_conn_accept_batches(struct jsonrpc_conn *conn)
+void fyrpc_conn_accept_batches(struct fyrpc_conn *conn)
 {
 	if (conn && conn->transport == JSONRPC_STDIO)
 		conn->accept_batches = true;
 }
 
-bool jsonrpc_conn_in_batch(const struct jsonrpc_conn *conn)
+bool fyrpc_conn_in_batch(const struct fyrpc_conn *conn)
 {
 	return conn && conn->batch_active;
 }
 
 /* Settle pending and flush-wait requests after connection failure. */
-static void jsonrpc_conn_settle(struct jsonrpc_conn *conn, const char *why,
+static void jsonrpc_conn_settle(struct fyrpc_conn *conn, const char *why,
 				bool detach)
 {
-	struct jsonrpc_request *req;
+	struct fyrpc_request *req;
 
 	while ((req = conn->pending)) {
 		conn->pending = req->next;
@@ -878,10 +878,10 @@ static void jsonrpc_conn_settle(struct jsonrpc_conn *conn, const char *why,
 	}
 }
 
-static void jsonrpc_conn_fail_pending(struct jsonrpc_conn *conn,
+static void jsonrpc_conn_fail_pending(struct fyrpc_conn *conn,
 				      const char *why)
 {
-	jsonrpc_close_fn fn = conn->on_close;
+	fyrpc_close_fn fn = conn->on_close;
 	void *data = conn->on_close_data;
 
 	conn->closed = true;
@@ -892,8 +892,8 @@ static void jsonrpc_conn_fail_pending(struct jsonrpc_conn *conn,
 		fn(data);
 }
 
-void jsonrpc_conn_on_close(struct jsonrpc_conn *conn, jsonrpc_close_fn fn,
-			   void *data)
+void fyrpc_conn_on_close(struct fyrpc_conn *conn, fyrpc_close_fn fn,
+			 void *data)
 {
 	if (!conn)
 		return;
@@ -906,7 +906,7 @@ void jsonrpc_conn_on_close(struct jsonrpc_conn *conn, jsonrpc_close_fn fn,
  * image is copied to memory aligned for it, and the load checks each pointer,
  * so a peer cannot make a bad word of a frame be read.
  */
-static void jsonrpc_conn_image_frame(struct jsonrpc_conn *conn,
+static void jsonrpc_conn_image_frame(struct fyrpc_conn *conn,
 				     const void *data, size_t len)
 {
 	fy_generic doc = fy_invalid;
@@ -941,7 +941,7 @@ err:
 }
 
 /* Take each whole frame out of the receive buffer; 0, or -1 on a bad length. */
-static int jsonrpc_conn_image_frames(struct jsonrpc_conn *conn)
+static int jsonrpc_conn_image_frames(struct fyrpc_conn *conn)
 {
 	uint64_t len;
 	size_t used = 0;
@@ -969,7 +969,7 @@ static int jsonrpc_conn_image_frames(struct jsonrpc_conn *conn)
 
 static enum fyai_event_action jsonrpc_conn_readable(const struct fyai_event *ev)
 {
-	struct jsonrpc_conn *conn = ev->userdata;
+	struct fyrpc_conn *conn = ev->userdata;
 	char chunk[65536];
 	size_t want;
 	char *newline;
@@ -1043,7 +1043,7 @@ static enum fyai_event_action jsonrpc_conn_readable(const struct fyai_event *ev)
  */
 static void jsonrpc_conn_late_close(void *userdata)
 {
-	struct jsonrpc_conn *conn = userdata;
+	struct fyrpc_conn *conn = userdata;
 	struct pollfd pfd = { .fd = conn->stdin_fd, .events = POLLIN };
 
 	if (conn->closed)
@@ -1058,8 +1058,8 @@ static void jsonrpc_conn_late_close(void *userdata)
 
 static enum fyai_event_action jsonrpc_conn_writable(const struct fyai_event *ev)
 {
-	struct jsonrpc_conn *conn = ev->userdata;
-	struct jsonrpc_request *req;
+	struct fyrpc_conn *conn = ev->userdata;
+	struct fyrpc_request *req;
 	bool peer_closed;
 	ssize_t n;
 
@@ -1106,7 +1106,7 @@ static enum fyai_event_action jsonrpc_conn_writable(const struct fyai_event *ev)
 	return FYAIEA_CONTINUE;
 }
 
-static int jsonrpc_conn_arm_write(struct jsonrpc_conn *conn)
+static int jsonrpc_conn_arm_write(struct fyrpc_conn *conn)
 {
 	struct fyai_event_loop *el;
 
@@ -1120,7 +1120,7 @@ static int jsonrpc_conn_arm_write(struct jsonrpc_conn *conn)
 				 &conn->write_src);
 }
 
-static int jsonrpc_conn_arm_read(struct jsonrpc_conn *conn)
+static int jsonrpc_conn_arm_read(struct fyrpc_conn *conn)
 {
 	struct fyai_event_loop *el;
 	int flags;
@@ -1137,35 +1137,35 @@ static int jsonrpc_conn_arm_read(struct jsonrpc_conn *conn)
 				 jsonrpc_conn_readable, conn, &conn->read_src);
 }
 
-bool jsonrpc_conn_closed(const struct jsonrpc_conn *conn)
+bool fyrpc_conn_closed(const struct fyrpc_conn *conn)
 {
 	return !conn || conn->closed;
 }
 
-bool jsonrpc_conn_peer_left(const struct jsonrpc_conn *conn)
+bool fyrpc_conn_peer_left(const struct fyrpc_conn *conn)
 {
 	return conn && conn->peer_left;
 }
 
-bool jsonrpc_conn_has_output(const struct jsonrpc_conn *conn)
+bool fyrpc_conn_has_output(const struct fyrpc_conn *conn)
 {
 	return conn && conn->transport == JSONRPC_STDIO &&
 	       !conn->write_failed && conn->tx_off < conn->tx.len;
 }
 
-size_t jsonrpc_conn_output_size(const struct jsonrpc_conn *conn)
+size_t fyrpc_conn_output_size(const struct fyrpc_conn *conn)
 {
-	return jsonrpc_conn_has_output(conn) ? conn->tx.len - conn->tx_off : 0;
+	return fyrpc_conn_has_output(conn) ? conn->tx.len - conn->tx_off : 0;
 }
 
-void jsonrpc_conn_defer(struct jsonrpc_conn *conn)
+void fyrpc_conn_defer(struct fyrpc_conn *conn)
 {
 	if (conn)
 		conn->serve_deferred = true;
 }
 
-int jsonrpc_conn_respond(struct jsonrpc_conn *conn, fy_generic id,
-			 fy_generic result, fy_generic error)
+int fyrpc_conn_respond(struct fyrpc_conn *conn, fy_generic id,
+		       fy_generic result, fy_generic error)
 {
 	if (!conn || (conn->transport != JSONRPC_STDIO &&
 		      conn->transport != JSONRPC_HTTP))
@@ -1173,8 +1173,8 @@ int jsonrpc_conn_respond(struct jsonrpc_conn *conn, fy_generic id,
 	return jsonrpc_conn_reply(conn, id, result, error);
 }
 
-int jsonrpc_conn_serve(struct jsonrpc_conn *conn, jsonrpc_serve_fn fn,
-		       void *userdata)
+int fyrpc_conn_serve(struct fyrpc_conn *conn, fyrpc_serve_fn fn,
+		     void *userdata)
 {
 	if (!conn || (conn->transport != JSONRPC_STDIO &&
 		      conn->transport != JSONRPC_HTTP &&
@@ -1192,8 +1192,8 @@ int jsonrpc_conn_serve(struct jsonrpc_conn *conn, jsonrpc_serve_fn fn,
 	return fn ? jsonrpc_conn_arm_read(conn) : 0;
 }
 
-int jsonrpc_conn_frames(struct jsonrpc_conn *conn, jsonrpc_frame_fn fn,
-			void *userdata)
+int fyrpc_conn_frames(struct fyrpc_conn *conn, fyrpc_frame_fn fn,
+		      void *userdata)
 {
 	if (!conn || conn->transport != JSONRPC_STDIO || !fn)
 		return -1;
@@ -1202,7 +1202,7 @@ int jsonrpc_conn_frames(struct jsonrpc_conn *conn, jsonrpc_frame_fn fn,
 	return jsonrpc_conn_arm_read(conn);
 }
 
-const char *jsonrpc_image_feature(void)
+const char *fyrpc_image_feature(void)
 {
 #if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
 	return sizeof(void *) == 8 ? "image-be64" : "image-be32";
@@ -1211,7 +1211,7 @@ const char *jsonrpc_image_feature(void)
 #endif
 }
 
-int jsonrpc_conn_set_image(struct jsonrpc_conn *conn)
+int fyrpc_conn_set_image(struct fyrpc_conn *conn)
 {
 	if (!conn || conn->transport != JSONRPC_STDIO ||
 	    conn->no_image)
@@ -1220,13 +1220,13 @@ int jsonrpc_conn_set_image(struct jsonrpc_conn *conn)
 	return 0;
 }
 
-bool jsonrpc_conn_image(const struct jsonrpc_conn *conn)
+bool fyrpc_conn_image(const struct fyrpc_conn *conn)
 {
 	return conn && conn->image;
 }
 
-void *jsonrpc_image_encode(struct jsonrpc_conn *conn, fy_generic frame,
-			   size_t *sizep)
+void *fyrpc_image_encode(struct fyrpc_conn *conn, fy_generic frame,
+			 size_t *sizep)
 {
 	size_t hint = conn && conn->image_hint ? conn->image_hint : 16384;
 	void *image;
@@ -1237,13 +1237,13 @@ void *jsonrpc_image_encode(struct jsonrpc_conn *conn, fy_generic frame,
 	return image;
 }
 
-void jsonrpc_image_free(void *image)
+void fyrpc_image_free(void *image)
 {
 	fy_generic_image_destroy(image);
 }
 
-int jsonrpc_conn_send_image(struct jsonrpc_conn *conn, const void *image,
-			    size_t size)
+int fyrpc_conn_send_image(struct fyrpc_conn *conn, const void *image,
+			  size_t size)
 {
 	uint64_t len = size;
 	int rc;
@@ -1265,7 +1265,7 @@ err:
 	return -1;
 }
 
-int jsonrpc_conn_send_frame(struct jsonrpc_conn *conn, fy_generic frame)
+int fyrpc_conn_send_frame(struct fyrpc_conn *conn, fy_generic frame)
 {
 	struct fy_generic_builder *gb;
 	const char *body;
@@ -1274,11 +1274,11 @@ int jsonrpc_conn_send_frame(struct jsonrpc_conn *conn, fy_generic frame)
 	int rc;
 
 	if (conn && conn->image) {
-		image = jsonrpc_image_encode(conn, frame, &size);
+		image = fyrpc_image_encode(conn, frame, &size);
 		fyai_diag_check(conn->diag, image, err,
 				 "%s could not encode a frame", conn->name);
-		rc = jsonrpc_conn_send_image(conn, image, size);
-		jsonrpc_image_free(image);
+		rc = fyrpc_conn_send_image(conn, image, size);
+		fyrpc_image_free(image);
 		return rc;
 	}
 	/* A peer that closed its output can still read: only a failed write
@@ -1301,12 +1301,12 @@ err:
 	return -1;
 }
 
-const char *jsonrpc_frame_encode(struct fy_generic_builder *gb, fy_generic frame)
+const char *fyrpc_frame_encode(struct fy_generic_builder *gb, fy_generic frame)
 {
 	return fyut_emit_json_string(gb, frame);
 }
 
-int jsonrpc_conn_send_encoded(struct jsonrpc_conn *conn, const char *line)
+int fyrpc_conn_send_encoded(struct fyrpc_conn *conn, const char *line)
 {
 	int rc;
 
@@ -1322,7 +1322,7 @@ err:
 
 static enum fyai_event_action jsonrpc_stdio_timeout(const struct fyai_event *ev)
 {
-	struct jsonrpc_request *req = ev->userdata;
+	struct fyrpc_request *req = ev->userdata;
 
 	req->timer_src = NULL;
 	fyai_diag_type(req->conn->diag, FYAIET_ERROR, "%s %s stdio response timed out",
@@ -1331,9 +1331,9 @@ static enum fyai_event_action jsonrpc_stdio_timeout(const struct fyai_event *ev)
 	return FYAIEA_CONTINUE;
 }
 
-static int jsonrpc_stdio_submit(struct jsonrpc_request *req, fy_generic params)
+static int jsonrpc_stdio_submit(struct fyrpc_request *req, fy_generic params)
 {
-	struct jsonrpc_conn *conn = req->conn;
+	struct fyrpc_conn *conn = req->conn;
 	struct fyai_diag *diag = conn->diag;
 	struct fy_generic_builder *gb;
 	struct fyai_event_loop *el;
@@ -1411,7 +1411,7 @@ err_out:
 static size_t jsonrpc_http_header(void *ptr, size_t size, size_t nmemb,
 				  void *userdata)
 {
-	struct jsonrpc_request *req = userdata;
+	struct fyrpc_request *req = userdata;
 	struct curl_slist *headers;
 	const char *data = ptr;
 	char *line;
@@ -1555,11 +1555,11 @@ static void jsonrpc_sse_collect_one(void *userdata, const char *data)
 }
 
 /* True when the body of an answer is a stream of events, not JSON. */
-static bool jsonrpc_http_is_sse(struct jsonrpc_request *req, const char *body)
+static bool jsonrpc_http_is_sse(struct fyrpc_request *req, const char *body)
 {
 	const char *type;
 
-	type = jsonrpc_request_response_header(req, "Content-Type");
+	type = fyrpc_request_response_header(req, "Content-Type");
 	if (type)
 		return !strncasecmp(type, "text/event-stream", 17);
 	return !strncmp(body, "event:", 6) || !strncmp(body, "data:", 5) ||
@@ -1571,10 +1571,10 @@ static bool jsonrpc_http_is_sse(struct jsonrpc_request *req, const char *body)
  * the server sent before it are served in order, as on stdio, and the
  * message with the id of the request is the answer.
  */
-static fy_generic jsonrpc_http_sse_answer(struct jsonrpc_request *req,
+static fy_generic jsonrpc_http_sse_answer(struct fyrpc_request *req,
 					  const char *body)
 {
-	struct jsonrpc_conn *conn = req->conn;
+	struct fyrpc_conn *conn = req->conn;
 	struct fy_generic_builder *gb = jsonrpc_peer_gb(conn);
 	struct jsonrpc_sse s = {0};
 	struct jsonrpc_sse_collect c = { .gb = gb, .docs = fy_seq_empty };
@@ -1610,7 +1610,7 @@ static fy_generic jsonrpc_http_sse_answer(struct jsonrpc_request *req,
  * builder, which lives as long as the exchange. A request or a notification
  * that its handler may keep (an event) goes to the transient builder.
  */
-static fy_generic jsonrpc_sse_parse(struct jsonrpc_conn *conn, const char *json,
+static fy_generic jsonrpc_sse_parse(struct fyrpc_conn *conn, const char *json,
 				    bool owned)
 {
 	struct fy_generic_builder *gb;
@@ -1633,12 +1633,12 @@ static fy_generic jsonrpc_sse_parse(struct jsonrpc_conn *conn, const char *json,
 }
 
 static void jsonrpc_sse_serve(void *userdata);
-static void jsonrpc_sse_unqueue(struct jsonrpc_request *req);
+static void jsonrpc_sse_unqueue(struct fyrpc_request *req);
 static void jsonrpc_sse_event(void *userdata, const char *data);
-static void jsonrpc_resume_answered(struct jsonrpc_request *req);
+static void jsonrpc_resume_answered(struct fyrpc_request *req);
 
 /* Parse the JSON-RPC result out of an HTTP response body (JSON or SSE). */
-static fy_generic jsonrpc_http_result(struct jsonrpc_request *req)
+static fy_generic jsonrpc_http_result(struct fyrpc_request *req)
 {
 	struct fyai_diag *diag = req->conn->diag;
 	struct fy_generic_builder *gb;
@@ -1710,7 +1710,7 @@ static size_t jsonrpc_http_write(char *ptr, size_t size, size_t nmemb,
 				 void *userdata);
 
 /* What is left of the timeout of the connection for @req. */
-static long jsonrpc_req_left_ms(const struct jsonrpc_request *req)
+static long jsonrpc_req_left_ms(const struct fyrpc_request *req)
 {
 	struct timespec now;
 
@@ -1721,9 +1721,9 @@ static long jsonrpc_req_left_ms(const struct jsonrpc_request *req)
 }
 
 /* Ask with a GET for what follows the last event of the answer of @req. */
-static int jsonrpc_http_resume(struct jsonrpc_request *req)
+static int jsonrpc_http_resume(struct fyrpc_request *req)
 {
-	struct jsonrpc_conn *conn = req->conn;
+	struct fyrpc_conn *conn = req->conn;
 	struct fyai_diag *diag = conn->diag;
 	long left;
 	int rc;
@@ -1760,7 +1760,7 @@ err:
  * The answer came on a resumed stream. A server can keep that stream open,
  * so the request ends now. @req can be freed on return.
  */
-static void jsonrpc_resume_answered(struct jsonrpc_request *req)
+static void jsonrpc_resume_answered(struct fyrpc_request *req)
 {
 	fy_generic result;
 
@@ -1778,7 +1778,7 @@ static void jsonrpc_resume_answered(struct jsonrpc_request *req)
 
 static enum fyai_event_action jsonrpc_resume_tick(const struct fyai_event *ev)
 {
-	struct jsonrpc_request *req = ev->userdata;
+	struct fyrpc_request *req = ev->userdata;
 
 	req->resume_timer = NULL;
 	if (!req->conn || req->conn->closed || jsonrpc_http_resume(req))
@@ -1790,7 +1790,7 @@ static enum fyai_event_action jsonrpc_resume_tick(const struct fyai_event *ev)
  * The stream of an answer ended. When it ended without the answer, and it
  * named its events, wait as long as the server asked and take it up again.
  */
-static bool jsonrpc_resume_schedule(struct jsonrpc_request *req)
+static bool jsonrpc_resume_schedule(struct fyrpc_request *req)
 {
 	struct fyai_event_loop *el;
 	long ms;
@@ -1830,9 +1830,9 @@ static bool jsonrpc_resume_schedule(struct jsonrpc_request *req)
  * Send @req once more when the owner has new credentials for it: a server can
  * ask for a nonce in the proof of a bound token.
  */
-static bool jsonrpc_http_retry(struct jsonrpc_request *req)
+static bool jsonrpc_http_retry(struct fyrpc_request *req)
 {
-	struct jsonrpc_conn *conn = req->conn;
+	struct fyrpc_conn *conn = req->conn;
 	struct curl_slist *headers = NULL, *h;
 	int rc = 0;
 
@@ -1844,8 +1844,8 @@ static bool jsonrpc_http_retry(struct jsonrpc_request *req)
 		    strncasecmp(h->data, "DPoP:", 5))
 			rc = fynet_append_header(&headers, h->data);
 	if (rc || !conn->hooks.retry(conn->hooks.userdata, req->status,
-			jsonrpc_request_response_header(req,
-							"WWW-Authenticate"),
+			fyrpc_request_response_header(req,
+						      "WWW-Authenticate"),
 			"POST", &headers))
 		goto no;
 	curl_slist_free_all(req->headers);
@@ -1869,7 +1869,7 @@ no:
 static void jsonrpc_http_complete(struct fyai_curl_transfer *transfer,
 				  void *userdata)
 {
-	struct jsonrpc_request *req = userdata;
+	struct fyrpc_request *req = userdata;
 	fy_generic result;
 
 	req->code = fyai_curl_collect(transfer);
@@ -1887,7 +1887,7 @@ static void jsonrpc_http_complete(struct fyai_curl_transfer *transfer,
 		       req->code);
 }
 
-static void jsonrpc_sse_msg_free_all(struct jsonrpc_request *req)
+static void jsonrpc_sse_msg_free_all(struct fyrpc_request *req)
 {
 	struct jsonrpc_sse_msg *m;
 
@@ -1900,7 +1900,7 @@ static void jsonrpc_sse_msg_free_all(struct jsonrpc_request *req)
 }
 
 /* True when @doc is the answer of @req: its id, or a value that is no message. */
-static bool jsonrpc_sse_is_answer(struct jsonrpc_request *req, fy_generic doc)
+static bool jsonrpc_sse_is_answer(struct fyrpc_request *req, fy_generic doc)
 {
 	if (!fy_is_mapping(doc))
 		return true;
@@ -1912,8 +1912,8 @@ static bool jsonrpc_sse_is_answer(struct jsonrpc_request *req, fy_generic doc)
 /* Serve the queued messages; keep the one that answers the request. */
 static void jsonrpc_sse_serve(void *userdata)
 {
-	struct jsonrpc_request *req = userdata;
-	struct jsonrpc_conn *conn = req->conn;
+	struct fyrpc_request *req = userdata;
+	struct fyrpc_conn *conn = req->conn;
 	struct jsonrpc_sse_msg *m;
 	fy_generic doc;
 
@@ -1945,7 +1945,7 @@ static void jsonrpc_sse_serve(void *userdata)
 }
 
 /* True while a deferred serve of @req waits on the loop. */
-static bool jsonrpc_sse_queued(const struct jsonrpc_request *req)
+static bool jsonrpc_sse_queued(const struct fyrpc_request *req)
 {
 	return req->sse_serve == JSONRPC_SSE_QUEUED;
 }
@@ -1954,7 +1954,7 @@ static bool jsonrpc_sse_queued(const struct jsonrpc_request *req)
 static void jsonrpc_sse_deferred(void *userdata)
 {
 	struct jsonrpc_sse_token *tok = userdata;
-	struct jsonrpc_request *req = tok->req;
+	struct fyrpc_request *req = tok->req;
 
 	free(tok);
 	if (!req)
@@ -1966,7 +1966,7 @@ static void jsonrpc_sse_deferred(void *userdata)
 }
 
 /* Remove the queued serve, if there is one. */
-static void jsonrpc_sse_unqueue(struct jsonrpc_request *req)
+static void jsonrpc_sse_unqueue(struct fyrpc_request *req)
 {
 	if (!jsonrpc_sse_queued(req))
 		return;
@@ -1978,7 +1978,7 @@ static void jsonrpc_sse_unqueue(struct jsonrpc_request *req)
 
 static void jsonrpc_sse_event(void *userdata, const char *data)
 {
-	struct jsonrpc_request *req = userdata;
+	struct fyrpc_request *req = userdata;
 	struct jsonrpc_sse_msg *m;
 
 	if (!*data)
@@ -2025,7 +2025,7 @@ fail:
 static size_t jsonrpc_http_write(char *ptr, size_t size, size_t nmemb,
 				 void *userdata)
 {
-	struct jsonrpc_request *req = userdata;
+	struct fyrpc_request *req = userdata;
 	size_t len = size * nmemb;
 	long status = 0;
 	const char *type;
@@ -2035,7 +2035,7 @@ static size_t jsonrpc_http_write(char *ptr, size_t size, size_t nmemb,
 		return len;
 	if (req->state == JSONRPC_REQ_TRANSFER) {
 		curl_easy_getinfo(req->curl, CURLINFO_RESPONSE_CODE, &status);
-		type = jsonrpc_request_response_header(req, "Content-Type");
+		type = fyrpc_request_response_header(req, "Content-Type");
 		if (status >= 200 && status < 300 && type &&
 		    !strncasecmp(type, "text/event-stream", 17))
 			jsonrpc_req_to(req, JSONRPC_REQ_STREAMING);
@@ -2047,9 +2047,9 @@ static size_t jsonrpc_http_write(char *ptr, size_t size, size_t nmemb,
 }
 
 /* POST the frame @rpc for @req. */
-static int jsonrpc_http_send(struct jsonrpc_request *req, fy_generic rpc)
+static int jsonrpc_http_send(struct fyrpc_request *req, fy_generic rpc)
 {
-	struct jsonrpc_conn *conn = req->conn;
+	struct fyrpc_conn *conn = req->conn;
 	struct fyai_diag *diag = conn->diag;
 	struct fy_generic_builder *gb;
 	const char *body;
@@ -2109,9 +2109,9 @@ err_out:
 	return -1;
 }
 
-static int jsonrpc_http_submit(struct jsonrpc_request *req, fy_generic params)
+static int jsonrpc_http_submit(struct fyrpc_request *req, fy_generic params)
 {
-	struct jsonrpc_conn *conn = req->conn;
+	struct fyrpc_conn *conn = req->conn;
 	struct fyai_diag *diag = conn->diag;
 	struct fy_generic_builder *gb;
 	fy_generic rpc;
@@ -2132,12 +2132,12 @@ err_out:
 	return -1;
 }
 
-static void jsonrpc_notify_done(struct jsonrpc_request *req, void *userdata);
+static void jsonrpc_notify_done(struct fyrpc_request *req, void *userdata);
 
 /* POST @frame, an answer to the server, as a notification is posted. */
-static int jsonrpc_http_post(struct jsonrpc_conn *conn, fy_generic frame)
+static int jsonrpc_http_post(struct fyrpc_conn *conn, fy_generic frame)
 {
-	struct jsonrpc_request *req;
+	struct fyrpc_request *req;
 
 	req = calloc(1, sizeof(*req));
 	fyai_diag_check(conn->diag, req, err, "out of memory");
@@ -2163,11 +2163,11 @@ err:
  * loop, not from the callback of curl, which takes no new transfer. A stream
  * that ends opens again, with the id of the last event it delivered.
  */
-static int jsonrpc_stream_open(struct jsonrpc_conn *conn);
+static int jsonrpc_stream_open(struct fyrpc_conn *conn);
 
 static void jsonrpc_stream_drain(void *userdata)
 {
-	struct jsonrpc_conn *conn = userdata;
+	struct fyrpc_conn *conn = userdata;
 	struct jsonrpc_sse_msg *m;
 	fy_generic doc;
 
@@ -2186,7 +2186,7 @@ static void jsonrpc_stream_drain(void *userdata)
 	}
 }
 
-static void jsonrpc_inbox_free(struct jsonrpc_conn *conn)
+static void jsonrpc_inbox_free(struct fyrpc_conn *conn)
 {
 	struct jsonrpc_sse_msg *m;
 	struct fyai_event_loop *el;
@@ -2204,7 +2204,7 @@ static void jsonrpc_inbox_free(struct jsonrpc_conn *conn)
 
 static void jsonrpc_stream_event(void *userdata, const char *data)
 {
-	struct jsonrpc_conn *conn = userdata;
+	struct fyrpc_conn *conn = userdata;
 	struct jsonrpc_sse_msg *m;
 	bool armed = !!conn->inbox;
 
@@ -2235,8 +2235,8 @@ static void jsonrpc_stream_event(void *userdata, const char *data)
 static size_t jsonrpc_stream_write(char *ptr, size_t size, size_t nmemb,
 				   void *userdata)
 {
-	struct jsonrpc_request *req = userdata;
-	struct jsonrpc_conn *conn = req->conn;
+	struct fyrpc_request *req = userdata;
+	struct fyrpc_conn *conn = req->conn;
 	size_t len = size * nmemb;
 	long status = 0;
 
@@ -2256,7 +2256,7 @@ static size_t jsonrpc_stream_write(char *ptr, size_t size, size_t nmemb,
 
 static enum fyai_event_action jsonrpc_stream_retry(const struct fyai_event *ev)
 {
-	struct jsonrpc_conn *conn = ev->userdata;
+	struct fyrpc_conn *conn = ev->userdata;
 
 	conn->stream_timer = NULL;
 	if (conn->listening && !conn->closed && !conn->stream &&
@@ -2266,7 +2266,7 @@ static enum fyai_event_action jsonrpc_stream_retry(const struct fyai_event *ev)
 }
 
 /* Open the stream again after @ms. */
-static void jsonrpc_stream_schedule(struct jsonrpc_conn *conn, long ms)
+static void jsonrpc_stream_schedule(struct fyrpc_conn *conn, long ms)
 {
 	struct fyai_event_loop *el = fyai_loop_get(conn->loop);
 
@@ -2280,10 +2280,10 @@ static void jsonrpc_stream_schedule(struct jsonrpc_conn *conn, long ms)
 static void jsonrpc_stream_complete(struct fyai_curl_transfer *transfer,
 				    void *userdata)
 {
-	struct jsonrpc_request *req = userdata;
-	struct jsonrpc_conn *conn = req->conn;
+	struct fyrpc_request *req = userdata;
+	struct fyrpc_conn *conn = req->conn;
 	struct fyai_diag *diag = conn->diag;
-	jsonrpc_refused_fn refused;
+	fyrpc_refused_fn refused;
 	CURLcode code;
 	long status = 0, ms;
 	bool delivered;
@@ -2336,10 +2336,10 @@ static void jsonrpc_stream_complete(struct fyai_curl_transfer *transfer,
 	jsonrpc_stream_schedule(conn, ms);
 }
 
-static int jsonrpc_stream_open(struct jsonrpc_conn *conn)
+static int jsonrpc_stream_open(struct fyrpc_conn *conn)
 {
 	struct fyai_diag *diag = conn->diag;
-	struct jsonrpc_request *req;
+	struct fyrpc_request *req;
 	char *last = NULL;
 	int rc;
 
@@ -2392,8 +2392,8 @@ err:
 	return -1;
 }
 
-int jsonrpc_conn_listen(struct jsonrpc_conn *conn, jsonrpc_refused_fn refused,
-			void *data)
+int fyrpc_conn_listen(struct fyrpc_conn *conn, fyrpc_refused_fn refused,
+		      void *data)
 {
 	if (!conn || conn->transport != JSONRPC_HTTP || conn->closed)
 		return -1;
@@ -2412,13 +2412,13 @@ int jsonrpc_conn_listen(struct jsonrpc_conn *conn, jsonrpc_refused_fn refused,
 	return 0;
 }
 
-bool jsonrpc_conn_listening(const struct jsonrpc_conn *conn)
+bool fyrpc_conn_listening(const struct fyrpc_conn *conn)
 {
 	return conn && conn->listening;
 }
 
 /* Close the stream, and drop what it delivered and nobody served. */
-static void jsonrpc_stream_close(struct jsonrpc_conn *conn)
+static void jsonrpc_stream_close(struct fyrpc_conn *conn)
 {
 	conn->listening = false;
 	jsonrpc_drop_source(&conn->stream_timer);
@@ -2434,11 +2434,11 @@ static void jsonrpc_stream_close(struct jsonrpc_conn *conn)
  * Public API
  */
 
-static struct jsonrpc_conn *
-jsonrpc_conn_new(const struct jsonrpc_cfg *cfg, enum jsonrpc_transport transport,
+static struct fyrpc_conn *
+jsonrpc_conn_new(const struct fyrpc_cfg *cfg, enum jsonrpc_transport transport,
 		 int timeout_s, const char *name, const char *log_channel)
 {
-	struct jsonrpc_conn *conn;
+	struct fyrpc_conn *conn;
 
 	conn = calloc(1, sizeof(*conn));
 	fyai_diag_check(cfg->diag, conn, err_out, "out of memory");
@@ -2459,11 +2459,11 @@ err_out:
 	return NULL;
 }
 
-struct jsonrpc_conn *
-jsonrpc_conn_stdio(struct jsonrpc_cfg cfg, int stdin_fd, int stdout_fd,
-		   int timeout_s, const char *name, const char *log_channel)
+struct fyrpc_conn *
+fyrpc_conn_stdio(struct fyrpc_cfg cfg, int stdin_fd, int stdout_fd,
+		 int timeout_s, const char *name, const char *log_channel)
 {
-	struct jsonrpc_conn *conn;
+	struct fyrpc_conn *conn;
 
 	conn = jsonrpc_conn_new(&cfg, JSONRPC_STDIO, timeout_s, name,
 				log_channel);
@@ -2474,11 +2474,11 @@ jsonrpc_conn_stdio(struct jsonrpc_cfg cfg, int stdin_fd, int stdout_fd,
 	return conn;
 }
 
-struct jsonrpc_conn *
-jsonrpc_conn_socket(struct jsonrpc_cfg cfg, int fd, int timeout_s,
-                    const char *name, const char *log_channel)
+struct fyrpc_conn *
+fyrpc_conn_socket(struct fyrpc_cfg cfg, int fd, int timeout_s,
+		  const char *name, const char *log_channel)
 {
-	struct jsonrpc_conn *conn;
+	struct fyrpc_conn *conn;
 	int write_fd;
 
 	write_fd = fcntl(fd, F_DUPFD_CLOEXEC, 0);
@@ -2486,7 +2486,7 @@ jsonrpc_conn_socket(struct jsonrpc_cfg cfg, int fd, int timeout_s,
 		fyai_diag_type(cfg.diag, FYAIET_ERROR, "%s: cannot duplicate socket: %s", name, strerror(errno));
 		return NULL;
 	}
-	conn = jsonrpc_conn_stdio(cfg, write_fd, fd, timeout_s, name, log_channel);
+	conn = fyrpc_conn_stdio(cfg, write_fd, fd, timeout_s, name, log_channel);
 	if (!conn) {
 		close(write_fd);
 		return NULL;
@@ -2495,13 +2495,13 @@ jsonrpc_conn_socket(struct jsonrpc_cfg cfg, int fd, int timeout_s,
 	return conn;
 }
 
-struct jsonrpc_conn *
-jsonrpc_conn_http(struct jsonrpc_cfg cfg, struct fyai_curl_pump *pump,
-		  const char *endpoint, int timeout_s,
-		  const char *name, const char *log_channel,
-		  const struct jsonrpc_http_hooks *hooks)
+struct fyrpc_conn *
+fyrpc_conn_http(struct fyrpc_cfg cfg, struct fyai_curl_pump *pump,
+		const char *endpoint, int timeout_s,
+		const char *name, const char *log_channel,
+		const struct fyrpc_http_hooks *hooks)
 {
-	struct jsonrpc_conn *conn;
+	struct fyrpc_conn *conn;
 
 	conn = jsonrpc_conn_new(&cfg, JSONRPC_HTTP, timeout_s, name,
 				log_channel);
@@ -2518,7 +2518,7 @@ jsonrpc_conn_http(struct jsonrpc_cfg cfg, struct fyai_curl_pump *pump,
 
 }
 
-void jsonrpc_conn_shutdown(struct jsonrpc_conn *conn, const char *why)
+void fyrpc_conn_shutdown(struct fyrpc_conn *conn, const char *why)
 {
 	struct fyai_event_loop *el;
 
@@ -2536,7 +2536,7 @@ void jsonrpc_conn_shutdown(struct jsonrpc_conn *conn, const char *why)
 	jsonrpc_conn_fail_pending(conn, why);
 }
 
-void jsonrpc_conn_destroy(struct jsonrpc_conn *conn)
+void fyrpc_conn_destroy(struct fyrpc_conn *conn)
 {
 	struct fyai_event_loop *el;
 
@@ -2577,7 +2577,7 @@ void jsonrpc_conn_destroy(struct jsonrpc_conn *conn)
 	free(conn);
 }
 
-void jsonrpc_conn_expect_close(struct jsonrpc_conn *conn)
+void fyrpc_conn_expect_close(struct fyrpc_conn *conn)
 {
 	if (conn)
 		conn->expect_close = true;
@@ -2590,8 +2590,8 @@ void jsonrpc_conn_expect_close(struct jsonrpc_conn *conn)
 /* Complete the notifications that the owner has carried. */
 static void jsonrpc_tunnel_flush(void *userdata)
 {
-	struct jsonrpc_conn *conn = userdata;
-	struct jsonrpc_request *req;
+	struct fyrpc_conn *conn = userdata;
+	struct fyrpc_request *req;
 
 	while ((req = conn->flush_wait)) {
 		conn->flush_wait = req->next;
@@ -2600,9 +2600,9 @@ static void jsonrpc_tunnel_flush(void *userdata)
 	}
 }
 
-static int jsonrpc_tunnel_submit(struct jsonrpc_request *req, fy_generic params)
+static int jsonrpc_tunnel_submit(struct fyrpc_request *req, fy_generic params)
 {
-	struct jsonrpc_conn *conn = req->conn;
+	struct fyrpc_conn *conn = req->conn;
 	struct fyai_diag *diag = conn->diag;
 	struct fy_generic_builder *gb;
 	struct fyai_event_loop *el;
@@ -2660,12 +2660,12 @@ err_out:
 	return -1;
 }
 
-struct jsonrpc_conn *
-jsonrpc_conn_tunnel(struct jsonrpc_cfg cfg, int timeout_s, const char *name,
-		    const char *log_channel, jsonrpc_tunnel_send_fn send,
-		    void *userdata)
+struct fyrpc_conn *
+fyrpc_conn_tunnel(struct fyrpc_cfg cfg, int timeout_s, const char *name,
+		  const char *log_channel, fyrpc_tunnel_send_fn send,
+		  void *userdata)
 {
-	struct jsonrpc_conn *conn;
+	struct fyrpc_conn *conn;
 
 	conn = jsonrpc_conn_new(&cfg, JSONRPC_TUNNEL, timeout_s, name,
 				log_channel);
@@ -2677,7 +2677,7 @@ jsonrpc_conn_tunnel(struct jsonrpc_cfg cfg, int timeout_s, const char *name,
 
 }
 
-void jsonrpc_conn_tunnel_receive(struct jsonrpc_conn *conn, fy_generic frame)
+void fyrpc_conn_tunnel_receive(struct fyrpc_conn *conn, fy_generic frame)
 {
 	if (!conn || conn->transport != JSONRPC_TUNNEL || conn->closed ||
 	    !fy_is_mapping(frame))
@@ -2685,7 +2685,7 @@ void jsonrpc_conn_tunnel_receive(struct jsonrpc_conn *conn, fy_generic frame)
 	jsonrpc_conn_frame(conn, frame);
 }
 
-void jsonrpc_conn_tunnel_close(struct jsonrpc_conn *conn, const char *why)
+void fyrpc_conn_tunnel_close(struct fyrpc_conn *conn, const char *why)
 {
 	if (!conn || conn->transport != JSONRPC_TUNNEL || conn->closed)
 		return;
@@ -2693,18 +2693,18 @@ void jsonrpc_conn_tunnel_close(struct jsonrpc_conn *conn, const char *why)
 	jsonrpc_conn_settle(conn, why, false);
 }
 
-long long jsonrpc_conn_next_id(struct jsonrpc_conn *conn)
+long long fyrpc_conn_next_id(struct fyrpc_conn *conn)
 {
 	return ++conn->next_id;
 }
 
-static struct jsonrpc_request *
-jsonrpc_submit(struct jsonrpc_conn *conn, const char *method,
+static struct fyrpc_request *
+jsonrpc_submit(struct fyrpc_conn *conn, const char *method,
 	       fy_generic params, long long id, bool notification,
-	       jsonrpc_complete_fn complete, void *userdata,
-	       jsonrpc_stream_fn on_message)
+	       fyrpc_complete_fn complete, void *userdata,
+	       fyrpc_stream_fn on_message)
 {
-	struct jsonrpc_request *req;
+	struct fyrpc_request *req;
 	int rc;
 
 	req = calloc(1, sizeof(*req));
@@ -2737,76 +2737,76 @@ err_out:
 	return NULL;
 }
 
-struct jsonrpc_request *
-jsonrpc_request_submit(struct jsonrpc_conn *conn, const char *method,
-		       fy_generic params, long long id, bool notification,
-		       jsonrpc_complete_fn complete, void *userdata)
+struct fyrpc_request *
+fyrpc_request_submit(struct fyrpc_conn *conn, const char *method,
+		     fy_generic params, long long id, bool notification,
+		     fyrpc_complete_fn complete, void *userdata)
 {
 	return jsonrpc_submit(conn, method, params, id, notification, complete,
 			      userdata, NULL);
 }
 
-struct jsonrpc_request *
-jsonrpc_request_submit_stream(struct jsonrpc_conn *conn, const char *method,
-			      fy_generic params, long long id,
-			      jsonrpc_stream_fn on_message,
-			      jsonrpc_complete_fn done, void *userdata)
+struct fyrpc_request *
+fyrpc_request_submit_stream(struct fyrpc_conn *conn, const char *method,
+			    fy_generic params, long long id,
+			    fyrpc_stream_fn on_message,
+			    fyrpc_complete_fn done, void *userdata)
 {
 	return jsonrpc_submit(conn, method, params, id, false, done, userdata,
 			      on_message);
 }
 
-void jsonrpc_request_quiet(struct jsonrpc_request *req)
+void fyrpc_request_quiet(struct fyrpc_request *req)
 {
 	if (req)
 		req->quiet = true;
 }
 
-long long jsonrpc_request_error_code(const struct jsonrpc_request *req)
+long long fyrpc_request_error_code(const struct fyrpc_request *req)
 {
 	return req ? req->error_code : 0;
 }
 
-fy_generic jsonrpc_request_error_data(const struct jsonrpc_request *req)
+fy_generic fyrpc_request_error_data(const struct fyrpc_request *req)
 {
 	return req && req->error_code ? req->error_data : fy_invalid;
 }
 
-void jsonrpc_conn_cancel_notify(struct jsonrpc_conn *conn, bool on)
+void fyrpc_conn_cancel_notify(struct fyrpc_conn *conn, bool on)
 {
 	if (conn)
 		conn->cancel_notify = on;
 }
 
-void jsonrpc_conn_resume(struct jsonrpc_conn *conn, bool on)
+void fyrpc_conn_resume(struct fyrpc_conn *conn, bool on)
 {
 	if (conn)
 		conn->resume = on;
 }
 
-void jsonrpc_conn_cancel_post(struct jsonrpc_conn *conn, bool on)
+void fyrpc_conn_cancel_post(struct fyrpc_conn *conn, bool on)
 {
 	if (conn)
 		conn->cancel_post = on;
 }
 
 /* Tell the peer that @req is not wanted any more. */
-static void jsonrpc_notify_cancelled(struct jsonrpc_request *req)
+static void jsonrpc_notify_cancelled(struct fyrpc_request *req)
 {
-	struct jsonrpc_conn *conn = req->conn;
+	struct fyrpc_conn *conn = req->conn;
 	struct fy_generic_builder *gb;
 
 	gb = jsonrpc_scratch_get(conn);
 	if (!gb)
 		return;
-	/* jsonrpc_notify() records its own failure. */
-	(void)jsonrpc_notify(conn, "notifications/cancelled",
-			     fy_mapping(gb, "requestId", req->id,
-					"reason", "cancelled by the user"));
+	/* fyrpc_notify() records its own failure. */
+	(void)fyrpc_notify(conn, "notifications/cancelled",
+			   fy_mapping(gb, "requestId", req->id,
+				      "reason", "cancelled by the user"));
 	jsonrpc_scratch_put(conn);
 }
 
-void jsonrpc_request_cancel(struct jsonrpc_request *req)
+void fyrpc_request_cancel(struct fyrpc_request *req)
 {
 	if (!req || !jsonrpc_req_active(req->state))
 		return;
@@ -2834,38 +2834,38 @@ void jsonrpc_request_cancel(struct jsonrpc_request *req)
 	}
 }
 
-bool jsonrpc_request_done(const struct jsonrpc_request *req)
+bool fyrpc_request_done(const struct fyrpc_request *req)
 {
 	return req && jsonrpc_req_final(req->state);
 }
 
-const char *jsonrpc_request_state(const struct jsonrpc_request *req)
+const char *fyrpc_request_state(const struct fyrpc_request *req)
 {
 	return req ? jsonrpc_req_names[req->state] : "";
 }
 
-bool jsonrpc_request_ok(const struct jsonrpc_request *req)
+bool fyrpc_request_ok(const struct fyrpc_request *req)
 {
 	return req && req->state == JSONRPC_REQ_OK;
 }
 
-fy_generic jsonrpc_request_result(const struct jsonrpc_request *req)
+fy_generic fyrpc_request_result(const struct fyrpc_request *req)
 {
 	return req ? req->result : fy_invalid;
 }
 
-long jsonrpc_request_http_status(const struct jsonrpc_request *req)
+long fyrpc_request_http_status(const struct fyrpc_request *req)
 {
 	return req ? req->status : 0;
 }
 
-CURLcode jsonrpc_request_curl_code(const struct jsonrpc_request *req)
+CURLcode fyrpc_request_curl_code(const struct fyrpc_request *req)
 {
 	return req ? req->code : CURLE_OK;
 }
 
-const char *jsonrpc_request_response_body(
-		const struct jsonrpc_request *req)
+const char *fyrpc_request_response_body(
+		const struct fyrpc_request *req)
 {
 	if (!req)
 		return NULL;
@@ -2876,8 +2876,8 @@ const char *jsonrpc_request_response_body(
 }
 
 const char *
-jsonrpc_request_response_header(const struct jsonrpc_request *req,
-				const char *name)
+fyrpc_request_response_header(const struct fyrpc_request *req,
+			      const char *name)
 {
 	const struct curl_slist *item;
 	const char *value;
@@ -2898,7 +2898,7 @@ jsonrpc_request_response_header(const struct jsonrpc_request *req,
 	return NULL;
 }
 
-static void jsonrpc_request_free(struct jsonrpc_request *req)
+static void jsonrpc_request_free(struct fyrpc_request *req)
 {
 	if (!req)
 		return;
@@ -2920,24 +2920,24 @@ static void jsonrpc_request_free(struct jsonrpc_request *req)
 	free(req);
 }
 
-static void jsonrpc_notify_done(struct jsonrpc_request *req, void *userdata)
+static void jsonrpc_notify_done(struct fyrpc_request *req, void *userdata)
 {
 	(void)userdata;
-	jsonrpc_request_destroy(req);
+	fyrpc_request_destroy(req);
 }
 
 /* Submit a self-releasing notification. */
-int jsonrpc_notify(struct jsonrpc_conn *conn, const char *method,
-		   fy_generic params)
+int fyrpc_notify(struct fyrpc_conn *conn, const char *method,
+		 fy_generic params)
 {
-	struct jsonrpc_request *req;
+	struct fyrpc_request *req;
 
-	req = jsonrpc_request_submit(conn, method, params, 0, true,
-				     jsonrpc_notify_done, NULL);
+	req = fyrpc_request_submit(conn, method, params, 0, true,
+				   jsonrpc_notify_done, NULL);
 	return req ? 0 : -1;
 }
 
-void jsonrpc_request_destroy(struct jsonrpc_request *req)
+void fyrpc_request_destroy(struct fyrpc_request *req)
 {
 	jsonrpc_request_free(req);
 }

@@ -199,7 +199,7 @@ static void mcp_elicit_done(void *user, const struct fyai_ask_reply *replies,
 			mcp_elicit_free(e);
 			return;
 		}
-		if (jsonrpc_conn_respond(mcp->conn, e->id, result, fy_invalid))
+		if (fyrpc_conn_respond(mcp->conn, e->id, result, fy_invalid))
 			fyai_diag_type(mc->diag, FYAIET_WARNING,
 				       "MCP server '%s': the answer of the user "
 				       "could not be sent", mcp->name);
@@ -338,7 +338,7 @@ static fy_generic mcp_elicit_url(struct fyai_mcp_ctx *mcp, fy_generic params,
 		return fy_mapping(gb, "action", "decline");
 	}
 	if (!cb)
-		jsonrpc_conn_defer(mcp->conn);
+		fyrpc_conn_defer(mcp->conn);
 	return fy_invalid;
 }
 
@@ -391,7 +391,7 @@ fy_generic mcp_elicit_create(struct fyai_mcp_ctx *mcp, fy_generic params,
 		return fy_mapping(gb, "action", "decline");
 	}
 	if (!cb)
-		jsonrpc_conn_defer(mcp->conn);
+		fyrpc_conn_defer(mcp->conn);
 	return fy_invalid;
 }
 
@@ -410,7 +410,7 @@ static void mcp_progress(struct fyai_mcp_ctx *mcp, fy_generic params)
 }
 
 /* What a stdio server sends fyai unasked: events, their kinds, and ping. */
-fy_generic mcp_serve(struct jsonrpc_conn *conn, const char *method,
+fy_generic mcp_serve(struct fyrpc_conn *conn, const char *method,
 			    fy_generic params, fy_generic id, void *userdata,
 			    fy_generic *errorp)
 {

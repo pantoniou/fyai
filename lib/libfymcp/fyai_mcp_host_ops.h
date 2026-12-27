@@ -112,7 +112,7 @@ struct fyai_mcp_host {
 
 	void (*options)(void *data, struct fyai_mcp_options *options);
 	/* The settings of a connection: the diagnostics, loop and builders. */
-	struct jsonrpc_cfg (*rpc_cfg)(void *data);
+	struct fyrpc_cfg (*rpc_cfg)(void *data);
 	/* Keep @record in the log of the session. */
 	void (*log)(void *data, fy_generic record);
 	/* The tools of the servers changed; apply() sends them to the model. */

@@ -144,8 +144,8 @@ static void fyai_agent_apply_grant(void *owner, int rows, int cols)
 void fyai_agent_focus_send(struct fyai_tool_job *job, bool focused)
 {
 	if (job && job->conn && job->pty >= 0)
-		(void)jsonrpc_notify(job->conn, "agent/focus",
-				     fy_mapping("focused", focused));
+		(void)fyrpc_notify(job->conn, "agent/focus",
+				   fy_mapping("focused", focused));
 }
 
 static void fyai_agent_focus_changed(void *owner, bool focused)

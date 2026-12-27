@@ -507,13 +507,13 @@ static inline struct fyai_ctx *agent_gate_ask_ctx(const struct agent_gate_ask *o
 	return o->ctx;
 }
 
-static void agent_gate_answer(struct jsonrpc_request *req, void *userdata)
+static void agent_gate_answer(struct fyrpc_request *req, void *userdata)
 {
 	struct agent_gate_ask *ask = userdata;
 	struct fyai_ctx *ctx = agent_gate_ask_ctx(ask);
 	fy_generic r, v;
 
-	r = jsonrpc_request_ok(req) ? jsonrpc_request_result(req) : fy_invalid;
+	r = fyrpc_request_ok(req) ? fyrpc_request_result(req) : fy_invalid;
 	if (ask->after) {
 		v = fy_get(r, "context", fy_invalid);
 		fyai_tool_gate_done(ctx, ask->id, ask->index,
@@ -530,14 +530,14 @@ static void agent_gate_answer(struct jsonrpc_request *req, void *userdata)
 				    "the parent did not decide on the tool call",
 				    true);
 	}
-	jsonrpc_request_destroy(req);
+	fyrpc_request_destroy(req);
 	free(ask);
 }
 
 static void agent_gate_ask(struct fyai_ctx *ctx, uint64_t id, size_t index,
 			   bool after, fy_generic params)
 {
-	struct jsonrpc_request *req = NULL;
+	struct fyrpc_request *req = NULL;
 	struct agent_gate_ask *ask;
 
 	ask = calloc(1, sizeof(*ask));
@@ -546,9 +546,9 @@ static void agent_gate_ask(struct fyai_ctx *ctx, uint64_t id, size_t index,
 		ask->id = id;
 		ask->index = index;
 		ask->after = after;
-		req = jsonrpc_request_submit(ctx->jobs->rpc, "tool/gate", params,
-					     jsonrpc_conn_next_id(ctx->jobs->rpc),
-					     false, agent_gate_answer, ask);
+		req = fyrpc_request_submit(ctx->jobs->rpc, "tool/gate", params,
+					   fyrpc_conn_next_id(ctx->jobs->rpc),
+					   false, agent_gate_answer, ask);
 	}
 	if (req)
 		return;
@@ -596,7 +596,7 @@ static void agent_step_relay(struct fyai_ctx *ctx, fy_generic turn, void *data)
 
 	(void)data;
 	usage = fy_get(fyai_turn_meta(turn), "usage", fy_invalid);
-	rc = jsonrpc_notify(ctx->jobs->rpc, "turn/step", fy_mapping(gb,
+	rc = fyrpc_notify(ctx->jobs->rpc, "turn/step", fy_mapping(gb,
 		"messages", fy_get(turn, "messages", fy_seq_empty),
 		"usage", fyai_generic_or_null(usage),
 		"model", ctx->cfg->model ? ctx->cfg->model : ""));
@@ -1480,7 +1480,7 @@ int fyai_agent_verb(struct fyai_ctx *ctx)
 
 struct agent_rpc {
 	struct fyai_ctx *ctx;
-	struct jsonrpc_conn *conn;
+	struct fyrpc_conn *conn;
 	fy_generic run_id;
 	const char *task;
 	const char *name;
@@ -1519,7 +1519,7 @@ static fy_generic agent_rpc_failure(struct fyai_ctx *ctx)
 	return error;
 }
 
-static fy_generic agent_rpc_serve(struct jsonrpc_conn *conn, const char *method,
+static fy_generic agent_rpc_serve(struct fyrpc_conn *conn, const char *method,
 				  fy_generic params, fy_generic id,
 				  void *userdata, fy_generic *errorp)
 {
@@ -1564,7 +1564,7 @@ static fy_generic agent_rpc_serve(struct jsonrpc_conn *conn, const char *method,
 		rpc->description = fy_get(params, "description", "");
 		rpc->run_id = id;
 		rpc->run_pending = true;
-		jsonrpc_conn_defer(conn);
+		fyrpc_conn_defer(conn);
 		return fy_invalid;
 	}
 
@@ -1576,7 +1576,7 @@ static int fyai_agent_rpc_verb(struct fyai_ctx *ctx)
 {
 	struct agent_rpc rpc;
 	struct fyai_event_loop *el;
-	struct jsonrpc_conn *conn;
+	struct fyrpc_conn *conn;
 	fy_generic report;
 	bool ok;
 	int rc = -1;
@@ -1588,11 +1588,11 @@ static int fyai_agent_rpc_verb(struct fyai_ctx *ctx)
 	fyai_error_check(ctx, el, out,
 			 "agent: could not acquire the application event loop");
 
-	conn = jsonrpc_conn_stdio(fyai_jsonrpc_cfg(ctx), STDOUT_FILENO, STDIN_FILENO,
-				  0, "agent", NULL);
+	conn = fyrpc_conn_stdio(fyai_jsonrpc_cfg(ctx), STDOUT_FILENO, STDIN_FILENO,
+				0, "agent", NULL);
 	fyai_error_check(ctx, conn, out,
 			 "agent: could not open the control channel");
-	rc = jsonrpc_conn_serve(conn, agent_rpc_serve, &rpc);
+	rc = fyrpc_conn_serve(conn, agent_rpc_serve, &rpc);
 	fyai_error_check(ctx, !rc, out_conn,
 			 "agent: could not serve the control channel");
 	rpc.conn = conn;
@@ -1611,12 +1611,12 @@ static int fyai_agent_rpc_verb(struct fyai_ctx *ctx)
 							rpc.description : ""),
 					&ok);
 			if (ok && fy_is_valid(report))
-				jsonrpc_conn_respond(conn, rpc.run_id,
+				fyrpc_conn_respond(conn, rpc.run_id,
 					fy_mapping(fyai_ctx_transient_gb(ctx),
 						   "report", report),
 					fy_invalid);
 			else
-				jsonrpc_conn_respond(conn, rpc.run_id,
+				fyrpc_conn_respond(conn, rpc.run_id,
 					fy_invalid,
 					agent_rpc_failure(ctx));
 			continue;
@@ -1625,13 +1625,13 @@ static int fyai_agent_rpc_verb(struct fyai_ctx *ctx)
 			break;
 	}
 
-	while (jsonrpc_conn_has_output(conn))
+	while (fyrpc_conn_has_output(conn))
 		if (fyai_event_loop_step(el, 1000) <= 0)
 			break;
 	rc = 0;
 
 out_conn:
-	jsonrpc_conn_destroy(conn);
+	fyrpc_conn_destroy(conn);
 out:
 	return rc;
 }

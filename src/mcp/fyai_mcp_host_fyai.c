@@ -292,7 +292,7 @@ static void host_options(void *data, struct fyai_mcp_options *o)
 	};
 }
 
-static struct jsonrpc_cfg host_rpc_cfg(void *data)
+static struct fyrpc_cfg host_rpc_cfg(void *data)
 {
 	return fyai_jsonrpc_cfg(data);
 }

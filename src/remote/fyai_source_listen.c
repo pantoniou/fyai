@@ -38,7 +38,7 @@ struct source_peer {
 	struct source_peer *next;
 	struct fyai_source_listen *sl;
 	int fd;
-	struct jsonrpc_conn *conn;
+	struct fyrpc_conn *conn;
 	struct fyai_event_source *deadline;
 	char *name;		/* attached source name, or NULL */
 	bool hello;
@@ -182,7 +182,7 @@ static void source_attach(struct source_peer *peer, fy_generic id,
 	fyai_mcp_attach_begin(ctx->mcp, copy);
 }
 
-static void source_frame(struct jsonrpc_conn *conn, fy_generic frame,
+static void source_frame(struct fyrpc_conn *conn, fy_generic frame,
 			 void *data)
 {
 	struct source_peer *peer = data;
@@ -252,7 +252,7 @@ static void source_peer_free(struct source_peer *peer)
 {
 	if (peer->deadline)
 		fyai_event_source_remove(peer->deadline);
-	jsonrpc_conn_destroy(peer->conn);
+	fyrpc_conn_destroy(peer->conn);
 	if (peer->fd >= 0)
 		close(peer->fd);
 	free(peer->name);
@@ -303,15 +303,15 @@ static enum fyai_event_action source_accept(const struct fyai_event *ev)
 	}
 	peer->sl = sl;
 	peer->fd = fd;
-	peer->conn = jsonrpc_conn_socket(fyai_jsonrpc_cfg(ctx), fd, 0, "event source", NULL);
+	peer->conn = fyrpc_conn_socket(fyai_jsonrpc_cfg(ctx), fd, 0, "event source", NULL);
 	if (!peer->conn) {
 		close(fd);
 		free(peer);
 		return FYAIEA_CONTINUE;
 	}
-	jsonrpc_conn_expect_close(peer->conn);
-	jsonrpc_conn_on_close(peer->conn, source_closed, peer);
-	if (jsonrpc_conn_frames(peer->conn, source_frame, peer) ||
+	fyrpc_conn_expect_close(peer->conn);
+	fyrpc_conn_on_close(peer->conn, source_closed, peer);
+	if (fyrpc_conn_frames(peer->conn, source_frame, peer) ||
 	    fyai_event_add_timer(fyai_ctx_loop(ctx), SOURCE_LISTEN_ADMIT_MS, 0,
 				 source_admit_timeout, peer,
 				 &peer->deadline)) {

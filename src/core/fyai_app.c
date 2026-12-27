@@ -536,9 +536,9 @@ void fyai_link_init(struct fyai_link *link, struct fyai_loop *loop,
 	link->diag = diag;
 }
 
-struct jsonrpc_cfg fyai_jsonrpc_cfg(struct fyai_ctx *ctx)
+struct fyrpc_cfg fyai_jsonrpc_cfg(struct fyai_ctx *ctx)
 {
-	struct jsonrpc_cfg cfg = {
+	struct fyrpc_cfg cfg = {
 		.diag = fyai_ctx_diag(ctx),
 		.loop = ctx->loop,
 		.transient = ctx->transient,
@@ -550,5 +550,5 @@ struct jsonrpc_cfg fyai_jsonrpc_cfg(struct fyai_ctx *ctx)
 
 const char *fyai_jsonrpc_image_feature(void)
 {
-	return getenv("FYAI_REMOTE_NO_IMAGE") ? NULL : jsonrpc_image_feature();
+	return getenv("FYAI_REMOTE_NO_IMAGE") ? NULL : fyrpc_image_feature();
 }

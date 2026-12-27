@@ -212,7 +212,7 @@ struct sdk_tunnel {
 	struct sdk_tunnel *next;
 	struct sdk_server *srv;
 	const char *name;
-	struct jsonrpc_conn *conn;
+	struct fyrpc_conn *conn;
 	bool uplink;	/* its requests go to the project server */
 };
 
@@ -293,7 +293,7 @@ struct sdk_source {
 
 struct sdk_server {
 	struct fyai_ctx *ctx;
-	struct jsonrpc_conn *conn;
+	struct fyrpc_conn *conn;
 	struct sdk_input *head;
 	struct sdk_input **tail;
 	char *session_id;		/* the branch name without its prefix */
@@ -314,7 +314,7 @@ struct sdk_server {
 	 * Optional server registration for a client-driven worker: advertises
 	 * the session and serves watchers (doc/fyai-fleet-sdd.md, section 6.2).
 	 */
-	struct jsonrpc_conn *reg;
+	struct fyrpc_conn *reg;
 	int reg_in, reg_out;
 	bool reg_lost;			/* server closed; reap outside frame */
 	/*
@@ -329,7 +329,7 @@ struct sdk_server {
 	bool promote;			/* /background: promote reg channel */
 	enum sdk_route snapshot_route;	/* routing for in-flight snapshot */
 	/* Retired client channel, freed outside frame dispatch. */
-	struct jsonrpc_conn *retired;
+	struct fyrpc_conn *retired;
 	int retired_in, retired_out;
 	bool adopt_image;		/* adopt_fd supports image framing */
 	bool quit_asked;		/* client sent fyai_quit (not hangup) */
@@ -1035,7 +1035,7 @@ static void sdk_report_branch(struct sdk_server *srv)
 	question = sdk_question(srv, gb);
 	if (fy_is_valid(question))
 		frame = fy_assoc(gb, frame, "question", question);
-	rc = jsonrpc_conn_send_frame(srv->conn, frame);
+	rc = fyrpc_conn_send_frame(srv->conn, frame);
 	sdk_reg_send(srv, frame);
 	free(srv->reported_branch);
 	srv->reported_branch = copy;
@@ -1086,9 +1086,9 @@ static enum sdk_route sdk_frame_route(struct sdk_server *srv, fy_generic frame)
  */
 static void sdk_reg_send(struct sdk_server *srv, fy_generic frame)
 {
-	if (!srv->reg || srv->reg_lost || jsonrpc_conn_closed(srv->reg))
+	if (!srv->reg || srv->reg_lost || fyrpc_conn_closed(srv->reg))
 		return;
-	if (fy_is_invalid(frame) || jsonrpc_conn_send_frame(srv->reg, frame)) {
+	if (fy_is_invalid(frame) || fyrpc_conn_send_frame(srv->reg, frame)) {
 		fyai_warning(sdk_server_ctx(srv),
 			     "fleet: the server no longer lists the session");
 		srv->reg_lost = true;
@@ -1106,12 +1106,12 @@ static void sdk_send(struct sdk_server *srv, fy_generic frame)
 		return;
 	route = srv->reg ? sdk_frame_route(srv, frame) : SDK_ROUTE_CLIENT;
 	if (route != SDK_ROUTE_WATCH &&
-	    (fy_is_invalid(frame) || jsonrpc_conn_send_frame(srv->conn, frame))) {
+	    (fy_is_invalid(frame) || fyrpc_conn_send_frame(srv->conn, frame))) {
 		/*
 		 * A client that left reads no frame. That is no error: the
 		 * close of the channel decides how the session ends.
 		 */
-		if (fy_is_valid(frame) && jsonrpc_conn_peer_left(srv->conn))
+		if (fy_is_valid(frame) && fyrpc_conn_peer_left(srv->conn))
 			return;
 		fyai_error(sdk_server_ctx(srv), "claude-sdk: cannot send a frame");
 		srv->failed = true;
@@ -1382,7 +1382,7 @@ static void sdk_pending_free(struct sdk_pending *p)
  * Send @request as a control request; @done gets its response. The pending
  * entry is returned to fill in before the response can arrive.
  */
-static struct jsonrpc_conn *sdk_uplink(struct sdk_server *srv);
+static struct fyrpc_conn *sdk_uplink(struct sdk_server *srv);
 
 /*
  * As sdk_request(), but with @uplink the request goes to the project server
@@ -1393,7 +1393,7 @@ static struct sdk_pending *sdk_request_to(struct sdk_server *srv,
 					  bool uplink)
 {
 	struct fy_generic_builder *gb = fyai_ctx_transient_gb(sdk_server_ctx(srv));
-	struct jsonrpc_conn *conn = uplink ? sdk_uplink(srv) : NULL;
+	struct fyrpc_conn *conn = uplink ? sdk_uplink(srv) : NULL;
 	fy_generic frame;
 	struct sdk_pending *p;
 
@@ -1412,7 +1412,7 @@ static struct sdk_pending *sdk_request_to(struct sdk_server *srv,
 		"request_id", p->id,
 		"request", request);
 	if (uplink) {
-		if (fy_is_invalid(frame) || jsonrpc_conn_send_frame(conn, frame)) {
+		if (fy_is_invalid(frame) || fyrpc_conn_send_frame(conn, frame)) {
 			sdk_pending_free(p);
 			return NULL;
 		}
@@ -2051,7 +2051,7 @@ static int sdk_hooks_wait(struct sdk_server *srv, const char *event,
 		p->wait = w;
 		w->waiting++;
 	}
-	while (w->waiting && !srv->failed && !jsonrpc_conn_closed(srv->conn)) {
+	while (w->waiting && !srv->failed && !fyrpc_conn_closed(srv->conn)) {
 		rc = fyai_event_loop_step(el, -1);
 		fyai_error_check(sdk_server_ctx(srv), rc >= 0, err,
 				 "claude-sdk: the event loop stopped");
@@ -2080,7 +2080,7 @@ static void sdk_mcp_done(struct sdk_server *srv, struct sdk_pending *p,
 					    "message", error));
 	}
 	if (fy_is_mapping(reply))
-		jsonrpc_conn_tunnel_receive(p->tunnel->conn, reply);
+		fyrpc_conn_tunnel_receive(p->tunnel->conn, reply);
 }
 
 /* Carry a frame of fyai to an MCP server of the SDK. */
@@ -2906,7 +2906,7 @@ static void sdk_message_published(struct sdk_server *srv, const char *id)
 
 	/* Only the project server consumes fyai_event_ack; driving clients do not. */
 	if (srv->at_server)
-		(void)jsonrpc_conn_send_frame(srv->conn, frame);
+		(void)fyrpc_conn_send_frame(srv->conn, frame);
 	else
 		sdk_reg_send(srv, frame);
 }
@@ -2936,7 +2936,7 @@ static void sdk_message_expired_id(struct sdk_server *srv, const char *id)
 				      "expired", true);
 
 	if (srv->at_server)
-		(void)jsonrpc_conn_send_frame(srv->conn, frame);
+		(void)fyrpc_conn_send_frame(srv->conn, frame);
 	else
 		sdk_reg_send(srv, frame);
 }
@@ -3081,13 +3081,13 @@ static const char *sdk_supervise_message(struct sdk_server *srv, fy_generic req)
  */
 
 /* Return the active uplink connection to the project server, or NULL. */
-static struct jsonrpc_conn *sdk_uplink(struct sdk_server *srv)
+static struct fyrpc_conn *sdk_uplink(struct sdk_server *srv)
 {
 	if (!srv->remote_worker || srv->failed)
 		return NULL;
 	if (srv->at_server)
-		return jsonrpc_conn_closed(srv->conn) ? NULL : srv->conn;
-	if (srv->reg && !srv->reg_lost && !jsonrpc_conn_closed(srv->reg))
+		return fyrpc_conn_closed(srv->conn) ? NULL : srv->conn;
+	if (srv->reg && !srv->reg_lost && !fyrpc_conn_closed(srv->reg))
 		return srv->reg;
 	return NULL;
 }
@@ -3149,7 +3149,7 @@ static int sdk_conv_frame_send(struct sdk_server *srv, struct sdk_conv_ack *a)
 {
 	struct fyai_ctx *ctx = sdk_server_ctx(srv);
 	struct fy_generic_builder *gb = fyai_ctx_transient_gb(ctx);
-	struct jsonrpc_conn *conn = sdk_uplink(srv);
+	struct fyrpc_conn *conn = sdk_uplink(srv);
 	char *config, *parent;
 	fy_generic frame;
 
@@ -3172,7 +3172,7 @@ static int sdk_conv_frame_send(struct sdk_server *srv, struct sdk_conv_ack *a)
 	}
 	free(config);
 	free(parent);
-	if (fy_is_invalid(frame) || jsonrpc_conn_send_frame(conn, frame))
+	if (fy_is_invalid(frame) || fyrpc_conn_send_frame(conn, frame))
 		return -1;
 	return 0;
 }
@@ -3578,12 +3578,12 @@ static void sdk_conv_mcp(struct sdk_server *srv, fy_generic rid,
 static int sdk_source_send(void *userdata, fy_generic frame)
 {
 	struct sdk_source *t = userdata;
-	struct jsonrpc_conn *conn = sdk_uplink(t->srv);
+	struct fyrpc_conn *conn = sdk_uplink(t->srv);
 	struct fy_generic_builder *gb = fyai_ctx_transient_gb(sdk_server_ctx(t->srv));
 
 	if (!conn)
 		return -1;
-	return jsonrpc_conn_send_frame(conn, fy_mapping(gb,
+	return fyrpc_conn_send_frame(conn, fy_mapping(gb,
 		"type", "fyai_source_mcp", "name", t->name,
 		"message", frame));
 }
@@ -3595,11 +3595,11 @@ static int sdk_source_send(void *userdata, fy_generic frame)
 static void sdk_source_lost(void *userdata)
 {
 	struct sdk_source *t = userdata;
-	struct jsonrpc_conn *conn = sdk_uplink(t->srv);
+	struct fyrpc_conn *conn = sdk_uplink(t->srv);
 	struct fy_generic_builder *gb = fyai_ctx_transient_gb(sdk_server_ctx(t->srv));
 
 	if (conn)
-		(void)jsonrpc_conn_send_frame(conn, fy_mapping(gb,
+		(void)fyrpc_conn_send_frame(conn, fy_mapping(gb,
 			"type", "fyai_source_close", "name", t->name));
 }
 
@@ -3607,10 +3607,10 @@ static void sdk_source_lost(void *userdata)
 static void sdk_source_ready(void *data, const char *name)
 {
 	struct sdk_server *srv = data;
-	struct jsonrpc_conn *conn = sdk_uplink(srv);
+	struct fyrpc_conn *conn = sdk_uplink(srv);
 
 	if (conn)
-		(void)jsonrpc_conn_send_frame(conn, fy_mapping(
+		(void)fyrpc_conn_send_frame(conn, fy_mapping(
 			fyai_ctx_transient_gb(sdk_server_ctx(srv)),
 			"type", "fyai_source_ready", "name", name));
 }
@@ -4409,7 +4409,7 @@ static void sdk_sources_frame(struct sdk_server *srv, fy_generic frame)
 		sdk_source_tunnel(srv, fy_castp(&name, ""));
 }
 
-static void sdk_frame(struct jsonrpc_conn *conn, fy_generic frame, void *data)
+static void sdk_frame(struct fyrpc_conn *conn, fy_generic frame, void *data)
 {
 	struct sdk_server *srv = data;
 	fy_generic type;
@@ -5289,7 +5289,7 @@ static void sdk_channel_closed(void *data)
 	 */
 	if (srv->remote_worker && !srv->at_server && srv->adopt_fd < 0 &&
 	    !srv->quit_asked && fyai_session_working(ctx)) {
-		if (srv->reg && !srv->reg_lost && !jsonrpc_conn_closed(srv->reg)) {
+		if (srv->reg && !srv->reg_lost && !fyrpc_conn_closed(srv->reg)) {
 			sdk_reg_promote(srv);
 			if (srv->at_server)
 				return;
@@ -5342,7 +5342,7 @@ static int sdk_background_request(struct fyai_ctx *ctx, void *data)
 		return 0;
 	}
 	/* Registered worker: promote existing server conn over adopting. */
-	if (srv->reg && !srv->reg_lost && !jsonrpc_conn_closed(srv->reg)) {
+	if (srv->reg && !srv->reg_lost && !fyrpc_conn_closed(srv->reg)) {
 		srv->promote = true;
 		return 0;
 	}
@@ -5356,7 +5356,7 @@ err:
 }
 
 /* No-op frame handler for a retired client channel awaiting teardown. */
-static void sdk_retired_frame(struct jsonrpc_conn *conn, fy_generic frame,
+static void sdk_retired_frame(struct fyrpc_conn *conn, fy_generic frame,
 			      void *data)
 {
 	(void)conn;
@@ -5369,7 +5369,7 @@ static void sdk_retired_free(struct sdk_server *srv)
 {
 	if (!srv->retired)
 		return;
-	jsonrpc_conn_destroy(srv->retired);
+	fyrpc_conn_destroy(srv->retired);
 	srv->retired = NULL;
 	close(srv->retired_in);
 	close(srv->retired_out);
@@ -5397,8 +5397,8 @@ static void sdk_adopt_finish(struct sdk_server *srv)
 				 srv->next);
 	srv->has_next = false;
 	sdk_send(srv, frame);
-	while (jsonrpc_conn_has_output(srv->conn) &&
-	       !jsonrpc_conn_closed(srv->conn))
+	while (fyrpc_conn_has_output(srv->conn) &&
+	       !fyrpc_conn_closed(srv->conn))
 		if (fyai_event_loop_step(el, 1000) <= 0)
 			break;
 	if (srv->release_client) {
@@ -5414,16 +5414,16 @@ static void sdk_adopt_finish(struct sdk_server *srv)
 }
 
 /*
- * Wrap server socket @fd (consumed) in a jsonrpc_conn dispatching to
+ * Wrap server socket @fd (consumed) in a fyrpc_conn dispatching to
  * sdk_frame(). Stores duplicated fds in *@inp and *@outp; caller closes them
  * after destroying the connection. Returns NULL on error.
  */
-static struct jsonrpc_conn *sdk_server_conn(struct sdk_server *srv, int fd,
-					    bool image, void (*closed)(void *),
-					    int *inp, int *outp)
+static struct fyrpc_conn *sdk_server_conn(struct sdk_server *srv, int fd,
+					  bool image, void (*closed)(void *),
+					  int *inp, int *outp)
 {
 	struct fyai_ctx *ctx = sdk_server_ctx(srv);
-	struct jsonrpc_conn *conn = NULL;
+	struct fyrpc_conn *conn = NULL;
 	int in, out, rc;
 
 	in = fcntl(fd, F_DUPFD_CLOEXEC, 10);
@@ -5432,20 +5432,20 @@ static struct jsonrpc_conn *sdk_server_conn(struct sdk_server *srv, int fd,
 	fyai_error_check(ctx, in >= 0 && out >= 0, err,
 			 "claude-sdk: cannot keep the channel to the server: %s",
 			 strerror(errno));
-	conn = jsonrpc_conn_stdio(fyai_jsonrpc_cfg(ctx), out, in, 0, "claude-sdk", NULL);
+	conn = fyrpc_conn_stdio(fyai_jsonrpc_cfg(ctx), out, in, 0, "claude-sdk", NULL);
 	fyai_error_check(ctx, conn, err,
 			 "claude-sdk: cannot open the channel to the server");
 	if (image)
-		(void)jsonrpc_conn_set_image(conn);
-	jsonrpc_conn_on_close(conn, closed, srv);
-	rc = jsonrpc_conn_frames(conn, sdk_frame, srv);
+		(void)fyrpc_conn_set_image(conn);
+	fyrpc_conn_on_close(conn, closed, srv);
+	rc = fyrpc_conn_frames(conn, sdk_frame, srv);
 	fyai_error_check(ctx, !rc, err,
 			 "claude-sdk: cannot read the channel to the server");
 	*inp = in;
 	*outp = out;
 	return conn;
 err:
-	jsonrpc_conn_destroy(conn);
+	fyrpc_conn_destroy(conn);
 	if (in >= 0)
 		close(in);
 	if (out >= 0)
@@ -5454,13 +5454,13 @@ err:
 }
 
 /* Swap srv->conn to server @conn/@in/@out and defer teardown of old conn. */
-static void sdk_channel_swap(struct sdk_server *srv, struct jsonrpc_conn *conn,
+static void sdk_channel_swap(struct sdk_server *srv, struct fyrpc_conn *conn,
 			     int in, int out)
 {
-	struct jsonrpc_conn *old = srv->conn;
+	struct fyrpc_conn *old = srv->conn;
 
-	jsonrpc_conn_on_close(old, NULL, NULL);
-	(void)jsonrpc_conn_frames(old, sdk_retired_frame, srv);
+	fyrpc_conn_on_close(old, NULL, NULL);
+	(void)fyrpc_conn_frames(old, sdk_retired_frame, srv);
 	srv->conn = conn;
 	srv->retired = old;
 	srv->retired_in = srv->chan_in;
@@ -5472,7 +5472,7 @@ static void sdk_channel_swap(struct sdk_server *srv, struct jsonrpc_conn *conn,
 
 static void sdk_adopt_swap(struct sdk_server *srv)
 {
-	struct jsonrpc_conn *conn;
+	struct fyrpc_conn *conn;
 	int in = -1, out = -1;
 
 	conn = sdk_server_conn(srv, srv->adopt_fd, srv->adopt_image,
@@ -5583,12 +5583,12 @@ static void sdk_reg_closed(void *data)
 /* Tear down closed registration outside frame dispatch and resume watching. */
 static void sdk_reg_free(struct sdk_server *srv)
 {
-	if (!srv->reg || (!srv->reg_lost && !jsonrpc_conn_closed(srv->reg)))
+	if (!srv->reg || (!srv->reg_lost && !fyrpc_conn_closed(srv->reg)))
 		return;
 	/* Project server disconnected: nack pending member events for retry. */
 	if (!srv->at_server)
 		sdk_conv_lost(srv);
-	jsonrpc_conn_destroy(srv->reg);
+	fyrpc_conn_destroy(srv->reg);
 	srv->reg = NULL;
 	close(srv->reg_in);
 	close(srv->reg_out);
@@ -5605,7 +5605,7 @@ static void sdk_reg_free(struct sdk_server *srv)
 static void sdk_source_tunnel(struct sdk_server *srv, const char *name)
 {
 	struct fyai_ctx *ctx = sdk_server_ctx(srv);
-	struct jsonrpc_conn *conn;
+	struct fyrpc_conn *conn;
 	struct sdk_tunnel *t;
 
 	if (fyai_mcp_has_server(ctx->mcp, name) ||
@@ -5652,7 +5652,7 @@ static void sdk_source_tunnels(struct sdk_server *srv, const char *names)
 static void sdk_register(struct sdk_server *srv)
 {
 	struct fyai_ctx *ctx = sdk_server_ctx(srv);
-	struct jsonrpc_conn *conn;
+	struct fyrpc_conn *conn;
 	bool image = false;
 	int fd = -1, in, out, rc;
 	char *why, *sources = NULL;
@@ -5702,7 +5702,7 @@ static void sdk_reg_promote(struct sdk_server *srv)
 {
 	struct fyai_ctx *ctx = sdk_server_ctx(srv);
 	struct fy_generic_builder *gb = fyai_ctx_transient_gb(ctx);
-	struct jsonrpc_conn *conn = srv->reg;
+	struct fyrpc_conn *conn = srv->reg;
 	fy_generic frame, question;
 	int rc;
 
@@ -5713,7 +5713,7 @@ static void sdk_reg_promote(struct sdk_server *srv)
 	question = srv->reported_waiting ? sdk_question(srv, gb) : fy_invalid;
 	if (fy_is_valid(question))
 		frame = fy_assoc(gb, frame, "question", question);
-	rc = jsonrpc_conn_send_frame(conn, frame);
+	rc = fyrpc_conn_send_frame(conn, frame);
 	if (rc) {
 		fyai_warning(ctx, "fleet: the server did not take the session");
 		srv->reg_lost = true;
@@ -5721,7 +5721,7 @@ static void sdk_reg_promote(struct sdk_server *srv)
 	}
 	srv->reg = NULL;
 	sdk_channel_swap(srv, conn, srv->reg_in, srv->reg_out);
-	jsonrpc_conn_on_close(conn, sdk_channel_closed, srv);
+	fyrpc_conn_on_close(conn, sdk_channel_closed, srv);
 	srv->snapshot_route = SDK_ROUTE_BOTH;
 }
 
@@ -5756,19 +5756,19 @@ static int sdk_cmd_channel(struct sdk_server *srv)
 		srv->chan_in = chan_in;
 		srv->chan_out = chan_out;
 	}
-	srv->conn = jsonrpc_conn_stdio(fyai_jsonrpc_cfg(ctx), chan_out, chan_in, 0,
+	srv->conn = fyrpc_conn_stdio(fyai_jsonrpc_cfg(ctx), chan_out, chan_in, 0,
 				      "claude-sdk", NULL);
 	fyai_error_check(ctx, srv->conn, out,
 			 "claude-sdk: cannot open standard input and output");
 	/* The server of a remote session speaks images to its worker. */
 	if (srv->remote_worker) {
-		(void)jsonrpc_conn_set_image(srv->conn);
-		jsonrpc_conn_on_close(srv->conn, sdk_channel_closed, srv);
+		(void)fyrpc_conn_set_image(srv->conn);
+		fyrpc_conn_on_close(srv->conn, sdk_channel_closed, srv);
 		ctx->turn->background = sdk_background_request;
 		ctx->turn->background_data = srv;
 		ctx->turn->working = sdk_working;
 	}
-	rc = jsonrpc_conn_frames(srv->conn, sdk_frame, srv);
+	rc = fyrpc_conn_frames(srv->conn, sdk_frame, srv);
 	fyai_error_check(ctx, !rc, out,
 			 "claude-sdk: cannot read standard input");
 	ctx->turn->observe = sdk_observe;
@@ -5945,7 +5945,7 @@ static int sdk_cmd_serve(struct sdk_server *srv)
 				srv->command_id = NULL;
 				continue;
 			}
-			if (jsonrpc_conn_closed(srv->conn))
+			if (fyrpc_conn_closed(srv->conn))
 				break;
 			rc = fyai_event_loop_step(el, -1);
 			fyai_error_check(ctx, rc >= 0, out,
@@ -5992,7 +5992,7 @@ static int sdk_cmd_serve(struct sdk_server *srv)
 			free(in);
 			continue;
 		}
-		if (jsonrpc_conn_closed(srv->conn))
+		if (fyrpc_conn_closed(srv->conn))
 			break;
 		/* A worker takes an event that arrives between turns, as a
 		 * local session does: the report of a background agent. */
@@ -6012,7 +6012,7 @@ static int sdk_cmd_serve(struct sdk_server *srv)
 		fyai_error_check(ctx, rc >= 0, out,
 				 "claude-sdk: the event loop stopped");
 	}
-	while (jsonrpc_conn_has_output(srv->conn))
+	while (fyrpc_conn_has_output(srv->conn))
 		if (fyai_event_loop_step(el, 1000) <= 0)
 			break;
 	/* The replacement worker uses the channel as standard I/O. */
@@ -6113,7 +6113,7 @@ static void sdk_cmd_cleanup(struct fyai_ctx *ctx, struct sdk_server *srv)
 		sdk_reg_free(srv);
 	}
 	sdk_watch_stop(srv);
-	jsonrpc_conn_destroy(srv->conn);
+	fyrpc_conn_destroy(srv->conn);
 }
 
 int fyai_cmd_claude_sdk(struct fyai_cmd_call *call, fy_generic *result)

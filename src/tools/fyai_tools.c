@@ -678,8 +678,8 @@ void fyai_tool_progress_emit(struct fyai_ctx *ctx, const char *data, size_t len)
 	copy[len] = '\0';
 	text = fy_gb_intern_string(gb, copy);
 	free(copy);
-	(void)jsonrpc_notify(ctx->jobs->rpc, "tool/progress",
-			     fy_gb_mapping(gb, "text", text));
+	(void)fyrpc_notify(ctx->jobs->rpc, "tool/progress",
+			   fy_gb_mapping(gb, "text", text));
 }
 
 void fyai_tool_progress_flush(struct fyai_ctx *ctx)
@@ -691,7 +691,7 @@ void fyai_tool_progress_flush(struct fyai_ctx *ctx)
 	el = fyai_ctx_loop(ctx);
 	if (!el)
 		return;
-	while (jsonrpc_conn_has_output(ctx->jobs->rpc))
+	while (fyrpc_conn_has_output(ctx->jobs->rpc))
 		if (fyai_event_loop_step(el, 1000) <= 0)
 			break;
 }
@@ -1356,16 +1356,16 @@ static fy_generic fyai_ask_user_upward(struct fyai_ctx *ctx,
 				       fy_generic questions)
 {
 	struct fy_generic_builder *gb = fyai_ctx_transient_gb(ctx);
-	struct jsonrpc_request *req;
+	struct fyrpc_request *req;
 	fy_generic result = fy_invalid;
 	fy_generic params;
 
 	fyai_agents_activity(ctx, "waiting for input");
 	params = fy_mapping(gb, "questions", questions, "branch",
 			    fyai_ctx_branch(ctx));
-	req = jsonrpc_request_submit(ctx->jobs->rpc, "user/ask", params,
-				     jsonrpc_conn_next_id(ctx->jobs->rpc),
-				     false, NULL, NULL);
+	req = fyrpc_request_submit(ctx->jobs->rpc, "user/ask", params,
+				   fyrpc_conn_next_id(ctx->jobs->rpc),
+				   false, NULL, NULL);
 	if (!req) {
 		fyai_error(ctx, "ask_user: could not put the questions to the "
 			   "parent");
@@ -1373,14 +1373,14 @@ static fy_generic fyai_ask_user_upward(struct fyai_ctx *ctx,
 				"asked");
 	}
 	/* The loop of this process serves the channel while it waits. */
-	while (!jsonrpc_request_done(req)) {
+	while (!fyrpc_request_done(req)) {
 		if (fyai_event_loop_step(fyai_ctx_loop(ctx), -1) < 0)
 			break;
 	}
-	if (jsonrpc_request_ok(req) &&
-	    fy_is_mapping(jsonrpc_request_result(req)))
-		result = fy_gb_internalize(gb, jsonrpc_request_result(req));
-	jsonrpc_request_destroy(req);
+	if (fyrpc_request_ok(req) &&
+	    fy_is_mapping(fyrpc_request_result(req)))
+		result = fy_gb_internalize(gb, fyrpc_request_result(req));
+	fyrpc_request_destroy(req);
 	fyai_agents_activity(ctx, "running");
 	if (!fy_is_valid(result)) {
 		fyai_error(ctx, "ask_user: the parent did not answer");

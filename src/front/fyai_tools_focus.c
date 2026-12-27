@@ -406,9 +406,9 @@ int fyai_tools_session_resize(struct fyai_ctx *ctx, const char *name,
 	if (rows == sess->resize_rows && cols == sess->resize_cols)
 		return 0;
 	gb = fyai_ctx_transient_gb(ctx);
-	if (!gb || jsonrpc_notify(sess->job->conn, "tty/resize",
-				  fy_mapping(gb, "rows", (long long)rows,
-					     "cols", (long long)cols)))
+	if (!gb || fyrpc_notify(sess->job->conn, "tty/resize",
+				fy_mapping(gb, "rows", (long long)rows,
+					   "cols", (long long)cols)))
 		return -1;
 	sess->resize_rows = rows;
 	sess->resize_cols = cols;

@@ -265,7 +265,7 @@ enum fyai_tool_child_phase {
 
 struct fyai_tool_child {
 	struct fyai_ctx *ctx;
-	struct jsonrpc_conn *conn;
+	struct fyrpc_conn *conn;
 	struct fyai_terminal_relay *relay;	/* a session this child drives */
 	fy_generic id;
 	fy_generic args;
@@ -284,7 +284,7 @@ static inline struct fyai_ctx *fyai_tool_child_ctx(const struct fyai_tool_child 
 	return o->ctx;
 }
 
-static fy_generic fyai_tool_child_serve(struct jsonrpc_conn *conn,
+static fy_generic fyai_tool_child_serve(struct fyrpc_conn *conn,
 					const char *method, fy_generic params,
 					fy_generic id, void *userdata,
 					fy_generic *errorp)
@@ -317,7 +317,7 @@ static fy_generic fyai_tool_child_serve(struct jsonrpc_conn *conn,
 					fy_get(params, "spawn", fy_invalid));
 		tc->id = id;
 		tc->phase = FYAI_TC_REQUESTED;
-		jsonrpc_conn_defer(conn);
+		fyrpc_conn_defer(conn);
 		return fy_invalid;
 	}
 	if (!strcmp(method, "agent/focus")) {
@@ -346,7 +346,7 @@ static fy_generic fyai_tool_child_serve(struct jsonrpc_conn *conn,
 		if (tc->relay)
 			fyai_terminal_relay_resize(tc->relay, fyai_tool_child_ctx(tc)->tty->rows,
 						   fyai_tool_child_ctx(tc)->tty->cols);
-		(void)jsonrpc_notify(conn, "tty/resized",
+		(void)fyrpc_notify(conn, "tty/resized",
 			fy_gb_mapping(gb, "rows", (long long)fyai_tool_child_ctx(tc)->tty->rows,
 				      "cols", (long long)fyai_tool_child_ctx(tc)->tty->cols));
 		return fy_invalid;
@@ -407,7 +407,7 @@ static bool fyai_tool_unconfined(fy_generic args)
 /* Open a session, answer its start, then serve it until it ends. */
 static void fyai_tool_child_session(struct fyai_ctx *ctx,
 				    struct fyai_tool_child *tc,
-				    struct jsonrpc_conn *conn)
+				    struct fyrpc_conn *conn)
 {
 	struct fy_generic_builder *gb = fyai_ctx_transient_gb(ctx);
 	const struct fyai_sandbox_spec *sandbox;
@@ -465,7 +465,7 @@ static void fyai_tool_child_session(struct fyai_ctx *ctx,
 	started = tc->relay != NULL;
 	tc->session_started = started;
 	diag = fyai_diag_take_generic(fyai_ctx_diag(ctx), gb);
-	jsonrpc_conn_respond(conn, tc->id,
+	fyrpc_conn_respond(conn, tc->id,
 		fy_mapping("result",
 			   fy_mapping("session", started,
 				      "rows", (long long)opts.rows,
@@ -484,7 +484,7 @@ static void fyai_tool_child_session(struct fyai_ctx *ctx,
 	el = fyai_ctx_loop(ctx);
 	assert(el);
 	while (!fyai_terminal_relay_done(tc->relay)) {
-		stop = fyai_loop_terminating(ctx->loop) || jsonrpc_conn_closed(conn);
+		stop = fyai_loop_terminating(ctx->loop) || fyrpc_conn_closed(conn);
 		if (stop)
 			fyai_terminal_relay_close(tc->relay, true);
 		if (fyai_event_loop_step(el, stop ? 200 : -1) < 0)
@@ -498,10 +498,10 @@ static void fyai_tool_child_session(struct fyai_ctx *ctx,
 }
 
 /* Flush the output of a tool child and exit. */
-static void fyai_tool_child_finish(struct fyai_ctx *ctx, struct jsonrpc_conn *conn,
+static void fyai_tool_child_finish(struct fyai_ctx *ctx, struct fyrpc_conn *conn,
 				   struct fyai_event_loop *el, bool ok)
 {
-	while (jsonrpc_conn_has_output(conn))
+	while (fyrpc_conn_has_output(conn))
 		if (fyai_event_loop_step(el, 1000) <= 0)
 			break;
 	/*
@@ -515,7 +515,7 @@ static void fyai_tool_child_finish(struct fyai_ctx *ctx, struct jsonrpc_conn *co
 
 /* Run the call of a tool child, reply and exit. Does not return. */
 static void fyai_tool_child_dispatch(struct fyai_ctx *ctx, struct fyai_tool_child *tc,
-				     struct jsonrpc_conn *conn, struct fyai_event_loop *el)
+				     struct fyrpc_conn *conn, struct fyai_event_loop *el)
 {
 	const char *env_keep[FYAI_TOOL_ENV_KEEP_MAX + 1];
 	fy_generic result, diag;
@@ -584,7 +584,7 @@ static void fyai_tool_child_dispatch(struct fyai_ctx *ctx, struct fyai_tool_chil
 	/* Return child diagnostics with the tool result. */
 	diag = fyai_diag_take_generic(fyai_ctx_diag(ctx),
 				      fyai_ctx_transient_gb(ctx));
-	jsonrpc_conn_respond(conn, tc->id,
+	fyrpc_conn_respond(conn, tc->id,
 		fy_gb_mapping(fyai_ctx_transient_gb(ctx),
 			      "result", result, "ok", ok,
 			      "display", ctx->jobs->patch_display ?
@@ -602,7 +602,7 @@ static void fyai_tool_child_dispatch(struct fyai_ctx *ctx, struct fyai_tool_chil
 struct fyai_tool_child_dispatch_args {
 	struct fyai_ctx *ctx;
 	struct fyai_tool_child *tc;
-	struct jsonrpc_conn *conn;
+	struct fyrpc_conn *conn;
 	struct fyai_event_loop *el;
 };
 
@@ -640,7 +640,7 @@ void fyai_tool_child_serve_loop(struct fyai_ctx *ctx)
 {
 	struct fyai_tool_child tc;
 	struct fyai_event_loop *el;
-	struct jsonrpc_conn *conn;
+	struct fyrpc_conn *conn;
 #ifdef FILC_HAS_ZCALL_ON_FRESH_STACK
 	struct fyai_tool_child_dispatch_args da;
 #endif
@@ -652,18 +652,18 @@ void fyai_tool_child_serve_loop(struct fyai_ctx *ctx)
 	if (!el)
 		_exit(1);
 	/* Write responses to fd 4 and read requests from fd 3. */
-	conn = jsonrpc_conn_stdio(fyai_jsonrpc_cfg(ctx), FYAI_TOOL_CHILD_RSP_FD,
-				  FYAI_TOOL_CHILD_REQ_FD, 0, "tool", NULL);
-	if (!conn || jsonrpc_conn_serve(conn, fyai_tool_child_serve, &tc))
+	conn = fyrpc_conn_stdio(fyai_jsonrpc_cfg(ctx), FYAI_TOOL_CHILD_RSP_FD,
+				FYAI_TOOL_CHILD_REQ_FD, 0, "tool", NULL);
+	if (!conn || fyrpc_conn_serve(conn, fyai_tool_child_serve, &tc))
 		_exit(1);
-	jsonrpc_conn_on_close(conn, fyai_tool_child_channel_closed, ctx);
+	fyrpc_conn_on_close(conn, fyai_tool_child_channel_closed, ctx);
 	ctx->jobs->rpc = conn;
 
 	while (tc.phase != FYAI_TC_TAKEN) {
 		if (tc.phase == FYAI_TC_REQUESTED) {
 			tc.phase = FYAI_TC_TAKEN;
 			if (fy_is_invalid(tc.args)) {
-				jsonrpc_conn_respond(conn, tc.id, fy_invalid,
+				fyrpc_conn_respond(conn, tc.id, fy_invalid,
 					fy_gb_mapping(fyai_ctx_transient_gb(ctx),
 						      "code", -32602LL,
 						      "message", "call is required"));
