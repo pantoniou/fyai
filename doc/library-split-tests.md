@@ -39,6 +39,11 @@ The shared harness is still in `tests/`: `fyai_test.h`,
 The registry and the scratch records are static data there. A library that
 leaves the tree needs a copy of the harness, or one home for it.
 
+A test that needs an HTTP server uses `lib/libfynet/test/fyai_http_mock.[ch]`:
+a scripted server on the loop of the test. The test programs of the libraries
+that use `libfynet` link it, and so does `fyai_test`. The Python servers in
+`tests/mock/` stay with the functional cases.
+
 ## 3. Unit tests still in `tests/`
 
 | Test | Library | What is left |
@@ -60,9 +65,9 @@ that leaves the tree needs its own test for each of these.
 | Library | Tested only through fyai |
 | ------- | ------------------------ |
 | `libfysandbox` | denial of the file system and of the network, the cover, the orphan sweep (`sandbox_*` cases) |
-| `libfyauth` | the secret stores (no unit test calls a backend without fyai), discovery over HTTP |
+| `libfyauth` | the secret stores (no unit test calls a backend without fyai) |
 | `libfycmd` | most parser rules (groups, rest and array arguments, negation), completion of options and groups, help |
-| `libfymcp` | the server over a real channel |
+| `libfymcp` | the server over a real channel; in the client: events, elicitation, tasks, stdio servers and the authorization code grant |
 
 ## 5. Known intermittent and failing cases
 
