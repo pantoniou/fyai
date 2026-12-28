@@ -198,30 +198,24 @@ void fyai_orphan_name(pid_t pid, char *name, size_t size)
 void fyai_orphan_label(pid_t pid, char *label, size_t size)
 {
 	static const char key[] = "FYAI_DAEMON=";
-	char path[64], env[4096], *p, *end;
-	ssize_t n;
-	int fd;
+	char path[64], *entry = NULL;
+	size_t alloc = 0;
+	FILE *fp;
 
 	label[0] = '\0';
 	snprintf(path, sizeof(path), "/proc/%d/environ", (int)pid);
-	fd = open(path, O_RDONLY | O_CLOEXEC);
-	if (fd < 0)
+	fp = fopen(path, "re");
+	if (!fp)
 		return;
-	n = read(fd, env, sizeof(env) - 1);
-	close(fd);
-	if (n <= 0)
-		return;
-	env[n] = '\0';
-	/* The entries end in NUL; the one that the read cut short is not whole. */
-	for (p = env; p < env + n; p = end + 1) {
-		end = memchr(p, '\0', (size_t)(env + n - p));
-		if (!end)
+	/* The entries end in NUL, and the label can follow any number of them. */
+	while (getdelim(&entry, &alloc, '\0', fp) > 0) {
+		if (!strncmp(entry, key, sizeof(key) - 1)) {
+			snprintf(label, size, "%s", entry + sizeof(key) - 1);
 			break;
-		if (!strncmp(p, key, sizeof(key) - 1)) {
-			snprintf(label, size, "%s", p + sizeof(key) - 1);
-			return;
 		}
 	}
+	free(entry);
+	fclose(fp);
 }
 
 fy_generic fyai_orphan_note(struct fy_generic_builder *gb, const char *until)
