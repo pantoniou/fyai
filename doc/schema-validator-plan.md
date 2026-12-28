@@ -43,7 +43,7 @@ are supported wherever a schema may appear: `true` accepts every instance and
 | Category   | Keywords |
 |------------|----------|
 | Type       | `type` (string or array); standard types + non-standard (`custom`, `web_search`, `image_generation`, etc.) = accept anything |
-| Object     | `properties`, `patternProperties`, `required`, `dependentRequired`, `dependentSchemas`, `additionalProperties` (bool or schema), `propertyNames`, `minProperties`, `maxProperties` |
+| Object     | `properties`, `patternProperties`, `required`, `dependentRequired`, `dependentSchemas`, `dependencies` (the older form), `additionalProperties` (bool or schema), `propertyNames`, `minProperties`, `maxProperties` |
 | Array      | `prefixItems`, `items` (single-schema form), `minItems`, `maxItems`, `uniqueItems`, `contains`, `minContains`, `maxContains` |
 | String     | `minLength`, `maxLength`, `pattern` (POSIX ERE), `format` (`uri` best-effort, others skip) |
 | Number     | `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf` |
@@ -95,7 +95,7 @@ schema whose semantics fyai cannot honor:
 
 - meta-schema vocabularies: `$vocabulary`;
 - legacy spellings not implemented by this draft subset: `definitions`,
-  `dependencies`, `additionalItems`.
+  `additionalItems`.
 
 Regexes use POSIX ERE rather than the ECMA-262 dialect recommended by JSON
 Schema. This is a documented compatibility limitation because patterns cannot
