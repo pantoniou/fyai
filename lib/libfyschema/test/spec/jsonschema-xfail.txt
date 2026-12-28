@@ -18,28 +18,6 @@ optional/bignum.json|uniqueItems comparison with high precision|objects containi
 optional/bignum.json|multipleOf with integers above 2^53|1e20 is not multiple of 3
 optional/cross-draft.json|refs to historic drafts are processed as historic drafts (7)|missing bar is valid
 optional/cross-draft.json|refs to historic drafts are processed as historic drafts (2019)|first item not a string is valid
-optional/ecmascript-regex.json|ECMA 262 regex . does not match line terminators|line feed does not match
-optional/ecmascript-regex.json|ECMA 262 regex . does not match line terminators|carriage return does not match
-optional/ecmascript-regex.json|ECMA 262 regex escapes control codes with \c and upper letter|matches
-optional/ecmascript-regex.json|ECMA 262 regex escapes control codes with \c and lower letter|matches
-optional/ecmascript-regex.json|ECMA 262 \D matches everything but ascii digits|NKO DIGIT ZERO matches (unlike e.g. Python)
-optional/ecmascript-regex.json|ECMA 262 \D matches everything but ascii digits|NKO DIGIT ZERO (as \u escape) matches
-optional/ecmascript-regex.json|ECMA 262 \W matches everything but ascii letters|latin-1 e-acute matches (unlike e.g. Python)
-optional/ecmascript-regex.json|ECMA 262 \s matches whitespace|latin-1 non-breaking-space matches
-optional/ecmascript-regex.json|ECMA 262 \s matches whitespace|zero-width whitespace matches
-optional/ecmascript-regex.json|ECMA 262 \s matches whitespace|paragraph separator matches (line terminator)
-optional/ecmascript-regex.json|ECMA 262 \s matches whitespace|EM SPACE matches (Space_Separator)
-optional/ecmascript-regex.json|ECMA 262 \S matches everything but whitespace|Non-whitespace matches
-optional/ecmascript-regex.json|patterns always use unicode semantics with pattern|ascii character in json string
-optional/ecmascript-regex.json|patterns always use unicode semantics with pattern|literal unicode character in json string
-optional/ecmascript-regex.json|patterns always use unicode semantics with pattern|unicode character in hex format in string
-optional/ecmascript-regex.json|pattern with non-ASCII digits|ascii digits
-optional/ecmascript-regex.json|pattern with non-ASCII digits|non-ascii digits (BENGALI DIGIT FOUR, BENGALI DIGIT TWO)
-optional/ecmascript-regex.json|patterns always use unicode semantics with patternProperties|ascii character in json string
-optional/ecmascript-regex.json|patterns always use unicode semantics with patternProperties|literal unicode character in json string
-optional/ecmascript-regex.json|patterns always use unicode semantics with patternProperties|unicode character in hex format in string
-optional/ecmascript-regex.json|patternProperties with non-ASCII digits|ascii digits
-optional/ecmascript-regex.json|patternProperties with non-ASCII digits|non-ascii digits (BENGALI DIGIT FOUR, BENGALI DIGIT TWO)
 optional/format-assertion.json|schema that uses custom metaschema with format-assertion: false|format-assertion: false: invalid string
 optional/format-assertion.json|schema that uses custom metaschema with format-assertion: true|format-assertion: true: invalid string
 optional/format-regex.json|\a is not an ECMA 262 control escape|when used as a pattern
@@ -56,12 +34,6 @@ optional/format-time.json|validation of time strings|invalid leap second, positi
 optional/format-time.json|validation of time strings|invalid leap second, positive time-offset (wrong minute)
 optional/format-time.json|validation of time strings|invalid leap second, negative time-offset (wrong hour)
 optional/format-time.json|validation of time strings|invalid leap second, negative time-offset (wrong minute)
-optional/non-bmp-regex.json|Proper UTF-16 surrogate pair handling: pattern|matches empty
-optional/non-bmp-regex.json|Proper UTF-16 surrogate pair handling: pattern|matches two
-optional/non-bmp-regex.json|Proper UTF-16 surrogate pair handling: patternProperties|doesn't match two
-pattern.json|pattern with Unicode property escape requires unicode mode|ASCII letters match
-pattern.json|pattern with Unicode property escape requires unicode mode|Non-ASCII letters match
-patternProperties.json|patternProperties with Unicode property escape|Unicode letter property name matches
-patternProperties.json|patternProperties with Unicode property escape|Non-letter property name does not match pattern
 vocabulary.json|schema that uses custom metaschema with no validation vocabulary|no validation: invalid number, but it still validates
 vocabulary.json|$schema after $defs still applies to $defs|no validation: invalid number, but it still validates
+

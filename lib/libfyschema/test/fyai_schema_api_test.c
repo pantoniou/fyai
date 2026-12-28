@@ -91,12 +91,29 @@ int schema_report_texts(void)
 	       "\"1 _\\t\"", NULL);
 	expect(gb, "{\"pattern\":\"^\\\\D\\\\S\\\\W$\"}", "\"a.-\"", NULL);
 	expect(gb, "{\"pattern\":\"^[\\\\w\\\\-\\\\.]+$\"}", "\"a-1.b_\"", NULL);
-	expect(gb, "{\"pattern\":\"^[[:digit:]\\\\s]+$\"}", "\"1 2\"", NULL);
+	/* escapes that Unicode mode refuses are read as the character */
+	expect(gb, "{\"pattern\":\"^a\\\\-b\\\\_c\\\\,$\"}", "\"a-b_c,\"", NULL);
 	expect(gb, "{\"pattern\":\"^a\\\\.b\\\\/$\"}", "\"a.b/\"", NULL);
-	expect(gb, "{\"pattern\":\"\\\\p{L}\"}", "\"b\"",
-	       "<root>: invalid pattern '\\p{L}'");
-	expect(gb, "{\"pattern\":\"[\\\\S]\"}", "\"b\"",
-	       "<root>: invalid pattern '[\\S]'");
+	/* groups, lookarounds, lazy repeats and word boundaries */
+	expect(gb, "{\"pattern\":\"^(?:ab)+?(?=c)c\\\\b$\"}", "\"ababc\"", NULL);
+	expect(gb, "{\"pattern\":\"^(?!x)\"}", "\"x\"",
+	       "<root>: does not match pattern '^(?!x)'");
+	/* a character is one, whatever its length in UTF-8 */
+	expect(gb, "{\"pattern\":\"^.[é][à-ü]🐲+$\"}", "\"éée🐲🐲\"",
+	       "<root>: does not match pattern '^.[é][à-ü]🐲+$'");
+	expect(gb, "{\"pattern\":\"^.[é][à-ü]🐲+$\"}", "\"ééé🐲🐲\"", NULL);
+	expect(gb, "{\"pattern\":\"^\\\\p{L}+\\\\p{Letter}\\\\P{L}\\\\u00e9$\"}",
+	       "\"Γιώργος1é\"", NULL);
+	expect(gb, "{\"pattern\":\"^\\\\s\\\\S$\"}", "\"\\u00a0x\"", NULL);
+	expect(gb, "{\"pattern\":\"\\\\p{Nope}\"}", "\"b\"",
+	       "<root>: invalid pattern '\\p{Nope}'");
+	/* a match that backtracks without end stops at a bound */
+	expect(gb, "{\"pattern\":\"^(a|a)*$\"}",
+	       "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab\"",
+	       "<root>: pattern '^(a|a)*$' exceeded the match limit");
+	expect(gb, "{\"patternProperties\":{\"^(a|a)*$\":true}}",
+	       "{\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab\":1}",
+	       "<root>: patternProperties pattern '^(a|a)*$' exceeded the match limit");
 	/* "format" is an annotation */
 	expect(gb, "{\"format\":\"uri\"}", "\"x\"", NULL);
 	/* "dependencies" holds a list of names or a schema for a key */

@@ -53,7 +53,8 @@ while IFS= read -r file; do
 	echo "sink-only: $rel writes outside the sink:" >&2
 	echo "$hits" | sed 's/^/  /' >&2
 done < <(find "$src_dir/src" "$src_dir/lib" -name '*.c' ! -path '*/test/*' \
-	! -path "$src_dir/lib/*/example/*" -print | LC_ALL=C sort)
+	! -path "$src_dir/lib/*/example/*" \
+	! -path "$src_dir/lib/*/3rdparty/*" -print | LC_ALL=C sort)
 
 if [ "$status" -ne 0 ]; then
 	echo >&2
