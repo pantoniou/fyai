@@ -1,5 +1,4 @@
 # Known failures of the JSON Schema Test Suite: FILE|GROUP|TEST
-format-uri.json|uri format annotation|invalid uri string is only an annotation by default
 optional/bignum.json|integer|a bignum is an integer
 optional/bignum.json|integer|a negative bignum is an integer
 optional/bignum.json|number|a bignum is a number

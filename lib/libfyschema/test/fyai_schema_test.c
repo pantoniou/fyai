@@ -46,7 +46,7 @@ FYAI_TEST_ENTRY(schema, contains, schema_contains)
 FYAI_TEST_ENTRY(schema, property_names, schema_property_names)
 FYAI_TEST_ENTRY(schema, nested, schema_nested)
 FYAI_TEST_ENTRY(schema, non_standard_type, schema_non_standard_type)
-FYAI_TEST_ENTRY(schema, format_uri, schema_format_uri)
+FYAI_TEST_ENTRY(schema, format_annotation, schema_format_annotation)
 FYAI_TEST_ENTRY(schema, problem_collection, schema_problem_collection)
 
 struct schema_ctx {
@@ -649,22 +649,15 @@ static void test_non_standard_type(struct schema_ctx *ctx)
 	must_pass(ctx, "custom/number", s, instance(ctx, "42"));
 }
 
-static void test_format_uri(struct schema_ctx *ctx)
+/* "format" is an annotation: a value that does not fit it is valid. */
+static void test_format_annotation(struct schema_ctx *ctx)
 {
 	fy_generic s;
 
 	s = schema(ctx, "{\"type\":\"string\",\"format\":\"uri\"}");
 	must_pass(ctx, "uri/valid", s,
 		  instance(ctx, "\"https://example.com\""));
-	must_fail_containing(ctx, "uri/invalid", s,
-			     instance(ctx, "\"not a uri\""),
-			     "format");
-	must_fail_containing(ctx, "uri/numeric-scheme", s,
-			     instance(ctx, "\"1:test\""),
-			     "format");
-	must_fail_containing(ctx, "uri/punctuation-scheme", s,
-			     instance(ctx, "\"+:test\""),
-			     "format");
+	must_pass(ctx, "uri/not-a-uri", s, instance(ctx, "\"not a uri\""));
 }
 
 static void test_problem_collection(struct schema_ctx *ctx)
@@ -850,9 +843,9 @@ int schema_non_standard_type(void)
 	return schema_run(test_non_standard_type);
 }
 
-int schema_format_uri(void)
+int schema_format_annotation(void)
 {
-	return schema_run(test_format_uri);
+	return schema_run(test_format_annotation);
 }
 
 int schema_problem_collection(void)

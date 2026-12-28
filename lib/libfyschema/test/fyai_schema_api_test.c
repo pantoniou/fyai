@@ -97,8 +97,8 @@ int schema_report_texts(void)
 	       "<root>: invalid pattern '\\p{L}'");
 	expect(gb, "{\"pattern\":\"[\\\\S]\"}", "\"b\"",
 	       "<root>: invalid pattern '[\\S]'");
-	expect(gb, "{\"format\":\"uri\"}", "\"x\"",
-	       "<root>: invalid format 'uri'");
+	/* "format" is an annotation */
+	expect(gb, "{\"format\":\"uri\"}", "\"x\"", NULL);
 	/* "dependencies" holds a list of names or a schema for a key */
 	expect(gb, "{\"dependencies\":{\"a\":[\"b\"],\"c\":{\"required\":[\"d\"]}}}",
 	       "{\"a\":1,\"b\":2,\"c\":3,\"d\":4}", NULL);
@@ -551,16 +551,6 @@ int schema_numbers(void)
 	expect(gb, "{\"minItems\":2.0}", "[1]",
 	       "<root>: array length 1 < minItems 2");
 	expect(gb, "{\"maxLength\":1.5}", "\"ab\"", NULL);
-	/* A scheme: a letter, then letters, digits, '+', '-' or '.'. */
-	expect(gb, "{\"format\":\"uri\"}", "\"Ab9+-.:\"", NULL);
-	expect(gb, "{\"format\":\"uri\"}", "\"\"",
-	       "<root>: invalid format 'uri'");
-	expect(gb, "{\"format\":\"uri\"}", "\":x\"",
-	       "<root>: invalid format 'uri'");
-	expect(gb, "{\"format\":\"uri\"}", "\"abc\"",
-	       "<root>: invalid format 'uri'");
-	expect(gb, "{\"format\":\"uri\"}", "\"a_b:c\"",
-	       "<root>: invalid format 'uri'");
 	fy_generic_builder_destroy(gb);
 	return 0;
 }
