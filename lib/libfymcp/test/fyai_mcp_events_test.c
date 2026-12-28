@@ -181,6 +181,8 @@ int mcp_events_poll(void)
 	FYAI_TCHECK(wt_warned(&t, "events of 'tick' were lost"));
 	/* More waits: the next poll comes at once, from the new cursor. */
 	req = wt_expect(&w, "events/poll");
+	/* It asks for what fits beside the two events in flight. */
+	FYAI_TCHECK(fy_get(params_of(req), "maxEvents", 0LL) == 6);
 	FYAI_TCHECK(fyai_event_now_ms() - start < 900);
 	FYAI_TCHECK(wt_is(params_of(req), "cursor", "p1"));
 
@@ -189,6 +191,20 @@ int mcp_events_poll(void)
 	wt_reply(&w, req, "{\"events\":[],\"nextPollMs\":100}");
 	req = wt_expect(&w, "events/poll");
 	FYAI_TCHECK(fyai_event_now_ms() - start >= 900);
+	FYAI_TCHECK(wt_is(params_of(req), "cursor", "p1"));
+
+	/* More than fits: the cursor stays, and the page comes again. */
+	f->credits = 1;
+	f->consume = true;
+	wt_reply(&w, req, "{\"events\":[{\"name\":\"tick\",\"eventId\":\"c\"},"
+		 "{\"name\":\"tick\",\"eventId\":\"d\"}],\"cursor\":\"p2\","
+		 "\"nextPollMs\":100}");
+	wt_quiet(&w, 200);
+	FYAI_TCHECK(f->paused == 1 && !f->credits);
+	f->consume = false;
+	f->credits = 8;
+	fyai_mcp_server_room(f->server);
+	req = wt_expect(&w, "events/poll");
 	FYAI_TCHECK(wt_is(params_of(req), "cursor", "p1"));
 
 	wt_fail(&w, req);

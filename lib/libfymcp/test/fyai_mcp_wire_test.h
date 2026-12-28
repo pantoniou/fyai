@@ -57,6 +57,7 @@ struct fyai_mcp_feed {
 	bool listed, per_kind, distrusted;
 	long long window_set;
 	unsigned int window, credits;
+	bool consume;		/* receive() refuses when full, as the core */
 	unsigned int paused, refills, drops, releases, inherits;
 	unsigned long received;
 	char cursor[64];
@@ -234,6 +235,10 @@ static void wt_feed_receive(struct fyai_mcp_feed *f,
 	const char *data;
 	fy_generic cursor = fy_get(params, "cursor", fy_invalid);
 
+	if (f->consume && !f->credits) {
+		(void)fyai_mcp_server_full(f->server);
+		return;
+	}
 	FYAI_TCHECK(json);
 	f->received++;
 	free(f->last);
