@@ -45,7 +45,7 @@ are supported wherever a schema may appear: `true` accepts every instance and
 | Type       | `type` (string or array); standard types + non-standard (`custom`, `web_search`, `image_generation`, etc.) = accept anything |
 | Object     | `properties`, `patternProperties`, `required`, `dependentRequired`, `dependentSchemas`, `dependencies` (the older form), `additionalProperties` (bool or schema), `propertyNames`, `minProperties`, `maxProperties` |
 | Array      | `prefixItems`, `items` (single-schema form), `minItems`, `maxItems`, `uniqueItems`, `contains`, `minContains`, `maxContains` |
-| String     | `minLength`, `maxLength`, `pattern` (POSIX ERE), `format` (`uri` best-effort, others skip) |
+| String     | `minLength`, `maxLength`, `pattern` (POSIX ERE); `format` is an annotation |
 | Number     | `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf` |
 | Equality   | `const`, `enum` (JSON numeric and structural equality) |
 | Combining  | `anyOf`, `allOf`, `oneOf`, `not`, `if`/`then`/`else` |
@@ -62,9 +62,8 @@ are supported wherever a schema may appear: `true` accepts every instance and
 and `contentSchema` do not affect validation and are accepted as annotations.
 Unknown keywords are accepted as extensions; provider catalogues use custom
 keywords on opaque tool schemas, so treating every unknown key as an error
-would reject valid catalogue data. Unknown `format` names are likewise treated
-as annotations. The only asserted format is the validator's best-effort `uri`
-check.
+would reject valid catalogue data. `format` is an annotation, as draft 2020-12
+has it: no format is checked.
 
 ### Evaluated locations
 
@@ -132,7 +131,7 @@ Type dispatch:
 | other       | skip (accept) |
 
 For `pattern`: `regcomp`/`regexec` (REG_EXTENDED | REG_NOSUB), `regfree` after.
-For `format: uri`: best-effort scheme-prefix check; others skip.
+`format` is not checked.
 
 Combining keywords run recursive validation with throwaway problem sequences
 when only branch pass/fail state is required.
@@ -179,5 +178,5 @@ Same pattern as `fyai_provider_test.c`. Cases:
 - Fetching a referenced schema.
 - Schema dialect/vocabulary negotiation.
 - Structured error objects (plain strings match config report style).
-- Full `format` assertion (only `uri`, best-effort).
+- `format` assertion.
 - ECMA-262 regular expressions (the implementation uses POSIX ERE).
