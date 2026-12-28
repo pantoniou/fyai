@@ -24,6 +24,7 @@ Line numbers are those of the revision that the entry names.
 | 8 | A split session does not always exit | front | Reproduced | a program that does not end; a test fails now and then |
 | 9 | `slash_midturn` fails now and then | front | Reproduced | a test fails now and then |
 | 16 | fyai no longer labels a background daemon | tools | Read | a daemon can be stopped only by pid; the docs say by label |
+| 18 | A curl transfer destroyed from a curl callback stays in the multi handle | libfynet | Read | a use after free, if the owner then frees the handle |
 | 6 | A static fyai defines `libfyaml::libfyaml` a second time | build | Seen | a static build with a parent project fails |
 
 ### 3. An installed libfy* library is used in place of the pin
@@ -150,6 +151,15 @@ sets the variable itself.
 
 Fix: correct the text, or remove the label support.
 
+### 18. A curl transfer destroyed from a curl callback stays in the multi handle
+
+`lib/libfynet/fyai_curl.c`, `fyai_curl_transfer_destroy()`. Found by reading
+the code; no caller that does this is known.
+
+curl refuses `curl_multi_remove_handle()` inside its callbacks. A cancel waits
+for the callback to end, but a destroy frees the transfer at once, so nothing
+removes the handle later.
+
 ## Fixed
 
 ### 17. A daemon with a large environment loses its label
@@ -183,5 +193,6 @@ with no sanitizer report. The cause is not known.
 
 | Subject | Reason |
 | ------- | ------ |
+| A failed `if` leaks evaluated locations to `unevaluatedProperties` | It does not. Each subschema merges what it evaluated only when it passes. The annotations of an `if` that passes count, as draft 2020-12 says. |
 | A cross build has no seccomp filter for UDP | The code handles it: `fyai_sandbox_udp_deniable()` returns false, and the policy then treats UDP as open. It is a limit of a cross build. |
 | `fyai_fsview_hide_usable()` is declared twice | It is not. The second place, in `fyai_sandbox.h`, is a comment. |
