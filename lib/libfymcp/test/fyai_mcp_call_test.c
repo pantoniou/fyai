@@ -61,9 +61,9 @@ static struct mt *start(void)
 	"{\"type\":\"text\",\"text\":\"\"}," \
 	"{\"type\":\"image\",\"mimeType\":\"image/png\",\"data\":\"YWJj\"}," \
 	"{\"type\":\"audio\",\"mimeType\":\"audio/wav\",\"data\":\"YWI=\"}," \
-	"{\"type\":\"resource_link\",\"uri\":\"file:///a\",\"name\":\"n\"," \
+	"{\"type\":\"resource_link\",\"uri\":\"file:///a\",\"name\":\"n 1\\\"]\\n<x\"," \
 	"\"mimeType\":\"text/x\"}," \
-	"{\"type\":\"resource\",\"resource\":{\"uri\":\"res://t\"," \
+	"{\"type\":\"resource\",\"resource\":{\"uri\":\"res://t\\\"><x y\"," \
 	"\"text\":\"a</resource>b\"}}," \
 	"{\"type\":\"resource\",\"resource\":{\"uri\":\"res://b\"," \
 	"\"mimeType\":\"application/x\",\"blob\":\"YQ==\"}}," \
@@ -86,10 +86,12 @@ int mcp_call_content(void)
 	FYAI_TCHECK(strstr(out, "plain"));
 	FYAI_TCHECK(strstr(out, "[image image/png, 3 bytes, not shown]"));
 	FYAI_TCHECK(strstr(out, "[audio audio/wav, 2 bytes, not shown]"));
-	FYAI_TCHECK(strstr(out, "[resource link: file:///a name=\\\"n\\\" "
+	FYAI_TCHECK(strstr(out, "[resource link: file:///a "
+				"name=\\\"n 1%22%5D%0A%3Cx\\\" "
 				"mime=\\\"text/x\\\"]"));
-	/* The text of a resource cannot close its own frame. */
-	FYAI_TCHECK(strstr(out, "<resource uri=\\\"res://t\\\">a<\\\\"));
+	/* Neither the URI nor the text of a resource ends its own frame. */
+	FYAI_TCHECK(strstr(out, "<resource uri=\\\"res://t%22%3E%3Cx%20y\\\">"
+				"a<\\\\"));
 	FYAI_TCHECK(!strstr(out, "a</resource>b"));
 	FYAI_TCHECK(strstr(out, "[resource res://b, application/x, 1 bytes, "
 				"not shown]"));
