@@ -61,6 +61,7 @@ struct fyai_curl_transfer {
 	CURLcode result;
 	enum fyai_curl_phase phase;
 	bool cancel_pending;	/* a cancel that came while a callback ran */
+	bool added;		/* the multi handle has it */
 };
 
 struct fyai_curl_pump {
@@ -135,7 +136,7 @@ static void fyai_curl_transfer_finish(struct fyai_curl_transfer *transfer,
 	if (!transfer || transfer->phase != FYAI_CURL_ACTIVE)
 		return;
 	state = transfer->state;
-	if (state)
+	if (state && transfer->added)
 		(void)curl_multi_remove_handle(state->multi, transfer->easy);
 	transfer->result = result;
 	transfer->phase = FYAI_CURL_DONE;
@@ -166,6 +167,49 @@ static void fyai_curl_cancel_pending(struct fyai_curl_state *state)
 		transfer->cancel_pending = false;
 		fyai_curl_transfer_finish(transfer,
 					  CURLE_ABORTED_BY_CALLBACK);
+	}
+}
+
+/*
+ * Give @transfer to curl. From a callback of curl this does nothing: curl takes
+ * no new transfer there, and the next action gives it.
+ */
+static CURLMcode fyai_curl_add(struct fyai_curl_transfer *transfer)
+{
+	CURLMcode mc;
+
+	mc = curl_multi_add_handle(transfer->state->multi, transfer->easy);
+	if (mc == CURLM_RECURSIVE_API_CALL)
+		return CURLM_OK;
+	transfer->added = mc == CURLM_OK;
+	return mc;
+}
+
+/* Give curl the transfers that were submitted from its callbacks, in order. */
+static void fyai_curl_add_pending(struct fyai_curl_state *state)
+{
+	struct fyai_curl_transfer *transfer, *oldest;
+	CURLMcode mc;
+
+	for (;;) {
+		/* The list holds the newest first. */
+		oldest = NULL;
+		for (transfer = state->transfers; transfer;
+		     transfer = transfer->next)
+			if (transfer->phase == FYAI_CURL_ACTIVE &&
+			    !transfer->added)
+				oldest = transfer;
+		if (!oldest)
+			return;
+		mc = fyai_curl_add(oldest);
+		if (mc != CURLM_OK) {
+			fyai_diag_type(fyai_curl_state_diag(state), FYAIET_ERROR,
+				       "curl multi failed: %s",
+				       curl_multi_strerror(mc));
+			fyai_curl_transfer_finish(oldest, CURLE_FAILED_INIT);
+		} else if (!oldest->added) {
+			return;
+		}
 	}
 }
 
@@ -202,6 +246,7 @@ static void fyai_curl_action(struct fyai_curl_state *state, curl_socket_t fd,
 		}
 		return;
 	}
+	fyai_curl_add_pending(state);
 	state->dispatching = true;
 	mc = curl_multi_socket_action(state->multi, fd, mask, &state->running);
 	state->dispatching = false;
@@ -213,6 +258,7 @@ static void fyai_curl_action(struct fyai_curl_state *state, curl_socket_t fd,
 		fyai_curl_fail_all(state, CURLE_FAILED_INIT);
 		return;
 	}
+	fyai_curl_add_pending(state);
 	fyai_curl_reap(state);
 }
 
@@ -527,17 +573,18 @@ fyai_curl_submit(struct fyai_curl_pump *pump, CURL *easy,
 	transfer->next = state->transfers;
 	state->transfers = transfer;
 
-	mc = curl_multi_add_handle(state->multi, easy);
+	transfer->phase = FYAI_CURL_ACTIVE;
+	mc = fyai_curl_add(transfer);
 	fyai_diag_check(pump->diag, mc == CURLM_OK, err_unlink,
 			 "curl multi failed: %s",
 			 curl_multi_strerror(mc));
-	transfer->phase = FYAI_CURL_ACTIVE;
 
 	/*
 	 * Never enter curl from submit(). Apart from making submission truly
 	 * asynchronous, this guarantees that a write callback can refer to the
 	 * transfer pointer returned to its owner. Defer the kick to the next
-	 * loop iteration; curl_multi_add_handle() also arms its own timer.
+	 * loop iteration, which also adds a transfer that curl could not take
+	 * yet; curl_multi_add_handle() arms its own timer.
 	 */
 	(void)fyai_event_defer(state->el, fyai_curl_kick, state);
 	return transfer;
