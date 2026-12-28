@@ -23,6 +23,7 @@ Line numbers are those of the revision that the entry names.
 | 7 | The completion popup can accept the first entry after Down | front | Reproduced | a wrong command is completed; a test fails now and then |
 | 8 | A split session does not always exit | front | Reproduced | a program that does not end; a test fails now and then |
 | 9 | `slash_midturn` fails now and then | front | Reproduced | a test fails now and then |
+| 16 | fyai no longer labels a background daemon | tools | Read | a daemon can be stopped only by pid; the docs say by label |
 | 6 | A static fyai defines `libfyaml::libfyaml` a second time | build | Seen | a static build with a parent project fails |
 
 ### 3. An installed libfy* library is used in place of the pin
@@ -137,7 +138,25 @@ operations. The case configures no MCP server.
 It failed once in a parallel run of the suite, and in parallel repeats of the
 `ui_completion` cases. 8 runs alone then passed. The cause was not looked at.
 
+### 16. fyai no longer labels a background daemon
+
+`48f5b56b` made a `background` command a monitor of the invocation. That removed
+the code that set `FYAI_DAEMON`, so a daemon has a label only when the program
+sets the variable itself.
+
+`lib/libfysandbox/fyai_orphan.h` (the comment of `fyai_orphan_label()`) and
+`doc/exchange-scope.md` still tell of the label that fyai sets. `/kill` in
+`doc/commands.md` offers the label.
+
+Fix: correct the text, or remove the label support.
+
 ## Fixed
+
+### 17. A daemon with a large environment loses its label
+
+Fixed by "libfysandbox: read the whole environment for a daemon label"
+(`158e8aa0`). `fyai_orphan_label()` read only the first 4 KiB of the
+environment. The test `libfysandbox/orphan/track_and_stop` fails without this.
 
 ### 1. A byte queue that never becomes empty grows without limit
 
