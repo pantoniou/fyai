@@ -466,6 +466,18 @@ int httputil_helpers(void)
 	FYAI_TCHECK(buf.len == 6 && !strcmp(buf.data, "abcdab"));
 	fyai_buf_free(&buf);
 
+	/* A document has a bound, to the last byte. */
+	header = calloc(1, FYNET_DOCUMENT_MAX);
+	FYAI_TCHECK(header);
+	FYAI_TCHECK(fynet_write_document(header, 1, FYNET_DOCUMENT_MAX - 1,
+					 &buf) == FYNET_DOCUMENT_MAX - 1);
+	FYAI_TCHECK(!fynet_write_document(header, 1, 2, &buf));
+	FYAI_TCHECK(fynet_write_document(header, 1, 1, &buf) == 1);
+	FYAI_TCHECK(!fynet_write_document(header, 1, 1, &buf));
+	FYAI_TCHECK(!fynet_write_document(header, 2, SIZE_MAX / 2 + 1, &buf));
+	free(header);
+	fyai_buf_free(&buf);
+
 	FYAI_TCHECK(!fynet_make_header("Authorization: Bearer ", NULL));
 	header = fynet_make_header("Authorization: Bearer ", "tok");
 	FYAI_TCHECK(header && !strcmp(header, "Authorization: Bearer tok"));
