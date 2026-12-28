@@ -316,7 +316,10 @@ int auth_id_token_claims(void)
 		fy_mapping(f.gb, "nbf", 1510LL),
 		fy_mapping(f.gb, "nonce", "wrong-nonce"),
 		fy_mapping(f.gb, "sub", ""),
-		fy_mapping(f.gb, "azp", "another-client"));
+		fy_mapping(f.gb, "azp", "another-client"),
+		/* more than one audience and no "azp" */
+		fy_mapping(f.gb, "aud",
+			   fy_sequence(f.gb, "other", "oaiapp_fyai")));
 	fy_foreach(change, cases) {
 		claims = f.claims;
 		fy_foreach_key_value(key, value, change)
