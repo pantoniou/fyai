@@ -19,42 +19,6 @@ optional/bignum.json|uniqueItems comparison with high precision|objects containi
 optional/bignum.json|multipleOf with integers above 2^53|1e20 is not multiple of 3
 optional/cross-draft.json|refs to historic drafts are processed as historic drafts (7)|missing bar is valid
 optional/cross-draft.json|refs to historic drafts are processed as historic drafts (2019)|first item not a string is valid
-optional/dependencies-compatibility.json|single dependency|neither
-optional/dependencies-compatibility.json|single dependency|nondependant
-optional/dependencies-compatibility.json|single dependency|with dependency
-optional/dependencies-compatibility.json|single dependency|missing dependency
-optional/dependencies-compatibility.json|single dependency|ignores arrays
-optional/dependencies-compatibility.json|single dependency|ignores strings
-optional/dependencies-compatibility.json|single dependency|ignores other non-objects
-optional/dependencies-compatibility.json|empty dependents|empty object
-optional/dependencies-compatibility.json|empty dependents|object with one property
-optional/dependencies-compatibility.json|empty dependents|non-object is valid
-optional/dependencies-compatibility.json|multiple dependents required|neither
-optional/dependencies-compatibility.json|multiple dependents required|nondependants
-optional/dependencies-compatibility.json|multiple dependents required|with dependencies
-optional/dependencies-compatibility.json|multiple dependents required|missing dependency
-optional/dependencies-compatibility.json|multiple dependents required|missing other dependency
-optional/dependencies-compatibility.json|multiple dependents required|missing both dependencies
-optional/dependencies-compatibility.json|dependencies with escaped characters|CRLF
-optional/dependencies-compatibility.json|dependencies with escaped characters|quoted quotes
-optional/dependencies-compatibility.json|dependencies with escaped characters|CRLF missing dependent
-optional/dependencies-compatibility.json|dependencies with escaped characters|quoted quotes missing dependent
-optional/dependencies-compatibility.json|single schema dependency|valid
-optional/dependencies-compatibility.json|single schema dependency|no dependency
-optional/dependencies-compatibility.json|single schema dependency|wrong type
-optional/dependencies-compatibility.json|single schema dependency|wrong type other
-optional/dependencies-compatibility.json|single schema dependency|wrong type both
-optional/dependencies-compatibility.json|single schema dependency|ignores arrays
-optional/dependencies-compatibility.json|single schema dependency|ignores strings
-optional/dependencies-compatibility.json|single schema dependency|ignores other non-objects
-optional/dependencies-compatibility.json|boolean subschemas|object with property having schema true is valid
-optional/dependencies-compatibility.json|boolean subschemas|object with property having schema false is invalid
-optional/dependencies-compatibility.json|boolean subschemas|object with both properties is invalid
-optional/dependencies-compatibility.json|boolean subschemas|empty object is valid
-optional/dependencies-compatibility.json|schema dependencies with escaped characters|quoted tab
-optional/dependencies-compatibility.json|schema dependencies with escaped characters|quoted quote
-optional/dependencies-compatibility.json|schema dependencies with escaped characters|quoted tab invalid under dependent schema
-optional/dependencies-compatibility.json|schema dependencies with escaped characters|quoted quote invalid under dependent schema
 optional/ecmascript-regex.json|ECMA 262 regex . does not match line terminators|line feed does not match
 optional/ecmascript-regex.json|ECMA 262 regex . does not match line terminators|carriage return does not match
 optional/ecmascript-regex.json|ECMA 262 regex escapes control codes with \c and upper letter|matches

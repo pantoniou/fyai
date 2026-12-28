@@ -99,6 +99,13 @@ int schema_report_texts(void)
 	       "<root>: invalid pattern '[\\S]'");
 	expect(gb, "{\"format\":\"uri\"}", "\"x\"",
 	       "<root>: invalid format 'uri'");
+	/* "dependencies" holds a list of names or a schema for a key */
+	expect(gb, "{\"dependencies\":{\"a\":[\"b\"],\"c\":{\"required\":[\"d\"]}}}",
+	       "{\"a\":1,\"b\":2,\"c\":3,\"d\":4}", NULL);
+	expect(gb, "{\"dependencies\":{\"a\":[\"b\"]}}", "{\"a\":1}",
+	       "<root>: key 'a' requires key 'b'");
+	expect(gb, "{\"dependencies\":{\"c\":{\"required\":[\"d\"]}}}",
+	       "{\"c\":1}", "<root>: missing required key 'd'");
 	expect(gb, "{\"minimum\":2}", "1", "<root>: 1 < minimum 2");
 	expect(gb, "{\"maximum\":2}", "2.5", "<root>: 2.5 > maximum 2");
 	expect(gb, "{\"exclusiveMinimum\":2}", "2",
@@ -332,7 +339,7 @@ int schema_locations(void)
 int schema_unsupported_list(void)
 {
 	const char *const keyword[] = {
-		"$vocabulary", "definitions", "dependencies",
+		"$vocabulary", "definitions",
 		"additionalItems",
 	};
 	const char *const accepted[] = {
