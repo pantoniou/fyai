@@ -314,43 +314,6 @@ static bool schema_nonnegative_size(fy_generic v, size_t *sizep)
 }
 
 /*
- * Best-effort "uri" format check: an ASCII letter followed by zero or more
- * ASCII alphanumeric/+-. characters and ':'. Other formats are accepted.
- */
-static bool schema_check_uri(const char *s)
-{
-	size_t i;
-
-	if (!*s)
-		return false;
-	for (i = 0; s[i]; i++) {
-		if (s[i] == ':')
-			return i > 0;
-		if (i == 0 && !((s[i] >= 'A' && s[i] <= 'Z') ||
-				  (s[i] >= 'a' && s[i] <= 'z')))
-			return false;
-		if (i > 0 && !((s[i] >= 'A' && s[i] <= 'Z') ||
-			       (s[i] >= 'a' && s[i] <= 'z') ||
-			       (s[i] >= '0' && s[i] <= '9') ||
-			       s[i] == '+' || s[i] == '-' || s[i] == '.'))
-			return false;
-	}
-	return false;
-}
-
-static bool schema_check_format(fy_generic fmt, fy_generic instance)
-{
-	const char *s;
-
-	if (!fy_is_valid(fmt) || fy_equal(fmt, "uri")) {
-		s = fy_castp(&instance, "");
-		return schema_check_uri(s);
-	}
-	/* Unknown format: accept (we only promised uri). */
-	return true;
-}
-
-/*
  * Schema patterns are ECMAScript regexes, but regcomp() takes POSIX ERE and
  * each C library reads the other escapes in its own way. Translate the escapes
  * that have an ERE form and refuse the rest, so all platforms agree.
@@ -786,11 +749,6 @@ static fy_generic schema_validate_string(struct fy_generic_builder *gb,
 		}
 	}
 
-	v = fy_get(schema, "format");
-	if (fy_is_string(v) && !schema_check_format(v, instance))
-		problems = schema_problem_add(gb, problems,
-			"%s: invalid format '%s'", path[0] ? path : "<root>",
-			fy_castp(&v, ""));
 	return problems;
 }
 
