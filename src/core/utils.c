@@ -926,4 +926,3 @@ void fyai_term_size(int *rowsp, int *colsp)
 		*colsp = ws.ws_col;
 	}
 }
-

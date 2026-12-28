@@ -1,0 +1,2 @@
+# Third-party files stay as their upstream has them.
+lib/*/3rdparty/** -whitespace
