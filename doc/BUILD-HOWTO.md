@@ -68,6 +68,7 @@ A machine with a C toolchain, OpenSSL and zlib therefore needs nothing else.
 | libfytimui    | Terminal UI                          | Fetched                         |
 | libfyvterm    | Terminal emulator                    | Fetched                         |
 | libcurl       | HTTP client                          | Built from source (curl 8.22)   |
+| QuickJS `libregexp` | Regular expressions of JSON Schema (MIT) | In the source tree |
 | OpenSSL, zlib | TLS and compression                  | You must install them           |
 
 The pinned revisions are in `CMakeLists.txt`. To move every pin to the tip of
@@ -135,6 +136,7 @@ message. It is not an error.
 | Option                     | Default                | Meaning                          |
 | -------------------------- | ---------------------- | -------------------------------- |
 | `WITH_LIBFYAML`            | empty                  | Build directory of your libfyaml |
+| `FYAI_REGEX_ENGINE`        | `libregexp`            | `pcre2` uses the installed PCRE2 (`libpcre2-dev`) for schema patterns |
 | `FYAI_WITH_LIBFYAML_TAGS`  | `ON`                   | Add the fetched libfyaml sources to the `ctags` output |
 | `FYAI_SCRIPT_JOBS`         | `12`                   | Parallel jobs of the script builds (`static-*`, `filc*`) |
 | `FYAI_CHECK_TIMEOUT_SCALE` | `3`                    | Wait multiplier for the `check-*` targets |

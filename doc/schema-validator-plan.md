@@ -45,7 +45,7 @@ are supported wherever a schema may appear: `true` accepts every instance and
 | Type       | `type` (string or array); standard types + non-standard (`custom`, `web_search`, `image_generation`, etc.) = accept anything |
 | Object     | `properties`, `patternProperties`, `required`, `dependentRequired`, `dependentSchemas`, `dependencies` (the older form), `additionalProperties` (bool or schema), `propertyNames`, `minProperties`, `maxProperties` |
 | Array      | `prefixItems`, `items` (single-schema form), `minItems`, `maxItems`, `uniqueItems`, `contains`, `minContains`, `maxContains` |
-| String     | `minLength`, `maxLength`, `pattern` (POSIX ERE); `format` is an annotation |
+| String     | `minLength`, `maxLength`, `pattern` (ECMA-262); `format` is an annotation |
 | Number     | `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf` |
 | Equality   | `const`, `enum` (JSON numeric and structural equality) |
 | Combining  | `anyOf`, `allOf`, `oneOf`, `not`, `if`/`then`/`else` |
@@ -96,9 +96,19 @@ schema whose semantics fyai cannot honor:
 - legacy spellings not implemented by this draft subset: `definitions`,
   `additionalItems`.
 
-Regexes use POSIX ERE rather than the ECMA-262 dialect recommended by JSON
-Schema. This is a documented compatibility limitation because patterns cannot
-be classified reliably by dialect before compiling them.
+### Regular expressions
+
+`pattern` and `patternProperties` are ECMA-262 expressions in Unicode mode. One
+leniency: the escape of a punctuation character that needs none, such as `\-`
+outside a class or `\_`, is read as the character.
+
+The engine is `libregexp` of QuickJS (MIT), in `lib/libfyschema/3rdparty/quickjs`.
+`FYAI_REGEX_ENGINE=pcre2` builds with PCRE2 instead. PCRE2 is not quite the same
+dialect: it also takes syntax of its own, such as `(?i)`, and `\S` inside a
+class counts the Unicode spaces as not spaces.
+
+A schema can come from a source that nobody trusts, so the steps, the memory
+and the recursion are bounded. A match that exceeds a bound fails validation.
 
 ## Implementation (`lib/libfyschema/fyai_schema.c`)
 
@@ -130,7 +140,7 @@ Type dispatch:
 | `null`      | `fy_generic_is_null_type` |
 | other       | skip (accept) |
 
-For `pattern`: `regcomp`/`regexec` (REG_EXTENDED | REG_NOSUB), `regfree` after.
+For `pattern`: `fyai_schema_regex_match()` of `fyai_schema_regex.c`.
 `format` is not checked.
 
 Combining keywords run recursive validation with throwaway problem sequences
@@ -179,4 +189,3 @@ Same pattern as `fyai_provider_test.c`. Cases:
 - Schema dialect/vocabulary negotiation.
 - Structured error objects (plain strings match config report style).
 - `format` assertion.
-- ECMA-262 regular expressions (the implementation uses POSIX ERE).
