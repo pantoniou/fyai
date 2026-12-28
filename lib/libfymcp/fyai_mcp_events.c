@@ -312,8 +312,12 @@ static void mcp_ev_window_reopen(struct fyai_mcp_ctx *mcp)
 		return;
 	mcp->ev_window = FYMCP_EVWIN_OPEN;
 	for (st = mcp->ev_streams; st; st = st->next) {
-		free(st->poll_cursor);
-		st->poll_cursor = NULL;
+		/* A polled type keeps the cursor of the last answer that was
+		 * taken whole: its events need not carry cursors. */
+		if (!st->poll) {
+			free(st->poll_cursor);
+			st->poll_cursor = NULL;
+		}
 		st->backoff_ms = 0;
 		if (!st->removed && !st->req && !st->timer)
 			mcp_ev_stream_later(st, 0);
@@ -360,7 +364,8 @@ static void mcp_ev_poll_done(struct fyrpc_request *req, void *userdata)
 		fy_foreach(ev, fy_get(result, "events", fy_seq_empty))
 			mcp_ev_deliver(mcp, ev);
 		cursor = fy_get(result, "cursor", fy_invalid);
-		if (fy_is_string(cursor)) {
+		/* A full window took only a part: ask for this page again. */
+		if (mcp->ev_window == FYMCP_EVWIN_OPEN && fy_is_string(cursor)) {
 			free(st->poll_cursor);
 			st->poll_cursor = strdup(fy_castp(&cursor, ""));
 		}
@@ -392,13 +397,20 @@ static void mcp_ev_poll_start(struct fymcp_ev_stream *st)
 	struct fy_generic_builder *gb = fyai_transient_get(mc->transient);
 	const char *cur = st->poll_cursor ? st->poll_cursor :
 			  fymcp_feed(mcp)->kind_cursor(mcp->feed, st->name);
+	unsigned int room;
 	fy_generic params;
 
 	if (!gb || st->req)
 		return;
+	/* Ask only for what fits beside the events in flight. */
+	room = fymcp_feed(mcp)->credits(mcp->feed);
+	if (!room) {
+		mcp_ev_stream_later(st, 1000);
+		return;
+	}
 	params = fy_mapping(gb, "name", st->name, "arguments", fy_map_empty,
 			    "cursor", cur ? fy_value(gb, cur) : fy_null,
-			    "maxEvents", (long long)fymcp_feed(mcp)->window(mcp->feed));
+			    "maxEvents", (long long)room);
 	params = fymcp_request_params(mcp, gb, params);
 	st->req = fyrpc_request_submit(mcp->conn, "events/poll", params,
 		fyrpc_conn_next_id(mcp->conn), false, mcp_ev_poll_done, st);
