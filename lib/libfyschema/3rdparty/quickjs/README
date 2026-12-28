@@ -1,0 +1,8 @@
+The regular expression engine of QuickJS, unchanged.
+
+Source: https://github.com/bellard/quickjs
+Commit: f0fd61a8dcbd85ab6cacd6fb48bef919c0bb6930
+Files:  libregexp, libunicode and cutils, and LICENSE (MIT)
+
+To update, copy the same files from a later commit and change the commit
+above. Do not edit them here.

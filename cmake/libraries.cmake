@@ -62,6 +62,11 @@ function(fyai_add_libraries)
         endforeach()
     endforeach()
 
+    include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/FyRegex.cmake")
+    set(FYAI_REGEX_LIBRARIES "")
+    fyai_add_regex_engine(fyai_libschema)
+
+    set(_extern_schema ${FYAI_REGEX_LIBRARIES})
     set(_extern_util OpenSSL::Crypto)
     set(_extern_net CURL::libcurl OpenSSL::SSL OpenSSL::Crypto)
     set(_extern_auth "")

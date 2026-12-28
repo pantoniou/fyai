@@ -733,6 +733,7 @@ set(FYAI_SOURCES
     src/front/fyai_terminal_view.c
     lib/libfyschema/fyai_schema.c
     lib/libfyschema/fyai_schema_ref.c
+    lib/libfyschema/fyai_schema_regex.c
     src/tools/fyai_tools.c
     src/sandbox/fyai_shell_sandbox.c
     src/tools/fyai_tool_child.c
@@ -1007,6 +1008,8 @@ if(BUILD_TESTING)
         "${FYAI_TEST_REGISTER_C}"
     )
     add_dependencies(fyai_test fyai_seccomp_inc)
+    # fyai_test compiles the library sources itself.
+    fyai_add_regex_engine(fyai_test)
     if(FYAI_MOSTLY_STATIC)
         target_sources(fyai_test PRIVATE src/core/glibc_compat.c)
     endif()
