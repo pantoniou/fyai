@@ -36,4 +36,3 @@ optional/format-time.json|validation of time strings|invalid leap second, negati
 optional/format-time.json|validation of time strings|invalid leap second, negative time-offset (wrong minute)
 vocabulary.json|schema that uses custom metaschema with no validation vocabulary|no validation: invalid number, but it still validates
 vocabulary.json|$schema after $defs still applies to $defs|no validation: invalid number, but it still validates
-

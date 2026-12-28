@@ -86,4 +86,3 @@ int utils_ansi_text(void)
 	printf("ok - the ansi text helpers measure and slice a row\n");
 	return 0;
 }
-
