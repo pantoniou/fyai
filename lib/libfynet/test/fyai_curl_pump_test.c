@@ -18,6 +18,7 @@ FYAI_TEST_ENTRY(curlpump, url_safety, curlpump_url_safety)
 FYAI_TEST_ENTRY(curlpump, life, curlpump_life)
 FYAI_TEST_ENTRY(curlpump, timeout, curlpump_timeout)
 FYAI_TEST_ENTRY(curlpump, release_and_destroy, curlpump_release)
+FYAI_TEST_ENTRY(curlpump, submit_in_callback, curlpump_nested)
 
 static void on_done(struct fyai_curl_transfer *transfer, void *userdata)
 {
@@ -231,6 +232,66 @@ int curlpump_release(void)
 	FYAI_TCHECK(!done);
 	fyai_curl_transfer_destroy(tr);
 	curl_easy_cleanup(easy);
+	pump_teardown(&t);
+	return 0;
+}
+
+struct nested {
+	struct fyai_curl_pump *pump;
+	CURL *next, *dropped;
+	struct fyai_curl_transfer *tr;
+	int done;
+	bool called;
+};
+
+/* Submit from the write callback, where curl takes no new transfer. */
+static size_t submit_next(void *ptr, size_t size, size_t n, void *userdata)
+{
+	struct nested *x = userdata;
+	struct fyai_curl_transfer *tr;
+
+	(void)ptr;
+	if (x->called)
+		return size * n;
+	x->called = true;
+	x->tr = fyai_curl_submit(x->pump, x->next, on_done, &x->done);
+	FYAI_TCHECK(x->tr && !fyai_curl_done(x->tr));
+	/* One that the owner gives up before curl takes it. */
+	tr = fyai_curl_submit(x->pump, x->dropped, on_done, &x->done);
+	FYAI_TCHECK(tr);
+	fyai_curl_transfer_destroy(tr);
+	return size * n;
+}
+
+int curlpump_nested(void)
+{
+	const struct fyai_http_answer script[] = {
+		{ .status = 200, .body = "one" },
+		{ .status = 200, .body = "two" },
+	};
+	struct fyai_curl_transfer *tr;
+	struct nested x = { 0 };
+	struct pump_test t;
+	CURL *easy;
+
+	pump_setup(&t, script, 2);
+	x.pump = t.ft.pump;
+	x.next = easy_for(t.mock.url);
+	x.dropped = easy_for(t.mock.url);
+	easy = easy_for(t.mock.url);
+	FYAI_TCHECK(!curl_easy_setopt(easy, CURLOPT_WRITEFUNCTION, submit_next));
+	FYAI_TCHECK(!curl_easy_setopt(easy, CURLOPT_WRITEDATA, &x));
+	tr = fyai_curl_submit(t.ft.pump, easy, on_done, &x.done);
+	FYAI_TCHECK(tr);
+	pump_until(&t, &x.done, 2);
+	FYAI_TCHECK(x.called);
+	FYAI_TCHECK(fyai_curl_collect(tr) == CURLE_OK);
+	FYAI_TCHECK(fyai_curl_collect(x.tr) == CURLE_OK);
+	fyai_curl_transfer_destroy(tr);
+	fyai_curl_transfer_destroy(x.tr);
+	curl_easy_cleanup(easy);
+	curl_easy_cleanup(x.next);
+	curl_easy_cleanup(x.dropped);
 	pump_teardown(&t);
 	return 0;
 }
