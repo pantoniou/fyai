@@ -8,6 +8,7 @@
 #define FYAI_MODULE FYAIEM_TOOLS
 
 #include "fyai_mcp_priv.h"
+#include "fyai_curl.h"
 
 /* The most bytes of a secret that a file holds: a key or a token. */
 
@@ -208,6 +209,10 @@ static int mcp_oauth_configure_grant(struct fyai_mcp *mc,
 				 fy_is_mapping(mcp->oauth_idp_token_ref), err,
 				 "the enterprise grant needs auth.idp with "
 				 "token_endpoint, client_id and id_token");
+		fyai_diag_check(mc->diag,
+				 fyai_http_url_safe(mcp->oauth_idp_endpoint),
+				 err, "auth.idp.token_endpoint must be an https "
+				 "address");
 	} else {
 		fyai_diag_check(mc->diag, false, err,
 				 "unknown MCP OAuth grant '%s'", grant);
@@ -1622,6 +1627,19 @@ static void mcp_oauth_discovery_complete(
 			"authorization metadata lacks required endpoints");
 		return;
 	}
+	/* Plain HTTP to another host shows what is sent, and can change it. */
+	if (*authorize && !fyai_http_url_safe(authorize))
+		message = "the authorization endpoint is not an https address";
+	else if (!fyai_http_url_safe(token))
+		message = "the token endpoint is not an https address";
+	else if (*registration && !fyai_http_url_safe(registration))
+		message = "the registration endpoint is not an https address";
+	else
+		message = NULL;
+	if (message) {
+		mcp_oauth_discovery_fail(od, message);
+		return;
+	}
 	mcp->oauth_authorization_endpoint = fymcp_keep(fymcp_owner(mcp), authorize);
 	mcp->oauth_token_endpoint = fymcp_keep(fymcp_owner(mcp), token);
 	mcp->oauth_registration_endpoint = *registration ?
@@ -1906,6 +1924,9 @@ static int mcp_oauth_discovery_submit(struct fymcp_oauth_discovery *od)
 	int rc;
 
 	mc = fymcp_owner(od->mcp);
+	/* Credentials and what names their destination go over TLS only. */
+	fyai_diag_check(mc->diag, fyai_http_url_safe(od->url), err_out,
+			 "MCP OAuth: '%s' is not an https address", od->url);
 	od->curl = curl_easy_init();
 	/* Reserve SIGALRM for the watchdog. */
 	curl_easy_setopt(od->curl, CURLOPT_NOSIGNAL, 1L);
@@ -1913,7 +1934,7 @@ static int mcp_oauth_discovery_submit(struct fymcp_oauth_discovery *od)
 	fyai_diag_check(mc->diag, od->curl, err_out,
 			 "could not create OAuth discovery transfer");
 	curl_easy_setopt(od->curl, CURLOPT_URL, od->url);
-	curl_easy_setopt(od->curl, CURLOPT_WRITEFUNCTION, fynet_write_response);
+	curl_easy_setopt(od->curl, CURLOPT_WRITEFUNCTION, fynet_write_document);
 	curl_easy_setopt(od->curl, CURLOPT_WRITEDATA, &od->response);
 	curl_easy_setopt(od->curl, CURLOPT_TIMEOUT, (long)od->mcp->timeout);
 	curl_easy_setopt(od->curl, CURLOPT_USERAGENT, fymcp_options(mc).user_agent);
