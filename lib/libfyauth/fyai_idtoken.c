@@ -148,7 +148,10 @@ fy_generic fyai_auth_verify_id_token(struct fy_generic_builder *gb,
 				audience = true;
 		}
 	}
+	/* With more than one audience, "azp" must say which one asked. */
 	if (!audience ||
+	    (fy_is_sequence(aud) && fy_len(aud) > 1 &&
+	     fy_is_invalid(fy_get(claims, "azp", fy_invalid))) ||
 	    fy_not_equal(fy_get(claims, "iss", ""), issuer) ||
 	    fy_str_empty(fy_get(claims, "sub", "")) ||
 	    fy_get(claims, "exp", 0LL) <= (long long)now ||
