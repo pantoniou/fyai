@@ -484,7 +484,7 @@ static fy_generic schema_reject_unsupported(struct fy_generic_builder *gb,
 	static const char * const keywords[] = {
 		"$vocabulary",
 		/* Pre-2020-12 spellings whose semantics are not implemented. */
-		"definitions", "dependencies", "additionalItems",
+		"definitions", "additionalItems",
 	};
 	size_t i;
 
@@ -623,6 +623,7 @@ static fy_generic schema_check_supported(struct fy_generic_builder *gb,
 	};
 	static const char * const schema_maps[] = {
 		"properties", "patternProperties", "dependentSchemas", "$defs",
+		"dependencies",
 	};
 	static const char * const schema_sequences[] = {
 		"prefixItems", "allOf", "anyOf", "oneOf",
@@ -662,6 +663,10 @@ static fy_generic schema_check_supported(struct fy_generic_builder *gb,
 		if (!fy_is_mapping(collection))
 			continue;
 		fy_foreach(key, collection) {
+			/* "dependencies" also holds lists of names */
+			if (!strcmp(schema_maps[i], "dependencies") &&
+			    fy_is_sequence(fy_get(collection, key)))
+				continue;
 			cpath = schema_path_join(path, schema_maps[i]);
 			if (!cpath)
 				continue;
@@ -847,29 +852,39 @@ static fy_generic schema_validate_required(struct fy_generic_builder *gb,
 	return problems;
 }
 
+/*
+ * "dependentRequired" and "dependentSchemas", and the older "dependencies"
+ * that holds either for each key.
+ */
 static fy_generic schema_validate_dependent_required(
 						struct fy_generic_builder *gb,
 						fy_generic schema, fy_generic instance,
 						const char *path, fy_generic problems)
 {
+	static const char * const keywords[] = {
+		"dependentRequired", "dependencies",
+	};
 	fy_generic dependencies, dependency, key, sub;
+	size_t i;
 
-	dependencies = fy_get(schema, "dependentRequired");
-	if (!fy_is_mapping(dependencies))
-		return problems;
-	fy_foreach(key, dependencies) {
-		if (fy_is_invalid(fy_get(instance, key)))
+	for (i = 0; i < ARRAY_SIZE(keywords); i++) {
+		dependencies = fy_get(schema, keywords[i]);
+		if (!fy_is_mapping(dependencies))
 			continue;
-		dependency = fy_get(dependencies, key);
-		if (!fy_is_sequence(dependency))
-			continue;
-		fy_foreach(sub, dependency) {
-			if (fy_is_valid(fy_get(instance, sub)))
+		fy_foreach(key, dependencies) {
+			if (fy_is_invalid(fy_get(instance, key)))
 				continue;
-			problems = schema_problem_add(gb, problems,
-				"%s: key '%s' requires key '%s'",
-				path[0] ? path : "<root>", fy_castp(&key, ""),
-				fy_castp(&sub, ""));
+			dependency = fy_get(dependencies, key);
+			if (!fy_is_sequence(dependency))
+				continue;
+			fy_foreach(sub, dependency) {
+				if (fy_is_valid(fy_get(instance, sub)))
+					continue;
+				problems = schema_problem_add(gb, problems,
+					"%s: key '%s' requires key '%s'",
+					path[0] ? path : "<root>",
+					fy_castp(&key, ""), fy_castp(&sub, ""));
+			}
 		}
 	}
 	return problems;
@@ -878,22 +893,31 @@ static fy_generic schema_validate_dependent_required(
 static fy_generic schema_validate_dependent_schemas(
 						struct fy_generic_builder *gb,
 						const struct schema_scope *scope,
-					 fy_generic schema,
+						fy_generic schema,
 						fy_generic instance, const char *path,
 						fy_generic problems, unsigned int depth,
-					 unsigned char *seen)
+						unsigned char *seen)
 {
+	static const char * const keywords[] = {
+		"dependentSchemas", "dependencies",
+	};
 	fy_generic dependencies, dependency, key;
+	size_t i;
 
-	dependencies = fy_get(schema, "dependentSchemas");
-	if (!fy_is_mapping(dependencies))
-		return problems;
-	fy_foreach(key, dependencies) {
-		if (fy_is_invalid(fy_get(instance, key)))
+	for (i = 0; i < ARRAY_SIZE(keywords); i++) {
+		dependencies = fy_get(schema, keywords[i]);
+		if (!fy_is_mapping(dependencies))
 			continue;
-		dependency = fy_get(dependencies, key);
-		problems = schema_validate(gb, scope, dependency, instance, path,
-			problems, depth + 1, seen);
+		fy_foreach(key, dependencies) {
+			if (fy_is_invalid(fy_get(instance, key)))
+				continue;
+			dependency = fy_get(dependencies, key);
+			/* the list form of "dependencies" is not a schema */
+			if (i && fy_is_sequence(dependency))
+				continue;
+			problems = schema_validate(gb, scope, dependency,
+				instance, path, problems, depth + 1, seen);
+		}
 	}
 	return problems;
 }
