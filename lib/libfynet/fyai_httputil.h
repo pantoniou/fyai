@@ -16,6 +16,16 @@
 
 size_t fynet_write_response(void *ptr, size_t size, size_t nmemb, void *userdata)
 	FY_EXPORT;
+/* The most that fynet_write_document() takes. */
+#define FYNET_DOCUMENT_MAX	(1u << 20)
+
+/*
+ * The same, for a document from a server that can be hostile: a body past
+ * FYNET_DOCUMENT_MAX ends the transfer.
+ */
+size_t fynet_write_document(void *ptr, size_t size, size_t nmemb,
+			    void *userdata)
+	FY_EXPORT;
 int fynet_append_header(struct curl_slist **headers, const char *header)
 	FY_EXPORT;
 char *fynet_make_header(const char *prefix, const char *value)

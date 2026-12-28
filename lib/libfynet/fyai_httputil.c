@@ -37,6 +37,16 @@ size_t fynet_write_response(void *ptr, size_t size, size_t nmemb, void *userdata
 	return bytes;
 }
 
+size_t fynet_write_document(void *ptr, size_t size, size_t nmemb,
+			    void *userdata)
+{
+	const struct fyai_buf *buf = userdata;
+
+	if (size && nmemb > (FYNET_DOCUMENT_MAX - buf->len) / size)
+		return 0;
+	return fynet_write_response(ptr, size, nmemb, userdata);
+}
+
 int fynet_append_header(struct curl_slist **headers, const char *header)
 {
 	struct curl_slist *next;
