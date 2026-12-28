@@ -125,10 +125,15 @@ int orphan_track_and_stop(void)
 	struct orphan_box b;
 	fy_generic list, note, rows, row;
 	const char *text;
-	char name[32], label[32];
+	char name[32], label[32], pad[8192];
 	pid_t pid;
 
 	orphan_open(&b);
+	/* The label follows a large environment. */
+	memset(pad, 'x', sizeof(pad) - 1);
+	pad[sizeof(pad) - 1] = '\0';
+	unsetenv("FYAI_DAEMON");
+	FYAI_TCHECK(!setenv("FYAI_TEST_PAD", pad, 1));
 	FYAI_TCHECK(!fy_len(fyai_orphan_children(b.gb)));
 	FYAI_TCHECK(fy_is_invalid(fyai_orphan_note(b.gb, "until later")));
 	pid = leave("web", "exec sleep 60");
