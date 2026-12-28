@@ -19,6 +19,7 @@ FYAI_TEST_ENTRY(mcp_oauth, cancel_in_token_request_saves, mcp_oauth_cancel_token
 FYAI_TEST_ENTRY(mcp_oauth, owner_destroys_in_cancel, mcp_oauth_owner_destroys)
 FYAI_TEST_ENTRY(mcp_oauth, abort_drops_the_request, mcp_oauth_abort)
 FYAI_TEST_ENTRY(mcp_oauth, destroy_while_waiting, mcp_oauth_destroy_wait)
+FYAI_TEST_ENTRY(mcp_oauth, refuses_plain_http, mcp_oauth_plain_http)
 
 #define TOKEN_BODY(access, refresh) \
 	"{\"token_type\":\"Bearer\",\"expires_in\":3600," \
@@ -220,6 +221,35 @@ int mcp_oauth_failure(void)
 	fyai_http_mock_stop(&m);
 	store_remove(dir);
 	printf("ok - a refused MCP refresh leaves the record\n");
+	return 0;
+}
+
+/* The refresh token does not go over plain HTTP to another host. */
+int mcp_oauth_plain_http(void)
+{
+	struct fyai_mcp_oauth_refresh *r;
+	struct fyai_event_loop *el;
+	struct fyai_mcp_oauth_spec spec;
+	struct done d = { 0 };
+	struct fyai_http_mock m;
+	char dir[] = "/tmp/fyai-mcp-oauth-XXXXXX";
+
+	store_setup(dir);
+	record_write("access-1", "refresh-1", 1);
+	el = fyai_ctx_loop(&mock_app.ctx);
+	mock_start(&m, NULL, 0);
+	spec = spec_for(&m, "access-1", "refresh-1");
+	spec.token_endpoint = "http://as.example/token";
+	r = fyai_mcp_oauth_refresh_submit(&mock_app.ctx, &spec, on_done, &d);
+	FYAI_TCHECK(r);
+	STEP_UNTIL(el, d.count > 0);
+	FYAI_TCHECK(d.count == 1 && d.outcome == FYAI_MCP_OAUTH_FAILED);
+	FYAI_TCHECK(!strcmp(record_field("refresh_token"), "refresh-1"));
+	FYAI_TCHECK(lock_free(dir));
+	fyai_mcp_oauth_refresh_destroy(r);
+	fyai_http_mock_stop(&m);
+	store_remove(dir);
+	printf("ok - an MCP refresh refuses plain HTTP\n");
 	return 0;
 }
 

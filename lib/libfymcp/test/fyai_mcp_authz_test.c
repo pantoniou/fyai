@@ -517,6 +517,23 @@ int mcp_authz_redirect_failures(void)
 		     "\"token_endpoint\":\"http://%1$s/token\","
 		     "\"code_challenge_methods_supported\":[\"S256\"]}",
 		     "does not support registration");
+	/* Plain HTTP to another host would show what is sent. */
+	bad_metadata("{\"issuer\":\"http://%1$s\","
+		     "\"authorization_endpoint\":\"http://as.example/authorize\","
+		     "\"token_endpoint\":\"http://%1$s/token\","
+		     "\"code_challenge_methods_supported\":[\"S256\"]}",
+		     "authorization endpoint is not an https address");
+	bad_metadata("{\"issuer\":\"http://%1$s\","
+		     "\"authorization_endpoint\":\"http://%1$s/authorize\","
+		     "\"token_endpoint\":\"http://%1$s/token\","
+		     "\"registration_endpoint\":\"http://as.example/register\","
+		     "\"code_challenge_methods_supported\":[\"S256\"]}",
+		     "registration endpoint is not an https address");
+	bad_metadata("{\"issuer\":\"http://%1$s\","
+		     "\"authorization_endpoint\":\"http://%1$s/authorize\","
+		     "\"token_endpoint\":\"http://as.example/token\","
+		     "\"code_challenge_methods_supported\":[\"S256\"]}",
+		     "token endpoint is not an https address");
 	return 0;
 }
 
@@ -1117,6 +1134,10 @@ int mcp_authz_configuration(void)
 		"{type: oauth, grant: nonsense}",
 		"{type: oauth, grant: jwt_bearer}",
 		"{type: oauth, grant: enterprise}",
+		/* The ID token does not go over plain HTTP. */
+		"{type: oauth, grant: enterprise, client: {id: me}, idp: "
+			"{token_endpoint: \"http://idp.example/token\", "
+			"client_id: corp, id_token: {type: env, value: IDTOKEN}}}",
 		"{type: oauth, grant: client_credentials}",
 		"{type: oauth, client: 5}",
 		"{type: oauth, client: {redirect_uri: \"http://localhost/\"}}",
