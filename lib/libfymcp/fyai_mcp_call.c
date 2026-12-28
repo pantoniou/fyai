@@ -84,6 +84,34 @@ static fy_generic mcp_tool_output_schema(struct fyai_mcp_ctx *mcp,
 }
 
 /*
+ * A string of a server for a frame or a note that the model reads: what could
+ * end it or open a tag is percent-encoded. A URI has no space, so @uri encodes
+ * that too. "" when there is no memory.
+ */
+static const char *mcp_attr(struct fy_generic_builder *gb, const char *text,
+			    bool uri)
+{
+	struct fyai_buf b = { 0 };
+	const char *out = "";
+	unsigned char c;
+	size_t i;
+	int rc = fyai_buf_append(&b, "");
+
+	for (i = 0; !rc && text[i]; i++) {
+		c = (unsigned char)text[i];
+		if (c < ' ' || c == 0x7f || (uri && c == ' ') ||
+		    strchr("\"<>[]", c))
+			rc = fyai_buf_appendf(&b, "%%%02X", c);
+		else
+			rc = fyai_buf_append_data(&b, text + i, 1);
+	}
+	if (!rc)
+		out = fy_gb_intern_string(gb, b.data);
+	free(b.data);
+	return out;
+}
+
+/*
  * The text of a content item for the model, or NULL for none. Images, audio
  * and binary resources are not stored yet: the model gets a note of what
  * they are.
@@ -96,18 +124,18 @@ static const char *mcp_item_text(struct fy_generic_builder *gb, fy_generic item)
 
 	if (!strcmp(type, "text"))
 		return fy_get(item, "text", "");
-	mime = fy_get(item, "mimeType", "");
+	mime = mcp_attr(gb, fy_get(item, "mimeType", ""), false);
 	if (!strcmp(type, "image") || !strcmp(type, "audio"))
 		return fy_gb_intern_string(gb, fy_sprintfa("[%s %s, %lld bytes, not shown]", type, mime,
 				   (long long)fyai_base64_decoded_size(fy_get(item, "data", ""))));
 	if (!strcmp(type, "resource_link"))
 		return fy_gb_intern_string(gb, fy_sprintfa("[resource link: %s name=\"%s\" mime=\"%s\"]",
-				   fy_get(item, "uri", ""),
-				   fy_get(item, "name", ""),
-				   fy_get(item, "mimeType", "")));
+				   mcp_attr(gb, fy_get(item, "uri", ""), true),
+				   mcp_attr(gb, fy_get(item, "name", ""), false),
+				   mime));
 	if (!strcmp(type, "resource")) {
 		item = fy_get(item, "resource", fy_map_empty);
-		uri = fy_get(item, "uri", "");
+		uri = mcp_attr(gb, fy_get(item, "uri", ""), true);
 		if (fy_is_valid(fy_get(item, "text", fy_invalid))) {
 			text = fy_get(item, "text", "");
 			if (!fyai_buf_appendf(&b, "<resource uri=\"%s\">",
@@ -119,7 +147,7 @@ static const char *mcp_item_text(struct fy_generic_builder *gb, fy_generic item)
 			return out;
 		}
 		return fy_gb_intern_string(gb, fy_sprintfa("[resource %s, %s, %lld bytes, not shown]",
-				   uri, fy_get(item, "mimeType", ""),
+				   uri, mcp_attr(gb, fy_get(item, "mimeType", ""), false),
 				   (long long)fyai_base64_decoded_size(fy_get(item, "blob", ""))));
 	}
 	return NULL;
