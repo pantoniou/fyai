@@ -61,7 +61,11 @@ first="$(member_pid)"
 "$PYTHON" "$TESTS_DIR/wait_exit.py" "$first" "$((30 * FYAI_TIMEOUT_SCALE))" ||
 	fail "the idle worker did not end"
 grep -q "idle for $idle_ms ms, ends" "$log" || fail "the server did not end it: $(cat "$log")"
-[ -z "$(member_pid)" ] || fail "the ended worker is still listed"
+# The process ends before the server reaps it, so wait for the list to follow.
+deadline=$((SECONDS + 30 * FYAI_TIMEOUT_SCALE))
+while [ -n "$(member_pid)" ]; do
+	[ "$SECONDS" -lt "$deadline" ] || fail "the ended worker is still listed"
+done
 
 # Waking the stored member spawns a new worker PID.
 run_fyai fleet start --branch fleet/work a Work
