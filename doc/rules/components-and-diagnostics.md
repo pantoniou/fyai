@@ -73,6 +73,12 @@ See `doc/source-layout.md` for per-file ownership and
 - Report resource allocation and setup failures (memory, builders, surfaces,
   requests, connections) with `fyai_error_check()`, naming the resource that
   failed.
+- **Helpers:** A library reports through the helpers of its `fy<lib>_diag.h`
+  (`fynet_error_check()`, `fyrpc_conn_warning()`, `fymcp_server_error()`). A
+  component with a sink of its own defines the same beside its structure
+  (`fyai_cred_error_check()`). Each trace kind has one helper in
+  `src/core/fyai_trace.h` (`fyai_spawn_trace()`); add a helper for a new kind
+  and do not call `fyai_diag_tracef()` directly.
 - **Tracing:** `$FYAI_TRACE` (`1`, `on`, or a file path) and
   `$FYAI_TRACE_LEVEL` write one line per record using a single atomic
   `write(2)` to an append-only, close-on-exec, high-numbered fd. Call
