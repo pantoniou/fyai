@@ -359,6 +359,25 @@ endfunction()
 # (needing only OpenSSL/zlib, not a libcurl-dev package).
 if(FYAI_STATIC_DEPS)
     set(OPENSSL_USE_STATIC_LIBS ON)
+    # The static OpenSSL targets can list zstd among their private libraries,
+    # and a bare -lzstd selects the shared library. Name the archive, so that
+    # the executable keeps only the system libraries. Do it before curl: a
+    # target that curl finds itself is not visible here, and curl uses the
+    # targets that already exist.
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        find_package(OpenSSL REQUIRED COMPONENTS Crypto SSL)
+        find_library(FYAI_ZSTD_STATIC NAMES libzstd.a)
+        foreach(_fyai_ossl OpenSSL::SSL OpenSSL::Crypto)
+            get_target_property(_fyai_ossl_libs ${_fyai_ossl}
+                INTERFACE_LINK_LIBRARIES)
+            if(FYAI_ZSTD_STATIC AND _fyai_ossl_libs)
+                list(TRANSFORM _fyai_ossl_libs REPLACE "^(-l)?zstd$"
+                    "${FYAI_ZSTD_STATIC}")
+                set_property(TARGET ${_fyai_ossl} PROPERTY
+                    INTERFACE_LINK_LIBRARIES "${_fyai_ossl_libs}")
+            endif()
+        endforeach()
+    endif()
     fyai_fetch_curl()
 else()
     find_package(CURL QUIET)
@@ -516,21 +535,6 @@ configure_file(
 
 # fyai
 find_package(OpenSSL REQUIRED COMPONENTS Crypto SSL)
-# A static libcrypto can list zstd among its private libraries, and a bare
-# -lzstd selects the shared library. Link the archive so that the executable
-# keeps only the system libraries.
-if(FYAI_STATIC_DEPS AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND
-   TARGET OpenSSL::Crypto)
-    find_library(FYAI_ZSTD_STATIC NAMES libzstd.a)
-    get_target_property(_fyai_ossl_libs OpenSSL::Crypto
-        INTERFACE_LINK_LIBRARIES)
-    if(FYAI_ZSTD_STATIC AND _fyai_ossl_libs)
-        list(TRANSFORM _fyai_ossl_libs REPLACE "^(-l)?zstd$"
-            "${FYAI_ZSTD_STATIC}")
-        set_property(TARGET OpenSSL::Crypto PROPERTY
-            INTERFACE_LINK_LIBRARIES "${_fyai_ossl_libs}")
-    endif()
-endif()
 if(ENABLE_LIBSECRET)
     if(FYAI_STATIC_DEPS)
         message(FATAL_ERROR "ENABLE_LIBSECRET is incompatible with static dependency builds")
