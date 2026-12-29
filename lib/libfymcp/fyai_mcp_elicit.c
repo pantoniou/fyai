@@ -95,7 +95,6 @@ fy_generic fymcp_elicit_questions(struct fy_generic_builder *gb,
 	fy_generic key, prop, options, out = fy_sequence(gb), choices;
 	const char *name, *type, *title, *desc, *text, *header;
 	bool is_required, first = true;
-	size_t n = 0;
 	fy_generic r;
 
 	if (!fy_is_mapping(props) || !fy_len(props)) {
@@ -147,7 +146,6 @@ fy_generic fymcp_elicit_questions(struct fy_generic_builder *gb,
 			"id", name, "header", header,
 			"question", fy_gb_intern_string(gb, text),
 			"multi_select", false, "options", options));
-		n++;
 	}
 	return out;
 
