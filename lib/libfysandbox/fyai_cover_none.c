@@ -33,12 +33,6 @@
 
 #ifndef __linux__
 
-void fyai_cover_set_grace(struct fyai_cover *cover, long ms)
-{
-	(void)cover;
-	(void)ms;
-}
-
 void fyai_cover_init(struct fyai_cover *cover, const struct fyai_cover_vars *names,
 		     const struct fyai_cover_vars *inherited)
 {
