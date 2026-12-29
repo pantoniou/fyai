@@ -12,6 +12,7 @@
 #include "config.h"
 #endif
 
+#include <ctype.h>
 #include <assert.h>
 #include <dirent.h>
 #include <errno.h>
@@ -107,6 +108,45 @@ size_t fyai_utf8_prefix(const char *s, size_t max)
 		if (((unsigned char)*p & 0xc0) != 0x80 && len++ == max)
 			break;
 	return (size_t)(p - s);
+}
+
+long long fyai_rfc3339_time(const char *s)
+{
+	static const int days[] = {
+		31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31,
+	};
+	int y, mo, d, h, mi, sec, n = 0, zh = 0, zm = 0, last;
+	struct tm tm = { 0 };
+	char sign;
+
+	if (!s || sscanf(s, "%4d-%2d-%2dT%2d:%2d:%2d%n", &y, &mo, &d, &h, &mi,
+			 &sec, &n) != 6 || !n)
+		return -1;
+	s += n;
+	if (*s == '.')
+		for (s++; isdigit((unsigned char)*s); s++)
+			;
+	if (*s == 'Z' && !s[1]) {
+		sign = '+';
+	} else if ((*s == '+' || *s == '-') &&
+		   sscanf(s + 1, "%2d:%2d", &zh, &zm) == 2 && strlen(s) == 6) {
+		sign = *s;
+	} else {
+		return -1;
+	}
+	if (mo < 1 || mo > 12)
+		return -1;
+	last = days[mo - 1] + (mo == 2 && !(y % 4) && (y % 100 || !(y % 400)));
+	if (d < 1 || d > last || h > 23 || mi > 59 || sec > 60)
+		return -1;
+	tm.tm_year = y - 1900;
+	tm.tm_mon = mo - 1;
+	tm.tm_mday = d;
+	tm.tm_hour = h;
+	tm.tm_min = mi;
+	tm.tm_sec = sec;
+	return (long long)timegm(&tm) -
+	       (sign == '+' ? 1 : -1) * (zh * 3600 + zm * 60);
 }
 
 ssize_t fyai_utf8_scan(const unsigned char *p, size_t n)

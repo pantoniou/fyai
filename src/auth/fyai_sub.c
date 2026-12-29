@@ -198,33 +198,6 @@ void fyai_sub_window_label(const char *window, long long duration,
 							      window);
 }
 
-/* The time of an RFC 3339 stamp, or -1. */
-static long long usage_time_parse(const char *s)
-{
-	struct tm tm = { 0 };
-	int n = 0, hours, minutes;
-	long long at;
-	char sign;
-
-	if (!s || sscanf(s, "%d-%d-%dT%d:%d:%d%n", &tm.tm_year, &tm.tm_mon,
-			 &tm.tm_mday, &tm.tm_hour, &tm.tm_min, &tm.tm_sec,
-			 &n) != 6 || !n)
-		return -1;
-	tm.tm_year -= 1900;
-	tm.tm_mon--;
-	at = (long long)timegm(&tm);
-	s += n;
-	if (*s == '.')
-		for (s++; *s >= '0' && *s <= '9'; s++)
-			;
-	if (!strcmp(s, "Z"))
-		return at;
-	if (sscanf(s, "%c%2d:%2d", &sign, &hours, &minutes) != 3 ||
-	    (sign != '+' && sign != '-'))
-		return -1;
-	return at - (sign == '+' ? 1 : -1) * (hours * 3600LL + minutes * 60);
-}
-
 static void usage_left_format(long long left, char *out, size_t size)
 {
 	if (left < 0)
@@ -247,7 +220,7 @@ bool fyai_usage_reset_format(const char *resets_at, long long now,
 	long long at;
 	time_t t;
 
-	at = usage_time_parse(resets_at);
+	at = fyai_rfc3339_time(resets_at);
 	if (at < 0)
 		return false;
 	t = (time_t)at;

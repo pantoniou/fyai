@@ -132,6 +132,12 @@ size_t fyai_utf8_length(const char *s);
 /* The bytes that the first @max code points of the valid UTF-8 @s take. */
 size_t fyai_utf8_prefix(const char *s, size_t max);
 
+/*
+ * The epoch seconds of the RFC 3339 time @s, or -1 when @s is not one. A
+ * fraction of a second is dropped.
+ */
+long long fyai_rfc3339_time(const char *s);
+
 struct fy_generic_builder;
 /* Carry bytes as plain `text`, or base64 `data` when required. */
 fy_generic fyai_bytes_to_generic(struct fy_generic_builder *gb,
