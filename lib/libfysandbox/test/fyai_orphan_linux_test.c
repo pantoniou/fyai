@@ -134,12 +134,12 @@ int orphan_track_and_stop(void)
 	pad[sizeof(pad) - 1] = '\0';
 	unsetenv("FYAI_DAEMON");
 	FYAI_TCHECK(!setenv("FYAI_TEST_PAD", pad, 1));
-	FYAI_TCHECK(!fy_len(fyai_orphan_children(b.gb)));
+	FYAI_TCHECK(!fy_len(fyai_orphan_children(b.set, b.gb)));
 	FYAI_TCHECK(fy_is_invalid(fyai_orphan_note(b.gb, "until later")));
 	pid = leave("web", "exec sleep 60");
 	wait_name(pid, "sleep");
 
-	list = fyai_orphan_children(b.gb);
+	list = fyai_orphan_children(b.set, b.gb);
 	FYAI_TCHECK(fy_len(list) == 1);
 	FYAI_TCHECK(fy_get(fy_get_at(list, 0), "pid", 0LL) == pid);
 	note = fyai_orphan_note(b.gb, "until later");
@@ -208,7 +208,7 @@ int orphan_stop_members(void)
 	kept = leave("other", "trap '' TERM; exec sleep 60");
 	wait_name(pid, "sleep");
 	wait_name(kept, "sleep");
-	fyai_orphans_track(b.set, fyai_orphan_children(b.gb));
+	fyai_orphans_track(b.set, fyai_orphan_children(b.set, b.gb));
 	FYAI_TCHECK(fyai_orphans_count(b.set) == 2);
 	FYAI_TCHECK(fyai_orphans_stop(b.set, "slow", &member, 0, 60000) == 1);
 	fyai_orphans_sweep(b.set, 60000);
@@ -227,7 +227,7 @@ int orphan_stop_members(void)
 	fyai_orphans_destroy(b.set);
 	b.set = fyai_orphans_create(b.loop, b.diag);
 	wait_name(pid, "sleep");
-	fyai_orphans_track(b.set, fyai_orphan_children(b.gb));
+	fyai_orphans_track(b.set, fyai_orphan_children(b.set, b.gb));
 	fyai_orphans_sweep(b.set, 60000);
 	FYAI_TCHECK(fyai_orphans_count(b.set) == 1);
 	fyai_orphans_release(b.set, 100);
@@ -236,7 +236,7 @@ int orphan_stop_members(void)
 
 	/* Destroy signals nothing. */
 	pid = leave("left", "exec sleep 60");
-	fyai_orphans_track(b.set, fyai_orphan_children(b.gb));
+	fyai_orphans_track(b.set, fyai_orphan_children(b.set, b.gb));
 	orphan_close(&b);
 	FYAI_TCHECK(!waitpid(pid, NULL, WNOHANG));
 	FYAI_TCHECK(!kill(pid, SIGKILL));
@@ -254,7 +254,7 @@ int orphan_sweep_kills(void)
 	pid = leave("stubborn", "trap '' TERM; exec sleep 60");
 	/* The trap is set before the exec of sleep. */
 	wait_name(pid, "sleep");
-	fyai_orphans_track(b.set, fyai_orphan_children(b.gb));
+	fyai_orphans_track(b.set, fyai_orphan_children(b.set, b.gb));
 	fyai_orphans_sweep(b.set, 100);
 	run_loop(&b, 500);
 	FYAI_TCHECK(!fyai_orphans_count(b.set));
@@ -263,11 +263,11 @@ int orphan_sweep_kills(void)
 	/* A later sweep gives a later process its own grace time. */
 	pid = leave("first", "trap '' TERM; exec sleep 60");
 	wait_name(pid, "sleep");
-	fyai_orphans_track(b.set, fyai_orphan_children(b.gb));
+	fyai_orphans_track(b.set, fyai_orphan_children(b.set, b.gb));
 	fyai_orphans_sweep(b.set, 100);
 	later = leave("later", "trap '' TERM; exec sleep 60");
 	wait_name(later, "sleep");
-	fyai_orphans_track(b.set, fyai_orphan_children(b.gb));
+	fyai_orphans_track(b.set, fyai_orphan_children(b.set, b.gb));
 	fyai_orphans_sweep(b.set, 60000);
 	run_loop(&b, 500);
 	FYAI_TCHECK(ended_by(pid) == SIGKILL);
@@ -292,7 +292,7 @@ int orphan_release_tree(void)
 
 	orphan_open(&b);
 	pid = leave("tree", "sleep 60 & wait");
-	list = fyai_orphan_children(b.gb);
+	list = fyai_orphan_children(b.set, b.gb);
 	FYAI_TCHECK(fy_len(list) == 1);
 	/* Wait for the shell to start its own child. */
 	for (tries = 0; tries < 500; tries++) {
@@ -328,15 +328,15 @@ int orphan_abandon(void)
 
 	orphan_open(&b);
 	pid = leave("kept", "exec sleep 60");
-	fyai_orphans_track(b.set, fyai_orphan_children(b.gb));
+	fyai_orphans_track(b.set, fyai_orphan_children(b.set, b.gb));
 	FYAI_TCHECK(fyai_orphans_count(b.set) == 1);
 	/* A forked child forgets them and signals none. */
 	fyai_orphans_abandon(b.set);
 	FYAI_TCHECK(!fyai_orphans_count(b.set));
 	FYAI_TCHECK(!kill(pid, 0));
 	/* In a namespace of a scope the pids mean nothing outside. */
-	fyai_orphan_namespaced();
-	FYAI_TCHECK(!fy_len(fyai_orphan_children(b.gb)));
+	fyai_orphan_namespaced(b.set);
+	FYAI_TCHECK(!fy_len(fyai_orphan_children(b.set, b.gb)));
 	FYAI_TCHECK(!kill(pid, SIGKILL));
 	FYAI_TCHECK(ended_by(pid) == SIGKILL);
 	orphan_close(&b);

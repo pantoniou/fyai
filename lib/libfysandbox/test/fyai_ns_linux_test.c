@@ -41,7 +41,7 @@ static void child_hide(void *arg)
 	fyai_test_path(file, sizeof(file), "%s/file", b->base);
 	fyai_test_path(gone, sizeof(gone), "%s/gone", b->base);
 	/* A path that does not exist is skipped. */
-	FYAI_TCHECK(!fyai_ns_hide(paths, 3, NULL, 0, NULL, 0));
+	FYAI_TCHECK(!fyai_ns_hide(paths, 3, NULL, 0, NULL, 0, NULL));
 
 	FYAI_TCHECK(sbx_open(b->base, "dir/key", O_RDONLY));
 	FYAI_TCHECK(sbx_open(b->base, "dir/new", O_WRONLY | O_CREAT));
@@ -74,14 +74,14 @@ int ns_hide(void)
 static void child_exit_status(void *arg)
 {
 	(void)arg;
-	FYAI_TCHECK(!fyai_ns_hide(NULL, 0, NULL, 0, NULL, 0));
+	FYAI_TCHECK(!fyai_ns_hide(NULL, 0, NULL, 0, NULL, 0, NULL));
 	_exit(7);
 }
 
 static void child_killed(void *arg)
 {
 	(void)arg;
-	FYAI_TCHECK(!fyai_ns_hide(NULL, 0, NULL, 0, NULL, 0));
+	FYAI_TCHECK(!fyai_ns_hide(NULL, 0, NULL, 0, NULL, 0, NULL));
 	raise(SIGKILL);
 }
 
@@ -109,7 +109,7 @@ static void child_binds(void *arg)
 	fyai_test_path(src, sizeof(src), "%s/src", b->base);
 	fyai_test_path(ro, sizeof(ro), "%s/ro", b->base);
 	fyai_test_path(rw, sizeof(rw), "%s/rw", b->base);
-	FYAI_TCHECK(!fyai_ns_hide(NULL, 0, mounts, 2, NULL, 0));
+	FYAI_TCHECK(!fyai_ns_hide(NULL, 0, mounts, 2, NULL, 0, NULL));
 	FYAI_TCHECK(sbx_reads(b->base, "ro/file", "data"));
 	FYAI_TCHECK(sbx_open(b->base, "ro/file", O_WRONLY) == EROFS);
 	FYAI_TCHECK(!sbx_open(b->base, "rw/new", O_WRONLY | O_CREAT));
@@ -149,7 +149,7 @@ static void child_overlay(void *arg)
 	fyai_test_path(upper, sizeof(upper), "%s/upper", b->base);
 	fyai_test_path(work, sizeof(work), "%s/work", b->base);
 	/* Not every kernel and file system takes an overlay here. */
-	if (fyai_ns_hide(NULL, 0, &mount, 1, NULL, 0))
+	if (fyai_ns_hide(NULL, 0, &mount, 1, NULL, 0, NULL))
 		_exit(FYAI_TEST_SKIP);
 	FYAI_TCHECK(sbx_reads(b->base, "dst/file", "data"));
 	fyai_test_path(path, sizeof(path), "%s/file", dst);
@@ -200,7 +200,7 @@ static void child_tmpfs(void *arg)
 	fyai_test_path(dir, sizeof(dir), "%s/dir", b->base);
 	fyai_test_path(keep, sizeof(keep), "%s/dir/keep", b->base);
 	FYAI_TCHECK(!fyai_ns_tmpfs_ready(tmpfs, 2, false));
-	FYAI_TCHECK(!fyai_ns_hide(NULL, 0, NULL, 0, tmpfs, 2));
+	FYAI_TCHECK(!fyai_ns_hide(NULL, 0, NULL, 0, tmpfs, 2, NULL));
 	FYAI_TCHECK(fyai_ns_tmpfs_ready(tmpfs, 2, false));
 	FYAI_TCHECK(sbx_open(b->base, "dir/other", O_RDONLY) == ENOENT);
 	FYAI_TCHECK(sbx_reads(b->base, "dir/keep/file", "data"));

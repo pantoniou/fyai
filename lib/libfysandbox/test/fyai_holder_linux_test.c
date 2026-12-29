@@ -111,7 +111,7 @@ static void child_late_hide(void *arg)
 	int fd;
 
 	fyai_test_path(file, sizeof(file), "%s/file", b->base);
-	FYAI_TCHECK(!fyai_ns_hide(NULL, 0, &m, 1, NULL, 0));
+	FYAI_TCHECK(!fyai_ns_hide(NULL, 0, &m, 1, NULL, 0, NULL));
 	fd = open("/proc/version", O_RDONLY);
 	FYAI_TCHECK(fd >= 0 && read(fd, buf, sizeof(buf) - 1) == 3);
 	close(fd);
@@ -293,20 +293,22 @@ static void child_parent_exit(void *arg)
 	struct hbox *b = arg;
 	struct exit_note n = {};
 	const char *paths[] = { n.path };
+	struct fyai_ns_exit parent_exit = {};
 	pid_t pid;
 	int status;
 
 	fyai_test_path(n.path, sizeof(n.path), "%s/note", b->base);
 	n.pid = getpid();
-	fyai_ns_on_parent_exit(note_exit, &n);
+	fyai_ns_on_parent_exit(&parent_exit, note_exit, &n);
 	/* A forked child is not the process that waits. */
 	pid = fork();
 	FYAI_TCHECK(pid >= 0);
 	if (!pid)
-		_exit(fyai_ns_outer() || getppid() != n.pid);
+		_exit(fyai_ns_outer(&parent_exit) || getppid() != n.pid);
 	FYAI_TCHECK(waitpid(pid, &status, 0) == pid);
 	FYAI_TCHECK(WIFEXITED(status) && !WEXITSTATUS(status));
-	FYAI_TCHECK(!fyai_ns_hide(paths, 1, NULL, 0, NULL, 0));
+	FYAI_TCHECK(!fyai_ns_hide(paths, 1, NULL, 0, NULL, 0,
+				  &parent_exit));
 	FYAI_TCHECK(!sbx_reads(b->base, "note", "old"));
 	_exit(9);
 }
@@ -335,7 +337,7 @@ static void child_stay(void *arg)
 	char byte;
 	pid_t pid;
 
-	FYAI_TCHECK(!fyai_cover_join(b->holder, NULL, 0, NULL, 0));
+	FYAI_TCHECK(!fyai_cover_join(b->holder, NULL, 0, NULL, 0, NULL));
 	fyai_test_path(script, sizeof(script),
 		       "trap 'echo -n term > %s/got' TERM; echo >&7; exec 7>&-; "
 		       "while :; do sleep 0.05; done", b->base);
@@ -371,9 +373,8 @@ int holder_scope_grace(void)
 	sbx_make(b.base, "dir/key", "key");
 	fyai_test_path(dir, sizeof(dir), "%s/dir", b.base);
 	FYAI_TCHECK(!pipe2(hold, O_CLOEXEC));
-	fyai_ns_set_grace(200);
 	FYAI_TCHECK(!fyai_ns_holder(paths, 1, hold[0], hold[1], &waiter,
-				    &b.holder, NULL, 0));
+				    &b.holder, NULL, 0, 200));
 	close(hold[0]);
 	FYAI_TCHECK(waiter > 0 && b.holder > 0 && waiter != b.holder);
 	FYAI_TCHECK(getpgid(waiter) == waiter);
@@ -399,7 +400,7 @@ int holder_members(void)
 	b.cover = new_cover();
 	FYAI_TCHECK(!fyai_cover_members(b.cover, members, 8));
 	FYAI_TCHECK(!fyai_cover_covers(b.cover, "/x"));
-	fyai_ns_set_grace(100);
+	fyai_cover_set_grace(b.cover, 100);
 	FYAI_TCHECK(fyai_cover_select(b.cover, "userns", NULL, 0, &b.holder,
 				      FYAI_COVER_START_SCOPE, NULL, 0) ==
 		    FYAI_COVER_BWRAP);
@@ -432,7 +433,7 @@ static void child_join_with(void *arg)
 
 	errno = 0;
 	rc = fyai_cover_join(j->b->holder, j->mount, j->mount_n, j->tmpfs,
-			     j->tmpfs_n);
+			     j->tmpfs_n, NULL);
 	if (j->want) {
 		FYAI_TCHECK(rc == -1 && errno == j->want);
 		return;
@@ -466,7 +467,7 @@ int holder_tmpfs_identity(void)
 	fyai_test_path(dst, sizeof(dst), "%s/dst", b.base);
 	fyai_test_path(sub, sizeof(sub), "%s/tmp/sub", b.base);
 	b.cover = new_cover();
-	fyai_ns_set_grace(100);
+	fyai_cover_set_grace(b.cover, 100);
 	FYAI_TCHECK(fyai_cover_select(b.cover, "userns", NULL, 0, &b.holder,
 				      FYAI_COVER_START_SCOPE, &t, 1) ==
 		    FYAI_COVER_BWRAP);
@@ -521,7 +522,7 @@ int holder_retired(void)
 		return FYAI_TEST_SKIP;
 	b.cover = new_cover();
 	FYAI_TCHECK(!fyai_cover_reap(b.cover));
-	fyai_ns_set_grace(1000);
+	fyai_cover_set_grace(b.cover, 1000);
 	for (i = 0; i < 10; i++) {
 		FYAI_TCHECK(fyai_cover_select(b.cover, "userns", NULL, 0,
 					      &b.holder,
@@ -597,7 +598,7 @@ static void bwrap_tmpfs(struct hbox *b)
 	pid = fork();
 	FYAI_TCHECK(pid >= 0);
 	if (!pid) {
-		FYAI_TCHECK(!fyai_cover_join(j.holder, NULL, 0, j.t, 3));
+		FYAI_TCHECK(!fyai_cover_join(j.holder, NULL, 0, j.t, 3, NULL));
 		FYAI_TCHECK(sbx_open(j.base, "dir/key", O_RDONLY) == ENOENT);
 		FYAI_TCHECK(sbx_open(j.base, "ro/old", O_RDONLY) == ENOENT);
 		FYAI_TCHECK(sbx_open(j.base, "ro/new",

@@ -109,7 +109,7 @@ static void child_join(void *arg)
 	char byte;
 	pid_t pid;
 
-	FYAI_TCHECK(!fyai_cover_join(b->holder, NULL, 0, NULL, 0));
+	FYAI_TCHECK(!fyai_cover_join(b->holder, NULL, 0, NULL, 0, NULL));
 	FYAI_TCHECK(!sbx_reads(b->base, "secret", "key"));
 	FYAI_TCHECK(!pipe2(fd, O_CLOEXEC));
 	pid = fork();
@@ -189,8 +189,8 @@ int cover_userns_holder(void)
 	}
 	if (!cover_files(&b))
 		return FYAI_TEST_SKIP;
-	fyai_ns_set_grace(200);
 	cover_open(&b, NULL);
+	fyai_cover_set_grace(b.cover, 200);
 	FYAI_TCHECK(fyai_cover_select(b.cover, "userns", b.paths, 1, &b.holder,
 				      FYAI_COVER_START_SCOPE, NULL, 0) ==
 		    FYAI_COVER_BWRAP);
