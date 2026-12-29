@@ -444,14 +444,14 @@ fyai_mcp_call_submit_phase(struct fyai_mcp_call_request *request)
 	default:
 		return -1;
 	}
-	fyai_diag_check(mc->diag, fy_is_valid(params), err_out,
-			 "MCP call parameters are invalid");
+	fymcp_error_check(mc, fy_is_valid(params), err_out,
+			  "MCP call parameters are invalid");
 	request->req = fyrpc_request_submit(request->mcp->conn, method,
 					    params, id, notification,
 					    fyai_mcp_call_req_done, request);
-	fyai_diag_check(mc->diag, request->req, err_out,
-			 "MCP %s could not submit %s", request->mcp->name,
-			 method);
+	fymcp_error_check(mc, request->req, err_out,
+			  "MCP %s could not submit %s", request->mcp->name,
+			  method);
 	return 0;
 
 err_out:
@@ -539,16 +539,16 @@ static int fyai_mcp_call_gate(struct fyai_mcp_call_request *request)
 		return fyai_mcp_call_submit_phase(request);
 	}
 	el = fyai_loop_get(mc->loop);
-	fyai_diag_check(mc->diag, el, err_out,
-			 "could not acquire the application event loop");
+	fymcp_error_check(mc, el, err_out,
+			  "could not acquire the application event loop");
 	request->state = FYAIMCS_WAITING;
 	request->wait_remaining_ms = request->mcp->timeout > 0 ?
 		request->mcp->timeout * 1000 : 30000;
 	rc = fyai_event_add_timer(el, 0, FYAI_MCP_CALL_WAIT_TICK_MS,
 				  fyai_mcp_call_wait_tick, request,
 				  &request->wait_timer);
-	fyai_diag_check(mc->diag, !rc, err_out,
-			 "could not park MCP call for '%s'", request->mcp->name);
+	fymcp_error_check(mc, !rc, err_out, "could not park MCP call for '%s'",
+			  request->mcp->name);
 	return 0;
 
 err_out:
@@ -875,10 +875,10 @@ static void fyai_mcp_call_req_done(struct fyrpc_request *req, void *userdata)
 		case FYAIMCS_RECOVER_INITIALIZE:
 			protocol = fy_get(result, "protocolVersion", "");
 			if (!fy_str_empty(protocol) && !fymcp_legacy_version_supported(protocol)) {
-				fyai_diag_type(mc->diag, FYAIET_ERROR,
-					   "MCP server '%s' answered with the "
-					   "unsupported protocol version '%s'",
-					   request->mcp->name, protocol);
+				fymcp_error(mc,
+					    "MCP server '%s' answered with the "
+					    "unsupported protocol version '%s'",
+					    request->mcp->name, protocol);
 				goto failed;
 			}
 			if (!fy_str_empty(protocol)) {
@@ -951,10 +951,9 @@ static void fyai_mcp_call_req_done(struct fyrpc_request *req, void *userdata)
 			return;
 	}
 	if (request->mcp->transport == FYMCP_TRANSPORT_HTTP)
-		fyai_diag_type(mc->diag, FYAIET_ERROR, "MCP %s failed: %s",
-			   request->mcp->name,
-			   request->mcp->last_error ?
-			   request->mcp->last_error : "unknown error");
+		fymcp_error(mc, "MCP %s failed: %s", request->mcp->name,
+			    request->mcp->last_error ?
+			     request->mcp->last_error : "unknown error");
 failed:
 	tool_error = request->mcp->last_error ?
 		fy_sprintfa("tool error: %s", request->mcp->last_error) :
@@ -993,10 +992,10 @@ fyai_mcp_call_submit(struct fyai_mcp *mc, const char *name,
 	params = fy_mapping(mc->transient->gb,
 			    "name", tool_name, "arguments", args);
 	params_text = fyut_emit_json_string(mc->transient->gb, params);
-	fyai_diag_check(mc->diag, params_text, err_out,
-			 "could not encode MCP call parameters");
+	fymcp_error_check(mc, params_text, err_out,
+			  "could not encode MCP call parameters");
 	request = calloc(1, sizeof(*request));
-	fyai_diag_check(mc->diag, request, err_out, "out of memory");
+	fymcp_error_check(mc, request, err_out, "out of memory");
 	request->owner = mc;
 	request->mcp = mcp;
 	request->complete = complete;
@@ -1012,16 +1011,16 @@ fyai_mcp_call_submit(struct fyai_mcp *mc, const char *name,
 	request->event_id = event_id ? strdup(event_id) : NULL;
 	request->bind_error = bind_error;
 	bind_error = NULL;
-	fyai_diag_check(mc->diag, request->tool_name && request->params_text &&
-			 (!event_id || request->event_id),
-			 err_free, "out of memory");
+	fymcp_error_check(mc,
+			  request->tool_name && request->params_text &&
+			   (!event_id || request->event_id),
+			  err_free, "out of memory");
 	if (fymcp_options(mc).logging)
 		mc->host->log(mc->host_data, fy_mapping(
 			"event", "tool_call", "server", mcp->name,
 			"tool", tool_name));
 	rc = fyai_mcp_call_gate(request);
-	fyai_diag_check(mc->diag, !rc, err_free,
-			 "could not submit MCP call");
+	fymcp_error_check(mc, !rc, err_free, "could not submit MCP call");
 	return request;
 
 err_free:

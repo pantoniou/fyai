@@ -50,8 +50,8 @@ struct fy_generic_builder *fymcp_object_builder(struct fyai_mcp *mc)
 	struct fy_generic_builder *gb;
 
 	gb = fy_generic_builder_create(&cfg);
-	fyai_diag_check(mc->diag, gb, err,
-			 "could not create the builder of an MCP request");
+	fymcp_error_check(mc, gb, err,
+			  "could not create the builder of an MCP request");
 	return gb;
 err:
 	return NULL;
@@ -74,9 +74,9 @@ static struct fymcp_elicit *mcp_elicit_new(struct fyai_mcp_ctx *mcp,
 	struct fymcp_elicit *e;
 
 	e = calloc(1, sizeof(*e));
-	fyai_diag_check(mc->diag, e, err,
-			 "MCP server '%s': out of memory for its question",
-			 mcp->name);
+	fymcp_error_check(mc, e, err,
+			  "MCP server '%s': out of memory for its question",
+			  mcp->name);
 	e->mcp = mcp;
 	e->id = fy_invalid;
 	e->schema = fy_invalid;
@@ -87,9 +87,10 @@ static struct fymcp_elicit *mcp_elicit_new(struct fyai_mcp_ctx *mcp,
 		e->id = fy_gb_internalize(e->gb, id);
 	if (key) {
 		e->key = strdup(key);
-		fyai_diag_check(mc->diag, e->key, err,
-				 "MCP server '%s': out of memory for its question",
-				 mcp->name);
+		fymcp_error_check(
+			mc, e->key, err,
+			"MCP server '%s': out of memory for its question",
+			mcp->name);
 	}
 	return e;
 err:
@@ -185,9 +186,10 @@ static void mcp_elicit_done(void *user, const struct fyai_ask_reply *replies,
 					replies, n, why, sizeof(why)) :
 				 fy_mapping(gb, "action", "decline");
 		if (*why)
-			fyai_diag_type(mc->diag, FYAIET_WARNING,
-				       "MCP server '%s': the form was not sent: %s",
-				       mcp->name, why);
+			fymcp_warning(
+				mc,
+				"MCP server '%s': the form was not sent: %s",
+				mcp->name, why);
 		if (e->cb) {
 			cb = e->cb;
 			cbdata = e->cbdata;
@@ -200,9 +202,10 @@ static void mcp_elicit_done(void *user, const struct fyai_ask_reply *replies,
 			return;
 		}
 		if (fyrpc_conn_respond(mcp->conn, e->id, result, fy_invalid))
-			fyai_diag_type(mc->diag, FYAIET_WARNING,
-				       "MCP server '%s': the answer of the user "
-				       "could not be sent", mcp->name);
+			fymcp_warning(mc,
+				      "MCP server '%s': the answer of the user "
+				      "could not be sent",
+				      mcp->name);
 	}
 	mcp_elicit_free(e);
 }
@@ -270,9 +273,8 @@ static fy_generic mcp_elicit_canned(struct fyai_mcp_ctx *mcp, fy_generic schema,
 	result = fymcp_elicit_result(gb, schema, replies, n, why, sizeof(why));
 	mc->host->replies_free(replies, n);
 	if (*why)
-		fyai_diag_type(mc->diag, FYAIET_WARNING,
-			       "MCP server '%s': the form was not sent: %s",
-			       mcp->name, why);
+		fymcp_warning(mc, "MCP server '%s': the form was not sent: %s",
+			      mcp->name, why);
 	return result;
 }
 
@@ -292,10 +294,10 @@ static fy_generic mcp_elicit_url(struct fyai_mcp_ctx *mcp, fy_generic params,
 	fy_generic open, decline, options;
 
 	if (!mcp_url_allowed(url)) {
-		fyai_diag_type(mc->diag, FYAIET_WARNING,
-			       "MCP server '%s' asked to open '%.80s', which "
-			       "is not an https address: declined", mcp->name,
-			       url);
+		fymcp_warning(mc,
+			      "MCP server '%s' asked to open '%.80s', which "
+			      "is not an https address: declined",
+			      mcp->name, url);
 		return fy_mapping(gb, "action", "decline");
 	}
 	open = fy_mapping(gb, "id", "open", "label", "Open it");
@@ -331,10 +333,10 @@ static fy_generic mcp_elicit_url(struct fyai_mcp_ctx *mcp, fy_generic params,
 				   mcp_elicit_done, e)) {
 		mcp_elicit_unlink(e);
 		mcp_elicit_free(e);
-		fyai_diag_type(mc->diag, FYAIET_WARNING,
-			       "MCP server '%s' asked to open a page, and the "
-			       "question could not be shown: declined",
-			       mcp->name);
+		fymcp_warning(mc,
+			      "MCP server '%s' asked to open a page, and the "
+			      "question could not be shown: declined",
+			      mcp->name);
 		return fy_mapping(gb, "action", "decline");
 	}
 	if (!cb)
@@ -367,9 +369,10 @@ fy_generic fymcp_elicit_create(struct fyai_mcp_ctx *mcp, fy_generic params,
 	questions = fymcp_elicit_questions(gb, mcp->name,
 			fy_get(params, "message", ""), schema, why, sizeof(why));
 	if (fy_is_invalid(questions)) {
-		fyai_diag_type(mc->diag, FYAIET_WARNING,
-			       "MCP server '%s' asked a form that fyai cannot "
-			       "show: %s", mcp->name, why);
+		fymcp_warning(mc,
+			      "MCP server '%s' asked a form that fyai cannot "
+			      "show: %s",
+			      mcp->name, why);
 		return fy_mapping(gb, "action", "decline");
 	}
 	if (mc->host->batch(mc->host_data))
@@ -385,9 +388,10 @@ fy_generic fymcp_elicit_create(struct fyai_mcp_ctx *mcp, fy_generic params,
 	if (mc->host->ask(mc->host_data, questions, mcp->name, mcp_elicit_done, e)) {
 		mcp_elicit_unlink(e);
 		mcp_elicit_free(e);
-		fyai_diag_type(mc->diag, FYAIET_WARNING,
-			       "MCP server '%s' asked the user, and nobody can "
-			       "answer: declined", mcp->name);
+		fymcp_warning(mc,
+			      "MCP server '%s' asked the user, and nobody can "
+			      "answer: declined",
+			      mcp->name);
 		return fy_mapping(gb, "action", "decline");
 	}
 	if (!cb)

@@ -26,6 +26,7 @@
 #include <unistd.h>
 
 #include "libfydiag.h"
+#include "fymcp_diag.h"
 #include <libfyaml.h>
 #include <libfyaml/libfyaml-generic.h>
 

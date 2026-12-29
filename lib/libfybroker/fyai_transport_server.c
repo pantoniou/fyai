@@ -31,6 +31,7 @@
 #include "fyai_buf.h"
 #include "fyai_curl.h"
 #include "libfydiag.h"
+#include "fybroker_diag.h"
 #include "fyai_event.h"
 #include "fyai_mem.h"
 #include "fyai_redact.h"
@@ -571,7 +572,7 @@ static void req_record_ratelimit(struct req *rq, long status)
 	for (i = 0; i < rq->rl.count && n < sizeof(line); i++)
 		n += snprintf(line + n, sizeof(line) - n, " %s=%s",
 			      rq->rl.item[i].name, rq->rl.item[i].value);
-	fyai_diag_tracef(rq->chan->srv->cfg.diag, "ratelimit", "%s", line);
+	fybroker_ratelimit_trace(rq->chan->srv->cfg.diag, "%s", line);
 }
 
 /* Build the start frame. Return a builder-owned JSON string or NULL. */
@@ -1132,8 +1133,9 @@ static void req_run(struct req *rq, const uint8_t *payload, size_t plen,
 		rc = srv->prepare(srv->cred_ud, rq->profile, resumed);
 		if (rc > 0) {
 			rq->park = malloc(plen ? plen : 1);
-			fyai_diag_check(srv->cfg.diag, rq->park, err_park,
-					 "could not allocate pending transport request");
+			fybroker_error_check(
+				srv->cfg.diag, rq->park, err_park,
+				"could not allocate pending transport request");
 			memcpy(rq->park, payload, plen);
 			rq->park_len = plen;
 			goto out;
@@ -1414,7 +1416,8 @@ fyai_transport_server_create(const struct fyai_transport_server_cfg *cfg,
 	struct fyai_transport_server *srv;
 
 	srv = calloc(1, sizeof(*srv));
-	fyai_diag_check(cfg->diag, srv, err, "could not allocate the transport server");
+	fybroker_error_check(cfg->diag, srv, err,
+			     "could not allocate the transport server");
 	srv->cfg = *cfg;
 	fyai_redactor_init(&srv->redactor);
 	srv->reg = reg;

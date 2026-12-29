@@ -13,6 +13,7 @@
 #include <unistd.h>
 
 #include "libfydiag.h"
+#include "fynet_diag.h"
 #include "fyai_event.h"
 #include "fyai_httpd.h"
 #include "fyai_buf.h"
@@ -411,7 +412,8 @@ int fyai_httpd_conn_write(struct fyai_httpd_conn *c, const void *data, size_t n)
 		goto err_kill;
 	}
 	rc = fyai_buf_queue_append(&c->out, data, n);
-	fyai_diag_check(diag, !rc, err_kill, "cannot queue %zu bytes for a client", n);
+	fynet_error_check(diag, !rc, err_kill,
+			  "cannot queue %zu bytes for a client", n);
 	rc = fyai_netio_flush(&c->io, &c->out);
 	if (rc)
 		goto err_kill;
@@ -440,7 +442,8 @@ void fyai_httpd_conn_done(struct fyai_httpd_conn *c, bool close)
 	c->keep = false;
 	c->continue_sent = false;
 	rc = httpd_arm(c);
-	fyai_diag_check(diag, !rc, err_kill, "cannot start the request timer");
+	fynet_error_check(diag, !rc, err_kill,
+			  "cannot start the request timer");
 	httpd_interest(c);
 	/* The next request can have come with the last one. */
 	if (fyai_buf_queue_len(&c->in))
@@ -715,8 +718,8 @@ static void httpd_request(struct fyai_httpd_conn *c)
 			rc = strcasestr(te, "chunked") ?
 			     http_chunked(base + end, pending - end, h->opts.max_body,
 					  &body, &used) : -1;
-			fyai_diag_check(diag, rc != -3, err_kill,
-					 "cannot hold a chunked body");
+			fynet_error_check(diag, rc != -3, err_kill,
+					  "cannot hold a chunked body");
 		} else if (cl) {
 			need = strtoul(cl, &stop, 10);
 			if (!*cl || *stop) {
@@ -727,8 +730,10 @@ static void httpd_request(struct fyai_httpd_conn *c)
 				rc = 0;
 			} else {
 				rc = fyai_buf_append_data(&body, base + end, need);
-				fyai_diag_check(diag, !rc, err_kill,
-						 "cannot hold a body of %zu bytes", need);
+				fynet_error_check(
+					diag, !rc, err_kill,
+					"cannot hold a body of %zu bytes",
+					need);
 				rc = 1;
 				used = need;
 			}
@@ -749,7 +754,7 @@ static void httpd_request(struct fyai_httpd_conn *c)
 			goto out;
 		}
 		rc = fyai_buf_append_data(&body, "", 0);
-		fyai_diag_check(diag, !rc, err_kill, "cannot hold a body");
+		fynet_error_check(diag, !rc, err_kill, "cannot hold a body");
 		req.body = body.data;
 		req.body_len = body.len;
 	}
@@ -794,8 +799,9 @@ static void httpd_read(struct fyai_httpd_conn *c)
 		got = (size_t)n;
 		if (c->state != HTTPD_CONN_UPGRADED) {
 			rc = fyai_buf_queue_append(&c->in, chunk, got);
-			fyai_diag_check(diag, !rc, err_kill,
-					 "cannot hold %zu bytes of a request", got);
+			fynet_error_check(diag, !rc, err_kill,
+					  "cannot hold %zu bytes of a request",
+					  got);
 			if (c->state == HTTPD_CONN_DISPATCHED) {
 				/* A client may send its next request before the answer. */
 				if (!c->h->opts.keepalive ||
@@ -915,8 +921,8 @@ struct fyai_httpd *fyai_httpd_new(struct fyai_diag *diag,
 {
 	struct fyai_httpd *h = calloc(1, sizeof(*h));
 
-	fyai_diag_check(diag, h, err, "cannot allocate the HTTP server");
-	fyai_diag_check(diag, opts->loop, err_free, "no event loop");
+	fynet_error_check(diag, h, err, "cannot allocate the HTTP server");
+	fynet_error_check(diag, opts->loop, err_free, "no event loop");
 	h->diag = diag;
 	h->opts = *opts;
 	h->loop = opts->loop;
@@ -935,18 +941,19 @@ int fyai_httpd_adopt(struct fyai_httpd *h, int fd, SSL_CTX *tls)
 	int rc, ref;
 
 	listener = calloc(1, sizeof(*listener));
-	fyai_diag_check(diag, listener, err, "cannot allocate the HTTP listener");
+	fynet_error_check(diag, listener, err,
+			  "cannot allocate the HTTP listener");
 	listener->h = h;
 	listener->fd = fd;
 	if (tls) {
 		ref = SSL_CTX_up_ref(tls);
-		fyai_diag_check(diag, ref == 1, err,
-				 "cannot keep the TLS context");
+		fynet_error_check(diag, ref == 1, err,
+				  "cannot keep the TLS context");
 		listener->tls = tls;
 	}
 	rc = fyai_event_add_fd(h->loop, fd, FYAIEV_READ, httpd_accept_cb,
 			       listener, &listener->source);
-	fyai_diag_check(diag, !rc, err, "cannot watch the listener");
+	fynet_error_check(diag, !rc, err, "cannot watch the listener");
 	listener->next = h->listeners;
 	h->listeners = listener;
 	return 0;

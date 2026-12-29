@@ -126,17 +126,19 @@ const char *fymcp_server_auth_token(struct fyai_mcp *mc,
 
 	if (fy_is_invalid(ref))
 		return fymcp_options(mc).auth_token;
-	fyai_diag_check(mc->diag, fy_is_mapping(ref), err_out,
-			 "MCP auth_token must be a secret indirection mapping");
+	fymcp_error_check(mc, fy_is_mapping(ref), err_out,
+			  "MCP auth_token must be a secret indirection mapping");
 	type = fy_get(ref, "type", "");
 	if (!strcmp(type, "auto"))
 		return NULL;
-	fyai_diag_check(mc->diag, !strcmp(type, "env"), err_out,
-			 "MCP auth_token has unsupported secret type '%s'", type);
+	fymcp_error_check(mc, !strcmp(type, "env"), err_out,
+			  "MCP auth_token has unsupported secret type '%s'",
+			  type);
 	value = fy_get(ref, "value", "");
 	token = *value ? mc->host->env(mc->host_data, value) : NULL;
-	fyai_diag_check(mc->diag, token && *token, err_out,
-			 "MCP auth_token environment variable '%s' is unset", value);
+	fymcp_error_check(mc, token && *token, err_out,
+			  "MCP auth_token environment variable '%s' is unset",
+			  value);
 	return token;
 err_out:
 	return NULL;
@@ -153,12 +155,13 @@ int fymcp_server_auth_mode(struct fyai_mcp *mc, fy_generic config,
 		*modep = FYMCP_AUTH_BEARER;
 		return 0;
 	}
-	fyai_diag_check(mc->diag, fy_is_mapping(auth), err_out,
-			 "MCP auth must be a mapping");
+	fymcp_error_check(mc, fy_is_mapping(auth), err_out,
+			  "MCP auth must be a mapping");
 	type = fy_get(auth, "type", "");
-	fyai_diag_check(mc->diag, !strcmp(type, "bearer") ||
-			 !strcmp(type, "oauth"), err_out,
-			 "MCP auth has unsupported type '%s'", type);
+	fymcp_error_check(mc,
+			  !strcmp(type, "bearer") ||
+			   !strcmp(type, "oauth"),
+			  err_out, "MCP auth has unsupported type '%s'", type);
 	*modep = !strcmp(type, "oauth") ? FYMCP_AUTH_OAUTH : FYMCP_AUTH_BEARER;
 	return 0;
 
@@ -188,9 +191,9 @@ static int mcp_oauth_configure_grant(struct fyai_mcp *mc,
 		mcp->oauth_grant = FYMCP_GRANT_JWT_BEARER;
 		mcp->oauth_assertion_ref = fy_gb_internalize(fymcp_gb(mc),
 				fy_get(auth, "assertion", fy_invalid));
-		fyai_diag_check(mc->diag,
-				 fy_is_mapping(mcp->oauth_assertion_ref), err,
-				 "the jwt_bearer grant needs auth.assertion");
+		fymcp_error_check(mc, fy_is_mapping(mcp->oauth_assertion_ref),
+				  err,
+				  "the jwt_bearer grant needs auth.assertion");
 	} else if (!strcmp(grant, "enterprise")) {
 		mcp->oauth_grant = FYMCP_GRANT_ENTERPRISE;
 		idp = fy_get(auth, "idp", fy_map_empty);
@@ -202,20 +205,23 @@ static int mcp_oauth_configure_grant(struct fyai_mcp *mc,
 				fy_get(idp, "client_secret", fy_invalid));
 		mcp->oauth_idp_token_ref = fy_gb_internalize(fymcp_gb(mc),
 				fy_get(idp, "id_token", fy_invalid));
-		fyai_diag_check(mc->diag, mcp->oauth_idp_endpoint &&
-				 *mcp->oauth_idp_endpoint &&
-				 mcp->oauth_idp_client_id &&
-				 *mcp->oauth_idp_client_id &&
-				 fy_is_mapping(mcp->oauth_idp_token_ref), err,
-				 "the enterprise grant needs auth.idp with "
-				 "token_endpoint, client_id and id_token");
-		fyai_diag_check(mc->diag,
-				 fyai_http_url_safe(mcp->oauth_idp_endpoint),
-				 err, "auth.idp.token_endpoint must be an https "
-				 "address");
+		fymcp_error_check(mc,
+				  mcp->oauth_idp_endpoint &&
+				   *mcp->oauth_idp_endpoint &&
+				   mcp->oauth_idp_client_id &&
+				   *mcp->oauth_idp_client_id &&
+				   fy_is_mapping(mcp->oauth_idp_token_ref),
+				  err,
+				  "the enterprise grant needs auth.idp with "
+				  "token_endpoint, client_id and id_token");
+		fymcp_error_check(mc,
+				  fyai_http_url_safe(mcp->oauth_idp_endpoint),
+				  err,
+				  "auth.idp.token_endpoint must be an https "
+				  "address");
 	} else {
-		fyai_diag_check(mc->diag, false, err,
-				 "unknown MCP OAuth grant '%s'", grant);
+		fymcp_error_check(mc, false, err,
+				  "unknown MCP OAuth grant '%s'", grant);
 	}
 	return 0;
 err:
@@ -247,71 +253,78 @@ int fymcp_oauth_configure_client(struct fyai_mcp *mc,
 
 	scope_text = fy_get(auth, "client_metadata_url", "");
 	if (*scope_text) {
-		fyai_diag_check(mc->diag, !strncmp(scope_text, "https://", 8),
-				 err_out, "MCP OAuth client_metadata_url must "
-				 "be an https address");
+		fymcp_error_check(mc, !strncmp(scope_text, "https://", 8),
+				  err_out,
+				  "MCP OAuth client_metadata_url must "
+				  "be an https address");
 		mcp->oauth_client_metadata_url = fymcp_keep(mc, scope_text);
-		fyai_diag_check(mc->diag, mcp->oauth_client_metadata_url,
-				 err_out, "could not retain the client "
-				 "metadata address");
+		fymcp_error_check(mc, mcp->oauth_client_metadata_url, err_out,
+				  "could not retain the client "
+				  "metadata address");
 	}
 	mcp->dpop = fy_get(auth, "dpop", true) ? FYMCP_DPOP_ALLOWED :
 						 FYMCP_DPOP_DISABLED;
 	rc = mcp_oauth_configure_grant(mc, mcp, auth);
-	fyai_diag_check(mc->diag, !rc, err_out, "invalid MCP OAuth grant");
+	fymcp_error_check(mc, !rc, err_out, "invalid MCP OAuth grant");
 	client = fy_get(auth, "client", fy_invalid);
 	if (fy_is_invalid(client)) {
-		fyai_diag_check(mc->diag, mcp->oauth_grant == FYMCP_GRANT_CODE,
-				 err_out, "this MCP OAuth grant needs "
-				 "auth.client");
+		fymcp_error_check(mc, mcp->oauth_grant == FYMCP_GRANT_CODE,
+				  err_out,
+				  "this MCP OAuth grant needs "
+				  "auth.client");
 		return 0;
 	}
-	fyai_diag_check(mc->diag, fy_is_mapping(client), err_out,
-			 "MCP OAuth client must be a mapping");
+	fymcp_error_check(mc, fy_is_mapping(client), err_out,
+			  "MCP OAuth client must be a mapping");
 	mcp->oauth_client_id = fymcp_keep(mc, fy_get(client, "id", ""));
 	mcp->oauth_redirect_uri =
 		fymcp_keep(mc, fy_get(client, "redirect_uri", ""));
-	fyai_diag_check(mc->diag, mcp->oauth_client_id &&
-			 *mcp->oauth_client_id, err_out,
-			 "MCP OAuth client needs id");
+	fymcp_error_check(mc,
+			  mcp->oauth_client_id &&
+			   *mcp->oauth_client_id,
+			  err_out, "MCP OAuth client needs id");
 	/* A grant with no browser has no redirect. */
 	if (mcp->oauth_grant != FYMCP_GRANT_CODE)
 		goto redirect_done;
-	fyai_diag_check(mc->diag, mcp->oauth_redirect_uri &&
-			 *mcp->oauth_redirect_uri, err_out,
-			 "MCP OAuth client needs redirect_uri");
+	fymcp_error_check(mc,
+			  mcp->oauth_redirect_uri &&
+			   *mcp->oauth_redirect_uri,
+			  err_out, "MCP OAuth client needs redirect_uri");
 	url = curl_url();
 	scheme = NULL;
 	host = NULL;
 	path = NULL;
 	port = NULL;
-	fyai_diag_check(mc->diag, url, err_out,
-			 "could not parse MCP OAuth redirect");
+	fymcp_error_check(mc, url, err_out,
+			  "could not parse MCP OAuth redirect");
 	url_rc = curl_url_set(url, CURLUPART_URL, mcp->oauth_redirect_uri, 0);
 	if (url_rc == CURLUE_OK)
 		url_rc = curl_url_get(url, CURLUPART_SCHEME, &scheme, 0);
 	if (url_rc == CURLUE_OK)
 		url_rc = curl_url_get(url, CURLUPART_HOST, &host, 0);
-	fyai_diag_check(mc->diag, url_rc == CURLUE_OK, err_url,
-			 "invalid MCP OAuth redirect URI");
-	fyai_diag_check(mc->diag, !strcmp(scheme, "http") &&
-			 (!strcmp(host, "localhost") ||
-			  !strcmp(host, "127.0.0.1")),
-			 err_url,
-			 "MCP OAuth redirect must use an HTTP loopback host");
+	fymcp_error_check(mc, url_rc == CURLUE_OK, err_url,
+			  "invalid MCP OAuth redirect URI");
+	fymcp_error_check(mc,
+			  !strcmp(scheme, "http") &&
+			   (!strcmp(host, "localhost") ||
+			   !strcmp(host, "127.0.0.1")),
+			  err_url,
+			  "MCP OAuth redirect must use an HTTP loopback host");
 	(void)curl_url_get(url, CURLUPART_PATH, &path, 0);
 	(void)curl_url_get(url, CURLUPART_PORT, &port, 0);
 	mcp->oauth_redirect_host = fymcp_keep(mc, host);
 	mcp->oauth_redirect_path =
 		fymcp_keep(mc, path && *path ? path : "/");
-	fyai_diag_check(mc->diag, mcp->oauth_redirect_host &&
-			 mcp->oauth_redirect_path, err_url,
-			 "could not retain MCP OAuth redirect");
+	fymcp_error_check(mc,
+			  mcp->oauth_redirect_host &&
+			   mcp->oauth_redirect_path,
+			  err_url, "could not retain MCP OAuth redirect");
 	if (port) {
 		port_value = strtol(port, &endp, 10);
-		fyai_diag_check(mc->diag, !*endp && port_value > 0 &&
-				 port_value <= 65535, err_url,
-				 "invalid MCP OAuth redirect port");
+		fymcp_error_check(mc,
+				  !*endp && port_value > 0 &&
+				   port_value <= 65535,
+				  err_url, "invalid MCP OAuth redirect port");
 		mcp->oauth_redirect_port = (unsigned short)port_value;
 	}
 	curl_free(scheme);
@@ -324,8 +337,8 @@ redirect_done:
 	if (!fy_is_invalid(secret_ref)) {
 		mcp->oauth_client_secret =
 			mcp_secret_resolve(mc, secret_ref);
-		fyai_diag_check(mc->diag, mcp->oauth_client_secret, err_out,
-				 "could not resolve MCP OAuth client secret");
+		fymcp_error_check(mc, mcp->oauth_client_secret, err_out,
+				  "could not resolve MCP OAuth client secret");
 	}
 	method = fy_get(client, "token_endpoint_auth_method", "");
 	secret_ref = fy_get(client, "private_key", fy_invalid);
@@ -333,10 +346,12 @@ redirect_done:
 		pem = mcp_secret_resolve(mc, secret_ref);
 		mcp->oauth_client_key = pem ? fyai_jose_key_load(pem) : NULL;
 		fymcp_oauth_secret_free(&pem);
-		fyai_diag_check(mc->diag, mcp->oauth_client_key &&
-				 fyai_jose_alg(mcp->oauth_client_key), err_out,
-				 "the MCP OAuth private_key is not a PEM key "
-				 "of P-256 or RSA");
+		fymcp_error_check(mc,
+				  mcp->oauth_client_key &&
+				   fyai_jose_alg(mcp->oauth_client_key),
+				  err_out,
+				  "the MCP OAuth private_key is not a PEM key "
+				  "of P-256 or RSA");
 		mcp->oauth_token_auth_method = FYMCP_TOKEN_AUTH_KEY;
 	} else if (!*method)
 		mcp->oauth_token_auth_method = mcp->oauth_client_secret ?
@@ -348,30 +363,34 @@ redirect_done:
 	else if (!strcmp(method, "client_secret_basic"))
 		mcp->oauth_token_auth_method = FYMCP_TOKEN_AUTH_BASIC;
 	else
-		fyai_diag_check(mc->diag, false, err_out,
-				 "unsupported MCP OAuth token authentication '%s'",
-				 method);
-	fyai_diag_check(mc->diag, mcp->oauth_token_auth_method ==
-			 FYMCP_TOKEN_AUTH_NONE || mcp->oauth_client_secret ||
-			 mcp->oauth_client_key, err_out,
-			 "MCP OAuth token authentication requires a secret");
+		fymcp_error_check(
+			mc, false, err_out,
+			"unsupported MCP OAuth token authentication '%s'",
+			method);
+	fymcp_error_check(mc,
+			  mcp->oauth_token_auth_method ==
+			   FYMCP_TOKEN_AUTH_NONE || mcp->oauth_client_secret ||
+			   mcp->oauth_client_key,
+			  err_out,
+			  "MCP OAuth token authentication requires a secret");
 	/* With no scopes, those that the server names are asked for. */
 	scopes = fy_get(auth, "scopes", fy_invalid);
 	if (fy_is_invalid(scopes))
 		goto scopes_done;
-	fyai_diag_check(mc->diag, fy_is_sequence(scopes) &&
-			 fy_len(scopes), err_out,
-			 "MCP OAuth scopes must be a list");
+	fymcp_error_check(mc,
+			  fy_is_sequence(scopes) &&
+			   fy_len(scopes),
+			  err_out, "MCP OAuth scopes must be a list");
 	emitted = fy_seq_empty;
 	fy_foreach(scope, scopes) {
 		scope_text = fy_castp(&scope, "");
-		fyai_diag_check(mc->diag, *scope_text, err_out,
-				 "MCP OAuth scope must not be empty");
+		fymcp_error_check(mc, *scope_text, err_out,
+				  "MCP OAuth scope must not be empty");
 		emitted = fy_append(fymcp_gb(mc), emitted, scope_text);
 	}
 	scope_text = fyut_emit_json_string(fymcp_gb(mc), emitted);
-	fyai_diag_check(mc->diag, scope_text, err_out,
-			 "could not retain MCP OAuth scopes");
+	fymcp_error_check(mc, scope_text, err_out,
+			  "could not retain MCP OAuth scopes");
 	/*
 	 * The JSON sequence is durable and unambiguous for store comparison.
 	 * The authorization URL converts it back to a space-separated list.
@@ -384,9 +403,11 @@ scopes_done:
 			fymcp_keep(mc, fy_get(params, "access_type", ""));
 		mcp->oauth_prompt =
 			fymcp_keep(mc, fy_get(params, "prompt", ""));
-		fyai_diag_check(mc->diag, mcp->oauth_access_type &&
-				 mcp->oauth_prompt, err_out,
-				 "could not retain OAuth authorization params");
+		fymcp_error_check(mc,
+				  mcp->oauth_access_type &&
+				   mcp->oauth_prompt,
+				  err_out,
+				  "could not retain OAuth authorization params");
 	}
 	mcp->oauth_client_configured = true;
 	return 0;
@@ -617,26 +638,26 @@ static int mcp_oauth_store_load(struct fyai_mcp_ctx *mcp)
 		return -1;
 	issuer = fy_get(doc, "issuer", "");
 	if (strcmp(issuer, mcp->oauth_issuer)) {
-		fyai_diag_type(fymcp_owner(mcp)->diag, FYAIET_DEBUG,
-			"MCP %s ignored OAuth cache: issuer changed",
-			mcp->name);
+		fymcp_server_debug(mcp,
+				   "MCP %s ignored OAuth cache: issuer changed",
+				   mcp->name);
 		return 0;
 	}
 	client_id = fy_get(doc, "client_id", "");
 	scopes = fy_get(doc, "scopes", "");
 	resource = fy_get(doc, "resource", "");
 	if (strcmp(resource, mcp->oauth_resource)) {
-		fyai_diag_type(fymcp_owner(mcp)->diag, FYAIET_DEBUG,
-			"MCP %s ignored OAuth cache: resource changed",
-			mcp->name);
+		fymcp_server_debug(mcp,
+				"MCP %s ignored OAuth cache: resource changed",
+				mcp->name);
 		return 0;
 	}
 	if (mcp->oauth_client_configured &&
 	    (strcmp(client_id, mcp->oauth_client_id) ||
 	     strcmp(scopes, mcp->oauth_scopes ? mcp->oauth_scopes : ""))) {
-		fyai_diag_type(fymcp_owner(mcp)->diag, FYAIET_DEBUG,
-			"MCP %s ignored OAuth cache: client changed",
-			mcp->name);
+		fymcp_server_debug(mcp,
+				   "MCP %s ignored OAuth cache: client changed",
+				   mcp->name);
 		return 0;
 	}
 	if (!mcp->oauth_client_configured) {
@@ -728,13 +749,13 @@ static void mcp_oauth_discovery_fail(struct fymcp_oauth_discovery *od,
 	mc = fymcp_owner(mcp);
 	od->state = FYMCP_OD_FAILED;
 	fymcp_set_error(mcp, "OAuth discovery: %s", message);
-	fyai_diag_type(mc->diag, FYAIET_ERROR, "MCP server '%s' OAuth discovery failed: %s",
-		   od->mcp->name, message);
+	fymcp_error(mc, "MCP server '%s' OAuth discovery failed: %s",
+		    od->mcp->name, message);
 	if (mcp->recovering) {
 		mcp->recovering = false;
 		mcp->state = FYMCP_SRV_FAILED;
 		fymcp_oauth_discovery_destroy(od);
-		fyai_diag_type(mc->diag, FYAIET_WARNING, "MCP server '%s' is unavailable", mcp->name);
+		fymcp_warning(mc, "MCP server '%s' is unavailable", mcp->name);
 		return;
 	}
 	if (!su) {
@@ -1080,7 +1101,8 @@ static void mcp_oauth_refresh_fail(struct fyai_mcp_ctx *mcp,
 	if (mcp->recovering) {
 		mcp->recovering = false;
 		mcp->state = FYMCP_SRV_FAILED;
-		fyai_diag_type(fymcp_owner(mcp)->diag, FYAIET_WARNING, "MCP server '%s' is unavailable", mcp->name);
+		fymcp_server_warning(mcp, "MCP server '%s' is unavailable",
+				     mcp->name);
 		return;
 	}
 	if (!su) {
@@ -1227,8 +1249,9 @@ static void mcp_oauth_refresh_schedule(struct fyai_mcp_ctx *mcp)
 	rc = fyai_event_add_timer(el, delay, 0, mcp_oauth_refresh_timer, mcp,
 				  &mcp->oauth_refresh_timer);
 	if (rc)
-		fyai_diag_type(fymcp_owner(mcp)->diag, FYAIET_WARNING,
-			"MCP %s could not schedule OAuth refresh", mcp->name);
+		fymcp_server_warning(mcp,
+				     "MCP %s could not schedule OAuth refresh",
+				     mcp->name);
 }
 
 /*
@@ -1925,14 +1948,14 @@ static int mcp_oauth_discovery_submit(struct fymcp_oauth_discovery *od)
 
 	mc = fymcp_owner(od->mcp);
 	/* Credentials and what names their destination go over TLS only. */
-	fyai_diag_check(mc->diag, fyai_http_url_safe(od->url), err_out,
-			 "MCP OAuth: '%s' is not an https address", od->url);
+	fymcp_error_check(mc, fyai_http_url_safe(od->url), err_out,
+			  "MCP OAuth: '%s' is not an https address", od->url);
 	od->curl = curl_easy_init();
 	/* Reserve SIGALRM for the watchdog. */
 	curl_easy_setopt(od->curl, CURLOPT_NOSIGNAL, 1L);
 
-	fyai_diag_check(mc->diag, od->curl, err_out,
-			 "could not create OAuth discovery transfer");
+	fymcp_error_check(mc, od->curl, err_out,
+			  "could not create OAuth discovery transfer");
 	curl_easy_setopt(od->curl, CURLOPT_URL, od->url);
 	curl_easy_setopt(od->curl, CURLOPT_WRITEFUNCTION, fynet_write_document);
 	curl_easy_setopt(od->curl, CURLOPT_WRITEDATA, &od->response);
@@ -1949,8 +1972,8 @@ static int mcp_oauth_discovery_submit(struct fymcp_oauth_discovery *od)
 	if (od->body) {
 		curl_easy_setopt(od->curl, CURLOPT_POSTFIELDS, od->body);
 		rc = mcp_oauth_send_headers(od);
-		fyai_diag_check(mc->diag, !rc, err_out,
-				 "could not build the headers of the request");
+		fymcp_error_check(mc, !rc, err_out,
+				  "could not build the headers of the request");
 		curl_easy_setopt(od->curl, CURLOPT_HTTPHEADER,
 				 od->send_headers);
 	}
@@ -1959,8 +1982,8 @@ static int mcp_oauth_discovery_submit(struct fymcp_oauth_discovery *od)
 	curl_easy_setopt(od->curl, CURLOPT_HEADERDATA, od->mcp);
 	od->transfer = fyai_curl_submit(fymcp_options(mc).pump, od->curl,
 					mcp_oauth_discovery_complete, od);
-	fyai_diag_check(mc->diag, od->transfer, err_out,
-			 "could not submit OAuth discovery transfer");
+	fymcp_error_check(mc, od->transfer, err_out,
+			  "could not submit OAuth discovery transfer");
 	return 0;
 
 err_out:
@@ -1974,20 +1997,20 @@ static int mcp_oauth_discovery_start_for(struct fyai_mcp_ctx *mcp,
 	int rc;
 
 	od = calloc(1, sizeof(*od));
-	fyai_diag_check(fymcp_owner(mcp)->diag, od, err_out,
-			 "could not allocate OAuth discovery");
+	fymcp_server_error_check(mcp, od, err_out,
+				 "could not allocate OAuth discovery");
 	od->mcp = mcp;
 	od->startup = su;
 	od->state = FYMCP_OD_RESOURCE;
 	od->ncand = fyai_mcp_oauth_resource_urls(mcp->endpoint,
 			mcp->oauth_resource_metadata, od->cand);
 	od->url = od->ncand ? strdup(od->cand[0]) : NULL;
-	fyai_diag_check(fymcp_owner(mcp)->diag, od->url, err_free,
-			 "could not derive the OAuth resource metadata URL");
+	fymcp_server_error_check(mcp, od->url, err_free,
+			"could not derive the OAuth resource metadata URL");
 	mcp->oauth_discovery = od;
 	rc = mcp_oauth_discovery_submit(od);
-	fyai_diag_check(fymcp_owner(mcp)->diag, !rc, err_free,
-			 "could not start OAuth discovery");
+	fymcp_server_error_check(mcp, !rc, err_free,
+				 "could not start OAuth discovery");
 	return 0;
 
 err_free:
@@ -2015,8 +2038,8 @@ int fymcp_oauth_recovery_begin(struct fyai_mcp_ctx *mcp)
 	mcp->state = FYMCP_SRV_CONNECTING;
 	mcp->recovering = true;
 	rc = mcp_oauth_discovery_start_for(mcp, NULL);
-	fyai_diag_check(fymcp_owner(mcp)->diag, !rc, err_out,
-			 "could not start MCP OAuth recovery");
+	fymcp_server_error_check(mcp, !rc, err_out,
+				 "could not start MCP OAuth recovery");
 	return 0;
 
 err_out:

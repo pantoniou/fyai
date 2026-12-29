@@ -22,6 +22,7 @@
 
 #include "fyai_patch.h"
 #include "libfydiag.h"
+#include "fydiff_diag.h"
 #include "fyai_buf.h"
 #include "fyai_file.h"
 
@@ -1004,7 +1005,7 @@ static char *parse_update(struct fyai_diag *diag, struct patch_reader *r,
 	int rc;
 
 	err = parse_update_chunks(r, line, have_line, out_path, &chunks);
-	fyai_diag_check(diag, !err, out, "%s", err);
+	fydiff_error_check(diag, !err, out, "%s", err);
 
 	content = patch_current_content(ops, path, &gone);
 	if (!content) {
@@ -1014,9 +1015,9 @@ static char *parse_update(struct fyai_diag *diag, struct patch_reader *r,
 		else
 			err = patch_errno("read", path);
 	}
-	fyai_diag_check(diag, content, out, "could not read %s", path);
+	fydiff_error_check(diag, content, out, "could not read %s", path);
 	rc = lines_from_content(content, &lines);
-	fyai_diag_check(diag, !rc, out, "could not split %s", path);
+	fydiff_error_check(diag, !rc, out, "could not split %s", path);
 	free(content);
 
 	err = compute_replacements(&lines, &chunks, &repl, &repl_count);
@@ -1025,8 +1026,9 @@ static char *parse_update(struct fyai_diag *diag, struct patch_reader *r,
 	free(repl);
 	if (!err) {
 		*out_content = join_lines(&lines);
-		fyai_diag_check(diag, *out_content, out,
-				 "could not build updated content for %s", path);
+		fydiff_error_check(diag, *out_content, out,
+				   "could not build updated content for %s",
+				   path);
 	}
 	str_list_free(&lines);
 	chunk_list_free(&chunks);
@@ -1174,9 +1176,9 @@ static int unified_row(struct fyai_diag *diag, struct fyai_buf *out,
 	int rc;
 
 	rc = fyai_buf_append_data(out, &c, 1);
-	fyai_diag_check(diag, !rc, out, "could not append a patch marker");
+	fydiff_error_check(diag, !rc, out, "could not append a patch marker");
 	rc = fyai_buf_append_line(out, text, strlen(text));
-	fyai_diag_check(diag, !rc, out, "could not append a patch row");
+	fydiff_error_check(diag, !rc, out, "could not append a patch row");
 	return 0;
 out:
 	return -1;
@@ -1191,7 +1193,7 @@ static int unified_headers(struct fyai_diag *diag, struct fyai_buf *out,
 
 	s = fy_sprintfa("--- %s\n+++ %s\n", old_path, new_path);
 	rc = fyai_buf_append(out, s);
-	fyai_diag_check(diag, !rc, out, "could not append patch headers");
+	fydiff_error_check(diag, !rc, out, "could not append patch headers");
 	return 0;
 out:
 	return -1;
@@ -1236,23 +1238,27 @@ static int unified_hunk(struct fyai_diag *diag, struct fyai_buf *out,
 	s = fy_sprintfa("@@ -%zu,%zu +%ld,%zu @@\n", start + 1, old_count,
 			 (long)(start + 1) + new_delta, new_count);
 	rc = fyai_buf_append(out, s);
-	fyai_diag_check(diag, !rc, out, "could not append a patch hunk");
+	fydiff_error_check(diag, !rc, out, "could not append a patch hunk");
 
 	for (i = start; i < repl->idx + pre; i++) {
 		rc = unified_row(diag, out, ' ', lines->item[i]);
-		fyai_diag_check(diag, !rc, out, "could not append patch context");
+		fydiff_error_check(diag, !rc, out,
+				   "could not append patch context");
 	}
 	for (i = 0; i < core_old; i++) {
 		rc = unified_row(diag, out, '-', lines->item[repl->idx + pre + i]);
-		fyai_diag_check(diag, !rc, out, "could not append a removed row");
+		fydiff_error_check(diag, !rc, out,
+				   "could not append a removed row");
 	}
 	for (i = 0; i < core_new; i++) {
 		rc = unified_row(diag, out, '+', repl->new_item[pre + i]);
-		fyai_diag_check(diag, !rc, out, "could not append an added row");
+		fydiff_error_check(diag, !rc, out,
+				   "could not append an added row");
 	}
 	for (i = repl->idx + pre + core_old; i < end; i++) {
 		rc = unified_row(diag, out, ' ', lines->item[i]);
-		fyai_diag_check(diag, !rc, out, "could not append patch context");
+		fydiff_error_check(diag, !rc, out,
+				   "could not append patch context");
 	}
 	return 0;
 out:
@@ -1276,18 +1282,19 @@ static int unified_whole_file(struct fyai_diag *diag, struct fyai_buf *out,
 	int rc = -1;
 
 	content = fyut_read_text_file(path);
-	fyai_diag_check(diag, content, out, "could not read %s", path);
+	fydiff_error_check(diag, content, out, "could not read %s", path);
 	rc = lines_from_content(content, &lines);
 	free(content);
-	fyai_diag_check(diag, !rc, out, "could not split file content");
+	fydiff_error_check(diag, !rc, out, "could not split file content");
 	range = unified_range(lines.count);
 	s = fy_sprintfa("@@ -%s +%s @@\n",
 			 added ? "0,0" : range, added ? range : "0,0");
 	rc = fyai_buf_append(out, s);
-	fyai_diag_check(diag, !rc, out, "could not append a whole-file hunk");
+	fydiff_error_check(diag, !rc, out,
+			   "could not append a whole-file hunk");
 	for (i = 0; !rc && i < lines.count; i++)
 		rc = unified_row(diag, out, added ? '+' : '-', lines.item[i]);
-	fyai_diag_check(diag, !rc, out, "could not append whole-file rows");
+	fydiff_error_check(diag, !rc, out, "could not append whole-file rows");
 	rc = 0;
 out:
 	str_list_free(&lines);
@@ -1304,7 +1311,8 @@ static int unified_added_lines(struct fyai_diag *diag, struct fyai_buf *out,
 	int rc;
 
 	rc = lines_from_content(content, &lines);
-	fyai_diag_check(diag, !rc, out, "could not split added file content");
+	fydiff_error_check(diag, !rc, out,
+			   "could not split added file content");
 	s = fy_sprintfa("@@ -0,0 +%s @@\n", unified_range(lines.count));
 	rc = fyai_buf_append(out, s);
 	for (i = 0; !rc && i < lines.count; i++)
@@ -1333,18 +1341,19 @@ static int unified_update(struct fyai_diag *diag, struct fyai_buf *out,
 
 	rc = -1;
 	content = fyut_read_text_file(path);
-	fyai_diag_check(diag, content, out, "could not read %s", path);
+	fydiff_error_check(diag, content, out, "could not read %s", path);
 	rc = lines_from_content(content, &lines);
 	free(content);
-	fyai_diag_check(diag, !rc, out, "could not split file content");
+	fydiff_error_check(diag, !rc, out, "could not split file content");
 	err = compute_replacements(&lines, chunks, &repl, &repl_count);
-	fyai_diag_check(diag, !err, out, "%s", err);
+	fydiff_error_check(diag, !err, out, "%s", err);
 	rc = unified_headers(diag, out, path, new_path ? new_path : path);
-	fyai_diag_check(diag, !rc, out, "could not append patch headers");
+	fydiff_error_check(diag, !rc, out, "could not append patch headers");
 	delta = 0;
 	for (i = 0; i < repl_count; i++) {
 		rc = unified_hunk(diag, out, &lines, &repl[i], delta);
-		fyai_diag_check(diag, !rc, out, "could not append a patch hunk");
+		fydiff_error_check(diag, !rc, out,
+				   "could not append a patch hunk");
 		delta += (long)repl[i].new_count - (long)repl[i].old_len;
 	}
 	rc = 0;
@@ -1635,18 +1644,18 @@ static char *apply_unified_patch(struct fyai_diag *diag, const char *patch)
 		if (line.len >= 4 && !strncmp(line.p, "--- ", 4) &&
 		    (!f.chunks.count || unified_starts_file(&r))) {
 			err = unified_file_commit(&f, &ops, &tail, &changed);
-			fyai_diag_check(diag, !err, out, "%s", err);
+			fydiff_error_check(diag, !err, out, "%s", err);
 			unified_file_clear(&f);
 			text = line_dup_offset(&line, 4);
 			if (!text)
 				err = patch_err("out of memory");
-			fyai_diag_check(diag, text, out, "%s", err);
+			fydiff_error_check(diag, text, out, "%s", err);
 			f.old_path = unified_path_dup(text, &f.old_absent);
 			free(text);
 			if (!f.old_path && !f.old_absent)
 				err = patch_err("invalid patch path");
-			fyai_diag_check(diag, f.old_path || f.old_absent, out,
-					 "%s", err);
+			fydiff_error_check(diag, f.old_path || f.old_absent,
+					   out, "%s", err);
 			continue;
 		}
 		if (line.len >= 4 && !strncmp(line.p, "+++ ", 4) &&
@@ -1654,13 +1663,13 @@ static char *apply_unified_patch(struct fyai_diag *diag, const char *patch)
 			text = line_dup_offset(&line, 4);
 			if (!text)
 				err = patch_err("out of memory");
-			fyai_diag_check(diag, text, out, "%s", err);
+			fydiff_error_check(diag, text, out, "%s", err);
 			f.new_path = unified_path_dup(text, &f.new_absent);
 			free(text);
 			if (!f.new_path && !f.new_absent)
 				err = patch_err("invalid patch path");
-			fyai_diag_check(diag, f.new_path || f.new_absent, out,
-					 "%s", err);
+			fydiff_error_check(diag, f.new_path || f.new_absent,
+					   out, "%s", err);
 			f.open = true;
 			continue;
 		}
@@ -1670,7 +1679,7 @@ static char *apply_unified_patch(struct fyai_diag *diag, const char *patch)
 			rc = chunk_list_push(&f.chunks, NULL);
 			if (rc)
 				err = patch_err("out of memory");
-			fyai_diag_check(diag, !rc, out, "%s", err);
+			fydiff_error_check(diag, !rc, out, "%s", err);
 			continue;
 		}
 		if (line.len && line.p[0] == '\\')
@@ -1681,7 +1690,7 @@ static char *apply_unified_patch(struct fyai_diag *diag, const char *patch)
 		if (c != ' ' && c != '-' && c != '+') {
 			/* End the file section after its hunk body. */
 			err = unified_file_commit(&f, &ops, &tail, &changed);
-			fyai_diag_check(diag, !err, out, "%s", err);
+			fydiff_error_check(diag, !err, out, "%s", err);
 			unified_file_clear(&f);
 			continue;
 		}
@@ -1690,30 +1699,30 @@ static char *apply_unified_patch(struct fyai_diag *diag, const char *patch)
 			text = line.len ? line_dup_offset(&line, 1) : strdup("");
 			if (!text)
 				err = patch_err("out of memory");
-			fyai_diag_check(diag, text, out, "%s", err);
+			fydiff_error_check(diag, text, out, "%s", err);
 			rc = str_list_push(&ck->old, text);
 			if (rc)
 				err = patch_err("out of memory");
-			fyai_diag_check(diag, !rc, out, "%s", err);
+			fydiff_error_check(diag, !rc, out, "%s", err);
 		}
 		if (c == ' ' || c == '+') {
 			text = line.len ? line_dup_offset(&line, 1) : strdup("");
 			if (!text)
 				err = patch_err("out of memory");
-			fyai_diag_check(diag, text, out, "%s", err);
+			fydiff_error_check(diag, text, out, "%s", err);
 			rc = str_list_push(&ck->new, text);
 			if (rc)
 				err = patch_err("out of memory");
-			fyai_diag_check(diag, !rc, out, "%s", err);
+			fydiff_error_check(diag, !rc, out, "%s", err);
 		}
 	}
 	err = unified_file_commit(&f, &ops, &tail, &changed);
-	fyai_diag_check(diag, !err, out, "%s", err);
+	fydiff_error_check(diag, !err, out, "%s", err);
 	if (!changed)
 		err = patch_err("patch has no file operation");
-	fyai_diag_check(diag, changed, out, "%s", err);
+	fydiff_error_check(diag, changed, out, "%s", err);
 	err = patch_ops_commit(ops);
-	fyai_diag_check(diag, !err, out, "%s", err);
+	fydiff_error_check(diag, !err, out, "%s", err);
 	unified_file_clear(&f);
 	patch_ops_free(ops);
 	rc = asprintf(&err, "ok: %zu file%s changed", changed,

@@ -8,6 +8,7 @@
 #include <openssl/ssl.h>
 
 #include "libfydiag.h"
+#include "fynet_diag.h"
 #include "fyai_buf.h"
 #include "fyai_event.h"
 #include "fyai_random.h"
@@ -36,15 +37,18 @@ static void ws_client_refusal(struct fyai_diag *diag, int status, const char *he
 	int n = (int)strcspn(head, "\r");
 
 	if (status == 401)
-		fyai_diag_type(diag, FYAIET_ERROR, "the server refused the token (%.*s)",
-			       n, head);
+		fynet_error(diag, "the server refused the token (%.*s)", n,
+			    head);
 	else if (status == -2)
-		fyai_diag_type(diag, FYAIET_ERROR, "the server gave no Sec-WebSocket-Accept");
+		fynet_error(diag, "the server gave no Sec-WebSocket-Accept");
 	else if (status == -3)
-		fyai_diag_type(diag, FYAIET_ERROR, "the server answered with another Sec-WebSocket-Accept");
+		fynet_error(
+			diag,
+			"the server answered with another Sec-WebSocket-Accept");
 	else
-		fyai_diag_type(diag, FYAIET_ERROR, "the server did not upgrade the connection (%.*s)",
-			       n, head);
+		fynet_error(diag,
+			    "the server did not upgrade the connection (%.*s)",
+			    n, head);
 }
 
 /* Read the answer to the upgrade; the bytes after its head stay in @c->in. */
@@ -60,25 +64,26 @@ static int ws_client_handshake(struct fyai_diag *diag, struct fyai_ws_client *c,
 	fyai_random(nonce, sizeof(nonce));
 	n = fyai_ws_client_request(o->path, o->url.authority, o->bearer, nonce, key,
 				   request, sizeof(request));
-	fyai_diag_check(diag, n > 0, err, "cannot make the upgrade request");
+	fynet_error_check(diag, n > 0, err, "cannot make the upgrade request");
 	status = fyai_netio_send_all(&c->io, request, (size_t)n);
 	memset(request, 0, sizeof(request));
-	fyai_diag_check(diag, !status, err, "cannot send the request: %s",
-			 strerror(errno));
+	fynet_error_check(diag, !status, err, "cannot send the request: %s",
+			  strerror(errno));
 	/* The answer ends with a blank line; the frames follow it at once. */
 	for (;;) {
 		got = fyai_netio_recv(&c->io, head + used, sizeof(head) - 1 - used);
 		if (got < 0 && errno == EINTR)
 			continue;
-		fyai_diag_check(diag, got > 0, err, "the server closed the connection "
-				 "before it answered");
+		fynet_error_check(diag, got > 0, err,
+				  "the server closed the connection "
+				  "before it answered");
 		used += (size_t)got;
 		head[used] = '\0';
 		end = strstr(head, "\r\n\r\n");
 		if (end)
 			break;
-		fyai_diag_check(diag, used < FYAI_HTTP_HEAD_MAX, err,
-				 "the answer of the server is too long");
+		fynet_error_check(diag, used < FYAI_HTTP_HEAD_MAX, err,
+				  "the answer of the server is too long");
 	}
 	end += 4;
 	status = fyai_ws_client_check(head, key);
@@ -101,7 +106,8 @@ fyai_ws_client_open(struct fyai_diag *diag, const struct fyai_ws_client_opts *o)
 	int fd;
 
 	c = calloc(1, sizeof(*c));
-	fyai_diag_check(diag, c, err_out, "cannot allocate the WebSocket client");
+	fynet_error_check(diag, c, err_out,
+			  "cannot allocate the WebSocket client");
 	fyai_netio_init(&c->io, -1);
 	fd = fyai_net_connect(diag, o->url.host, o->url.port);
 	if (fd < 0)
@@ -320,7 +326,8 @@ int fyai_wsc_send(struct fyai_wsc *c, int opcode, const void *data, size_t n)
 	/* Try at once, so that a frame is a segment of its own when it can be. */
 	rc = wsc_flush(c);
 	if (rc) {
-		fyai_diag_type(fyai_wsc_diag(c), FYAIET_ERROR, "the connection to '%s' was lost", c->o.ws.url.host);
+		fynet_error(fyai_wsc_diag(c), "the connection to '%s' was lost",
+			    c->o.ws.url.host);
 		wsc_end(c);
 		return -1;
 	}
@@ -444,8 +451,9 @@ static void wsc_read(struct fyai_wsc *c)
 			return;
 		if (n <= 0) {
 			if (!c->opened)
-				fyai_diag_type(diag, FYAIET_ERROR, "the server closed the connection "
-					   "before it answered");
+				fynet_error(diag,
+					    "the server closed the connection "
+					    "before it answered");
 			goto err_end;
 		}
 		if (c->state == WSC_OPEN) {
@@ -455,14 +463,16 @@ static void wsc_read(struct fyai_wsc *c)
 		if (c->state == WSC_CLOSING)
 			continue;
 		rc = fyai_buf_queue_append(&c->in, chunk, (size_t)n);
-		fyai_diag_check(diag, !rc, err_end, "cannot keep the answer of the server");
+		fynet_error_check(diag, !rc, err_end,
+				  "cannot keep the answer of the server");
 		len = fyai_buf_queue_len(&c->in);
 		/* All that waits, so a NUL ends it. */
 		head = fyai_buf_queue_pullup(&c->in, len);
 		mark = strstr(head, "\r\n\r\n");
 		if (!mark) {
-			fyai_diag_check(diag, len < FYAI_HTTP_HEAD_MAX,
-					 err_end, "the answer of the server is too long");
+			fynet_error_check(diag, len < FYAI_HTTP_HEAD_MAX,
+					err_end,
+					"the answer of the server is too long");
 			continue;
 		}
 		if (wsc_answer(c, (size_t)(mark - head) + 4))
@@ -483,10 +493,12 @@ static int wsc_request(struct fyai_wsc *c)
 	fyai_random(nonce, sizeof(nonce));
 	n = fyai_ws_client_request(c->path, c->o.ws.url.authority, c->bearer, nonce,
 				   c->key, request, sizeof(request));
-	fyai_diag_check(fyai_wsc_diag(c), n > 0, err, "cannot make the upgrade request");
+	fynet_error_check(fyai_wsc_diag(c), n > 0, err,
+			  "cannot make the upgrade request");
 	rc = fyai_buf_queue_append(&c->out, request, (size_t)n);
 	memset(request, 0, sizeof(request));
-	fyai_diag_check(fyai_wsc_diag(c), !rc, err, "cannot queue the upgrade request");
+	fynet_error_check(fyai_wsc_diag(c), !rc, err,
+			  "cannot queue the upgrade request");
 	c->state = WSC_HEAD;
 	return 0;
 err:
@@ -511,7 +523,8 @@ static void wsc_run(struct fyai_wsc *c, unsigned int events)
 			if (!ssl)
 				goto err_end;
 			rc = fyai_netio_tls_connect(&c->io, ssl);
-			fyai_diag_check(diag, !rc, err_end, "cannot start TLS");
+			fynet_error_check(diag, !rc, err_end,
+					  "cannot start TLS");
 			c->state = WSC_TLS;
 		} else if (wsc_request(c)) {
 			goto err_end;
@@ -536,7 +549,9 @@ static void wsc_run(struct fyai_wsc *c, unsigned int events)
 		rc = wsc_flush(c);
 		if (rc) {
 			if (!c->opened)
-				fyai_diag_type(diag, FYAIET_ERROR, "the connection to '%s' was lost", host);
+				fynet_error(diag,
+					    "the connection to '%s' was lost",
+					    host);
 			goto err_end;
 		}
 	}
@@ -571,7 +586,8 @@ static enum fyai_event_action wsc_timer_cb(const struct fyai_event *ev)
 
 	/* The timer is one shot and goes with its client. */
 	c->timer = NULL;
-	fyai_diag_type(fyai_wsc_diag(c), FYAIET_ERROR, "'%s' did not open the WebSocket in time", c->o.ws.url.host);
+	fynet_error(fyai_wsc_diag(c), "'%s' did not open the WebSocket in time",
+		    c->o.ws.url.host);
 	wsc_end(c);
 	return FYAIEA_CONTINUE;
 }
@@ -583,19 +599,21 @@ struct fyai_wsc *fyai_wsc_open(struct fyai_diag *diag, const struct fyai_wsc_opt
 	int fd, rc;
 
 	c = calloc(1, sizeof(*c));
-	fyai_diag_check(diag, c, err, "cannot allocate the WebSocket client");
+	fynet_error_check(diag, c, err, "cannot allocate the WebSocket client");
 	c->diag = diag;
 	c->o = *opts;
 	c->ops = *ops;
 	c->loop = opts->loop;
-	fyai_diag_check(diag, c->loop, err_free, "no event loop");
+	fynet_error_check(diag, c->loop, err_free, "no event loop");
 	c->path = strdup(opts->ws.path);
 	c->bearer = opts->ws.bearer ? strdup(opts->ws.bearer) : NULL;
 	c->pin = opts->ws.pin ? strdup(opts->ws.pin) : NULL;
 	c->ca_file = opts->ws.ca_file ? strdup(opts->ws.ca_file) : NULL;
-	fyai_diag_check(diag, c->path && (c->bearer || !opts->ws.bearer) &&
-			 (c->pin || !opts->ws.pin) && (c->ca_file || !opts->ws.ca_file),
-			 err_free, "cannot keep the options of the connection");
+	fynet_error_check(
+		diag,
+		c->path && (c->bearer || !opts->ws.bearer) &&
+		 (c->pin || !opts->ws.pin) && (c->ca_file || !opts->ws.ca_file),
+		err_free, "cannot keep the options of the connection");
 	fyai_netio_init(&c->io, -1);
 	fd = fyai_net_connect_start(diag, opts->ws.url.host, opts->ws.url.port);
 	if (fd < 0)
@@ -603,11 +621,12 @@ struct fyai_wsc *fyai_wsc_open(struct fyai_diag *diag, const struct fyai_wsc_opt
 	c->io.fd = fd;
 	c->state = WSC_CONNECT;
 	rc = fyai_event_add_fd(c->loop, fd, FYAIEV_WRITE, wsc_cb, c, &c->src);
-	fyai_diag_check(diag, !rc, err_close, "cannot watch the connection");
+	fynet_error_check(diag, !rc, err_close, "cannot watch the connection");
 	if (opts->open_ms) {
 		rc = fyai_event_add_timer(c->loop, opts->open_ms, 0, wsc_timer_cb, c,
 					  &c->timer);
-		fyai_diag_check(diag, !rc, err_close, "cannot time the connection");
+		fynet_error_check(diag, !rc, err_close,
+				  "cannot time the connection");
 	}
 	return c;
 err_close:

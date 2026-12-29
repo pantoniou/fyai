@@ -101,10 +101,10 @@ static void mcp_tools_relist_done(struct fyrpc_request *req, void *userdata)
 		fyai_mcp_publish_tools(mc);
 		(void)mc->host->tools_apply(mc->host_data);
 	} else
-		fyai_diag_type(mc->diag, FYAIET_WARNING,
-			       "MCP server '%s' changed its tools, but they "
-			       "could not be listed; the old ones stay",
-			       mcp->name);
+		fymcp_warning(mc,
+			      "MCP server '%s' changed its tools, but they "
+			      "could not be listed; the old ones stay",
+			      mcp->name);
 	mcp->tools_new = mcp->tools_raw_new = fy_invalid;
 	if (mcp->tools_dirty)
 		fymcp_tools_relist(mcp);
@@ -139,10 +139,10 @@ void fymcp_tools_relist(struct fyai_mcp_ctx *mcp)
 	mcp->tools_new = fy_seq_empty;
 	mcp->tools_raw_new = fy_invalid;
 	if (!mcp_tools_relist_submit(mcp, NULL))
-		fyai_diag_type(fymcp_owner(mcp)->diag, FYAIET_WARNING,
-			       "MCP server '%s' changed its tools, but they "
-			       "could not be listed; the old ones stay",
-			       mcp->name);
+		fymcp_server_warning(mcp,
+				"MCP server '%s' changed its tools, but they "
+				"could not be listed; the old ones stay",
+				mcp->name);
 }
 
 bool fyai_mcp_has_resources(struct fyai_mcp *mc)

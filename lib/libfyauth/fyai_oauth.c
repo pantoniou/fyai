@@ -27,6 +27,7 @@
 #include <curl/curl.h>
 
 #include "libfydiag.h"
+#include "fyauth_diag.h"
 #include "fyai_base64.h"
 #include "fyai_event.h"
 #include "fyai_httpd.h"
@@ -335,8 +336,8 @@ static int oauth_listen(struct fyai_diag *diag, const unsigned short *ports,
 	if (fd >= 0)
 		close(fd);
 
-	fyai_diag_type(diag, FYAIET_ERROR,
-		       "could not bind a loopback port for the OAuth redirect");
+	fyauth_error(diag,
+		     "could not bind a loopback port for the OAuth redirect");
 	return -1;
 }
 
@@ -363,7 +364,8 @@ int fyai_oauth_flow_start(struct fyai_diag *diag, struct fyai_event_loop *el,
 		return -1;
 
 	f = calloc(1, sizeof(*f));
-	fyai_diag_check(diag, f, err_out, "out of memory arming the OAuth redirect");
+	fyauth_error_check(diag, f, err_out,
+			   "out of memory arming the OAuth redirect");
 
 	f->el = el;
 	f->state = FYAI_OAUTH_LISTENING;

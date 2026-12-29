@@ -324,9 +324,10 @@ static void mcp_stream_listen(struct fyai_mcp_ctx *mcp)
 	    fyrpc_conn_listening(mcp->conn))
 		return;
 	if (fyrpc_conn_listen(mcp->conn, NULL, NULL))
-		fyai_diag_type(mc->diag, FYAIET_WARNING,
-			       "MCP server '%s' could not open its stream of "
-			       "notifications", mcp->name);
+		fymcp_warning(mc,
+			      "MCP server '%s' could not open its stream of "
+			      "notifications",
+			      mcp->name);
 }
 
 void fymcp_startup_settle(struct fymcp_startup *su,
@@ -361,12 +362,11 @@ void fymcp_startup_settle(struct fymcp_startup *su,
 			(long long)(fy_is_valid(mcp->tools) ?
 				    fy_len(mcp->tools) : 0)));
 	if (state == FYMCP_SRV_FAILED)
-		fyai_diag_type(mc->diag, FYAIET_WARNING, "MCP server '%s' is unavailable", mcp->name);
+		fymcp_warning(mc, "MCP server '%s' is unavailable", mcp->name);
 	/* The live view shows a server that starts or is down. */
 	fymcp_sources_publish(mc);
 	if (mcp->restarts && state == FYMCP_SRV_READY)
-		fyai_diag_type(mc->diag, FYAIET_NOTICE,
-			       "source '%s' is up again", mcp->name);
+		fymcp_notice(mc, "source '%s' is up again", mcp->name);
 	/*
 	 * Sources started by the model, restarted, attached, or reached
 	 * through a tunnel arrive mid-session; republish the tool catalogue so
@@ -469,10 +469,11 @@ void fymcp_startup_collect(struct fyai_mcp_ctx *mcp, fy_generic result)
 		if (!*tool_name)
 			continue;
 		if (mcp->era == FYMCP_ERA_MODERN && !mcp_tool_headers_valid(tool)) {
-			fyai_diag_type(mc->diag, FYAIET_WARNING,
-				       "MCP server '%s': tool '%s' has an invalid "
-				       "x-mcp-header and is not offered",
-				       mcp->name, tool_name);
+			fymcp_warning(
+				mc,
+				"MCP server '%s': tool '%s' has an invalid "
+				"x-mcp-header and is not offered",
+				mcp->name, tool_name);
 			continue;
 		}
 		/* Each level is built apart: a nested builder call expands to
@@ -515,10 +516,10 @@ static void mcp_events_std_negotiated(struct fyai_mcp_ctx *mcp,
 	ext = fy_get(exts, FYMCP_EXT_EVENTS, fy_invalid);
 	delivery = fy_get(exts, FYMCP_EXT_DELIVERY, fy_invalid);
 	if (!fy_is_mapping(ext)) {
-		fyai_diag_type(mc->diag, FYAIET_WARNING,
-			       "MCP server '%s' is configured for events, but "
-			       "it does not declare the events extension",
-			       mcp->name);
+		fymcp_warning(mc,
+			      "MCP server '%s' is configured for events, but "
+			      "it does not declare the events extension",
+			      mcp->name);
 		return;
 	}
 	mcp->delivery = fy_is_mapping(delivery);
@@ -640,8 +641,7 @@ static void mcp_startup_after(struct fymcp_startup *su, bool events_done)
 static void mcp_probe_fail(struct fymcp_startup *su, const char *why)
 {
 	fymcp_set_error(su->mcp, "%s", why);
-	fyai_diag_type(fymcp_owner(su->mcp)->diag, FYAIET_ERROR,
-		       "MCP server '%s': %s", su->mcp->name, why);
+	fymcp_server_error(su->mcp, "MCP server '%s': %s", su->mcp->name, why);
 	fymcp_startup_settle(su, FYMCP_SRV_FAILED);
 }
 
@@ -836,10 +836,10 @@ static void mcp_startup_req_done(struct fyrpc_request *req, void *userdata)
 	case FYMCP_SU_INIT:
 		protocol = fy_get(result, "protocolVersion", "");
 		if (!fy_str_empty(protocol) && !fymcp_legacy_version_supported(protocol)) {
-			fyai_diag_type(mc->diag, FYAIET_ERROR,
-				   "MCP server '%s' answered with the "
-				   "unsupported protocol version '%s'",
-				   mcp->name, protocol);
+			fymcp_error(mc,
+				    "MCP server '%s' answered with the "
+				    "unsupported protocol version '%s'",
+				    mcp->name, protocol);
 			fymcp_startup_settle(su, FYMCP_SRV_FAILED);
 			return;
 		}
@@ -966,8 +966,8 @@ static void mcp_startup_step(struct fymcp_startup *su)
 
 	gb = fyai_transient_get(mc->transient);
 	if (!gb) {
-		fyai_diag_type(mc->diag, FYAIET_ERROR, "%s could not acquire transient storage",
-			   mcp->name);
+		fymcp_error(mc, "%s could not acquire transient storage",
+			    mcp->name);
 		fymcp_startup_settle(su, FYMCP_SRV_FAILED);
 		return;
 	}
@@ -1024,8 +1024,8 @@ static void mcp_startup_step(struct fymcp_startup *su)
 		el = fyai_loop_get(mc->loop);
 		if (el)
 			if (fyai_event_add_timer(el, fymcp_options(mc).probe_timeout * 1000, 0, mcp_probe_timeout, su, &su->timer))
-				fyai_diag_type(mc->diag, FYAIET_WARNING,
-					       "MCP: could not limit the protocol probe");
+				fymcp_warning(mc,
+					      "MCP: could not limit the protocol probe");
 	}
 }
 
@@ -1073,18 +1073,22 @@ int fymcp_stdio_spawn(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp,
 	/* Copies: a short string does not outlive the generic it lives in. */
 	command = fy_gb_intern_string(fymcp_gb(mc), fy_get(config, "command", ""));
 	cwd = fy_gb_intern_string(fymcp_gb(mc), fy_get(config, "cwd", ""));
-	fyai_diag_check(mc->diag, command && cwd, err_out,
-			 "MCP stdio server '%s' could not keep its command",
-			 mcp->name);
-	fyai_diag_check(mc->diag, fy_is_sequence(args), err_out,
-			 "MCP stdio server '%s' args must be a sequence", mcp->name);
-	fyai_diag_check(mc->diag, fy_is_invalid(env) ||
-			 fy_is_mapping(env), err_out,
-			 "MCP stdio server '%s' env must be a mapping", mcp->name);
+	fymcp_error_check(mc, command && cwd, err_out,
+			  "MCP stdio server '%s' could not keep its command",
+			  mcp->name);
+	fymcp_error_check(mc, fy_is_sequence(args), err_out,
+			  "MCP stdio server '%s' args must be a sequence",
+			  mcp->name);
+	fymcp_error_check(mc,
+			  fy_is_invalid(env) ||
+			   fy_is_mapping(env),
+			  err_out,
+			  "MCP stdio server '%s' env must be a mapping",
+			  mcp->name);
 
 	argc = fy_len(args);
-	fyai_diag_check(mc->diag, *command, err_out,
-			 "MCP stdio server '%s' has no command", mcp->name);
+	fymcp_error_check(mc, *command, err_out,
+			  "MCP stdio server '%s' has no command", mcp->name);
 
 	argv = alloca((argc + 2) * sizeof(*argv));
 
@@ -1102,9 +1106,9 @@ int fymcp_stdio_spawn(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp,
 	rc = pipe(inpipe);
 	if (!rc)
 		rc = pipe(outpipe);
-	fyai_diag_check(mc->diag, !rc, err_out,
-			 "MCP stdio server '%s' could not create pipes: %s",
-			 mcp->name, strerror(errno));
+	fymcp_error_check(mc, !rc, err_out,
+			  "MCP stdio server '%s' could not create pipes: %s",
+			  mcp->name, strerror(errno));
 	rc = fcntl(inpipe[0], F_SETFD, FD_CLOEXEC);
 	if (!rc)
 		rc = fcntl(inpipe[1], F_SETFD, FD_CLOEXEC);
@@ -1112,14 +1116,14 @@ int fymcp_stdio_spawn(struct fyai_mcp *mc, struct fyai_mcp_ctx *mcp,
 		rc = fcntl(outpipe[0], F_SETFD, FD_CLOEXEC);
 	if (!rc)
 		rc = fcntl(outpipe[1], F_SETFD, FD_CLOEXEC);
-	fyai_diag_check(mc->diag, !rc, err_out,
-			 "MCP stdio server '%s' could not protect pipes: %s",
-			 mcp->name, strerror(errno));
+	fymcp_error_check(mc, !rc, err_out,
+			  "MCP stdio server '%s' could not protect pipes: %s",
+			  mcp->name, strerror(errno));
 
 	pid = fork();
-	fyai_diag_check(mc->diag, pid >= 0, err_out,
-			 "MCP stdio server '%s' could not fork: %s",
-			 mcp->name, strerror(errno));
+	fymcp_error_check(mc, pid >= 0, err_out,
+			  "MCP stdio server '%s' could not fork: %s", mcp->name,
+			  strerror(errno));
 
 	if (!pid) {
 		signal(SIGPIPE, SIG_DFL);
@@ -1206,14 +1210,14 @@ static void mcp_source_restart_schedule(struct fyai_mcp_ctx *mcp)
 		mcp->restart_ms = MCP_RESTART_MAX_MS;
 	if (fyai_event_add_timer(el, mcp->restart_ms, 0, mcp_source_restart,
 				 mcp, &mcp->restart_timer)) {
-		fyai_diag_type(mc->diag, FYAIET_WARNING,
-			       "source '%s' went down and cannot be started "
-			       "again", mcp->name);
+		fymcp_warning(mc,
+			      "source '%s' went down and cannot be started "
+			      "again",
+			      mcp->name);
 		return;
 	}
-	fyai_diag_type(mc->diag, FYAIET_WARNING,
-		       "source '%s' went down; it starts again in %lld ms",
-		       mcp->name, mcp->restart_ms);
+	fymcp_warning(mc, "source '%s' went down; it starts again in %lld ms",
+		      mcp->name, mcp->restart_ms);
 }
 
 /*

@@ -19,6 +19,7 @@
 #include <unistd.h>
 
 #include "libfydiag.h"
+#include "fybroker_diag.h"
 #include "fyai_event.h"
 #include "fyai_transport.h"
 #include "fyai_transport_client.h"
@@ -280,7 +281,8 @@ struct fyai_tclient *fyai_tclient_open(struct fyai_event_loop *el,
 	int rc;
 
 	c = calloc(1, sizeof(*c));
-	fyai_diag_check(diag, c, err, "could not allocate the transport client");
+	fybroker_error_check(diag, c, err,
+			     "could not allocate the transport client");
 	c->diag = diag;
 	c->channel = channel;
 	c->exec_id = exec_id;
@@ -288,8 +290,8 @@ struct fyai_tclient *fyai_tclient_open(struct fyai_event_loop *el,
 	c->el = el;
 	rc = fyai_event_add_fd(c->el, channel, FYAIEV_READ, client_on_event, c,
 			       &c->src);
-	fyai_diag_check(diag, !rc, err_free,
-			 "could not watch the transport channel");
+	fybroker_error_check(diag, !rc, err_free,
+			     "could not watch the transport channel");
 	return c;
 err_free:
 	free(c);
@@ -347,16 +349,16 @@ struct fyai_tcall *fyai_tclient_submit(struct fyai_tclient *c,
 	size_t len = 0;
 	int rc;
 
-	fyai_diag_check(c->diag, !c->lost, err,
-			 "the credential transport is not available");
+	fybroker_error_check(c->diag, !c->lost, err,
+			     "the credential transport is not available");
 	call = calloc(1, sizeof(*call));
-	fyai_diag_check(c->diag, call, err, "out of memory");
+	fybroker_error_check(c->diag, call, err, "out of memory");
 	gb = fy_generic_builder_create(&cfg);
-	fyai_diag_check(c->diag, gb, err_call, "out of memory");
+	fybroker_error_check(c->diag, gb, err_call, "out of memory");
 	rc = fyai_transport_request_encode(gb, rq, &payload, &len);
 	fy_generic_builder_destroy(gb);
-	fyai_diag_check(c->diag, !rc, err_call,
-			 "the request cannot be encoded for the transport");
+	fybroker_error_check(c->diag, !rc, err_call,
+			     "the request cannot be encoded for the transport");
 
 	call->client = c;
 	call->id = c->next_id++;
@@ -371,9 +373,9 @@ struct fyai_tcall *fyai_tclient_submit(struct fyai_tclient *c,
 		tcall_unlink(call);
 	if (rc)
 		c->lost = true;
-	fyai_diag_check(c->diag, !rc, err_call,
-			 "the credential transport did not take the request: %s",
-			 strerror(-rc));
+	fybroker_error_check(c->diag, !rc, err_call,
+			"the credential transport did not take the request: %s",
+			strerror(-rc));
 	return call;
 err_call:
 	free(call);

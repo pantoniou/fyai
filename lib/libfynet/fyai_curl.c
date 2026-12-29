@@ -34,6 +34,7 @@
 #include <string.h>
 
 #include "libfydiag.h"
+#include "fynet_diag.h"
 #include "fyai_curl.h"
 #include "fyai_event.h"
 #include "fyai_loop.h"
@@ -203,9 +204,9 @@ static void fyai_curl_add_pending(struct fyai_curl_state *state)
 			return;
 		mc = fyai_curl_add(oldest);
 		if (mc != CURLM_OK) {
-			fyai_diag_type(fyai_curl_state_diag(state), FYAIET_ERROR,
-				       "curl multi failed: %s",
-				       curl_multi_strerror(mc));
+			fynet_error(fyai_curl_state_diag(state),
+				    "curl multi failed: %s",
+				    curl_multi_strerror(mc));
 			fyai_curl_transfer_finish(oldest, CURLE_FAILED_INIT);
 		} else if (!oldest->added) {
 			return;
@@ -253,8 +254,8 @@ static void fyai_curl_action(struct fyai_curl_state *state, curl_socket_t fd,
 	fyai_curl_cancel_pending(state);
 	if (mc != CURLM_OK) {
 		state->failed = true;
-		fyai_diag_type(fyai_curl_state_diag(state), FYAIET_ERROR, "curl multi failed: %s",
-			   curl_multi_strerror(mc));
+		fynet_error(fyai_curl_state_diag(state),
+			    "curl multi failed: %s", curl_multi_strerror(mc));
 		fyai_curl_fail_all(state, CURLE_FAILED_INIT);
 		return;
 	}
@@ -374,13 +375,16 @@ static int fyai_curl_socket_cb(CURL *easy, curl_socket_t fd, int what,
 	if (sock) {
 		rc = fyai_event_fd_modify(sock->src, events);
 		if (rc)
-			fyai_diag_type(fyai_curl_state_diag(state), FYAIET_ERROR, "could not change the events of "
-				   "transfer socket %d", (int)fd);
+			fynet_error(fyai_curl_state_diag(state),
+				    "could not change the events of "
+				    "transfer socket %d",
+				    (int)fd);
 		return rc;
 	}
 
 	sock = calloc(1, sizeof(*sock));
-	fyai_diag_check(fyai_curl_state_diag(state), sock, err_out, "out of memory");
+	fynet_error_check(fyai_curl_state_diag(state), sock, err_out,
+			  "out of memory");
 
 	sock->state = state;
 	sock->fd = fd;
@@ -388,8 +392,10 @@ static int fyai_curl_socket_cb(CURL *easy, curl_socket_t fd, int what,
 			       &sock->src);
 	if (rc) {
 		/* The transfer cannot continue without this event source. */
-		fyai_diag_type(fyai_curl_state_diag(state), FYAIET_ERROR, "could not watch transfer socket %d; "
-			   "the request cannot make progress", (int)fd);
+		fynet_error(fyai_curl_state_diag(state),
+			    "could not watch transfer socket %d; "
+			    "the request cannot make progress",
+			    (int)fd);
 		free(sock);
 		goto err_out;
 	}
@@ -416,23 +422,23 @@ static int fyai_curl_timer_cb(CURLM *multi, long timeout_ms, void *userp)
 		fyai_event_defer_cancel(state->el, fyai_curl_timeout, state);
 	if (timeout_ms < 0) {
 		rc = fyai_event_timer_disarm(state->timer);
-		fyai_diag_check(fyai_curl_state_diag(state), !rc, err_out,
-				 "could not disarm the curl timer");
+		fynet_error_check(fyai_curl_state_diag(state), !rc, err_out,
+				  "could not disarm the curl timer");
 		return 0;
 	}
 	if (!timeout_ms) {
 		rc = fyai_event_timer_disarm(state->timer);
-		fyai_diag_check(fyai_curl_state_diag(state), !rc, err_out,
-				 "could not disarm the curl timer");
+		fynet_error_check(fyai_curl_state_diag(state), !rc, err_out,
+				  "could not disarm the curl timer");
 		rc = fyai_event_defer(state->el, fyai_curl_timeout, state);
-		fyai_diag_check(fyai_curl_state_diag(state), !rc, err_out,
-				 "could not defer the curl timeout");
+		fynet_error_check(fyai_curl_state_diag(state), !rc, err_out,
+				  "could not defer the curl timeout");
 		return 0;
 	}
 
 	rc = fyai_event_timer_rearm(state->timer, timeout_ms, 0);
-	fyai_diag_check(fyai_curl_state_diag(state), !rc, err_out,
-			 "could not arm the curl timer");
+	fynet_error_check(fyai_curl_state_diag(state), !rc, err_out,
+			  "could not arm the curl timer");
 	return 0;
 
 err_out:
@@ -451,22 +457,23 @@ fyai_curl_state_get(struct fyai_curl_pump *pump)
 		return state;
 
 	state = calloc(1, sizeof(*state));
-	fyai_diag_check(pump->diag, state, err_out, "out of memory");
+	fynet_error_check(pump->diag, state, err_out, "out of memory");
 	state->pump = pump;
 
 	state->el = fyai_loop_get(pump->loop);
-	fyai_diag_check(pump->diag, state->el, err_free,
-			 "could not create an event loop");
+	fynet_error_check(pump->diag, state->el, err_free,
+			  "could not create an event loop");
 
 	state->multi = curl_multi_init();
-	fyai_diag_check(pump->diag, state->multi, err_loop,
-			 "could not create a curl multi");
+	fynet_error_check(pump->diag, state->multi, err_loop,
+			  "could not create a curl multi");
 
 	/* The timer stays registered for the whole invocation, armed only when curl
 	 * asks. */
 	rc = fyai_event_add_timer(state->el, 0, 0, fyai_curl_on_timeout, state,
 				  &state->timer);
-	fyai_diag_check(pump->diag, !rc, err_multi, "could not create the curl timer");
+	fynet_error_check(pump->diag, !rc, err_multi,
+			  "could not create the curl timer");
 	fyai_event_timer_disarm(state->timer);
 
 	curl_multi_setopt(state->multi, CURLMOPT_SOCKETFUNCTION,
@@ -555,16 +562,17 @@ fyai_curl_submit(struct fyai_curl_pump *pump, CURL *easy,
 	CURLMcode mc;
 
 	state = fyai_curl_state_get(pump);
-	fyai_diag_check(pump->diag, state, err_out, "curl is not usable");
-	fyai_diag_check(pump->diag, !state->failed, err_out,
-			 "curl multi is in a failed state");
-	fyai_diag_check(pump->diag, easy, err_out, "curl transfer needs an easy handle");
+	fynet_error_check(pump->diag, state, err_out, "curl is not usable");
+	fynet_error_check(pump->diag, !state->failed, err_out,
+			  "curl multi is in a failed state");
+	fynet_error_check(pump->diag, easy, err_out,
+			  "curl transfer needs an easy handle");
 	transfer = fyai_curl_transfer_find(state, easy);
-	fyai_diag_check(pump->diag, !transfer, err_out,
-			 "curl easy handle is already active");
+	fynet_error_check(pump->diag, !transfer, err_out,
+			  "curl easy handle is already active");
 
 	transfer = calloc(1, sizeof(*transfer));
-	fyai_diag_check(pump->diag, transfer, err_out, "out of memory");
+	fynet_error_check(pump->diag, transfer, err_out, "out of memory");
 	transfer->state = state;
 	transfer->easy = easy;
 	transfer->complete = complete;
@@ -575,9 +583,8 @@ fyai_curl_submit(struct fyai_curl_pump *pump, CURL *easy,
 
 	transfer->phase = FYAI_CURL_ACTIVE;
 	mc = fyai_curl_add(transfer);
-	fyai_diag_check(pump->diag, mc == CURLM_OK, err_unlink,
-			 "curl multi failed: %s",
-			 curl_multi_strerror(mc));
+	fynet_error_check(pump->diag, mc == CURLM_OK, err_unlink,
+			  "curl multi failed: %s", curl_multi_strerror(mc));
 
 	/*
 	 * Never enter curl from submit(). Apart from making submission truly

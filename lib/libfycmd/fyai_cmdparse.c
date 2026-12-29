@@ -22,6 +22,7 @@
 #include <libfyaml/libfyaml-util.h>
 
 #include "libfydiag.h"
+#include "fycmd_diag.h"
 #include "fyai_buf.h"
 #include "fyai_cmdline.h"
 #include "fyai_utf8.h"
@@ -150,10 +151,9 @@ static void parse_error(struct fyai_diag *diag, fy_generic def, const char *path
 	va_end(ap);
 	usage = fy_is_valid(def) ? fyai_cmd_usage(def, path, surface) : NULL;
 	if (usage)
-		fyai_diag_type(diag, FYAIET_ERROR, "%s: %s; usage: %s",
-			       path, msg, usage);
+		fycmd_error(diag, "%s: %s; usage: %s", path, msg, usage);
 	else
-		fyai_diag_type(diag, FYAIET_ERROR, "%s: %s", path, msg);
+		fycmd_error(diag, "%s: %s", path, msg);
 	free(usage);
 }
 
@@ -612,8 +612,7 @@ int fyai_cmd_parse(fy_generic reg, struct fyai_diag *diag,
 	out->args = fy_map_empty;
 	top = nwords ? words[0] : "";
 	if (fyai_cmd_walk(reg, surface, nwords, words, nwords, &w)) {
-		fyai_diag_type(diag, FYAIET_ERROR, "unknown command '%s'",
-			       top);
+		fycmd_error(diag, "unknown command '%s'", top);
 		return -1;
 	}
 	out->def = w.def;

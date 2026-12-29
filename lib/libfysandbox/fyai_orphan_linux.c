@@ -24,6 +24,7 @@
 #include <libfyaml/libfyaml-util.h>
 
 #include "libfydiag.h"
+#include "fysandbox_diag.h"
 #include "fyai_event.h"
 #include "fyai_loop.h"
 #include "fyai_orphan.h"
@@ -286,7 +287,8 @@ static void orphan_add(struct fyai_orphans *set, pid_t pid,
 	o = calloc(1, sizeof(*o));
 	if (!o) {
 		close(fd);
-		fyai_diag_type(set->diag, FYAIET_ERROR, "could not keep a process that a tool left");
+		fysandbox_error(set->diag,
+				"could not keep a process that a tool left");
 		return;
 	}
 	o->pidfd = fd;

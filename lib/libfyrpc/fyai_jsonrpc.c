@@ -22,6 +22,7 @@
 #include <unistd.h>
 
 #include "libfydiag.h"
+#include "fyrpc_diag.h"
 #include "fyai_buf.h"
 #include "fyai_curl.h"
 #include "fyai_event.h"
@@ -429,10 +430,11 @@ static void jsonrpc_req_to(struct fyrpc_request *req,
 			   enum fyrpc_request_state next)
 {
 	if (!(jsonrpc_req_next[req->state] & JSONRPC_BIT(next))) {
-		fyai_diag_type(req->conn->diag, FYAIET_WARNING, "%s %s: bad request state change %s -> %s",
-			     req->conn->name, req->method,
-			     jsonrpc_req_names[req->state],
-			     jsonrpc_req_names[next]);
+		fyrpc_conn_warning(req->conn,
+				   "%s %s: bad request state change %s -> %s",
+				   req->conn->name, req->method,
+				   jsonrpc_req_names[req->state],
+				   jsonrpc_req_names[next]);
 		return;
 	}
 	req->state = next;
@@ -492,8 +494,9 @@ static void jsonrpc_finish(struct fyrpc_request *req, bool ok,
 	if (fy_is_valid(result)) {
 		result = jsonrpc_req_keep(req, result);
 		if (fy_is_invalid(result)) {
-			fyai_diag_type(req->conn->diag, FYAIET_ERROR, "%s %s could not keep its result",
-				   req->conn->name, req->method);
+			fyrpc_conn_error(req->conn,
+					 "%s %s could not keep its result",
+					 req->conn->name, req->method);
 			ok = false;
 		}
 	}
@@ -630,7 +633,8 @@ static int jsonrpc_conn_reply(struct fyrpc_conn *conn, fy_generic id,
 err_put:
 	jsonrpc_scratch_put(conn);
 err:
-	fyai_diag_type(conn->diag, FYAIET_ERROR, "%s could not send JSON-RPC response", conn->name);
+	fyrpc_conn_error(conn, "%s could not send JSON-RPC response",
+			 conn->name);
 	conn->protocol_failed = true;
 	return -1;
 }
@@ -726,15 +730,15 @@ static void jsonrpc_conn_frame(struct fyrpc_conn *conn, fy_generic doc)
 	if (fy_is_valid(error)) {
 		jsonrpc_req_note_error(req, error);
 		if (!req->quiet)
-			fyai_diag_type(diag, FYAIET_ERROR, "%s %s: %s", conn->name, req->method,
-				   fy_get(error, "message", "server error"));
+			fyrpc_error(diag, "%s %s: %s", conn->name, req->method,
+				    fy_get(error, "message", "server error"));
 		jsonrpc_finish(req, false, fy_invalid, 0, CURLE_OK);
 		return;
 	}
 	result = fy_get(doc, "result", fy_invalid);
 	if (fy_is_invalid(result)) {
-		fyai_diag_type(diag, FYAIET_ERROR, "%s %s response has no result",
-			   conn->name, req->method);
+		fyrpc_error(diag, "%s %s response has no result", conn->name,
+			    req->method);
 		jsonrpc_finish(req, false, fy_invalid, 0, CURLE_OK);
 		return;
 	}
@@ -753,14 +757,14 @@ static void jsonrpc_conn_line(struct fyrpc_conn *conn, const char *line)
 		return;
 	/* Skip and report non-JSON lines without desynchronizing the stream. */
 	if (*line != '{' && (!conn->accept_batches || *line != '[')) {
-		fyai_diag_type(conn->diag, FYAIET_DEBUG, "%s skipped a non-frame line: %.60s",
-			   conn->name, line);
+		fyrpc_conn_debug(conn, "%s skipped a non-frame line: %.60s",
+				 conn->name, line);
 		return;
 	}
 	gb = jsonrpc_builder_renew(&conn->rx_gb);
 	if (!gb) {
-		fyai_diag_type(conn->diag, FYAIET_ERROR, "%s could not acquire parse storage",
-			   conn->name);
+		fyrpc_conn_error(conn, "%s could not acquire parse storage",
+				 conn->name);
 		return;
 	}
 	doc = fyut_parse_json_string(gb, line);
@@ -774,8 +778,9 @@ static void jsonrpc_conn_line(struct fyrpc_conn *conn, const char *line)
 	     fy_is_valid(fy_get(doc, "method", fy_invalid))))) {
 		gb = jsonrpc_peer_gb(conn);
 		if (!gb) {
-			fyai_diag_type(conn->diag, FYAIET_ERROR, "%s could not acquire transient storage",
-				   conn->name);
+			fyrpc_conn_error(
+				conn, "%s could not acquire transient storage",
+				conn->name);
 			return;
 		}
 		doc = fy_gb_internalize(gb, doc);
@@ -787,8 +792,9 @@ static void jsonrpc_conn_line(struct fyrpc_conn *conn, const char *line)
 			return;
 		}
 		if (!jsonrpc_builder_renew(&conn->batch_gb)) {
-			fyai_diag_type(conn->diag, FYAIET_ERROR, "%s could not hold a JSON-RPC batch",
-				   conn->name);
+			fyrpc_conn_error(conn,
+					 "%s could not hold a JSON-RPC batch",
+					 conn->name);
 			conn->protocol_failed = true;
 			return;
 		}
@@ -818,8 +824,10 @@ static void jsonrpc_conn_line(struct fyrpc_conn *conn, const char *line)
 			body = fyut_emit_json_string(conn->batch_gb,
 						     conn->batch_responses);
 			if (!body || jsonrpc_conn_send(conn, body)) {
-				fyai_diag_type(conn->diag, FYAIET_ERROR, "%s could not send JSON-RPC batch",
-					   conn->name);
+				fyrpc_conn_error(
+					conn,
+					"%s could not send JSON-RPC batch",
+					conn->name);
 				conn->protocol_failed = true;
 			}
 		}
@@ -864,8 +872,8 @@ static void jsonrpc_conn_settle(struct fyrpc_conn *conn, const char *why,
 		req->next = NULL;
 		/* Report only an unexpected close. */
 		if (!conn->expect_close)
-			fyai_diag_type(conn->diag, FYAIET_ERROR, "%s %s %s", conn->name,
-				   req->method, why);
+			fyrpc_conn_error(conn, "%s %s %s", conn->name,
+					 req->method, why);
 		/* Detach before completion, which may destroy the request. */
 		req->detach = detach;
 		jsonrpc_finish(req, false, fy_invalid, 0, CURLE_OK);
@@ -914,8 +922,8 @@ static void jsonrpc_conn_image_frame(struct fyrpc_conn *conn,
 	int rc;
 
 	if (!conn->frame) {
-		fyai_diag_type(conn->diag, FYAIET_ERROR, "%s got an image frame with no handler",
-			   conn->name);
+		fyrpc_conn_error(conn, "%s got an image frame with no handler",
+				 conn->name);
 		conn->protocol_failed = true;
 		return;
 	}
@@ -923,14 +931,15 @@ static void jsonrpc_conn_image_frame(struct fyrpc_conn *conn,
 	conn->image_rx = NULL;
 	buf = fy_align_alloc(FY_GENERIC_IMAGE_ALIGN,
 			     FY_ALIGN((size_t)FY_GENERIC_IMAGE_ALIGN, len));
-	fyai_diag_check(conn->diag, buf, err, "%s cannot keep a frame",
-			 conn->name);
+	fyrpc_conn_error_check(conn, buf, err, "%s cannot keep a frame",
+			       conn->name);
 	conn->image_rx = buf;
 	memcpy(buf, data, len);
 	rc = fy_generic_image_load(buf, len, &doc);
 	if (rc || !fy_is_mapping(doc)) {
-		fyai_diag_type(conn->diag, FYAIET_ERROR, "%s received an image that is not a frame",
-			   conn->name);
+		fyrpc_conn_error(conn,
+				 "%s received an image that is not a frame",
+				 conn->name);
 		conn->protocol_failed = true;
 		return;
 	}
@@ -949,8 +958,8 @@ static int jsonrpc_conn_image_frames(struct fyrpc_conn *conn)
 	while (conn->image && conn->rx.len - used >= JSONRPC_IMAGE_LEN) {
 		memcpy(&len, conn->rx.data + used, sizeof(len));
 		if (len > JSONRPC_FRAME_MAX || !len) {
-			fyai_diag_type(conn->diag, FYAIET_ERROR, "%s sent an image of %llu bytes",
-				   conn->name, (unsigned long long)len);
+			fyrpc_conn_error(conn, "%s sent an image of %llu bytes",
+					 conn->name, (unsigned long long)len);
 			return -1;
 		}
 		if (conn->rx.len - used - JSONRPC_IMAGE_LEN < len)
@@ -989,8 +998,9 @@ static enum fyai_event_action jsonrpc_conn_readable(const struct fyai_event *ev)
 	if (n > 0) {
 		/* Reject an oversized frame before growing the receive buffer. */
 		if (conn->rx.len + (size_t)n + 1 > JSONRPC_FRAME_MAX) {
-			fyai_diag_type(conn->diag, FYAIET_ERROR, "%s frame exceeds %lu bytes", conn->name,
-				   (unsigned long)JSONRPC_FRAME_MAX);
+			fyrpc_conn_error(conn, "%s frame exceeds %lu bytes",
+					 conn->name,
+					 (unsigned long)JSONRPC_FRAME_MAX);
 			jsonrpc_drop_source(&conn->read_src);
 			jsonrpc_conn_fail_pending(conn, "overflowed");
 			return FYAIEA_CONTINUE;
@@ -998,7 +1008,8 @@ static enum fyai_event_action jsonrpc_conn_readable(const struct fyai_event *ev)
 		rc = fyai_buf_reserve(&conn->rx,
 					     conn->rx.len + (size_t)n + 1);
 		if (rc) {
-			fyai_diag_type(conn->diag, FYAIET_ERROR, "%s frame is too large", conn->name);
+			fyrpc_conn_error(conn, "%s frame is too large",
+					 conn->name);
 			jsonrpc_conn_fail_pending(conn, "overflowed");
 			return FYAIEA_CONTINUE;
 		}
@@ -1083,7 +1094,8 @@ static enum fyai_event_action jsonrpc_conn_writable(const struct fyai_event *ev)
 		conn->write_failed = true;
 		conn->peer_left = peer_closed;
 		if (!peer_closed)
-			fyai_diag_type(conn->diag, FYAIET_ERROR, "%s stdio write failed", conn->name);
+			fyrpc_conn_error(conn, "%s stdio write failed",
+					 conn->name);
 		jsonrpc_drop_source(&conn->write_src);
 		if (peer_closed && conn->read_src && !conn->closed &&
 		    !fyai_event_defer(fyai_loop_get(conn->loop),
@@ -1252,14 +1264,14 @@ int fyrpc_conn_send_image(struct fyrpc_conn *conn, const void *image,
 		return -1;
 	rc = fyai_buf_reserve(&conn->tx, conn->tx.len + sizeof(len) +
 				     size + 1);
-	fyai_diag_check(conn->diag, !rc, err, "%s could not queue a frame",
-			 conn->name);
+	fyrpc_conn_error_check(conn, !rc, err, "%s could not queue a frame",
+			       conn->name);
 	memcpy(conn->tx.data + conn->tx.len, &len, sizeof(len));
 	memcpy(conn->tx.data + conn->tx.len + sizeof(len), image, size);
 	conn->tx.len += sizeof(len) + size;
 	rc = jsonrpc_conn_arm_write(conn);
-	fyai_diag_check(conn->diag, !rc, err, "%s could not queue a frame",
-			 conn->name);
+	fyrpc_conn_error_check(conn, !rc, err, "%s could not queue a frame",
+			       conn->name);
 	return 0;
 err:
 	return -1;
@@ -1275,8 +1287,9 @@ int fyrpc_conn_send_frame(struct fyrpc_conn *conn, fy_generic frame)
 
 	if (conn && conn->image) {
 		image = fyrpc_image_encode(conn, frame, &size);
-		fyai_diag_check(conn->diag, image, err,
-				 "%s could not encode a frame", conn->name);
+		fyrpc_conn_error_check(conn, image, err,
+				       "%s could not encode a frame",
+				       conn->name);
 		rc = fyrpc_conn_send_image(conn, image, size);
 		fyrpc_image_free(image);
 		return rc;
@@ -1291,11 +1304,11 @@ int fyrpc_conn_send_frame(struct fyrpc_conn *conn, fy_generic frame)
 		fy_generic_builder_reset(conn->frame_gb);
 	gb = conn->frame_gb;
 	body = gb ? fyut_emit_json_string(gb, frame) : NULL;
-	fyai_diag_check(conn->diag, body, err,
-			 "%s could not encode a frame", conn->name);
+	fyrpc_conn_error_check(conn, body, err, "%s could not encode a frame",
+			       conn->name);
 	rc = jsonrpc_conn_send(conn, body);
-	fyai_diag_check(conn->diag, !rc, err,
-			 "%s could not queue a frame", conn->name);
+	fyrpc_conn_error_check(conn, !rc, err, "%s could not queue a frame",
+			       conn->name);
 	return 0;
 err:
 	return -1;
@@ -1313,8 +1326,8 @@ int fyrpc_conn_send_encoded(struct fyrpc_conn *conn, const char *line)
 	if (!conn || conn->transport != JSONRPC_STDIO || conn->write_failed)
 		return -1;
 	rc = jsonrpc_conn_send(conn, line);
-	fyai_diag_check(conn->diag, !rc, err,
-			 "%s could not queue a frame", conn->name);
+	fyrpc_conn_error_check(conn, !rc, err, "%s could not queue a frame",
+			       conn->name);
 	return 0;
 err:
 	return -1;
@@ -1325,8 +1338,8 @@ static enum fyai_event_action jsonrpc_stdio_timeout(const struct fyai_event *ev)
 	struct fyrpc_request *req = ev->userdata;
 
 	req->timer_src = NULL;
-	fyai_diag_type(req->conn->diag, FYAIET_ERROR, "%s %s stdio response timed out",
-		   req->conn->name, req->method);
+	fyrpc_conn_error(req->conn, "%s %s stdio response timed out",
+			 req->conn->name, req->method);
 	jsonrpc_finish(req, false, fy_invalid, 0, CURLE_OK);
 	return FYAIEA_CONTINUE;
 }
@@ -1342,26 +1355,26 @@ static int jsonrpc_stdio_submit(struct fyrpc_request *req, fy_generic params)
 	int flags, rc;
 
 	el = fyai_loop_get(conn->loop);
-	fyai_diag_check(diag, el, err_out,
-			 "could not acquire the application event loop");
+	fyrpc_error_check(diag, el, err_out,
+			  "could not acquire the application event loop");
 	flags = fcntl(conn->stdin_fd, F_GETFL);
-	fyai_diag_check(diag, flags >= 0, err_out,
-			 "could not inspect stdin: %s", strerror(errno));
+	fyrpc_error_check(diag, flags >= 0, err_out,
+			  "could not inspect stdin: %s", strerror(errno));
 	rc = fcntl(conn->stdin_fd, F_SETFL, flags | O_NONBLOCK);
-	fyai_diag_check(diag, !rc, err_out,
-			 "could not make stdin non-blocking: %s",
-			 strerror(errno));
+	fyrpc_error_check(diag, !rc, err_out,
+			  "could not make stdin non-blocking: %s",
+			  strerror(errno));
 
 	gb = jsonrpc_scratch_get(conn);
-	fyai_diag_check(diag, gb, err_out,
-			 "could not acquire encode storage");
+	fyrpc_error_check(diag, gb, err_out,
+			  "could not acquire encode storage");
 	rpc = fy_mapping(gb, "jsonrpc", "2.0",
 			 "method", req->method, "params", params);
 	if (!req->notification)
 		rpc = fy_assoc(gb, rpc, "id", req->id);
 	body = fyut_emit_request_body(gb, rpc);
-	fyai_diag_check(diag, body, err_put,
-			 "could not encode JSON-RPC stdio request");
+	fyrpc_error_check(diag, body, err_put,
+			  "could not encode JSON-RPC stdio request");
 
 	/* Register the request before the peer can reply. */
 	if (req->notification) {
@@ -1376,19 +1389,20 @@ static int jsonrpc_stdio_submit(struct fyrpc_request *req, fy_generic params)
 
 	rc = jsonrpc_conn_send(conn, body);
 	jsonrpc_scratch_put(conn);
-	fyai_diag_check(diag, !rc, err_dequeue, "could not queue the request");
+	fyrpc_error_check(diag, !rc, err_dequeue,
+			  "could not queue the request");
 	if (req->notification)
 		return 0;
 
 	rc = jsonrpc_conn_arm_read(conn);
-	fyai_diag_check(diag, !rc, err_dequeue, "could not watch stdout");
+	fyrpc_error_check(diag, !rc, err_dequeue, "could not watch stdout");
 	/* A nonpositive timeout disables the timer. */
 	if (conn->timeout_s > 0 && !req->on_message) {
 		rc = fyai_event_add_timer(el, conn->timeout_s * 1000, 0,
 					  jsonrpc_stdio_timeout, req,
 					  &req->timer_src);
-		fyai_diag_check(diag, !rc, err_dequeue,
-				 "could not arm response timeout");
+		fyrpc_error_check(diag, !rc, err_dequeue,
+				  "could not arm response timeout");
 	}
 	return 0;
 
@@ -1659,8 +1673,10 @@ static fy_generic jsonrpc_http_result(struct fyrpc_request *req)
 	if (req->notification)
 		return fy_null;
 	gb = jsonrpc_req_gb(req);
-	fyai_diag_check(diag, gb, err_out, "%s %s could not acquire "
-			 "answer storage", req->conn->name, req->method);
+	fyrpc_error_check(diag, gb, err_out,
+			  "%s %s could not acquire "
+			  "answer storage",
+			  req->conn->name, req->method);
 	if (req->state == JSONRPC_REQ_STREAMING) {
 		/* Serve what is left, in order, then take the answer. */
 		jsonrpc_sse_serve(req);
@@ -1685,15 +1701,15 @@ static fy_generic jsonrpc_http_result(struct fyrpc_request *req)
 	if (fy_is_valid(error)) {
 		jsonrpc_req_note_error(req, error);
 		if (!req->quiet)
-			fyai_diag_type(diag, FYAIET_ERROR, "%s %s: %s", req->conn->name,
-				   req->method,
-				   fy_get(error, "message", "server error"));
+			fyrpc_error(diag, "%s %s: %s", req->conn->name,
+				    req->method,
+				    fy_get(error, "message", "server error"));
 		goto err_out;
 	}
 	out = fy_get(doc, "result", fy_invalid);
-	fyai_diag_check(diag, fy_is_valid(out), err_out,
-			 "%s %s response has no result", req->conn->name,
-			 req->method);
+	fyrpc_error_check(diag, fy_is_valid(out), err_out,
+			  "%s %s response has no result", req->conn->name,
+			  req->method);
 	return out;
 
 err_out:
@@ -1737,9 +1753,9 @@ static int jsonrpc_http_resume(struct fyrpc_request *req)
 	if (!rc && conn->has_hooks && conn->hooks.add_headers)
 		rc = conn->hooks.add_headers(conn->hooks.userdata, NULL,
 					     fy_invalid, &req->headers);
-	fyai_diag_check(diag, !rc, err,
-			 "%s %s could not make the headers of a resume",
-			 conn->name, req->method);
+	fyrpc_error_check(diag, !rc, err,
+			  "%s %s could not make the headers of a resume",
+			  conn->name, req->method);
 	curl_easy_setopt(req->curl, CURLOPT_HTTPGET, 1L);
 	curl_easy_setopt(req->curl, CURLOPT_HTTPHEADER, req->headers);
 	if (conn->timeout_s > 0) {
@@ -1749,8 +1765,8 @@ static int jsonrpc_http_resume(struct fyrpc_request *req)
 	}
 	req->transfer = fyai_curl_submit(req->conn->pump, req->curl,
 					 jsonrpc_http_complete, req);
-	fyai_diag_check(diag, req->transfer, err, "%s %s could not resume",
-			 conn->name, req->method);
+	fyrpc_error_check(diag, req->transfer, err, "%s %s could not resume",
+			  conn->name, req->method);
 	return 0;
 err:
 	return -1;
@@ -1810,15 +1826,17 @@ static bool jsonrpc_resume_schedule(struct fyrpc_request *req)
 	ms = req->sse.retry_ms > 0 ? req->sse.retry_ms : JSONRPC_RESUME_MS;
 	/* The timeout of the connection bounds all of the transfers. */
 	if (req->conn->timeout_s > 0 && jsonrpc_req_left_ms(req) <= ms) {
-		fyai_diag_type(req->conn->diag, FYAIET_WARNING, "%s %s: no answer in %d s; it is not resumed",
-			     req->conn->name, req->method,
-			     req->conn->timeout_s);
+		fyrpc_conn_warning(req->conn,
+				"%s %s: no answer in %d s; it is not resumed",
+				req->conn->name, req->method,
+				req->conn->timeout_s);
 		return false;
 	}
 	if (!el || fyai_event_add_timer(el, ms, 0, jsonrpc_resume_tick, req,
 					&req->resume_timer)) {
-		fyai_diag_type(req->conn->diag, FYAIET_WARNING, "%s %s could not arm the wait of a resume",
-			     req->conn->name, req->method);
+		fyrpc_conn_warning(req->conn,
+				   "%s %s could not arm the wait of a resume",
+				   req->conn->name, req->method);
 		return false;
 	}
 	jsonrpc_sse_reset(&req->sse);
@@ -1858,8 +1876,10 @@ static bool jsonrpc_http_retry(struct fyrpc_request *req)
 	req->transfer = fyai_curl_submit(conn->pump,
 					 req->curl, jsonrpc_http_complete, req);
 	if (!req->transfer)
-		fyai_diag_type(conn->diag, FYAIET_ERROR, "%s %s could not be sent again with new credentials",
-			   conn->name, req->method);
+		fyrpc_conn_error(
+			conn,
+			"%s %s could not be sent again with new credentials",
+			conn->name, req->method);
 	return req->transfer != NULL;
 no:
 	curl_slist_free_all(headers);
@@ -2013,8 +2033,9 @@ static void jsonrpc_sse_event(void *userdata, const char *data)
 	return;
 fail:
 	/* The write callback ends the transfer: this is its cause. */
-	fyai_diag_type(req->conn->diag, FYAIET_ERROR, "%s %s: could not queue a message of the answer",
-		   req->conn->name, req->method);
+	fyrpc_conn_error(req->conn,
+			 "%s %s: could not queue a message of the answer",
+			 req->conn->name, req->method);
 	req->sse.failed = true;
 }
 
@@ -2056,37 +2077,39 @@ static int jsonrpc_http_send(struct fyrpc_request *req, fy_generic rpc)
 	int rc;
 
 	gb = jsonrpc_scratch_get(conn);
-	fyai_diag_check(diag, gb, err_out, "%s %s could not acquire "
-			 "encode storage", conn->name, req->method);
+	fyrpc_error_check(diag, gb, err_out,
+			  "%s %s could not acquire "
+			  "encode storage",
+			  conn->name, req->method);
 	body = fyut_emit_request_body(gb, rpc);
 	req->body = body ? strdup(body) : NULL;
 	jsonrpc_scratch_put(conn);
-	fyai_diag_check(diag, body, err_out, "%s %s could not encode request",
-			 conn->name, req->method);
-	fyai_diag_check(diag, req->body, err_out, "out of memory");
+	fyrpc_error_check(diag, body, err_out, "%s %s could not encode request",
+			  conn->name, req->method);
+	fyrpc_error_check(diag, req->body, err_out, "out of memory");
 	rc = fynet_append_header(&req->headers, "Content-Type: application/json");
 	if (!rc)
 		rc = fynet_append_header(&req->headers,
 					 "Accept: application/json, text/event-stream");
-	fyai_diag_check(diag, !rc, err_out,
-			 "%s %s could not create request headers", conn->name,
-			 req->method);
+	fyrpc_error_check(diag, !rc, err_out,
+			  "%s %s could not create request headers", conn->name,
+			  req->method);
 	if (conn->has_hooks && conn->hooks.add_headers) {
 		rc = conn->hooks.add_headers(conn->hooks.userdata,
 					     req->method,
 					     fy_get(rpc, "params", fy_invalid),
 					     &req->headers);
-		fyai_diag_check(diag, !rc, err_out,
-				 "%s %s could not add request headers",
-				 conn->name, req->method);
+		fyrpc_error_check(diag, !rc, err_out,
+				  "%s %s could not add request headers",
+				  conn->name, req->method);
 	}
 	req->curl = curl_easy_init();
 	/* Reserve SIGALRM for the watchdog. */
 	curl_easy_setopt(req->curl, CURLOPT_NOSIGNAL, 1L);
 
-	fyai_diag_check(diag, req->curl, err_out,
-			 "%s %s could not create curl handle", conn->name,
-			 req->method);
+	fyrpc_error_check(diag, req->curl, err_out,
+			  "%s %s could not create curl handle", conn->name,
+			  req->method);
 	curl_easy_setopt(req->curl, CURLOPT_URL, conn->endpoint);
 	curl_easy_setopt(req->curl, CURLOPT_HTTPHEADER, req->headers);
 	curl_easy_setopt(req->curl, CURLOPT_POSTFIELDS, req->body);
@@ -2099,9 +2122,9 @@ static int jsonrpc_http_send(struct fyrpc_request *req, fy_generic rpc)
 	jsonrpc_user_agent(req);
 	req->transfer = fyai_curl_submit(req->conn->pump, req->curl, jsonrpc_http_complete,
 					 req);
-	fyai_diag_check(diag, req->transfer, err_out,
-			 "%s %s could not submit request", conn->name,
-			 req->method);
+	fyrpc_error_check(diag, req->transfer, err_out,
+			  "%s %s could not submit request", conn->name,
+			  req->method);
 	jsonrpc_req_to(req, JSONRPC_REQ_TRANSFER);
 	return 0;
 
@@ -2118,8 +2141,10 @@ static int jsonrpc_http_submit(struct fyrpc_request *req, fy_generic params)
 	int rc;
 
 	gb = jsonrpc_scratch_get(conn);
-	fyai_diag_check(diag, gb, err_out, "%s %s could not acquire "
-			 "encode storage", conn->name, req->method);
+	fyrpc_error_check(diag, gb, err_out,
+			  "%s %s could not acquire "
+			  "encode storage",
+			  conn->name, req->method);
 	rpc = fy_mapping(gb, "jsonrpc", "2.0",
 			 "method", req->method, "params", params);
 	if (!req->notification)
@@ -2140,7 +2165,7 @@ static int jsonrpc_http_post(struct fyrpc_conn *conn, fy_generic frame)
 	struct fyrpc_request *req;
 
 	req = calloc(1, sizeof(*req));
-	fyai_diag_check(conn->diag, req, err, "out of memory");
+	fyrpc_conn_error_check(conn, req, err, "out of memory");
 	req->conn = conn;
 	req->method = "response";
 	req->notification = true;
@@ -2179,8 +2204,10 @@ static void jsonrpc_stream_drain(void *userdata)
 		if (fy_is_mapping(doc))
 			jsonrpc_conn_frame(conn, doc);
 		else
-			fyai_diag_type(conn->diag, FYAIET_WARNING, "%s sent a message that is not JSON on "
-				     "its stream: %.60s", conn->name, m->json);
+			fyrpc_conn_warning(conn,
+					"%s sent a message that is not JSON on "
+					"its stream: %.60s",
+					conn->name, m->json);
 		free(m->json);
 		free(m);
 	}
@@ -2215,8 +2242,9 @@ static void jsonrpc_stream_event(void *userdata, const char *data)
 		m->json = strdup(data);
 	if (!m || !m->json) {
 		free(m);
-		fyai_diag_type(conn->diag, FYAIET_ERROR, "%s could not queue a message of its stream",
-			   conn->name);
+		fyrpc_conn_error(conn,
+				 "%s could not queue a message of its stream",
+				 conn->name);
 		conn->sse.failed = true;
 		return;
 	}
@@ -2228,8 +2256,9 @@ static void jsonrpc_stream_event(void *userdata, const char *data)
 	if (!armed &&
 	    fyai_event_defer(fyai_loop_get(conn->loop),
 			     jsonrpc_stream_drain, conn))
-		fyai_diag_type(conn->diag, FYAIET_WARNING, "%s cannot serve the messages of its stream",
-			     conn->name);
+		fyrpc_conn_warning(conn,
+				   "%s cannot serve the messages of its stream",
+				   conn->name);
 }
 
 static size_t jsonrpc_stream_write(char *ptr, size_t size, size_t nmemb,
@@ -2261,7 +2290,8 @@ static enum fyai_event_action jsonrpc_stream_retry(const struct fyai_event *ev)
 	conn->stream_timer = NULL;
 	if (conn->listening && !conn->closed && !conn->stream &&
 	    jsonrpc_stream_open(conn))
-		fyai_diag_type(conn->diag, FYAIET_WARNING, "%s could not open its stream again", conn->name);
+		fyrpc_conn_warning(conn, "%s could not open its stream again",
+				   conn->name);
 	return FYAIEA_CONTINUE;
 }
 
@@ -2274,7 +2304,8 @@ static void jsonrpc_stream_schedule(struct fyrpc_conn *conn, long ms)
 		return;
 	if (fyai_event_add_timer(el, ms > 0 ? ms : 1, 0, jsonrpc_stream_retry,
 				 conn, &conn->stream_timer))
-		fyai_diag_type(conn->diag, FYAIET_WARNING, "%s cannot keep its stream open", conn->name);
+		fyrpc_conn_warning(conn, "%s cannot keep its stream open",
+				   conn->name);
 }
 
 static void jsonrpc_stream_complete(struct fyai_curl_transfer *transfer,
@@ -2306,9 +2337,9 @@ static void jsonrpc_stream_complete(struct fyai_curl_transfer *transfer,
 	 */
 	if (status == 405 || status == 404 || status == 401 ||
 	    status == 403) {
-		fyai_diag_type(diag, FYAIET_DEBUG, "%s refused its stream: HTTP %ld %.200s",
-			   conn->name, status,
-			   req->response.data ? req->response.data : "");
+		fyrpc_debug(diag, "%s refused its stream: HTTP %ld %.200s",
+			    conn->name, status,
+			    req->response.data ? req->response.data : "");
 		jsonrpc_request_free(req);
 		conn->listening = false;
 		refused = conn->refused;
@@ -2317,8 +2348,8 @@ static void jsonrpc_stream_complete(struct fyai_curl_transfer *transfer,
 			refused(conn->refused_data, status);
 		return;
 	}
-	fyai_diag_type(diag, FYAIET_DEBUG, "%s stream ended (curl %d, HTTP %ld)", conn->name,
-		   (int)code, status);
+	fyrpc_debug(diag, "%s stream ended (curl %d, HTTP %ld)", conn->name,
+		    (int)code, status);
 	jsonrpc_request_free(req);
 	if (delivered)
 		conn->stream_retry_ms = 0;
@@ -2344,7 +2375,7 @@ static int jsonrpc_stream_open(struct fyrpc_conn *conn)
 	int rc;
 
 	req = calloc(1, sizeof(*req));
-	fyai_diag_check(diag, req, err, "out of memory");
+	fyrpc_error_check(diag, req, err, "out of memory");
 	req->conn = conn;
 	req->method = "stream";
 	req->result = fy_invalid;
@@ -2358,12 +2389,12 @@ static int jsonrpc_stream_open(struct fyrpc_conn *conn)
 	if (!rc && conn->has_hooks && conn->hooks.add_headers)
 		rc = conn->hooks.add_headers(conn->hooks.userdata, NULL,
 					     fy_invalid, &req->headers);
-	fyai_diag_check(diag, !rc, err_free,
-			 "%s could not make the headers of its stream",
-			 conn->name);
+	fyrpc_error_check(diag, !rc, err_free,
+			  "%s could not make the headers of its stream",
+			  conn->name);
 	req->curl = curl_easy_init();
-	fyai_diag_check(diag, req->curl, err_free,
-			 "%s could not create curl handle", conn->name);
+	fyrpc_error_check(diag, req->curl, err_free,
+			  "%s could not create curl handle", conn->name);
 	curl_easy_setopt(req->curl, CURLOPT_NOSIGNAL, 1L);
 	curl_easy_setopt(req->curl, CURLOPT_URL, conn->endpoint);
 	curl_easy_setopt(req->curl, CURLOPT_HTTPGET, 1L);
@@ -2380,8 +2411,8 @@ static int jsonrpc_stream_open(struct fyrpc_conn *conn)
 	jsonrpc_user_agent(req);
 	req->transfer = fyai_curl_submit(req->conn->pump, req->curl,
 					 jsonrpc_stream_complete, req);
-	fyai_diag_check(diag, req->transfer, err_free,
-			 "%s could not open its stream", conn->name);
+	fyrpc_error_check(diag, req->transfer, err_free,
+			  "%s could not open its stream", conn->name);
 	jsonrpc_req_to(req, JSONRPC_REQ_TRANSFER);
 	conn->stream = req;
 	return 0;
@@ -2441,7 +2472,7 @@ jsonrpc_conn_new(const struct fyrpc_cfg *cfg, enum jsonrpc_transport transport,
 	struct fyrpc_conn *conn;
 
 	conn = calloc(1, sizeof(*conn));
-	fyai_diag_check(cfg->diag, conn, err_out, "out of memory");
+	fyrpc_error_check(cfg->diag, conn, err_out, "out of memory");
 	conn->diag = cfg->diag;
 	conn->loop = cfg->loop;
 	conn->transient = cfg->transient;
@@ -2483,7 +2514,8 @@ fyrpc_conn_socket(struct fyrpc_cfg cfg, int fd, int timeout_s,
 
 	write_fd = fcntl(fd, F_DUPFD_CLOEXEC, 0);
 	if (write_fd < 0) {
-		fyai_diag_type(cfg.diag, FYAIET_ERROR, "%s: cannot duplicate socket: %s", name, strerror(errno));
+		fyrpc_error(cfg.diag, "%s: cannot duplicate socket: %s", name,
+			    strerror(errno));
 		return NULL;
 	}
 	conn = fyrpc_conn_stdio(cfg, write_fd, fd, timeout_s, name, log_channel);
@@ -2609,20 +2641,20 @@ static int jsonrpc_tunnel_submit(struct fyrpc_request *req, fy_generic params)
 	fy_generic rpc;
 	int rc;
 
-	fyai_diag_check(diag, !conn->closed, err_out,
-			 "%s is closed", conn->name);
+	fyrpc_error_check(diag, !conn->closed, err_out, "%s is closed",
+			  conn->name);
 	el = fyai_loop_get(conn->loop);
-	fyai_diag_check(diag, el, err_out,
-			 "could not acquire the application event loop");
+	fyrpc_error_check(diag, el, err_out,
+			  "could not acquire the application event loop");
 	gb = jsonrpc_scratch_get(conn);
-	fyai_diag_check(diag, gb, err_out,
-			 "could not acquire encode storage");
+	fyrpc_error_check(diag, gb, err_out,
+			  "could not acquire encode storage");
 	rpc = fy_mapping(gb, "jsonrpc", "2.0",
 			 "method", req->method, "params", params);
 	if (!req->notification)
 		rpc = fy_assoc(gb, rpc, "id", req->id);
-	fyai_diag_check(diag, fy_is_valid(rpc), err_put,
-			 "could not build the JSON-RPC tunnel request");
+	fyrpc_error_check(diag, fy_is_valid(rpc), err_put,
+			  "could not build the JSON-RPC tunnel request");
 
 	/* Register the request before the peer can reply. */
 	if (req->notification) {
@@ -2636,8 +2668,8 @@ static int jsonrpc_tunnel_submit(struct fyrpc_request *req, fy_generic params)
 	}
 	rc = conn->tunnel_send(conn->tunnel_userdata, rpc);
 	jsonrpc_scratch_put(conn);
-	fyai_diag_check(diag, !rc, err_dequeue,
-			 "%s could not carry the request", conn->name);
+	fyrpc_error_check(diag, !rc, err_dequeue,
+			  "%s could not carry the request", conn->name);
 	/* A notification completes after the submit returns, as on stdio. */
 	if (req->notification)
 		return fyai_event_defer(el, jsonrpc_tunnel_flush, conn);
@@ -2645,8 +2677,8 @@ static int jsonrpc_tunnel_submit(struct fyrpc_request *req, fy_generic params)
 		rc = fyai_event_add_timer(el, conn->timeout_s * 1000, 0,
 					  jsonrpc_stdio_timeout, req,
 					  &req->timer_src);
-		fyai_diag_check(diag, !rc, err_dequeue,
-				 "could not arm response timeout");
+		fyrpc_error_check(diag, !rc, err_dequeue,
+				  "could not arm response timeout");
 	}
 	return 0;
 
@@ -2708,7 +2740,7 @@ jsonrpc_submit(struct fyrpc_conn *conn, const char *method,
 	int rc;
 
 	req = calloc(1, sizeof(*req));
-	fyai_diag_check(conn->diag, req, err_out, "out of memory");
+	fyrpc_conn_error_check(conn, req, err_out, "out of memory");
 	req->conn = conn;
 	req->method = method;
 	req->id = id;
@@ -2727,8 +2759,8 @@ jsonrpc_submit(struct fyrpc_conn *conn, const char *method,
 	     conn->transport == JSONRPC_TUNNEL ?
 		jsonrpc_tunnel_submit(req, params) :
 		jsonrpc_http_submit(req, params);
-	fyai_diag_check(conn->diag, !rc, err_free, "%s could not submit %s",
-			 conn->name, method);
+	fyrpc_conn_error_check(conn, !rc, err_free, "%s could not submit %s",
+			       conn->name, method);
 	return req;
 
 err_free:
