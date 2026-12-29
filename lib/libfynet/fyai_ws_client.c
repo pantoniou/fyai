@@ -214,6 +214,7 @@ struct fyai_wsc {
 	struct fyai_buf_queue out;		/* bytes to the server */
 	struct fyai_ws ws;
 	char key[FYAI_WS_KEY_SIZE];
+	char tls_seen[FYAI_TLS_FP_SIZE];	/* the key that the server showed */
 };
 
 /* The sink that this object reports into. */
@@ -505,7 +506,8 @@ static void wsc_run(struct fyai_wsc *c, unsigned int events)
 		if (rc)
 			goto err_end;
 		if (c->o.ws.url.tls) {
-			ssl = fyai_tls_client_new(diag, host, c->pin, c->ca_file);
+			ssl = fyai_tls_client_new(diag, host, c->pin, c->ca_file,
+						  c->tls_seen);
 			if (!ssl)
 				goto err_end;
 			rc = fyai_netio_tls_connect(&c->io, ssl);

@@ -52,10 +52,12 @@ int fyai_tls_file_fingerprint(struct fyai_diag *diag, const char *path,
  * returns NULL with a diagnostic. After a handshake that failed, the second
  * reports why. The third is the check of @pin, and must pass before the client
  * sends anything: a client with no @pin has checked the chain in the
- * handshake. @pin and @ca_file are as for fyai_tls_connect().
+ * handshake. @pin and @ca_file are as for fyai_tls_connect(). The handshake
+ * writes the fingerprint of the key that it saw into @seen, for the report: the
+ * buffer must live as long as the handshake, and can be NULL.
  */
 SSL *fyai_tls_client_new(struct fyai_diag *diag, const char *host, const char *pin,
-			 const char *ca_file)
+			 const char *ca_file, char seen[FYAI_TLS_FP_SIZE])
 	FY_EXPORT;
 void fyai_tls_client_error(struct fyai_diag *diag, SSL *ssl, const char *host,
 			   const char *pin)

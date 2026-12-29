@@ -326,23 +326,26 @@ err:
 
 /* ---- the client ----------------------------------------------------------- */
 
-/* The fingerprint of the key that the server showed, for the diagnostic. */
-static char tls_seen[FYAI_TLS_FP_SIZE];
-
 static int tls_verify_cb(int ok, X509_STORE_CTX *store)
 {
 	X509 *cert;
+	SSL *ssl;
+	char *seen;
 
-	if (X509_STORE_CTX_get_error_depth(store) == 0) {
+	ssl = X509_STORE_CTX_get_ex_data(store,
+					 SSL_get_ex_data_X509_STORE_CTX_idx());
+	seen = ssl ? SSL_get_app_data(ssl) : NULL;
+	if (seen && X509_STORE_CTX_get_error_depth(store) == 0) {
 		cert = X509_STORE_CTX_get_current_cert(store);
-		if (cert && tls_spki_fingerprint(cert, tls_seen))
-			tls_seen[0] = '\0';
+		if (cert && tls_spki_fingerprint(cert, seen))
+			seen[0] = '\0';
 	}
 	return ok;
 }
 
 SSL *fyai_tls_client_new(struct fyai_diag *diag, const char *host, const char *pin,
-			 const char *ca_file)
+			 const char *ca_file,
+			 char seen[FYAI_TLS_FP_SIZE])
 {
 	static const unsigned char alpn[] = "\x08http/1.1";
 	char text[256], want[FYAI_TLS_FP_SIZE];
@@ -352,7 +355,8 @@ SSL *fyai_tls_client_new(struct fyai_diag *diag, const char *host, const char *p
 	int ok, pin_rc = 0;
 	bool is_ip;
 
-	tls_seen[0] = '\0';
+	if (seen)
+		seen[0] = '\0';
 	if (pin)
 		pin_rc = tls_pin_normal(pin, want);
 	fyai_diag_check(diag, !pin_rc, out,
@@ -392,6 +396,7 @@ SSL *fyai_tls_client_new(struct fyai_diag *diag, const char *host, const char *p
 	if (!is_ip)
 		SSL_set_tlsext_host_name(ssl, host);
 	SSL_set_alpn_protos(ssl, alpn, sizeof(alpn) - 1);
+	SSL_set_app_data(ssl, seen);
 	made = ssl;
 	ssl = NULL;
 out:
@@ -405,12 +410,15 @@ void fyai_tls_client_error(struct fyai_diag *diag, SSL *ssl, const char *host,
 {
 	char text[256];
 	long verify = SSL_get_verify_result(ssl);
+	const char *seen = SSL_get_app_data(ssl);
 
+	if (!seen)
+		seen = "";
 	if (verify != X509_V_OK && !pin) {
 		fyai_diag_type(diag, FYAIET_ERROR, "the certificate of '%s' is not trusted: %s%s%s%s",
 			   host, X509_verify_cert_error_string(verify),
-			   tls_seen[0] ? "; its key is " : "", tls_seen,
-			   tls_seen[0] ? ": to trust it, set FYAI_REMOTE_PIN to that, "
+			   *seen ? "; its key is " : "", seen,
+			   *seen ? ": to trust it, set FYAI_REMOTE_PIN to that, "
 			   "or FYAI_REMOTE_CA to the file of its CA" : "");
 	} else {
 		fyai_diag_type(diag, FYAIET_ERROR, "the TLS handshake with '%s' failed: %s", host,
@@ -448,10 +456,11 @@ err:
 int fyai_tls_connect(struct fyai_diag *diag, int fd, const char *host,
 		     const char *pin, const char *ca_file, SSL **sslp)
 {
+	char seen[FYAI_TLS_FP_SIZE];
 	SSL *ssl;
 	int ok;
 
-	ssl = fyai_tls_client_new(diag, host, pin, ca_file);
+	ssl = fyai_tls_client_new(diag, host, pin, ca_file, seen);
 	if (!ssl)
 		goto err;
 	SSL_set_fd(ssl, fd);
@@ -462,6 +471,8 @@ int fyai_tls_connect(struct fyai_diag *diag, int fd, const char *host,
 	}
 	if (fyai_tls_client_verify(diag, ssl, host, pin))
 		goto err_free;
+	/* The connection lives longer than the buffer. */
+	SSL_set_app_data(ssl, NULL);
 	*sslp = ssl;
 	return 0;
 err_free:
