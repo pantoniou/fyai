@@ -62,9 +62,9 @@ step is left, the reply is status 500 with `mock: scenario exhausted`.
 | `match` | See below. |
 | `repeat` | With `match`, the step stays: it answers each request that it fits. |
 
-A wait for a marker ends after 30 seconds multiplied by `FYAI_TIMEOUT_SCALE`
-before a reply, and after 5 seconds inside a stream. When the wait expires, the
-mock creates `stream-wait-failed` and goes on.
+A wait for a marker, before a reply or inside a stream, ends after 30 seconds
+multiplied by `FYAI_TIMEOUT_SCALE`. When the wait expires, the mock creates
+`stream-wait-failed` and goes on.
 
 A `GET` reply is `raw` or `response`, with `{{BASE_URL}}` replaced. A `DELETE`
 reply is `raw`. `wait_for` and `delay` apply to `POST` only.
