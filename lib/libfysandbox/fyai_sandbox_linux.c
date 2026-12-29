@@ -329,7 +329,8 @@ static int seccomp_deny_udp(void)
 {
 	struct sock_fprog prog = {
 		.len = sizeof(fyai_seccomp_udp) / sizeof(fyai_seccomp_udp[0]),
-		.filter = fyai_seccomp_udp,
+		/* The kernel only reads it; the structure has no const. */
+		.filter = (struct sock_filter *)fyai_seccomp_udp,
 	};
 
 	return prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &prog);
@@ -445,16 +446,18 @@ static int linux_apply(const struct fyai_sandbox_spec *spec)
 	/* The cover comes first: the ruleset then sees the tree as the tool does. */
 	if (spec->cover_holder > 0) {
 		if (fyai_cover_join(spec->cover_holder, spec->mount, spec->mount_n,
-				    spec->tmpfs, spec->tmpfs_n))
+				    spec->tmpfs, spec->tmpfs_n,
+				    spec->parent_exit))
 			return -1;
 	} else if ((spec->hide_n || spec->mount_n || (spec->tmpfs_n && !spec->tmpfs_ready)) &&
 		   fyai_ns_hide(spec->hide, spec->hide_n, spec->mount, spec->mount_n,
-				    spec->tmpfs, spec->tmpfs_n)) {
+				    spec->tmpfs, spec->tmpfs_n,
+				    spec->parent_exit)) {
 		return -1;
 	}
 	/* The processes below are in a namespace: their pids mean nothing outside it. */
 	if (spec->cover_holder > 0 || spec->hide_n || spec->mount_n || (spec->tmpfs_n && !spec->tmpfs_ready))
-		fyai_orphan_namespaced();
+		fyai_orphan_namespaced(spec->orphans);
 
 	/* A host TMPDIR below a private scratch mount may no longer exist. */
 	tmpdir = getenv("TMPDIR");

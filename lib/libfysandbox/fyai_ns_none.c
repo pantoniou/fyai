@@ -28,8 +28,10 @@ bool fyai_ns_hide_usable(void)
 
 int fyai_ns_hide(const char *const *paths, size_t n,
 		 const struct fyai_sandbox_mount *mount, size_t mount_n,
-		 const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n)
+		 const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n,
+		 struct fyai_ns_exit *parent_exit)
 {
+	(void)parent_exit;
 	(void)paths;
 	(void)n;
 	(void)mount;
@@ -59,7 +61,8 @@ int fyai_ns_mounts(const struct fyai_sandbox_mount *mount, size_t n, bool late)
 
 int fyai_ns_holder(const char *const *paths, size_t n, int hold, int owner,
 		   pid_t *waiter, pid_t *init,
-		   const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n)
+		   const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n,
+		   long grace_ms)
 {
 	(void)paths;
 	(void)n;
@@ -69,24 +72,23 @@ int fyai_ns_holder(const char *const *paths, size_t n, int hold, int owner,
 	(void)init;
 	(void)tmpfs;
 	(void)tmpfs_n;
+	(void)grace_ms;
 	errno = ENOTSUP;
 	return -1;
 }
 
-void fyai_ns_on_parent_exit(void (*fn)(void *arg), void *arg)
+void fyai_ns_on_parent_exit(struct fyai_ns_exit *parent_exit,
+			    void (*fn)(void *arg), void *arg)
 {
+	(void)parent_exit;
 	(void)fn;
 	(void)arg;
 }
 
-int fyai_ns_outer(void)
+int fyai_ns_outer(struct fyai_ns_exit *parent_exit)
 {
+	(void)parent_exit;
 	return 0;
-}
-
-void fyai_ns_set_grace(long ms)
-{
-	(void)ms;
 }
 
 int fyai_ns_drop_capabilities(void)

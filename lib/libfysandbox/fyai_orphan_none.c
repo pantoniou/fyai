@@ -51,12 +51,15 @@ void fyai_orphan_subreaper(void)
 {
 }
 
-void fyai_orphan_namespaced(void)
+void fyai_orphan_namespaced(struct fyai_orphans *set)
 {
+	(void)set;
 }
 
-fy_generic fyai_orphan_children(struct fy_generic_builder *gb)
+fy_generic fyai_orphan_children(const struct fyai_orphans *set,
+				struct fy_generic_builder *gb)
 {
+	(void)set;
 	return fy_sequence(gb);
 }
 

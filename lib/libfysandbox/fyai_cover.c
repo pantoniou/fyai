@@ -15,9 +15,21 @@
 
 #include "fyai_cover_priv.h"
 
+/* The grace time of a holder until fyai_cover_set_grace() gives one. */
+#define COVER_GRACE_MS 2000
+
 struct fyai_cover *fyai_cover_create(void)
 {
-	return calloc(1, sizeof(struct fyai_cover));
+	struct fyai_cover *cover = calloc(1, sizeof(*cover));
+
+	if (cover)
+		cover->grace_ms = COVER_GRACE_MS;
+	return cover;
+}
+
+void fyai_cover_set_grace(struct fyai_cover *cover, long ms)
+{
+	cover->grace_ms = ms;
 }
 
 void fyai_cover_destroy(struct fyai_cover *cover)

@@ -591,6 +591,7 @@ static void fyai_tool_child_dispatch(struct fyai_ctx *ctx, struct fyai_tool_chil
 				fy_value(ctx->jobs->patch_display) :
 				fy_null,
 			      "detached", fyai_orphan_children(
+				ctx->scope->orphans,
 				fyai_ctx_transient_gb(ctx)),
 			      "diag", diag),
 		fy_invalid);

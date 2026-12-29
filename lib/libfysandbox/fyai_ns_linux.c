@@ -392,48 +392,47 @@ int fyai_ns_mounts(const struct fyai_sandbox_mount *mounts, size_t n, bool late)
 	return 0;
 }
 
-static void (*view_parent_exit)(void *arg);
-static void *view_parent_exit_arg;
-static pid_t view_parent_exit_pid;
-
-void fyai_ns_on_parent_exit(void (*fn)(void *arg), void *arg)
+void fyai_ns_on_parent_exit(struct fyai_ns_exit *parent_exit,
+			    void (*fn)(void *arg), void *arg)
 {
-	view_parent_exit = fn;
-	view_parent_exit_arg = arg;
-	view_parent_exit_pid = getpid();
+	parent_exit->fn = fn;
+	parent_exit->arg = arg;
+	parent_exit->pid = getpid();
 }
 
-int fyai_ns_outer(void)
+int fyai_ns_outer(struct fyai_ns_exit *parent_exit)
 {
 	pid_t child, waited;
 	int status;
 
 	/* A child that forked after the registration is not the process that waits. */
-	if (!view_parent_exit || view_parent_exit_pid != getpid())
+	if (!parent_exit || !parent_exit->fn || parent_exit->pid != getpid())
 		return 0;
 	child = fork();
 	if (child < 0)
 		return -1;
 	if (!child) {
-		view_parent_exit = NULL;
+		parent_exit->fn = NULL;
 		return 0;
 	}
 	do {
 		waited = waitpid(child, &status, 0);
 	} while (waited < 0 && errno == EINTR);
-	view_parent_exit(view_parent_exit_arg);
+	parent_exit->fn(parent_exit->arg);
 	_exit(view_wait_status(waited, status));
 }
 
 int fyai_ns_hide(const char *const *paths, size_t n,
-		     const struct fyai_sandbox_mount *mounts, size_t mounts_n, const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n)
+		     const struct fyai_sandbox_mount *mounts, size_t mounts_n,
+		     const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n,
+		     struct fyai_ns_exit *parent_exit)
 {
 	pid_t child, program, waited;
 	int status;
 	size_t i;
 	int rc;
 
-	if (fyai_ns_outer())
+	if (fyai_ns_outer(parent_exit))
 		return -1;
 	rc = fyai_ns_unshare(true);
 	if (rc)
@@ -481,14 +480,6 @@ int fyai_ns_hide(const char *const *paths, size_t n,
 	return fyai_ns_drop_capabilities();
 }
 
-/* Time that the init of a scope gives its processes to end after SIGTERM. */
-static long view_holder_grace_ms = 2000;
-
-void fyai_ns_set_grace(long ms)
-{
-	view_holder_grace_ms = ms;
-}
-
 /*
  * Reap the zombies of the PID namespace, and say whether any process but this
  * one is left in it. A process that a tool started has a parent outside the
@@ -519,16 +510,17 @@ static bool view_holder_children(void)
 /*
  * The init of a scope. It reaps what the processes of the namespace leave,
  * and waits for the pipe to end. Then it asks the processes to stop, gives them
- * a grace time, and ends them. Never returns.
+ * @grace_ms, and ends them. Never returns.
  */
-static void view_holder_init(int hold)
+static void view_holder_init(int hold, long grace_ms)
 {
 	struct signalfd_siginfo si;
 	struct pollfd fds[2];
 	sigset_t set;
 	char buf[64];
 	ssize_t got;
-	int sfd, left;
+	long left;
+	int sfd;
 
 	sigemptyset(&set);
 	sigaddset(&set, SIGCHLD);
@@ -567,7 +559,7 @@ static void view_holder_init(int hold)
 	if (getpid() != 1)
 		_exit(127);
 	(void)kill(-1, SIGTERM);
-	for (left = view_holder_grace_ms; left > 0; left -= 20) {
+	for (left = grace_ms; left > 0; left -= 20) {
 		if (!view_holder_children())
 			_exit(0);
 		(void)poll(NULL, 0, 20);
@@ -577,7 +569,9 @@ static void view_holder_init(int hold)
 }
 
 int fyai_ns_holder(const char *const *paths, size_t n, int hold,
-		       int owner, pid_t *waiter, pid_t *init, const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n)
+		       int owner, pid_t *waiter, pid_t *init,
+		       const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n,
+		       long grace_ms)
 {
 	pid_t first, second, waited;
 	int report[2], ready[2], status, rc;
@@ -621,7 +615,7 @@ int fyai_ns_holder(const char *const *paths, size_t n, int hold,
 			if (write(ready[1], &byte, 1) != 1)
 				_exit(127);
 			close(ready[1]);
-			view_holder_init(hold);
+			view_holder_init(hold, grace_ms);
 		}
 		/* Do not publish the namespace until the init has set up its mounts. */
 		close(ready[1]);

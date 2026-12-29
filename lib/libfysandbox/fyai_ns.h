@@ -43,7 +43,9 @@ bool fyai_ns_hide_usable(void)
  * fork.
  */
 int fyai_ns_hide(const char *const *paths, size_t n,
-		     const struct fyai_sandbox_mount *mount, size_t mount_n, const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n)
+		     const struct fyai_sandbox_mount *mount, size_t mount_n,
+		     const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n,
+		     struct fyai_ns_exit *parent_exit)
 	FY_EXPORT;
 
 /* Check that the requested directories are private tmpfs mounts with the requested mode. */
@@ -65,38 +67,44 @@ int fyai_ns_mounts(const struct fyai_sandbox_mount *mount, size_t n, bool late)
  * @n paths covered as fyai_ns_hide() covers them, and an init that stays
  * until @hold, the read end of a pipe, reads end of file. @owner is the write
  * end, which the holder closes: only this process may keep it. The init then
- * sends SIGTERM to every process of the namespace, waits a grace time, and ends
+ * sends SIGTERM to every process of the namespace, waits @grace_ms, and ends
  * them with SIGKILL. The holder has a group of its own and ends if this process
  * does. On success *@waiter is the child that this process must reap, and
  * *@init is the process whose namespaces fyai_cover_join() joins. Returns 0, or
  * -1 with errno set.
  */
 int fyai_ns_holder(const char *const *paths, size_t n, int hold,
-		       int owner, pid_t *waiter, pid_t *init, const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n)
+		       int owner, pid_t *waiter, pid_t *init,
+		       const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n,
+		       long grace_ms)
 	FY_EXPORT;
 
+/* What a process runs outside the namespaces; a zeroed one holds nothing. */
+struct fyai_ns_exit {
+	void (*fn)(void *arg);
+	void *arg;
+	pid_t pid;	/* the process that registered @fn */
+};
+
 /*
- * Register @fn, to run with @arg in this process after the program of
+ * Register @fn in @parent_exit, to run with @arg in this process after the program of
  * fyai_ns_hide() or fyai_cover_join() has ended, and before this process
  * ends. Without it, this process joins the namespaces and cannot see the
  * files that they cover or the mounts that they hide. With it, those two calls
  * start with fyai_ns_outer(): this process waits outside the namespaces
  * and runs @fn there.
  */
-void fyai_ns_on_parent_exit(void (*fn)(void *arg), void *arg)
+void fyai_ns_on_parent_exit(struct fyai_ns_exit *parent_exit,
+			    void (*fn)(void *arg), void *arg)
 	FY_EXPORT;
 
 /*
  * Make the process that registered a function with fyai_ns_on_parent_exit()
  * wait outside the namespaces: it forks, and the child goes on. The parent runs
  * the function when the child ends, and ends with its status. Does nothing
- * for any other process. Returns 0, or -1 with errno set when the fork failed.
+ * for any other process, or when @parent_exit is NULL. Returns 0, or -1 with errno set when the fork failed.
  */
-int fyai_ns_outer(void)
-	FY_EXPORT;
-
-/* Set the time that the init of a holder gives its processes after SIGTERM. */
-void fyai_ns_set_grace(long ms)
+int fyai_ns_outer(struct fyai_ns_exit *parent_exit)
 	FY_EXPORT;
 
 /* Drop every capability of this process and lock the securebits, as a view does. */

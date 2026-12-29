@@ -195,6 +195,8 @@ int fyai_shell_sandbox_build(struct fyai_ctx *ctx,
 		sb->root = strdup(cwd);
 	fyai_error_check(ctx, sb->root, err_out,
 			 "sandbox: could not resolve the project root");
+	sp->orphans = ctx->scope->orphans;
+	sp->parent_exit = &ctx->scope->parent_exit;
 	sp->project_root = sb->root;
 	sp->scratch_root = ctx->cfg->view.scratch;
 	sp->strict = false;			/* floor is the config policy */
@@ -261,7 +263,8 @@ int fyai_shell_sandbox_build(struct fyai_ctx *ctx,
 	else
 		start = ctx->cfg->tool_child ? FYAI_COVER_JOIN_ONLY :
 					       FYAI_COVER_START_SCOPE;
-	fyai_ns_set_grace((long)ctx->cfg->sandbox_grace_ms);
+	fyai_cover_set_grace(ctx->scope->cover,
+			     (long)ctx->cfg->sandbox_grace_ms);
 	method = ctx->cfg->view.project ? FYAI_COVER_NONE :
 		 fyai_cover_select(ctx->scope->cover, ctx->cfg->sandbox_cover,
 				   (const char *const *)cand, cn, &holder, start, sp->tmpfs, sp->tmpfs_n);

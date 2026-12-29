@@ -630,7 +630,8 @@ int fyai_home_ensure(struct fyai_ctx *ctx)
 	ctx->scope->home = h;
 	/* The tool verb runs in the namespace, so the process that waits for it removes the tree. */
 	if (h->owned && ctx->cfg->cmd.reg.path && !strncmp(ctx->cfg->cmd.reg.path, "tool", 4))
-		fyai_ns_on_parent_exit(home_exit_remove, h->dir);
+		fyai_ns_on_parent_exit(&ctx->scope->parent_exit,
+				       home_exit_remove, h->dir);
 
 	/* A copy of a denied file would give the tool what the deny keeps from it. */
 	if (home_deny_load(&e, root))

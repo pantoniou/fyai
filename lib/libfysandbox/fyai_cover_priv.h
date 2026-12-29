@@ -32,6 +32,7 @@ struct fyai_cover {
 	bool bwrap_failed;	/* a holder could not be made or joined: do not try again */
 	bool userns_failed;	/* an init holder could not be made or joined */
 	pid_t waiter;		/* the child that runs the holder: reaped after it ends */
+	long grace_ms;		/* what a holder gives its processes after SIGTERM */
 	pid_t retired[FYAI_COVER_RETIRED_MAX];	/* holders that ended and are not reaped yet */
 };
 

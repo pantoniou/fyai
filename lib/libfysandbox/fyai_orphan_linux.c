@@ -57,10 +57,8 @@ struct fyai_orphans {
 	struct orphan_sweep *sweeps;		/* sweeps that wait for their grace time */
 	unsigned int sweep;			/* number of the last sweep */
 	struct orphan_stop *stops;		/* stops that wait for their grace time */
+	bool namespaced;	/* this process is in a PID namespace of a scope */
 };
-
-/* Set once this process is in a PID namespace that a scope holds. */
-static bool orphan_namespaced;
 
 struct fyai_orphans *fyai_orphans_create(struct fyai_loop *loop,
 					 struct fyai_diag *diag)
@@ -81,9 +79,10 @@ void fyai_orphan_subreaper(void)
 #endif
 }
 
-void fyai_orphan_namespaced(void)
+void fyai_orphan_namespaced(struct fyai_orphans *set)
 {
-	orphan_namespaced = true;
+	if (set)
+		set->namespaced = true;
 }
 
 /* The start time of @pid in clock ticks since boot, or 0. */
@@ -153,7 +152,8 @@ static size_t orphan_children_of(pid_t pid, pid_t *out, size_t max)
 	return n;
 }
 
-fy_generic fyai_orphan_children(struct fy_generic_builder *gb)
+fy_generic fyai_orphan_children(const struct fyai_orphans *set,
+				struct fy_generic_builder *gb)
 {
 	fy_generic seq = fy_sequence(gb);
 	pid_t kids[256];
@@ -161,7 +161,7 @@ fy_generic fyai_orphan_children(struct fy_generic_builder *gb)
 	size_t n, i;
 	char state;
 
-	if (orphan_namespaced)
+	if (set && set->namespaced)
 		return seq;
 	n = orphan_children_of(getpid(), kids, ARRAY_SIZE(kids));
 	for (i = 0; i < n; i++) {

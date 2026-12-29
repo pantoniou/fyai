@@ -40,6 +40,7 @@ enum fyai_cover_method {
  * ends when that process does. A process that was started by one that owns a
  * holder, by exec or by fork, only uses it.
  */
+struct fyai_ns_exit;
 struct fyai_cover;
 
 /*
@@ -128,15 +129,21 @@ size_t fyai_cover_members(const struct fyai_cover *cover, pid_t *pids, size_t ma
 bool fyai_cover_covers(const struct fyai_cover *cover, const char *path)
 	FY_EXPORT;
 
+/* Set the time that the init of a new holder gives its processes after SIGTERM. */
+void fyai_cover_set_grace(struct fyai_cover *cover, long ms)
+	FY_EXPORT;
+
 /*
  * Join the namespaces of @holder, make the @mount_n mounts that it lacks,
  * and drop the capabilities of this process. The
  * call forks: the caller never returns, and ends with the status of the program
  * that returns. Call it from a process that has one thread, before it confines
- * itself. Returns 0 in the program, or -1 with errno set before the fork.
+ * itself. @parent_exit is as for fyai_ns_outer(). Returns 0 in the program, or
+ * -1 with errno set before the fork.
  */
 int fyai_cover_join(pid_t holder, const struct fyai_sandbox_mount *mount,
-		    size_t mount_n, const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n)
+		    size_t mount_n, const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n,
+		    struct fyai_ns_exit *parent_exit)
 	FY_EXPORT;
 
 /*

@@ -12,6 +12,9 @@ struct fyai_diag;
 struct fyai_loop;
 struct fy_generic_builder;
 
+/* The processes that a scope keeps. */
+struct fyai_orphans;
+
 /*
  * Processes that a tool leaves running after it ends, for a host that has no
  * namespace to hold them (doc/exchange-scope.md).
@@ -30,9 +33,10 @@ void fyai_orphan_subreaper(void)
 /*
  * The live children of this process, as a sequence of {pid, start}. Give it to
  * the invocation with the result of the call. Empty when this process is in a
- * PID namespace of a scope: the pids would name other processes outside it.
+ * PID namespace of a scope: the pids would name other processes outside it. A NULL @set is permitted.
  */
-fy_generic fyai_orphan_children(struct fy_generic_builder *gb)
+fy_generic fyai_orphan_children(const struct fyai_orphans *set,
+				struct fy_generic_builder *gb)
 	FY_EXPORT;
 
 /*
@@ -43,8 +47,11 @@ fy_generic fyai_orphan_children(struct fy_generic_builder *gb)
 fy_generic fyai_orphan_note(struct fy_generic_builder *gb, const char *until)
 	FY_EXPORT;
 
-/* Say that a process of a scope namespace has no pid that the invocation can use. */
-void fyai_orphan_namespaced(void)
+/*
+ * Say that a process of a scope namespace has no pid that the invocation can
+ * use. A NULL @set is permitted.
+ */
+void fyai_orphan_namespaced(struct fyai_orphans *set)
 	FY_EXPORT;
 
 /* The name that the kernel keeps for @pid, into @name of @size bytes. */
@@ -57,9 +64,6 @@ void fyai_orphan_name(pid_t pid, char *name, size_t size)
  */
 void fyai_orphan_label(pid_t pid, char *label, size_t size)
 	FY_EXPORT;
-
-/* The processes that a scope keeps. */
-struct fyai_orphans;
 
 /* A set with no process, on @loop, that reports into @diag. NULL: no memory. */
 struct fyai_orphans *fyai_orphans_create(struct fyai_loop *loop,

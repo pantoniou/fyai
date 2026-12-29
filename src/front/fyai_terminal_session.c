@@ -668,12 +668,16 @@ static void relay_finish(struct fyai_terminal_relay *rl)
 		relay_notify(rl, "shell/exit",
 			     fy_gb_mapping(gb, "signal",
 					   (long long)WTERMSIG(rl->status),
-					   "detached", fyai_orphan_children(gb)));
+					   "detached", fyai_orphan_children(
+						fyai_terminal_relay_ctx(rl)->scope->orphans,
+						gb)));
 	else
 		relay_notify(rl, "shell/exit",
 			     fy_gb_mapping(gb, "exit_code",
 					   (long long)WEXITSTATUS(rl->status),
-					   "detached", fyai_orphan_children(gb)));
+					   "detached", fyai_orphan_children(
+						fyai_terminal_relay_ctx(rl)->scope->orphans,
+						gb)));
 }
 
 static void relay_drain_output(struct fyai_terminal_relay *rl)

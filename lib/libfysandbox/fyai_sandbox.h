@@ -80,6 +80,9 @@ struct fyai_sandbox_mount {
 #define FYAI_VIEW_SCRATCH_SIZE (1ULL << 30)
 
 /* A filesystem grant or a required tmpfs target. */
+struct fyai_ns_exit;
+struct fyai_orphans;
+
 struct fyai_sandbox_path {
 	const char *path;
 	enum fyai_sandbox_mode mode;
@@ -115,6 +118,11 @@ int fyai_env_sanitize(const char *const *keep)
 #define FYAI_ENV_NAME_MAX 256
 
 struct fyai_sandbox_spec {
+	/* Told when the tool enters a PID namespace; NULL when none keeps orphans. */
+	struct fyai_orphans *orphans;
+	/* What runs outside the namespaces after the tool; NULL when nothing does. */
+	struct fyai_ns_exit *parent_exit;
+
 	/* Grant read and execute beneath /, except globally denied paths. */
 	bool read_all;
 

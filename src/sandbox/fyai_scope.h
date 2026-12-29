@@ -12,6 +12,7 @@
 #include <libfyaml.h>
 #include <libfyaml/libfyaml-generic.h>
 
+#include "fyai_ns.h"
 #include "fyai_cover.h"
 #include "fyai_orphan.h"
 
@@ -41,6 +42,7 @@ struct fyai_scope {
 	struct fyai_orphans *orphans;	/* processes that a tool left, to end with the scope */
 	struct fyai_event_source *cover_reap;	/* cover holder reap timer */
 	struct fyai_home *home;		/* the home of the tools, when a profile gives them one */
+	struct fyai_ns_exit parent_exit;	/* what removes the private home */
 	/*
 	 * Set inside a forked tool sub-execution once the environment has been
 	 * sanitized and the sandbox applied, so inner steps do not derive and

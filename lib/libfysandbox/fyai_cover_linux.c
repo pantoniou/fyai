@@ -324,7 +324,8 @@ static int cover_wait_status(pid_t waited, int status)
 }
 
 int fyai_cover_join(pid_t holder, const struct fyai_sandbox_mount *mount,
-		    size_t mount_n, const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n)
+		    size_t mount_n, const struct fyai_sandbox_path *tmpfs, size_t tmpfs_n,
+		    struct fyai_ns_exit *parent_exit)
 {
 	static const struct {
 		const char *name;
@@ -349,7 +350,7 @@ int fyai_cover_join(pid_t holder, const struct fyai_sandbox_mount *mount,
 
 	for (i = 0; i < 3; i++)
 		fd[i] = -1;
-	if (fyai_ns_outer())
+	if (fyai_ns_outer(parent_exit))
 		return -1;
 	if (!getcwd(cwd, sizeof(cwd))) {
 		if (tmpfs_n)
@@ -635,7 +636,7 @@ static bool holder_joinable(pid_t holder, const struct fyai_sandbox_path *tmpfs,
 	if (child < 0)
 		return false;
 	if (!child)
-		_exit(fyai_cover_join(holder, NULL, 0, tmpfs, tmpfs_n) ? 1 : 0);
+		_exit(fyai_cover_join(holder, NULL, 0, tmpfs, tmpfs_n, NULL) ? 1 : 0);
 	do {
 		waited = waitpid(child, &status, 0);
 	} while (waited < 0 && errno == EINTR);
@@ -662,7 +663,8 @@ static int userns_holder_start(struct fyai_cover *cover, const char *const *path
 
 	if (cover_pipe(hold))
 		return -1;
-	if (fyai_ns_holder(paths, n, hold[0], hold[1], &waiter, &init, tmpfs, tmpfs_n)) {
+	if (fyai_ns_holder(paths, n, hold[0], hold[1], &waiter, &init, tmpfs, tmpfs_n,
+			   cover->grace_ms)) {
 		close(hold[0]);
 		close(hold[1]);
 		return -1;
