@@ -21,6 +21,7 @@
 #include <libfymd4c.h>
 #include <libfytimui.h>
 
+#include "fyai_trace.h"
 #include "fyai.h"
 #include "fyai_config.h"
 #include "fyai_markdown.h"
@@ -3605,12 +3606,12 @@ int fyai_page_publish(struct fyai_page *pg, struct fytim *ft,
 	fyai_error_check(ctx, res == FYTIM_OK, err_out,
 			 "the terminal library rejected the page: %s",
 			 fytim_result_string(res));
-	fyai_diag_tracef(fyai_ctx_diag(fyai_page_ctx(pg)),
-			 "page", "cols=%d height=%d rows=%d regions=%zu "
-			 "tiles=%zu source=%zu transcript=%d pane=%d prompt=%d",
-			 cols, rows, fytim_page_rows(ft), n, tiles,
-			 pg->source.len, st->transcript_rows, st->pane_rows,
-			 st->prompt_rows);
+	fyai_page_trace(fyai_page_ctx(pg),
+			"cols=%d height=%d rows=%d regions=%zu "
+			"tiles=%zu source=%zu transcript=%d pane=%d prompt=%d",
+			cols, rows, fytim_page_rows(ft), n, tiles,
+			pg->source.len, st->transcript_rows, st->pane_rows,
+			st->prompt_rows);
 	return 0;
 
 err_out:

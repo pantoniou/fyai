@@ -18,6 +18,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "fyai_trace.h"
 #include "fyai_memfd.h"
 #include "fyai.h"
 #include "fyai_host.h"
@@ -36,6 +37,15 @@
 #include "fyai_transport_sock.h"
 #include "utils.h"
 #include "fyai_resume_report.h"
+
+/* What the component reports into its sink. */
+#define fyai_transport_error(_tp, _fmt, ...) \
+	fyai_diag_type((_tp)->diag, FYAIET_ERROR, \
+		       (_fmt) , ## __VA_ARGS__)
+
+#define fyai_transport_error_check(_tp, _cond, _label, _fmt, ...) \
+	fyai_diag_check((_tp)->diag, (_cond), _label, (_fmt) , \
+			## __VA_ARGS__)
 
 extern char **environ;
 
@@ -647,9 +657,10 @@ static enum fyai_event_action ctl_drain(const struct fyai_event *ev)
 		if (!rc && fy_equal(fy_get(m, "op", fy_invalid), "event")) {
 			e = fy_get(m, "event", fy_invalid);
 			d = fy_get(m, "detail", fy_invalid);
-			fyai_diag_tracef(tp->diag, "transport", "%s: %s",
-					 fy_is_string(e) ? fy_castp(&e, "") : "event",
-					 fy_is_string(d) ? fy_castp(&d, "") : "");
+			fyai_transport_trace(
+				tp, "%s: %s",
+				fy_is_string(e) ? fy_castp(&e, "") : "event",
+				fy_is_string(d) ? fy_castp(&d, "") : "");
 		}
 		if (rc == -EAGAIN)
 			return FYAIEA_CONTINUE;
@@ -1054,7 +1065,7 @@ int fyai_transport_admit_child(struct fyai_transport_state *tp, pid_t pid, int p
 	int rc;
 
 	gb = fy_generic_builder_create(&cfg);
-	fyai_diag_check(tp->diag, gb, err, "out of memory");
+	fyai_transport_error_check(tp, gb, err, "out of memory");
 	for (i = 0; i < tp->nnames; i++) {
 		allow[i].profile = tp->names[i];
 		allow[i].model = NULL;
@@ -1066,19 +1077,22 @@ int fyai_transport_admit_child(struct fyai_transport_state *tp, pid_t pid, int p
 			"grant", fyai_ctl_grant_encode(gb, allow,
 						       tp->nnames)),
 		       agent_fd, pidfd, &reply, &why);
-	fyai_diag_check(tp->diag, !rc, err_gb,
-			 "credential isolation: cannot register the sub-agent: %s", why);
+	fyai_transport_error_check(
+		tp, !rc, err_gb,
+		"credential isolation: cannot register the sub-agent: %s", why);
 	*exec_id = fy_get(reply, "id", 0LL);
-	fyai_diag_check(tp->diag, *exec_id, err_gb,
-			 "credential isolation: the transport gave no execution id");
+	fyai_transport_error_check(
+		tp, *exec_id, err_gb,
+		"credential isolation: the transport gave no execution id");
 	/* A child that shares the control connection of this process has no other. */
 	if (ctl_fd >= 0) {
 		rc = ctx_call(tp, gb, fy_mapping(gb, "op", "ctl",
 				"seq", ++tp->seq, "id", (long long)*exec_id),
 			      ctl_fd, &reply, &why);
-		fyai_diag_check(tp->diag, !rc, err_gb,
-				 "credential isolation: cannot give the sub-agent a control "
-				 "connection: %s", why);
+		fyai_transport_error_check(tp, !rc, err_gb,
+					   "credential isolation: cannot give the sub-agent a control "
+					   "connection: %s",
+					   why);
 	}
 	fy_generic_builder_destroy(gb);
 	return 0;
@@ -1180,13 +1194,13 @@ int fyai_transport_describe(struct fyai_transport_state *tp, struct fy_generic_b
 	int rc;
 
 	*out = fy_invalid;
-	fyai_diag_check(tp->diag, tp->client, err,
-			 "there is no credential transport in this run");
+	fyai_transport_error_check(tp, tp->client, err,
+			"there is no credential transport in this run");
 	rc = ctx_call(tp, gb, fy_mapping(gb, "op", "describe",
 			"seq", ++tp->seq, "id", (long long)exec_id),
 		      -1, &reply, &why);
-	fyai_diag_check(tp->diag, !rc, err, "profiles: %s",
-			 why ? why : "the credential transport did not answer");
+	fyai_transport_error_check(tp, !rc, err, "profiles: %s",
+			why ? why : "the credential transport did not answer");
 	*out = reply;
 	return 0;
 err:
@@ -1203,16 +1217,16 @@ int fyai_transport_command(struct fyai_transport_state *tp, struct fy_generic_bu
 	int rc;
 
 	*out = fy_invalid;
-	fyai_diag_check(tp->diag, tp->client, err,
-			 "there is no credential transport in this run");
+	fyai_transport_error_check(tp, tp->client, err,
+			"there is no credential transport in this run");
 	for (i = 0; i < nwords; i++)
 		list = fy_append(gb, list, fy_value(gb, words[i]));
 	rc = ctx_call(tp, gb, fy_mapping(gb, "op", "cmd",
 			"seq", ++tp->seq, "words", list,
 			"format", (long long)format),
 		      -1, &reply, &why);
-	fyai_diag_check(tp->diag, !rc, err, "%s",
-			 why ? why : "the credential transport did not answer");
+	fyai_transport_error_check(tp, !rc, err, "%s",
+			why ? why : "the credential transport did not answer");
 	*out = fy_get(reply, "data", fy_null);
 	return 0;
 err:
@@ -1233,20 +1247,23 @@ int fyai_transport_env_grant(struct fyai_transport_state *tp, const char *const 
 		return 0;
 	fyai_transport_env_release(tp);
 	gb = fy_generic_builder_create(&gcfg);
-	fyai_diag_check(tp->diag, gb, err, "out of memory");
+	fyai_transport_error_check(tp, gb, err, "out of memory");
 	rc = fyai_transport_socketpair(sv);
-	fyai_diag_check(tp->diag, !rc, err_gb,
-			 "credential isolation: cannot make the credential channel: %s",
-			 strerror(errno));
+	fyai_transport_error_check(
+		tp, !rc, err_gb,
+		"credential isolation: cannot make the credential channel: %s",
+		strerror(errno));
 	for (; *names && n < 16; names++, n++)
 		list = fy_append(gb, list, fy_value(gb, *names));
 	rc = ctx_call(tp, gb, fy_mapping(gb, "op", "envgrant",
 			"seq", ++tp->seq, "names", list), sv[1], &reply, &why);
 	close(sv[1]);
 	sv[1] = -1;
-	fyai_diag_check(tp->diag, !rc, err_gb,
-			 "credential isolation: cannot get the credentials of the "
-			 "configured command: %s", why);
+	fyai_transport_error_check(
+		tp, !rc, err_gb,
+		"credential isolation: cannot get the credentials of the "
+		"configured command: %s",
+		why);
 	fy_generic_builder_destroy(gb);
 	tp->envfd = sv[0];
 	return 0;
@@ -1283,8 +1300,10 @@ void fyai_transport_env_take(struct fyai_transport_state *tp)
 			continue;
 		*eq = '\0';
 		if (setenv(buf + off, eq + 1, 1) < 0)
-			fyai_diag_type(tp->diag, FYAIET_ERROR, "could not restore %s in the environment: %s",
-				   buf + off, strerror(errno));
+			fyai_transport_error(
+				tp,
+				"could not restore %s in the environment: %s",
+				buf + off, strerror(errno));
 	}
 	fyai_secret_clear(buf, sizeof(buf));
 }
@@ -1308,8 +1327,9 @@ void fyai_transport_sync_logging(struct fyai_transport_state *tp)
 				       "wire", tp->cfg->wire_logging,
 				       "whitewash", tp->cfg->whitewash_api_keys),
 			    -1, MSG_DONTWAIT);
-	fyai_diag_check(tp->diag, !rc, out,
-			 "could not update transport logging: %s", strerror(-rc));
+	fyai_transport_error_check(tp, !rc, out,
+				   "could not update transport logging: %s",
+				   strerror(-rc));
 out:
 	return;
 }
@@ -1528,8 +1548,9 @@ int fyai_transport_worker_admit(struct fyai_transport_state *tp, pid_t pid,
 	if (rc)
 		return -1;
 	len = write(sync_fd, &exec_id, sizeof(exec_id));
-	fyai_diag_check(tp->diag, len == sizeof(exec_id), err,
-			 "could not start worker transport: %s", strerror(errno));
+	fyai_transport_error_check(tp, len == sizeof(exec_id), err,
+				   "could not start worker transport: %s",
+				   strerror(errno));
 	return 0;
 err:
 	return -1;

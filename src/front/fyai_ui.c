@@ -31,6 +31,7 @@
 #include "fyai_cmd.h"
 #include "fyai_agent.h"
 #include "fyai_diag.h"
+#include "fyai_trace.h"
 #include "fyai_display.h"
 #include "fyai_event.h"
 #include "fyai_marker.h"
@@ -1443,10 +1444,10 @@ static int ui_flow_fence(struct fyai_ctx *ctx, enum fyai_flow_unit unit)
 	if (!flow)
 		return 0;
 	sep = fyai_flow_before(flow, unit);
-	fyai_diag_tracef(fyai_ctx_diag(ctx),
-			 "flowfence", "prev=%s next=%s rows=%u blank=%u",
-			 fyai_flow_unit_name(flow->prev),
-			 fyai_flow_unit_name(unit), sep.rows, flow->blank_rows);
+	fyai_flowfence_trace(ctx, "prev=%s next=%s rows=%u blank=%u",
+			     fyai_flow_unit_name(flow->prev),
+			     fyai_flow_unit_name(unit), sep.rows,
+			     flow->blank_rows);
 	if (sep.markdown &&
 	    (ui_present(ctx->screen->ui, sep.markdown, strlen(sep.markdown)) ||
 	     ui_present(ctx->screen->ui, "\n", 1)))
@@ -7134,7 +7135,7 @@ void fyai_ui_inline_discard(struct fyai_ctx *ctx, uintptr_t key)
 		(void)fyai_ui_inline_keys(ctx, 0, NULL, NULL);
 	ui_live_forget(ui, key);
 	ui_block_stays(ui, key);
-	fyai_diag_tracef(fyai_ctx_diag(ctx), "ui", "block ends");
+	fyai_ui_trace(ctx, "block ends");
 	fyai_transcript_view_block_drop(ui->view, key);
 	ui->frame_pending = true;
 }
@@ -7160,12 +7161,11 @@ void fyai_ui_inline_drop(struct fyai_ctx *ctx, uintptr_t key)
 		if (leaving) {
 			ui->leaving = leaving;
 			ui->leaving[ui->nleaving++] = key;
-			fyai_diag_tracef(fyai_ctx_diag(ctx),
-					"ui", "block ends, waits for its rows");
+			fyai_ui_trace(ctx, "block ends, waits for its rows");
 			return;
 		}
 	}
-	fyai_diag_tracef(fyai_ctx_diag(ctx), "ui", "block ends");
+	fyai_ui_trace(ctx, "block ends");
 	fyai_transcript_view_block_drop(ui->view, key);
 	ui->frame_pending = true;
 }

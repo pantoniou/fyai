@@ -15,6 +15,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "fyai_trace.h"
 #include "fyai.h"
 #include "fyai_app.h"
 #include "fyai_config.h"
@@ -143,10 +144,10 @@ static void mcp_decision_handled(struct mcp_decision *d, const char *how)
 	if (gb && fy_is_string(id) && fyai_mcp_server_connected(feed->server))
 		fyai_evcore_tell_handled(&feed->core, gb, fy_castp(&id, ""),
 					 how);
-	fyai_diag_tracef(fyai_ctx_diag(feed_ctx(d->feed)),
-			 "event", "%s '%s' of '%s' by the decider '%s'", how,
-			 fy_castp(&id, "?"),
-			 fyai_mcp_server_name(feed->server), d->decider);
+	fyai_event_trace(feed_ctx(d->feed),
+			 "%s '%s' of '%s' by the decider '%s'", how,
+			 fy_castp(&id, "?"), fyai_mcp_server_name(feed->server),
+			 d->decider);
 	fyai_mcp_server_changed(mc);
 	mcp_decision_unlink(d);
 	mcp_decision_free(d);

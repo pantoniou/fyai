@@ -30,6 +30,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "fyai_trace.h"
 #include "fyai.h"
 #include "fyai_buf.h"
 #include "fyai_claude_cli.h"
@@ -673,9 +674,9 @@ static bool ccli_pause_reply(struct fyai_claude_cli *cli)
 		ccli_forward(cli, fy_mapping(gb, "type", "message_stop"));
 	if (cli->retired)
 		return true;
-	fyai_diag_tracef(fyai_ctx_diag(fyai_claude_cli_ctx(cli)),
-			 "claude-code", "pid %d went away in a reply; paused",
-			 (int)cli->pid);
+	fyai_claude_cli_trace(fyai_claude_cli_ctx(cli),
+			      "pid %d went away in a reply; paused",
+			      (int)cli->pid);
 	cli->phase = CCLI_ENDED;
 	ccli_end(cli, FYAI_CLAUDE_CLI_OK, 200, NULL);
 	ccli_retire(cli);
@@ -1016,9 +1017,8 @@ args_done:
 	cli->in_fd = inpipe[1];
 	cli->out_fd = outpipe[0];
 	cli->err_fd = errpipe[0];
-	fyai_diag_tracef(fyai_ctx_diag(fyai_claude_cli_ctx(cli)),
-			 "claude-code", "pid %d %s model %s", (int)pid,
-			 command, *model ? model : "default");
+	fyai_claude_cli_trace(fyai_claude_cli_ctx(cli), "pid %d %s model %s",
+			      (int)pid, command, *model ? model : "default");
 	return 0;
 
 err_close:
@@ -1081,9 +1081,8 @@ ccli_start(struct fyai_ctx *ctx, const struct fyai_claude_cli_opts *opts,
 	fyai_error_check(ctx, fy_is_valid(cli->tools) &&
 			 fy_is_valid(cli->user), err_free,
 			 "claude-code: cannot build the first message");
-	fyai_diag_tracef(fyai_ctx_diag(ctx),
-			 "claude-code", "start history %zu bytes",
-			 strlen(fy_get(req, "history", "")));
+	fyai_claude_cli_trace(ctx, "start history %zu bytes",
+			      strlen(fy_get(req, "history", "")));
 
 	rc = ccli_spawn(cli, req);
 	if (rc)
@@ -1275,9 +1274,8 @@ fyai_claude_cli_submit(struct fyai_ctx *ctx, struct fyai_claude_cli **slot,
 		cli->phase = CCLI_RUNNING;
 		cli->call = call;
 		call->cli = cli;
-		fyai_diag_tracef(fyai_ctx_diag(ctx),
-				 "claude-code", "resume pid %d at %zu messages",
-				 (int)cli->pid, cli->nseen);
+		fyai_claude_cli_trace(ctx, "resume pid %d at %zu messages",
+				      (int)cli->pid, cli->nseen);
 		/* A failed send ends the request through its callback. */
 		(void)ccli_send(cli, frame);
 		return call;

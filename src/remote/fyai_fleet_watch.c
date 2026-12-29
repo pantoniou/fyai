@@ -8,6 +8,7 @@
 #include <string.h>
 #include <unistd.h>
 
+#include "fyai_trace.h"
 #include "fyai.h"
 #include "fyai_app.h"
 #include "fyai_buf.h"
@@ -649,8 +650,7 @@ static void fleet_watch_trace_failure(struct fyai_ctx *ctx, const char *name)
 	char *why = fyai_diag_string(fyai_ctx_diag(ctx));
 
 	fyai_diag_reset(fyai_ctx_diag(ctx));
-	fyai_diag_tracef(fyai_ctx_diag(ctx),
-			 "fleet", "'%s' not taken up: %s", name,
+	fyai_fleet_trace(ctx, "'%s' not taken up: %s", name,
 			 why && *why ? why : "unknown");
 	free(why);
 }

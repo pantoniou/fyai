@@ -44,6 +44,27 @@
 #include "fyai_grammar.h"
 #include "fyai_transient.h"
 
+/* What the component reports into its sink. */
+#define fyai_cred_error(_cred, _fmt, ...) \
+	fyai_diag_type((_cred)->diag, FYAIET_ERROR, \
+		       (_fmt) , ## __VA_ARGS__)
+
+#define fyai_cred_warning(_cred, _fmt, ...) \
+	fyai_diag_type((_cred)->diag, FYAIET_WARNING, \
+		       (_fmt) , ## __VA_ARGS__)
+
+#define fyai_cred_notice(_cred, _fmt, ...) \
+	fyai_diag_type((_cred)->diag, FYAIET_NOTICE, \
+		       (_fmt) , ## __VA_ARGS__)
+
+#define fyai_cred_debug(_cred, _fmt, ...) \
+	fyai_diag_type((_cred)->diag, FYAIET_DEBUG, \
+		       (_fmt) , ## __VA_ARGS__)
+
+#define fyai_cred_error_check(_cred, _cond, _label, _fmt, ...) \
+	fyai_diag_check((_cred)->diag, (_cond), _label, (_fmt) , \
+			## __VA_ARGS__)
+
 /* The idle loop releases the transient builder between callbacks: make it on use. */
 static struct fy_generic_builder *auth_gb(struct fyai_cred *cred)
 {
@@ -263,33 +284,37 @@ static int auth_load_file(struct fyai_cred *cred, struct fyai_credentials *c)
 	 */
 	path = auth_path(cred, "auth.json", false);
 	if (!*path) {
-		fyai_diag_type(cred->diag, FYAIET_DEBUG, "no credential store path");
+		fyai_cred_debug(cred, "no credential store path");
 		goto err_out;
 	}
 
 	fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
 	if (fd < 0) {
 		if (errno == ENOENT)
-			fyai_diag_type(cred->diag, FYAIET_DEBUG, "no stored credentials at %s", path);
+			fyai_cred_debug(cred, "no stored credentials at %s",
+					path);
 		else
-			fyai_diag_type(cred->diag, FYAIET_WARNING, "ignoring %s: %s", path,
-				     strerror(errno));
+			fyai_cred_warning(cred, "ignoring %s: %s", path,
+					  strerror(errno));
 		goto err_out;
 	}
 
 	if (fstat(fd, &st) || !S_ISREG(st.st_mode)) {
-		fyai_diag_type(cred->diag, FYAIET_WARNING, "ignoring %s: not a regular file", path);
+		fyai_cred_warning(cred, "ignoring %s: not a regular file",
+				  path);
 		goto err_out;
 	}
 
 	if (st.st_mode & 077) {
-		fyai_diag_type(cred->diag, FYAIET_WARNING, "ignoring %s: group or world accessible; "
-			     "run chmod 600 on it", path);
+		fyai_cred_warning(cred,
+				  "ignoring %s: group or world accessible; "
+				  "run chmod 600 on it",
+				  path);
 		goto err_out;
 	}
 
 	if (st.st_size < 0 || st.st_size > 1024 * 1024) {
-		fyai_diag_type(cred->diag, FYAIET_WARNING, "ignoring %s: implausible size", path);
+		fyai_cred_warning(cred, "ignoring %s: implausible size", path);
 		goto err_out;
 	}
 	size = (size_t)st.st_size;
@@ -304,7 +329,8 @@ static int auth_load_file(struct fyai_cred *cred, struct fyai_credentials *c)
 			n = read(fd, text + total, size - total);
 		} while (n == -1 && (errno == EINTR || errno == EAGAIN));
 		if (n <= 0) {
-			fyai_diag_type(cred->diag, FYAIET_WARNING, "ignoring %s: short read", path);
+			fyai_cred_warning(cred, "ignoring %s: short read",
+					  path);
 			goto err_out;
 		}
 	}
@@ -605,8 +631,8 @@ static int auth_fetch_start(struct auth_fetch *f, const char *url, char *body,
 	f->headers = headers;
 	f->body = body;
 	f->curl = curl_easy_init();
-	fyai_diag_check(cred->diag, f->curl, err_out,
-			 "auth: could not make a curl handle");
+	fyai_cred_error_check(cred, f->curl, err_out,
+			      "auth: could not make a curl handle");
 	/* Reserve SIGALRM for the watchdog. */
 	curl_easy_setopt(f->curl, CURLOPT_NOSIGNAL, 1L);
 	curl_easy_setopt(f->curl, CURLOPT_URL, url);
@@ -619,8 +645,8 @@ static int auth_fetch_start(struct auth_fetch *f, const char *url, char *body,
 	if (headers)
 		curl_easy_setopt(f->curl, CURLOPT_HTTPHEADER, headers);
 	f->transfer = fyai_curl_submit(cred->link->pump, f->curl, auth_fetch_complete, f);
-	fyai_diag_check(cred->diag, f->transfer, err_out,
-			 "auth: could not submit the request");
+	fyai_cred_error_check(cred, f->transfer, err_out,
+			      "auth: could not submit the request");
 	return 0;
 err_out:
 	return -1;
@@ -635,7 +661,8 @@ int fyai_auth_parse_tokens(struct fyai_cred *cred, struct fyai_credentials *c, f
 	scope = fy_get(doc, "scope", refresh && c->scope ? c->scope : "");
 	if (!fyai_auth_scope_has(scope, AUTH_PLAN_SCOPE) ||
 	    !fyai_auth_scope_has(scope, "resource.invoke")) {
-		fyai_diag_type(cred->diag, FYAIET_ERROR, "ChatGPT plan permission was not granted; sign in again and authorize plan usage");
+		fyai_cred_error(cred,
+				"ChatGPT plan permission was not granted; sign in again and authorize plan usage");
 		return -1;
 	}
 	expires = fy_get(doc, "expires_in", 0LL);
@@ -805,7 +832,7 @@ static int auth_validate_tokens(struct fyai_cred *cred,
 	claims = fyai_auth_verify_id_token(scratch, c->id_token, jwks, FYAI_AUTH_ISSUER,
 					 c->client_id, nonce, c->subject, time(NULL));
 	if (fy_is_invalid(claims)) {
-		fyai_diag_type(cred->diag, FYAIET_ERROR, "OpenAI ID token validation failed");
+		fyai_cred_error(cred, "OpenAI ID token validation failed");
 		return -1;
 	}
 	c->subject = fy_gb_intern_string(gb, fy_get(claims, "sub", ""));
@@ -833,18 +860,22 @@ static void fyai_auth_login_http_complete(struct fyai_curl_transfer *transfer,
 		fyai_auth_login_finish(request, FYAILS_CANCELLED, -1);
 		return;
 	}
-	fyai_diag_check(request->cred->diag, code == CURLE_OK, failed,
-		"authentication request failed: %s", curl_easy_strerror(code));
+	fyai_cred_error_check(request->cred, code == CURLE_OK, failed,
+			      "authentication request failed: %s",
+			      curl_easy_strerror(code));
 	curl_easy_getinfo(request->curl, CURLINFO_RESPONSE_CODE, &status);
-	fyai_diag_check(request->cred->diag, status / 100 == 2, failed,
-		"authentication request failed (HTTP %ld)", status);
+	fyai_cred_error_check(request->cred, status / 100 == 2, failed,
+			      "authentication request failed (HTTP %ld)",
+			      status);
 	if (request->state == FYAILS_TOKEN_EXCHANGE) {
 		doc = fyut_parse_json_string(auth_gb(request->cred), request->response.data);
 		rc = fyai_auth_parse_tokens(request->cred, &request->credentials, doc, false);
-		fyai_diag_check(request->cred->diag, !rc, failed, "invalid subscription token response");
+		fyai_cred_error_check(request->cred, !rc, failed,
+				      "invalid subscription token response");
 		request->state = FYAILS_JWKS;
 		rc = fyai_auth_login_http_submit(request, AUTH_JWKS_URL, NULL);
-		fyai_diag_check(request->cred->diag, !rc, failed, "could not fetch OpenAI signing keys");
+		fyai_cred_error_check(request->cred, !rc, failed,
+				      "could not fetch OpenAI signing keys");
 		return;
 	}
 	jwks = fyut_parse_json_string(auth_gb(request->cred), request->response.data);
@@ -853,7 +884,8 @@ static void fyai_auth_login_http_complete(struct fyai_curl_transfer *transfer,
 	if (rc)
 		goto failed;
 	rc = fyai_auth_login_save(request);
-	fyai_diag_check(request->cred->diag, rc >= 0, failed, "cannot save subscription credentials");
+	fyai_cred_error_check(request->cred, rc >= 0, failed,
+			      "cannot save subscription credentials");
 	if (!rc)
 		fyai_auth_login_finish(request, FYAILS_COMPLETED, 0);
 	return;
@@ -904,7 +936,8 @@ static int auth_register_pending(struct fyai_cred *cred, struct fyai_credentials
 
 	lockfd = auth_lock_try(cred);
 	if (lockfd < 0) {
-		fyai_diag_type(cred->diag, FYAIET_ERROR, "cannot save issued registration; retry sign-in");
+		fyai_cred_error(
+			cred, "cannot save issued registration; retry sign-in");
 		return -1;
 	}
 	rc = auth_load(cred, &active);
@@ -940,22 +973,25 @@ static void fyai_auth_login_browser_ready(struct fyai_oauth_flow *flow, void *us
 
 	request = userdata;
 	if (fyai_oauth_flow_state(flow) != FYAI_OAUTH_GOT_CODE) {
-		fyai_diag_type(request->cred->diag, FYAIET_ERROR, "ChatGPT authorization failed (%s)",
+		fyai_cred_error(
+			request->cred, "ChatGPT authorization failed (%s)",
 			fyai_oauth_flow_error(flow) ? "permission declined" :
-			fyai_oauth_state_string(fyai_oauth_flow_state(flow)));
+			 fyai_oauth_state_string(fyai_oauth_flow_state(flow)));
 		goto failed;
 	}
 	client_id = fyai_oauth_flow_client_id(flow);
 	if (fy_str_empty(request->credentials.client_id)) {
 		if (fy_str_empty(client_id) || !strcmp(client_id, AUTH_DYNAMIC_CLIENT)) {
-			fyai_diag_type(request->cred->diag, FYAIET_ERROR, "registration did not return an issued client ID");
+			fyai_cred_error(request->cred,
+					"registration did not return an issued client ID");
 			goto failed;
 		}
 		request->credentials.client_id = fy_gb_intern_string(auth_builder(request->cred), client_id);
 		if (auth_register_pending(request->cred, &request->credentials))
 			goto failed;
 	} else if (client_id && strcmp(client_id, request->credentials.client_id)) {
-		fyai_diag_type(request->cred->diag, FYAIET_ERROR, "callback client ID differs from the selected registration");
+		fyai_cred_error(request->cred,
+				"callback client ID differs from the selected registration");
 		goto failed;
 	}
 	body = auth_form(request->cred, fy_mapping(
@@ -965,7 +1001,8 @@ static void fyai_auth_login_browser_ready(struct fyai_oauth_flow *flow, void *us
 		"code_verifier", request->pkce.verifier,
 		"redirect_uri", request->redirect,
 		"resource", AUTH_RESOURCE));
-	fyai_diag_check(request->cred->diag, body, failed, "could not encode token request");
+	fyai_cred_error_check(request->cred, body, failed,
+			      "could not encode token request");
 	request->state = FYAILS_TOKEN_EXCHANGE;
 	rc = fyai_auth_login_http_submit(request, AUTH_TOKEN_URL, body);
 	free(body);
@@ -984,7 +1021,8 @@ static int auth_prepare_host(struct fyai_cred *cred, struct fyai_credentials *c)
 
 	lockfd = auth_lock_try(cred);
 	if (lockfd < 0) {
-		fyai_diag_type(cred->diag, FYAIET_ERROR, "cannot lock registration state; retry sign-in");
+		fyai_cred_error(cred,
+				"cannot lock registration state; retry sign-in");
 		return -1;
 	}
 	rc = auth_load(cred, c);
@@ -1026,11 +1064,13 @@ struct fyai_auth_login_request *fyai_auth_login_submit(struct fyai_cred *cred,
 	int rc;
 
 	if (device_code) {
-		fyai_diag_type(cred->diag, FYAIET_ERROR, "ChatGPT plan registration requires browser sign-in; use --no-browser or --manual");
+		fyai_cred_error(cred,
+				"ChatGPT plan registration requires browser sign-in; use --no-browser or --manual");
 		return NULL;
 	}
 	request = calloc(1, sizeof(*request));
-	fyai_diag_check(cred->diag, request, err_out, "could not allocate login request");
+	fyai_cred_error_check(cred, request, err_out,
+			      "could not allocate login request");
 	request->cred = cred;
 	request->complete = complete;
 	request->userdata = userdata;
@@ -1041,7 +1081,8 @@ struct fyai_auth_login_request *fyai_auth_login_submit(struct fyai_cred *cred,
 	if (rc)
 		goto failed;
 	if (new_account && !fy_str_empty(account)) {
-		fyai_diag_type(cred->diag, FYAIET_ERROR, "select an account or request a new registration, not both");
+		fyai_cred_error(cred,
+				"select an account or request a new registration, not both");
 		goto failed;
 	}
 	if (new_account || !fy_str_empty(account)) {
@@ -1052,7 +1093,8 @@ struct fyai_auth_login_request *fyai_auth_login_submit(struct fyai_cred *cred,
 		} else {
 			selected = fy_get(registrations, account, fy_invalid);
 			if (!fy_is_mapping(selected)) {
-				fyai_diag_type(cred->diag, FYAIET_ERROR, "unknown ChatGPT registration; run `fyai auth accounts`");
+				fyai_cred_error(cred,
+						"unknown ChatGPT registration; run `fyai auth accounts`");
 				goto failed;
 			}
 			selected_json = fyut_emit_json_string(auth_gb(cred), selected);
@@ -1268,18 +1310,18 @@ fyai_auth_refresh_transition(struct fyai_auth_refresh_request *request,
 			     enum fyai_auth_refresh_state state)
 {
 	if (!fyai_auth_refresh_transition_valid(request->state, state)) {
-		fyai_diag_type(request->cred->diag, FYAIET_ERROR,
-			   "invalid auth refresh transition %s -> %s",
-			   fyai_auth_refresh_state_name(request->state),
-			   fyai_auth_refresh_state_name(state));
+		fyai_cred_error(request->cred,
+				"invalid auth refresh transition %s -> %s",
+				fyai_auth_refresh_state_name(request->state),
+				fyai_auth_refresh_state_name(state));
 		if (!fyai_auth_refresh_state_final(request->state))
 			request->state = FYAIARS_FAILED;
 		return;
 	}
 	if (request->cred->cfg->debug)
-		fyai_diag_type(request->cred->diag, FYAIET_DEBUG, "auth refresh state %s -> %s",
-			   fyai_auth_refresh_state_name(request->state),
-			   fyai_auth_refresh_state_name(state));
+		fyai_cred_debug(request->cred, "auth refresh state %s -> %s",
+				fyai_auth_refresh_state_name(request->state),
+				fyai_auth_refresh_state_name(state));
 	request->state = state;
 }
 
@@ -1304,19 +1346,20 @@ static void fyai_auth_refresh_complete(
 			fyai_auth_refresh_transition(request, FYAIARS_CANCELLED);
 		goto done;
 	}
-	fyai_diag_check(cred->diag, code == CURLE_OK, done,
-			 "token refresh request failed: %s",
-			 curl_easy_strerror(code));
+	fyai_cred_error_check(cred, code == CURLE_OK, done,
+			      "token refresh request failed: %s",
+			      curl_easy_strerror(code));
 	curl_easy_getinfo(request->curl, CURLINFO_RESPONSE_CODE, &status);
 	request->response.status = status;
-	fyai_diag_check(cred->diag, status / 100 == 2, done,
-			 "refresh failed (HTTP %ld); run `fyai auth login`",
-			 status);
+	fyai_cred_error_check(cred, status / 100 == 2, done,
+			"refresh failed (HTTP %ld); run `fyai auth login`",
+			status);
 	if (!request->refreshing) {
 		request->jwks = fyut_parse_json_string(request->gb,
 						       request->response.data);
-		fyai_diag_check(cred->diag, fy_is_sequence(fy_get(request->jwks, "keys", fy_invalid)),
-			done, "invalid OpenAI signing keys");
+		fyai_cred_error_check(cred,
+				      fy_is_sequence(fy_get(request->jwks, "keys", fy_invalid)),
+				      done, "invalid OpenAI signing keys");
 		free(request->response.data);
 		memset(&request->response, 0, sizeof(request->response));
 		curl_easy_setopt(request->curl, CURLOPT_URL,
@@ -1326,18 +1369,22 @@ static void fyai_auth_refresh_complete(
 		request->refreshing = true;
 		request->transfer = fyai_curl_submit(cred->link->pump, request->curl,
 			fyai_auth_refresh_complete, request);
-		fyai_diag_check(cred->diag, request->transfer, done, "could not refresh subscription tokens");
+		fyai_cred_error_check(cred, request->transfer, done,
+				      "could not refresh subscription tokens");
 		return;
 	}
 	request->credentials = cred->auth;
 	rc = fyai_auth_parse_tokens(cred, &request->credentials,
 		fyut_parse_json_string(request->gb, request->response.data), true);
-	fyai_diag_check(cred->diag, !rc, done, "invalid refreshed subscription tokens");
+	fyai_cred_error_check(cred, !rc, done,
+			      "invalid refreshed subscription tokens");
 	rc = auth_validate_tokens(cred, request->gb, &request->credentials,
 				  request->jwks, NULL);
-	fyai_diag_check(cred->diag, !rc, done, "refreshed identity could not be verified");
+	fyai_cred_error_check(cred, !rc, done,
+			      "refreshed identity could not be verified");
 	rc = auth_save(cred, &request->credentials);
-	fyai_diag_check(cred->diag, !rc, done, "failed to save refreshed tokens");
+	fyai_cred_error_check(cred, !rc, done,
+			      "failed to save refreshed tokens");
 	cred->auth = request->credentials;
 	request->result = 0;
 	if (!request->detached)
@@ -1372,8 +1419,8 @@ fyai_auth_refresh_start_locked(struct fyai_auth_refresh_request *request)
 
 	cred = request->cred;
 	rc = auth_load(cred, &cred->auth);
-	fyai_diag_check(cred->diag, !rc, err_out,
-			 "could not load authentication state");
+	fyai_cred_error_check(cred, !rc, err_out,
+			      "could not load authentication state");
 	/* Another process replaced the rejected token while this one waited. */
 	if (request->reject_tag && !fy_str_empty(cred->auth.access_token) &&
 	    fyai_transport_credential_tag(cred->auth.access_token) !=
@@ -1392,30 +1439,33 @@ fyai_auth_refresh_start_locked(struct fyai_auth_refresh_request *request)
 		request->lockfd = -1;
 		return 0;
 	}
-	fyai_diag_check(cred->diag, fyai_auth_credentials_ready(&cred->auth), err_out,
-			 "saved login requires registration; run `fyai auth login` again");
-	fyai_diag_check(cred->diag, cred->auth.refresh_token &&
-			 *cred->auth.refresh_token, err_out,
-			 "authentication state has no refresh token");
+	fyai_cred_error_check(cred, fyai_auth_credentials_ready(&cred->auth),
+			      err_out,
+			      "saved login requires registration; run `fyai auth login` again");
+	fyai_cred_error_check(cred,
+			      cred->auth.refresh_token &&
+			       *cred->auth.refresh_token,
+			      err_out,
+			      "authentication state has no refresh token");
 	/* Signing keys must survive idle cleanup and the token request. */
 	request->gb = fy_generic_builder_create(&gb_cfg);
-	fyai_diag_check(cred->diag, request->gb, err_out,
-			 "could not allocate token refresh storage");
+	fyai_cred_error_check(cred, request->gb, err_out,
+			      "could not allocate token refresh storage");
 	request->curl = curl_easy_init();
 	/* Reserve SIGALRM for the watchdog. */
 	curl_easy_setopt(request->curl, CURLOPT_NOSIGNAL, 1L);
 
-	fyai_diag_check(cred->diag, request->curl, err_out,
-			 "could not create token refresh transfer");
+	fyai_cred_error_check(cred, request->curl, err_out,
+			      "could not create token refresh transfer");
 	request->body = auth_form(cred, fy_mapping(
 		"grant_type", "refresh_token", "refresh_token", cred->auth.refresh_token,
 		"client_id", cred->auth.client_id, "resource", AUTH_RESOURCE));
-	fyai_diag_check(cred->diag, request->body, err_out,
-			 "could not build token refresh request");
+	fyai_cred_error_check(cred, request->body, err_out,
+			      "could not build token refresh request");
 	request->headers = curl_slist_append(request->headers,
 			"Content-Type: application/x-www-form-urlencoded");
-	fyai_diag_check(cred->diag, request->headers, err_out,
-			 "could not create token refresh headers");
+	fyai_cred_error_check(cred, request->headers, err_out,
+			      "could not create token refresh headers");
 	curl_easy_setopt(request->curl, CURLOPT_URL,
 			 auth_refresh_url(cred, "/.well-known/jwks.json"));
 	curl_easy_setopt(request->curl, CURLOPT_WRITEFUNCTION, auth_write);
@@ -1429,8 +1479,8 @@ fyai_auth_refresh_start_locked(struct fyai_auth_refresh_request *request)
 	request->transfer = fyai_curl_submit(cred->link->pump, request->curl,
 					     fyai_auth_refresh_complete,
 					     request);
-	fyai_diag_check(cred->diag, request->transfer, err_out,
-			 "could not submit token refresh");
+	fyai_cred_error_check(cred, request->transfer, err_out,
+			      "could not submit token refresh");
 	return 0;
 
 err_out:
@@ -1497,7 +1547,7 @@ auth_refresh_submit(struct fyai_cred *cred, bool force, uint64_t reject_tag,
 	int rc;
 
 	request = calloc(1, sizeof(*request));
-	fyai_diag_check(cred->diag, request, err_out, "out of memory");
+	fyai_cred_error_check(cred, request, err_out, "out of memory");
 	request->cred = cred;
 	request->complete = complete;
 	request->userdata = userdata;
@@ -1512,20 +1562,20 @@ auth_refresh_submit(struct fyai_cred *cred, bool force, uint64_t reject_tag,
 	if (request->lockfd == -2) {
 		fyai_auth_refresh_transition(request, FYAIARS_WAIT_LOCK);
 		el = fyai_loop_get(cred->loop);
-		fyai_diag_check(cred->diag, el, err_free,
-				 "could not acquire the application event loop");
+		fyai_cred_error_check(cred, el, err_free,
+				"could not acquire the application event loop");
 		rc = fyai_event_add_timer(el, 50, 0,
 				fyai_auth_refresh_lock_timer, request,
 				&request->timer_src);
-		fyai_diag_check(cred->diag, !rc, err_free,
-				 "could not wait for authentication state");
+		fyai_cred_error_check(cred, !rc, err_free,
+				      "could not wait for authentication state");
 		return request;
 	}
-	fyai_diag_check(cred->diag, request->lockfd >= 0, err_free,
-			 "could not lock authentication state");
+	fyai_cred_error_check(cred, request->lockfd >= 0, err_free,
+			      "could not lock authentication state");
 	rc = fyai_auth_refresh_start_locked(request);
-	fyai_diag_check(cred->diag, !rc, err_free,
-			 "could not start token refresh");
+	fyai_cred_error_check(cred, !rc, err_free,
+			      "could not start token refresh");
 	return request;
 
 err_free:
@@ -1653,7 +1703,8 @@ static void auth_logout_finish(struct fyai_auth_logout_request *request,
 
 static void auth_logout_unconfirmed(struct fyai_auth_logout_request *request)
 {
-	fyai_diag_type(request->cred->diag, FYAIET_NOTICE, "remote revocation was not confirmed; disconnect fyai in ChatGPT Settings");
+	fyai_cred_notice(request->cred,
+			 "remote revocation was not confirmed; disconnect fyai in ChatGPT Settings");
 	auth_logout_finish(request, FYAILOS_COMPLETED);
 }
 
@@ -1709,7 +1760,7 @@ fyai_auth_logout_submit(struct fyai_cred *cred,
 	int rc;
 
 	request = calloc(1, sizeof(*request));
-	fyai_diag_check(cred->diag, request, err_out, "out of memory");
+	fyai_cred_error_check(cred, request, err_out, "out of memory");
 	request->cred = cred;
 	request->complete = complete;
 	request->userdata = userdata;
@@ -1721,8 +1772,8 @@ fyai_auth_logout_submit(struct fyai_cred *cred,
 	c = &request->credentials;
 	c->registrations = fy_invalid;
 	request->lockfd = auth_lock_try(cred);
-	fyai_diag_check(cred->diag, request->lockfd >= 0, err_lock,
-			 "cannot lock credential store; retry logout");
+	fyai_cred_error_check(cred, request->lockfd >= 0, err_lock,
+			      "cannot lock credential store; retry logout");
 	request->loaded = !auth_load(cred, c);
 	if (!request->loaded || fy_str_empty(c->refresh_token) ||
 	    fy_str_empty(c->client_id)) {
@@ -1732,7 +1783,7 @@ fyai_auth_logout_submit(struct fyai_cred *cred,
 	rc = auth_fetch_start(&request->fetch,
 			      AUTH_ISSUER "/.well-known/openid-configuration",
 			      NULL, NULL);
-	fyai_diag_check(cred->diag, !rc, err_destroy, "could not start logout");
+	fyai_cred_error_check(cred, !rc, err_destroy, "could not start logout");
 	return request;
 
 err_destroy:
@@ -1971,10 +2022,11 @@ static void auth_models_fetched(void *owner)
 		request->state = FYAIMS_COMPLETED;
 	} else {
 		if (f->response.status)
-			fyai_diag_type(cred->diag, FYAIET_ERROR, "model discovery failed (HTTP %ld)",
-				   f->response.status);
+			fyai_cred_error(cred,
+					"model discovery failed (HTTP %ld)",
+					f->response.status);
 		else
-			fyai_diag_type(cred->diag, FYAIET_ERROR, "model discovery failed");
+			fyai_cred_error(cred, "model discovery failed");
 		request->state = FYAIMS_FAILED;
 	}
 	if (request->complete)
@@ -1989,15 +2041,15 @@ static int auth_models_start(struct fyai_auth_models_request *request)
 	int rc;
 
 	rc = fyai_auth_apply_headers(cred, &headers);
-	fyai_diag_check(cred->diag, !rc, err_out,
-			 "model discovery: no usable credentials");
+	fyai_cred_error_check(cred, !rc, err_out,
+			      "model discovery: no usable credentials");
 	request->fetch.cred = cred;
 	request->fetch.done = auth_models_fetched;
 	request->fetch.owner = request;
 	rc = auth_fetch_start(&request->fetch, AUTH_RESOURCE "/models", NULL,
 			      headers);
-	fyai_diag_check(cred->diag, !rc, err_out,
-			 "could not start model discovery");
+	fyai_cred_error_check(cred, !rc, err_out,
+			      "could not start model discovery");
 	return 0;
 
 err_out:
@@ -2025,15 +2077,16 @@ fyai_auth_models_submit(struct fyai_cred *cred,
 	int rc;
 
 	if (fyai_auth_uses_transport(cred->cfg)) {
-		fyai_diag_type(cred->diag, FYAIET_ERROR, "model discovery is not available with "
-			   "credential isolation");
+		fyai_cred_error(cred,
+				"model discovery is not available with "
+				"credential isolation");
 		return NULL;
 	}
 	rc = fyai_auth_resolve(fyai_cred_ctx(cred));
 	if (rc || !cred->cfg->chatgpt_auth)
 		return NULL;
 	request = calloc(1, sizeof(*request));
-	fyai_diag_check(cred->diag, request, err_out, "out of memory");
+	fyai_cred_error_check(cred, request, err_out, "out of memory");
 	request->cred = cred;
 	request->complete = complete;
 	request->userdata = userdata;
@@ -2043,7 +2096,7 @@ fyai_auth_models_submit(struct fyai_cred *cred,
 	/* A token that is due makes the fetch wait for the refresh. */
 	rc = fyai_cred_prepare(cred, "oauth:chatgpt", &request->waiter, false);
 	if (rc < 0) {
-		fyai_diag_type(cred->diag, FYAIET_ERROR, "model discovery: no usable login");
+		fyai_cred_error(cred, "model discovery: no usable login");
 		goto err_destroy;
 	}
 	if (rc > 0)
@@ -2273,13 +2326,15 @@ int fyai_auth_login_redirect(struct fyai_auth_login_request *request,
 	char *redirect_request;
 
 	if (request->state != FYAILS_BROWSER_WAIT) {
-		fyai_diag_type(request->cred->diag, FYAIET_ERROR, "login is no longer waiting for a callback");
+		fyai_cred_error(request->cred,
+				"login is no longer waiting for a callback");
 		return -1;
 	}
 	len = strlen(request->redirect);
 	if (strncmp(url, request->redirect, len) || url[len] != '?' ||
 	    strpbrk(url, " \t\r\n")) {
-		fyai_diag_type(request->cred->diag, FYAIET_ERROR, "paste the complete callback URL from this login attempt, not a bare token or code");
+		fyai_cred_error(request->cred,
+				"paste the complete callback URL from this login attempt, not a bare token or code");
 		return -1;
 	}
 	redirect_request = fy_sprintfa("GET %s HTTP/1.1\r\n", url);
@@ -2358,7 +2413,8 @@ void fyai_auth_drain(struct fyai_cred *cred)
 			break;
 	}
 	if (cred->auth_detached)
-		fyai_diag_type(cred->diag, FYAIET_ERROR, "a token refresh was still out at exit; its answer is lost");
+		fyai_cred_error(cred,
+				"a token refresh was still out at exit; its answer is lost");
 	cred->auth_detached = 0;
 }
 

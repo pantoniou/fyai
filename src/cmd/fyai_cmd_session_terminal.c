@@ -23,6 +23,7 @@
 #include <termios.h>
 #include <unistd.h>
 
+#include "fyai_trace.h"
 #include "fyai.h"
 #include "fyai_buf.h"
 #include "fyai_cmd.h"
@@ -359,9 +360,9 @@ int fyai_cmd_session_terminal(struct fyai_cmd_call *call, fy_generic *result)
 			break;
 		fyai_diag_reset(fyai_ctx_diag(ctx));
 	}
-	fyai_diag_tracef(fyai_ctx_diag(ctx),
-			 "terminal", "attach %s: %s%s", a.name,
-			 a.sub ? "connected" : "not connected", hangup ? ", hangup" : "");
+	fyai_terminal_trace(ctx, "attach %s: %s%s", a.name,
+			    a.sub ? "connected" : "not connected",
+			    hangup ? ", hangup" : "");
 	if (!a.sub)
 		goto out;
 	fyai_error_check(ctx, !fyai_remote_subscription_send(a.sub, "initialize",
@@ -401,10 +402,11 @@ int fyai_cmd_session_terminal(struct fyai_cmd_call *call, fy_generic *result)
 		if (fyai_event_loop_step(el, 250) < 0 && errno != EINTR)
 			break;
 	}
-	fyai_diag_tracef(fyai_ctx_diag(ctx),
-			 "terminal", "attach %s: found %d exited %d gone %d "
-			 "missing %d ended %d closing %d", a.name, a.found, a.exited,
-			 a.gone, a.missing, a.ended, closing);
+	fyai_terminal_trace(ctx,
+			    "attach %s: found %d exited %d gone %d "
+			    "missing %d ended %d closing %d",
+			    a.name, a.found, a.exited, a.gone, a.missing,
+			    a.ended, closing);
 	/* Wait for the answer to the close: the program closed when it came. */
 	if (closing && a.found) {
 		a.close_sent = !fyai_remote_subscription_send(a.sub,
@@ -416,9 +418,8 @@ int fyai_cmd_session_terminal(struct fyai_cmd_call *call, fy_generic *result)
 		       fyai_event_now_ms() < deadline &&
 		       fyai_event_loop_step(el, 50) >= 0)
 			;
-		fyai_diag_tracef(fyai_ctx_diag(ctx),
-				 "terminal", "attach %s: close sent %d done %d",
-				 a.name, a.close_sent, a.close_done);
+		fyai_terminal_trace(ctx, "attach %s: close sent %d done %d",
+				    a.name, a.close_sent, a.close_done);
 	}
 	if (rawmode) {
 		term_out(&a, TERM_RESET, strlen(TERM_RESET));

@@ -18,6 +18,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "fyai_trace.h"
 #include "fyai_host.h"
 #include "fyai_app.h"
 #include "fyai_branch.h"
@@ -28,6 +29,15 @@
 #include "fyai_schema.h"
 #include "fyai_waitq.h"
 #include "utils.h"
+
+/* What the component reports into its sink. */
+#define fyai_evcore_error(_core, _fmt, ...) \
+	fyai_diag_type((_core)->ops->diag(_core), FYAIET_ERROR, \
+		       (_fmt) , ## __VA_ARGS__)
+
+#define fyai_evcore_warning(_core, _fmt, ...) \
+	fyai_diag_type((_core)->ops->diag(_core), FYAIET_WARNING, \
+		       (_fmt) , ## __VA_ARGS__)
 
 /*
  * Event source core for MCP Events-extension servers and built-in sources.
@@ -108,10 +118,10 @@ static void evcore_reject(struct fyai_evcore *core,
 		core->ops->reject(core, gb, params, problems);
 	snprintf(core->problem, sizeof(core->problem), "%s",
 		 fy_castp(&first, "rejected"));
-	fyai_diag_type(core->ops->diag(core), FYAIET_WARNING,
-		       "%s '%s' sent an event that was rejected: %s%s",
-		       ev_noun(core), ev_name(core), fy_castp(&first, "?"),
-		       fy_len(problems) > 1 ? " (and more)" : "");
+	fyai_evcore_warning(core,
+			    "%s '%s' sent an event that was rejected: %s%s",
+			    ev_noun(core), ev_name(core), fy_castp(&first, "?"),
+			    fy_len(problems) > 1 ? " (and more)" : "");
 	core->rejected++;
 	core->ops->publish(core);
 }
@@ -305,24 +315,28 @@ int fyai_evcore_policy(struct fyai_evcore *core, fy_generic config)
 	if (fy_is_string(gtrust)) {
 		core->trust = evcore_trust_valid(fy_castp(&gtrust, ""));
 		if (!core->trust) {
-			fyai_diag_type(core->ops->diag(core), FYAIET_ERROR, "%s '%s': "
-				       "trust is owner, known or anyone",
-				       ev_noun(core), ev_name(core));
+			fyai_evcore_error(core,
+					  "%s '%s': "
+					  "trust is owner, known or anyone",
+					  ev_noun(core), ev_name(core));
 			return -1;
 		}
 	}
 	if (!fy_is_mapping(principals) || !fy_is_sequence(route)) {
-		fyai_diag_type(core->ops->diag(core), FYAIET_ERROR, "%s '%s': "
-			       "principals is a mapping and route a list",
-			       ev_noun(core), ev_name(core));
+		fyai_evcore_error(core,
+				  "%s '%s': "
+				  "principals is a mapping and route a list",
+				  ev_noun(core), ev_name(core));
 		return -1;
 	}
 	fy_foreach_key_value(key, v, principals)
 		if (!fy_is_string(v) || !evcore_trust_valid(fy_castp(&v, ""))) {
-			fyai_diag_type(core->ops->diag(core), FYAIET_ERROR, "%s "
-				       "'%s': principal '%s' is owner, known "
-				       "or anyone", ev_noun(core), ev_name(core),
-				       fy_castp(&key, "?"));
+			fyai_evcore_error(core,
+					"%s "
+					"'%s': principal '%s' is owner, known "
+					"or anyone",
+					ev_noun(core), ev_name(core),
+					fy_castp(&key, "?"));
 			return -1;
 		}
 	tmp = fy_generic_builder_create(&tcfg);
@@ -337,21 +351,28 @@ int fyai_evcore_policy(struct fyai_evcore *core, fy_generic config)
 		report = fyai_schema_validate(tmp, when, fy_null);
 		decider = fy_get(rule, "decide", fy_invalid);
 		if (fy_is_valid(decider) == (*what || conv)) {
-			fyai_diag_type(core->ops->diag(core), FYAIET_ERROR, "%s '%s': "
-				       "a rule does drop or wake, or names a "
-				       "decider with decide", ev_noun(core), ev_name(core));
+			fyai_evcore_error(core,
+					"%s '%s': "
+					"a rule does drop or wake, or names a "
+					"decider with decide",
+					ev_noun(core), ev_name(core));
 			goto out;
 		}
 		if (conv && !evcore_conversation_rule_valid(v)) {
-			fyai_diag_type(core->ops->diag(core), FYAIET_ERROR, "%s '%s': "
-				       "a rule sends to conversations with do: "
-				       "{wake: branch-per-conversation, from: "
-				       "BRANCH, branch: PREFIX}", ev_noun(core), ev_name(core));
+			fyai_evcore_error(
+				core,
+				"%s '%s': "
+				"a rule sends to conversations with do: "
+				"{wake: branch-per-conversation, from: "
+				"BRANCH, branch: PREFIX}",
+				ev_noun(core), ev_name(core));
 			goto out;
 		}
 		if (*what && strcmp(what, "drop") && strcmp(what, "wake")) {
-			fyai_diag_type(core->ops->diag(core), FYAIET_ERROR, "%s '%s': "
-				       "a rule does drop or wake", ev_noun(core), ev_name(core));
+			fyai_evcore_error(core,
+					  "%s '%s': "
+					  "a rule does drop or wake",
+					  ev_noun(core), ev_name(core));
 			goto out;
 		}
 		why = NULL;
@@ -359,16 +380,20 @@ int fyai_evcore_policy(struct fyai_evcore *core, fy_generic config)
 		    (!fy_is_string(decider) ||
 		     fy_is_invalid(fyai_decider_get(core->ops->cfg(core), tmp,
 				fy_castp(&decider, ""), &why)))) {
-			fyai_diag_type(core->ops->diag(core), FYAIET_ERROR, "%s '%s': "
-				       "the decider of a rule: %s", ev_noun(core), ev_name(core),
-				       why ? why : "not a name");
+			fyai_evcore_error(core,
+					  "%s '%s': "
+					  "the decider of a rule: %s",
+					  ev_noun(core), ev_name(core),
+					  why ? why : "not a name");
 			goto out;
 		}
 		if (!(fy_is_mapping(when) || fy_is_bool(when)) ||
 		    fy_is_invalid(report)) {
-			fyai_diag_type(core->ops->diag(core), FYAIET_ERROR, "%s '%s': "
-				       "a rule matches with a JSON Schema in "
-				       "when", ev_noun(core), ev_name(core));
+			fyai_evcore_error(core,
+					"%s '%s': "
+					"a rule matches with a JSON Schema in "
+					"when",
+					ev_noun(core), ev_name(core));
 			goto out;
 		}
 	}
@@ -629,9 +654,10 @@ static int evcore_make(struct fyai_evcore *core,
 		free(text);
 		if (ack)
 			evcore_ack(ack, false);
-		fyai_diag_type(core->ops->diag(core), FYAIET_WARNING,
-			       "an event of %s '%s' was lost; the "
-			       "server sends it again", ev_noun(core), ev_name(core));
+		fyai_evcore_warning(core,
+				    "an event of %s '%s' was lost; the "
+				    "server sends it again",
+				    ev_noun(core), ev_name(core));
 		return -1;
 	}
 	*textp = text;
@@ -794,9 +820,10 @@ void fyai_evcore_deliver(struct fyai_evcore *core,
 	if (evcore_make(core, gb, record, cursor, decision, &text, &ack))
 		return;
 	if (evcore_queue(core, record, text, ack))
-		fyai_diag_type(core->ops->diag(core), FYAIET_WARNING,
-			       "an event of %s '%s' was lost; the "
-			       "server sends it again", ev_noun(core), ev_name(core));
+		fyai_evcore_warning(core,
+				    "an event of %s '%s' was lost; the "
+				    "server sends it again",
+				    ev_noun(core), ev_name(core));
 }
 
 /*
@@ -877,9 +904,10 @@ static int evcore_deliver_conversation(struct fyai_evcore *core,
 	free(ack->branch);
 	ack->branch = NULL;
 	if (evcore_queue(core, record, text, ack))
-		fyai_diag_type(core->ops->diag(core), FYAIET_WARNING,
-			       "an event of %s '%s' was lost; the "
-			       "server sends it again", ev_noun(core), ev_name(core));
+		fyai_evcore_warning(core,
+				    "an event of %s '%s' was lost; the "
+				    "server sends it again",
+				    ev_noun(core), ev_name(core));
 	return 0;
 }
 
@@ -941,9 +969,8 @@ void fyai_evcore_receive(struct fyai_evcore *core,
 	}
 	/* Drop duplicates already seen in memory or stored turns. */
 	if (fyai_evcore_seen(core, id)) {
-		fyai_diag_tracef(core->ops->diag(core),
-				 "event", "dropped a resend of '%s' from '%s'",
-				 id, ev_name(core));
+		fyai_evcore_trace(core, "dropped a resend of '%s' from '%s'",
+				  id, ev_name(core));
 		core->resent++;
 		if (core->ops->duplicate)
 			core->ops->duplicate(core, gb, id);
@@ -1021,9 +1048,8 @@ void fyai_evcore_receive(struct fyai_evcore *core,
 		core->dropped++;
 		if (!fyai_evcore_manual(core, id, true))
 			core->ops->handled(core, gb, id, 0, "dropped");
-		fyai_diag_tracef(core->ops->diag(core),
-				 "event", "dropped '%s' of '%s' by its route",
-				 id, ev_name(core));
+		fyai_evcore_trace(core, "dropped '%s' of '%s' by its route", id,
+				  ev_name(core));
 		core->ops->publish(core);
 		return;
 	}
@@ -1033,8 +1059,7 @@ void fyai_evcore_receive(struct fyai_evcore *core,
 	core->received++;
 	evcore_last_set(core, gb, kind_name, data);
 	core->ops->publish(core);
-	fyai_diag_tracef(core->ops->diag(core),
-			 "event", "took '%s' of '%s'", id, ev_name(core));
+	fyai_evcore_trace(core, "took '%s' of '%s'", id, ev_name(core));
 	if (verdict == FYAI_EVCORE_CONVERSATION &&
 	    !evcore_deliver_conversation(core, gb, record, cursor, rule,
 					 branch))
@@ -1220,9 +1245,8 @@ int fyai_evcore_cursor_set(struct fyai_evcore *core, const char *kind,
 	return 0;
 fail:
 	free(copy);
-	fyai_diag_type(core->ops->diag(core), FYAIET_ERROR,
-		       "%s: could not keep the cursor of '%s'", ev_name(core),
-		       kind);
+	fyai_evcore_error(core, "%s: could not keep the cursor of '%s'",
+			  ev_name(core), kind);
 	return -1;
 }
 

@@ -43,6 +43,7 @@
 
 #include <libfytimui.h>
 
+#include "fyai_trace.h"
 #include "commands.h"
 #include "fyai_sink.h"
 #include "fyai_pstatus.h"
@@ -915,14 +916,12 @@ void fyai_session_title_auto(struct fyai_ctx *ctx)
 		n = fyai_host_seqpacket_pair(agent) ||
 		    fyai_host_seqpacket_pair(ctl) || fyai_host_pipe(sync);
 	if (n) {
-		fyai_diag_tracef(fyai_ctx_diag(ctx),
-				 "title", "channels: %s", strerror(errno));
+		fyai_title_trace(ctx, "channels: %s", strerror(errno));
 		goto out;
 	}
 	pid = fork();
 	if (pid < 0) {
-		fyai_diag_tracef(fyai_ctx_diag(ctx),
-				 "title", "fork: %s", strerror(errno));
+		fyai_title_trace(ctx, "fork: %s", strerror(errno));
 		goto out;
 	}
 	if (!pid) {
@@ -944,24 +943,24 @@ void fyai_session_title_auto(struct fyai_ctx *ctx)
 			;
 		got = read(fds[0], &grand, sizeof(grand));
 		if (got != (ssize_t)sizeof(grand)) {
-			fyai_diag_tracef(fyai_ctx_diag(ctx),
-					"title", "'%s' not titled: no process", branch);
+			fyai_title_trace(ctx, "'%s' not titled: no process",
+					 branch);
 			goto out;
 		}
 	}
 	if (ctx->transport->client &&
 	    fyai_transport_worker_admit(ctx->transport, grand, agent[1], ctl[1],
 					sync[1])) {
-		fyai_diag_tracef(fyai_ctx_diag(ctx),
-				"title", "'%s' not titled: the transport did not "
-				 "admit process %d", branch, (int)grand);
+		fyai_title_trace(ctx,
+				 "'%s' not titled: the transport did not "
+				 "admit process %d",
+				 branch, (int)grand);
 		(void)kill(grand, SIGKILL);
 		if (direct)
 			(void)waitpid(grand, NULL, 0);
 		goto out;
 	}
-	fyai_diag_tracef(fyai_ctx_diag(ctx),
-			"title", "'%s' titled by process %d", branch, (int)grand);
+	fyai_title_trace(ctx, "'%s' titled by process %d", branch, (int)grand);
 	if (direct)
 		while (waitpid(grand, NULL, 0) < 0 && errno == EINTR)
 			;

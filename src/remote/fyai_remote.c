@@ -22,6 +22,7 @@
 
 #include <openssl/crypto.h>
 
+#include "fyai_trace.h"
 #include "fyai_memfd.h"
 #include "fyai.h"
 #include "fyai_branch.h"
@@ -83,8 +84,7 @@ int fyai_remote_spawn(struct fyai_ctx *ctx, char *const args[],
 		execvp(args[0], args);
 		_exit(127);
 	}
-	fyai_diag_tracef(fyai_ctx_diag(ctx),
-			 "spawn", "%s, pid %ld", args[0], (long)pid);
+	fyai_spawn_trace(ctx, "%s, pid %ld", args[0], (long)pid);
 	close(sv[1]);
 	*fdp = sv[0];
 	*pidp = pid;
@@ -848,8 +848,7 @@ static int remote_split_open(struct remote_client *client)
 		execvp(args[0], args);
 		_exit(127);
 	}
-	fyai_diag_tracef(fyai_ctx_diag(ctx),
-			 "spawn", "worker, pid %ld", (long)pid);
+	fyai_spawn_trace(ctx, "worker, pid %ld", (long)pid);
 	client->split = true;
 	client->ssh = pid;
 	client->fd = sv[0];
@@ -1903,8 +1902,7 @@ static int remote_serve_once_start(struct fyai_ctx *ctx, const char *dir)
 		_exit(127);
 	}
 	close(null);
-	fyai_diag_tracef(fyai_ctx_diag(ctx),
-			 "spawn", "serve --once, pid %ld, in '%s'", (long)pid,
+	fyai_spawn_trace(ctx, "serve --once, pid %ld, in '%s'", (long)pid,
 			 dir ? dir : ".");
 	while (waitpid(pid, &status, 0) < 0 && errno == EINTR)
 		;

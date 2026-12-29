@@ -28,6 +28,7 @@
 
 #include <openssl/rand.h>
 
+#include "fyai_trace.h"
 #include "fyai.h"
 #include "fyai_pending.h"
 #include "fyai_display.h"
@@ -2209,12 +2210,13 @@ static fy_generic sdk_model_sync(struct sdk_server *srv, fy_generic req)
 			begin--;
 	more = !fy_is_string(base) && begin > 0;
 	for (i = begin; i < stack.count; i++) {
-		fyai_diag_tracef(fyai_ctx_diag(sdk_server_ctx(srv)),
-				"sync", "worker: turn %zu has %zu messages and %zu "
-				 "display outputs", i,
-				 fy_len(fy_get(stack.items[i], "messages", fy_seq_empty)),
-				 fy_len(fy_get(stack.items[i], "display_outputs",
-					       fy_seq_empty)));
+		fyai_sync_trace(sdk_server_ctx(srv),
+				"worker: turn %zu has %zu messages and %zu "
+				"display outputs",
+				i,
+				fy_len(fy_get(stack.items[i], "messages", fy_seq_empty)),
+				fy_len(fy_get(stack.items[i], "display_outputs",
+				 fy_seq_empty)));
 		sdk_turn_id(stack.items[i], id);
 		turns = fy_append(gb, turns, fy_assoc(gb,
 			fyai_turn_wire(gb, stack.items[i]), "id",
@@ -2225,11 +2227,12 @@ static fy_generic sdk_model_sync(struct sdk_server *srv, fy_generic req)
 		sdk_turn_id(stack.items[stack.count - 1], id);
 		head = fy_value(gb, id);
 	}
-	fyai_diag_tracef(fyai_ctx_diag(sdk_server_ctx(srv)),
-			"sync", "worker: held %zu ids, chain %zu turns, base %s, "
-			 "sent %zu", fy_len(have), stack.count,
-			 fy_is_string(base) ? "found" : "none",
-			 stack.count - begin);
+	fyai_sync_trace(sdk_server_ctx(srv),
+			"worker: held %zu ids, chain %zu turns, base %s, "
+			"sent %zu",
+			fy_len(have), stack.count,
+			fy_is_string(base) ? "found" : "none",
+			stack.count - begin);
 	fyai_turn_stack_cleanup(&stack);
 	snprintf(srv->client_head, sizeof(srv->client_head), "%s",
 		 fy_is_string(head) ? fy_castp(&head, "") : "");
@@ -4024,8 +4027,8 @@ static void sdk_control(struct sdk_server *srv, fy_generic frame)
 	}
 		if (!strcmp(subtype, "fyai_query") && srv->model_stream) {
 		/* A failed query returns an `error` with a code. */
-		fyai_diag_tracef(fyai_ctx_diag(sdk_server_ctx(srv)),
-				 "query", "worker: %s %s", fy_castp(&id, ""),
+		fyai_query_trace(sdk_server_ctx(srv), "worker: %s %s",
+				 fy_castp(&id, ""),
 				 (const char *)fy_get(req, "what", ""));
 		model = fyai_query(sdk_server_ctx(srv), gb, req);
 		sdk_respond(srv, id, model, NULL);
@@ -5572,8 +5575,8 @@ static void sdk_watch_start(struct sdk_server *srv)
 	rc = fyai_event_add_fd(fyai_ctx_loop(ctx), srv->watch_fd, FYAIEV_READ,
 			       sdk_watch_event, srv, &srv->watch_src);
 	if (rc) {
-		fyai_diag_tracef(fyai_ctx_diag(sdk_server_ctx(srv)),
-				 "fleet", "cannot watch for a server");
+		fyai_fleet_trace(sdk_server_ctx(srv),
+				 "cannot watch for a server");
 		sdk_watch_stop(srv);
 	}
 }
@@ -5682,8 +5685,7 @@ static void sdk_register(struct sdk_server *srv)
 	if (rc < 0) {
 		why = fyai_diag_string(fyai_ctx_diag(ctx));
 		fyai_diag_reset(fyai_ctx_diag(ctx));
-		fyai_diag_tracef(fyai_ctx_diag(sdk_server_ctx(srv)),
-				 "fleet", "not registered: %s",
+		fyai_fleet_trace(sdk_server_ctx(srv), "not registered: %s",
 				 why && *why ? why : "the registration failed");
 		free(why);
 		free(sources);

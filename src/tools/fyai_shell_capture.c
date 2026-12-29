@@ -32,6 +32,7 @@
 #include "fyai.h"
 #include "fyai_auth_util.h"
 #include "fyai_diag.h"
+#include "fyai_trace.h"
 #include "fyai_event.h"
 #include "fyai_host.h"
 #include "fyai_sink.h"
@@ -698,8 +699,7 @@ int run_shell_command_capture_cb(struct fyai_ctx *ctx, const char *command,
 	ret = -1;
 	job.pid = pid;
 
-	fyai_diag_tracef(fyai_ctx_diag(ctx),
-			 "spawn", "shell, pid %ld: %.80s", (long)pid, command);
+	fyai_spawn_trace(ctx, "shell, pid %ld: %.80s", (long)pid, command);
 	close(stdout_pipe[1]);
 	close(stderr_pipe[1]);
 	stdout_pipe[1] = -1;

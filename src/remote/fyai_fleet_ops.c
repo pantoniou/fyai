@@ -16,6 +16,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "fyai_trace.h"
 #include "fyai.h"
 #include "fyai_arena.h"
 #include "fyai_branch.h"
@@ -94,8 +95,7 @@ static int fleet_child(struct fyai_ctx *ctx, struct fy_generic_builder *gb,
 		execv(self, (char *const *)argv);
 		_exit(127);
 	}
-	fyai_diag_tracef(fyai_ctx_diag(ctx),
-			 "spawn", "fleet %s, pid %ld", argv[2], (long)pid);
+	fyai_spawn_trace(ctx, "fleet %s, pid %ld", argv[2], (long)pid);
 	for (i = 0; i < 2; i++) {
 		close(fds[i][1]);
 		fds[i][1] = -1;
@@ -1067,9 +1067,10 @@ int fyai_fleet_dequeue(struct fyai_ctx *ctx)
 		}
 		if (rc) {
 			cause = fyai_diag_string(fyai_ctx_diag(ctx));
-			fyai_diag_tracef(fyai_ctx_diag(ctx),
-					"fleet", "'%s' did not start from the queue: %s",
-					 name, cause && *cause ? cause : "no cause");
+			fyai_fleet_trace(ctx,
+					"'%s' did not start from the queue: %s",
+					name,
+					cause && *cause ? cause : "no cause");
 			free(cause);
 			fyai_diag_reset(fyai_ctx_diag(ctx));
 			fyai_fleet_notice(ctx, name, FYAI_FLEET_DROPPED_QUEUE);

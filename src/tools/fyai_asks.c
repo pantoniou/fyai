@@ -12,6 +12,15 @@
 #include "fyai_wait.h"
 #include "utils.h"
 
+/* What the component reports into its sink. */
+#define fyai_askq_error(_q, _fmt, ...) \
+	fyai_diag_type((_q)->diag, FYAIET_ERROR, \
+		       (_fmt) , ## __VA_ARGS__)
+
+#define fyai_askq_error_check(_q, _cond, _label, _fmt, ...) \
+	fyai_diag_check((_q)->diag, (_cond), _label, (_fmt) , \
+			## __VA_ARGS__)
+
 /*
  * A question that waits. It keeps the questions in a builder of its own: the
  * turn that asked them ends before the user answers.
@@ -116,8 +125,9 @@ static void asks_done(void *user, const struct fyai_ask_reply *replies,
 	text = asks_report(p, replies, n);
 	asks_unlink(q, p);
 	if (!text) {
-		fyai_diag_type(q->diag, FYAIET_ERROR, "ask_user: cannot report the answers of '%s'",
-			   p->name);
+		fyai_askq_error(q,
+				"ask_user: cannot report the answers of '%s'",
+				p->name);
 		text = strdup(fy_sprintfa("[question '%s' declined]", p->name));
 	}
 	asks_free(p);
@@ -165,19 +175,21 @@ fy_generic fyai_asks_start(struct fyai_askq *q,
 		return fy_stringf(gb, "tool error: a question named '%s' "
 				  "is already open; use another name", name);
 	p = calloc(1, sizeof(*p));
-	fyai_diag_check(q->diag, p, err_out, "ask_user: cannot keep question '%s'",
-			 name);
+	fyai_askq_error_check(q, p, err_out,
+			      "ask_user: cannot keep question '%s'", name);
 	p->q = q;
 	p->name = fy_gb_intern_string(q->cfg->gb, name);
-	fyai_diag_check(q->diag, p->name, err_free,
-			 "ask_user: cannot keep the name of question '%s'", name);
+	fyai_askq_error_check(q, p->name, err_free,
+			      "ask_user: cannot keep the name of question '%s'",
+			      name);
 	p->gb = fy_generic_builder_create(&cfg);
-	fyai_diag_check(q->diag, p->gb, err_free,
-			 "ask_user: cannot create the builder of question '%s'",
-			 name);
+	fyai_askq_error_check(q, p->gb, err_free,
+			"ask_user: cannot create the builder of question '%s'",
+			name);
 	p->questions = fy_gb_internalize(p->gb, questions);
-	fyai_diag_check(q->diag, fy_is_valid(p->questions), err_free,
-			 "ask_user: cannot keep the questions of '%s'", name);
+	fyai_askq_error_check(q, fy_is_valid(p->questions), err_free,
+			      "ask_user: cannot keep the questions of '%s'",
+			      name);
 	p->next = q->asks;
 	q->asks = p;
 	rc = q->open ? q->open(q->hook_data, p->questions, asks_done, p) : -1;

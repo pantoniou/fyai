@@ -19,6 +19,7 @@
 #include "fyai_chrome.h"
 #include "fyai_uimodel.h"
 #include "fyai_diag.h"
+#include "fyai_trace.h"
 #include "fyai_markdown.h"
 #include "fyai_terminal.h"
 #include "fyai_tools.h"
@@ -345,9 +346,7 @@ int fyai_chrome_update(struct fyai_ctx *ctx, struct fytim_surface *sf,
 		fyai_buf_trim(&out);
 		rc = fyai_workpane_tile_set_head(ctx->screen->workpane, sf,
 						 out.data ? out.data : "");
-		fyai_diag_tracef(fyai_ctx_diag(ctx),
-				 "page", "tile=%p head=%zu", (void *)sf,
-				 out.len);
+		fyai_page_trace(ctx, "tile=%p head=%zu", (void *)sf, out.len);
 		/* The commit of the surface writes its top into the
 		 * transcript; the tile page draws the head by itself. */
 		if (!rc && fytim_surface_set_top(sf, out.data ? out.data :

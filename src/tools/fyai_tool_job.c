@@ -24,6 +24,7 @@
 
 #include <fcntl.h>
 #include <termios.h>
+#include "fyai_trace.h"
 #include "fyai_reqcache.h"
 #include "fyai_host.h"
 #include "fyai_pidfd.h"
@@ -837,8 +838,8 @@ static void fyai_scope_ensure(struct fyai_ctx *ctx)
 		return;
 	fyai_shell_sandbox_end(&sb);
 	if (fyai_cover_holder(ctx->scope->cover) && fyai_cover_holder(ctx->scope->cover) != holder)
-		fyai_diag_tracef(fyai_ctx_diag(ctx),
-				"scope", "begin, holder %ld", (long)fyai_cover_holder(ctx->scope->cover));
+		fyai_scope_trace(ctx->scope, "begin, holder %ld",
+				 (long)fyai_cover_holder(ctx->scope->cover));
 }
 
 /*
@@ -1039,7 +1040,7 @@ static int fyai_tool_job_submit_spawn(struct fyai_ctx *ctx,
 	bool user_owned;
 	int rc;
 
-	fyai_diag_tracef(fyai_ctx_diag(ctx), "tool", "%s start", name);
+	fyai_tool_trace(ctx, "%s start", name);
 	/* The first call of an exchange makes the scope that its calls join. */
 	if (!fy_equal(name, "agent")) {
 		fyai_home_ensure(ctx);
@@ -1156,8 +1157,7 @@ static int fyai_tool_job_submit_init(struct fyai_ctx *ctx,
 			 "could not keep the identity of the tool job");
 	/* The trace pairs with the reap record below: a child that dies leaves
 	 * these two lines and nothing else. */
-	fyai_diag_tracef(fyai_ctx_diag(ctx),
-			 "spawn", "%s, pid %ld", job->origin, (long)job->pid);
+	fyai_spawn_trace(ctx, "%s, pid %ld", job->origin, (long)job->pid);
 	return 0;
 err:
 	return -1;
@@ -1280,8 +1280,7 @@ static int fyai_tool_job_submit_arm(struct fyai_ctx *ctx,
 			 "could not attach tool job to event loop");
 
 	job->timeout_ms = fyai_tool_job_timeout_ms(ctx, name, native_call, args);
-	fyai_diag_tracef(fyai_ctx_diag(ctx),
-			 "tool", "%s limit %u ms", name, job->timeout_ms);
+	fyai_tool_trace(ctx, "%s limit %u ms", name, job->timeout_ms);
 	job->started_ms = fyai_event_now_ms();
 	if (job->timeout_ms) {
 		el = fyai_ctx_loop(ctx);
@@ -1880,12 +1879,12 @@ fy_generic fyai_tool_job_collect(struct fyai_ctx *ctx,
 		}
 	}
 	/* Adopt diagnostics before reporting a missing child result. */
-	fyai_diag_tracef(fyai_ctx_diag(ctx), "reap", "%s, pid %ld: %s%d%s",
-			 job->origin ? job->origin : "tool", (long)job->pid,
-			 job->term_signal ? "signal " : "exit ",
-			 job->term_signal ? job->term_signal :
+	fyai_reap_trace(ctx, "%s, pid %ld: %s%d%s",
+			job->origin ? job->origin : "tool", (long)job->pid,
+			job->term_signal ? "signal " : "exit ",
+			job->term_signal ? job->term_signal :
 			 job->verdict == FYAI_JOB_OK ? 0 : 1,
-			 job->timed_out ? ", timed out" :
+			job->timed_out ? ", timed out" :
 			 (job->have_result ? "" : ", no result"));
 	if (fy_is_valid(job->diag)) {
 		fyai_diag_adopt(fyai_ctx_diag(ctx), job->diag, job->origin,

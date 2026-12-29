@@ -291,4 +291,9 @@ void fyai_events_drop_session(struct fyai_waitq *q, const char *name);
 
 
 
+/* What the component reports into its sink. */
+#define fyai_waitq_error_check(_q, _cond, _label, _fmt, ...) \
+	fyai_diag_check((_q)->diag, (_cond), _label, (_fmt) , \
+			## __VA_ARGS__)
+
 #endif

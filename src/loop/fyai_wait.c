@@ -393,18 +393,18 @@ static char *fyai_wait_start(struct fyai_waitq *q, const char *name,
 	assert(el);
 
 	w = calloc(1, sizeof(*w));
-	fyai_diag_check(q->diag, w, out, "wait: could not allocate wait");
+	fyai_waitq_error_check(q, w, out, "wait: could not allocate wait");
 	w->q = q;
 	w->name = strdup(name);
 	w->reason = reason ? strdup(reason) : NULL;
-	fyai_diag_check(q->diag, w->name && (!reason || w->reason), out_free,
-			 "wait: could not allocate wait fields");
+	fyai_waitq_error_check(q, w->name && (!reason || w->reason), out_free,
+			       "wait: could not allocate wait fields");
 	ms = (int64_t)(seconds * 1000.0);
 	if (ms < 1)
 		ms = 1;
 	w->due_ms = fyai_event_now_ms() + ms;
 	rc = fyai_event_add_timer(el, ms, 0, fyai_wait_fired, w, &w->timer);
-	fyai_diag_check(q->diag, !rc, out_free, "wait: could not arm timer");
+	fyai_waitq_error_check(q, !rc, out_free, "wait: could not arm timer");
 	w->next = q->waits;
 	q->waits = w;
 	return strdup(fy_sprintfa("[wait '%s' started: %.3g seconds]\nIt does "

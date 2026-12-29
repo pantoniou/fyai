@@ -14,6 +14,7 @@
 
 #include "fyai.h"
 #include "fyai_diag.h"
+#include "fyai_trace.h"
 #include "fyai_grammar.h"
 #include "fyai_prof.h"
 #include "fyai_provider.h"
@@ -557,8 +558,7 @@ int fyai_request_cache_body(struct fyai_ctx *ctx, fy_generic turn,
 	}
 	if (!rc_key_same(ctx, &rc->key)) {
 		if (rc->key.set)
-			fyai_diag_tracef(fyai_ctx_diag(ctx),
-					 "request-cache", "the key changed");
+			fyai_reqcache_trace(ctx, "the key changed");
 		rc_forget_all(rc);
 		rc_key_take(ctx, &rc->key);
 	}
@@ -692,9 +692,8 @@ int fyai_request_cache_body(struct fyai_ctx *ctx, fy_generic turn,
 	else
 		rc->misses++;
 	fyai_prof_count(hit ? "request_cache_hit" : "request_cache_miss", 1);
-	fyai_diag_tracef(fyai_ctx_diag(ctx),
-			"request-cache", "%s: %zu bytes, %zu stable, %zu emitted",
-			 hit ? "hit" : "miss", len, stable_len, rc->emitted);
+	fyai_reqcache_trace(ctx, "%s: %zu bytes, %zu stable, %zu emitted",
+			    hit ? "hit" : "miss", len, stable_len, rc->emitted);
 
 	free(added.data);
 	free(tail.data);

@@ -16,6 +16,7 @@
 #include "fyai.h"
 #include "fyai_chrome.h"
 #include "fyai_diag.h"
+#include "fyai_trace.h"
 #include "fyai_sink.h"
 #include "fyai_terminal.h"
 #include "fyai_ui.h"
@@ -1959,20 +1960,21 @@ static void workpane_trace(const struct fyai_workpane_manager *wm)
 
 	if (!fyai_diag_trace_path(fyai_ctx_diag(fyai_workpane_manager_ctx(wm))))
 		return;
-	fyai_diag_tracef(fyai_ctx_diag(fyai_workpane_manager_ctx(wm)),
-			 "workpane", "terminal=%dx%d disposition=%s cap=%d "
-			 "focused=%p zoomed=%p tiles=%d",
-			 wm->terminal_rows, wm->terminal_cols,
-			 workpane_disposition_name(wm->disposition),
-			 wm->resolved_max_rows, (const void *)wm->focused,
-			 (const void *)wm->zoomed, wm->refs);
+	fyai_workpane_trace(fyai_workpane_manager_ctx(wm),
+			    "terminal=%dx%d disposition=%s cap=%d "
+			    "focused=%p zoomed=%p tiles=%d",
+			    wm->terminal_rows, wm->terminal_cols,
+			    workpane_disposition_name(wm->disposition),
+			    wm->resolved_max_rows, (const void *)wm->focused,
+			    (const void *)wm->zoomed, wm->refs);
 	for_each_tile(t, wm)
-		fyai_diag_tracef(fyai_ctx_diag(fyai_workpane_manager_ctx(wm)),
-				 "workpane", "tile=%p kind=%d preferred=%d "
-				 "grant=%dx%d grid=%dx%d",
-				 (const void *)t->surface, (int)t->kind,
-				 t->preferred_rows, t->granted_rows,
-				 t->granted_cols, t->grid_rows, t->grid_cols);
+		fyai_workpane_trace(fyai_workpane_manager_ctx(wm),
+				    "tile=%p kind=%d preferred=%d "
+				    "grant=%dx%d grid=%dx%d",
+				    (const void *)t->surface, (int)t->kind,
+				    t->preferred_rows, t->granted_rows,
+				    t->granted_cols, t->grid_rows,
+				    t->grid_cols);
 }
 
 void fyai_workpane_reconcile(struct fyai_workpane_manager *wm)

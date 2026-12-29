@@ -5,6 +5,7 @@
 
 #include <libfyaml.h>
 
+#include "fyai_trace.h"
 #include "fyai_sink.h"
 #include "fyai.h"
 #include "fyai_agent.h"
@@ -475,9 +476,10 @@ static int fyai_agent_spawn_adopt(struct fyai_ctx *ctx, fy_generic spawn)
 	root = fyai_root_find_head(ctx->arena->durable_allocator, ctx->arena->refs_head,
 				   branch, head);
 	if (fy_is_invalid(root)) {
-		fyai_diag_tracef(fyai_ctx_diag(ctx),
-				 "agent", "fork head of '%s' is not "
-				 "published; using the published head", branch);
+		fyai_agent_trace(ctx,
+				 "fork head of '%s' is not "
+				 "published; using the published head",
+				 branch);
 		return 0;
 	}
 	rc = fyai_root_decode(root, &r);

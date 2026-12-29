@@ -15,6 +15,7 @@
 
 #include "fyai.h"
 #include "fyai_diag.h"
+#include "fyai_trace.h"
 #include "fyai_event_fmt.h"
 #include "fyai_waitq.h"
 
@@ -127,14 +128,16 @@ static int fyai_event_inject_queue(struct fyai_waitq *q, char *text,
 		goto err;
 	}
 	ev = calloc(1, sizeof(*ev));
-	fyai_diag_check(q->diag, ev, err, "could not queue event");
+	fyai_waitq_error_check(q, ev, err, "could not queue event");
 	ev->text = text;
 	if (from) {
 		ev->from = strdup(from);
 		ev->message_id = strdup(message_id ? message_id : "");
 		ev->reply_to = strdup(reply_to ? reply_to : "");
-		fyai_diag_check(q->diag, ev->from && ev->message_id && ev->reply_to,
-				 err_event, "could not copy event sender metadata");
+		fyai_waitq_error_check(q,
+				ev->from && ev->message_id && ev->reply_to,
+				err_event,
+				"could not copy event sender metadata");
 		ev->execution = execution;
 	}
 	ev->owner_kind = owner_kind;
@@ -152,28 +155,30 @@ static int fyai_event_inject_queue(struct fyai_waitq *q, char *text,
 		ev->stale = d->stale;
 		ev->max_age = d->max_age;
 		ev->expire = d->expire;
-		fyai_diag_check(q->diag, ev->lane, err_event,
-				 "could not copy the lane of an event");
+		fyai_waitq_error_check(q, ev->lane, err_event,
+				       "could not copy the lane of an event");
 	}
 	if (d && d->kind) {
 		ev->kind = strdup(d->kind);
 		ev->supersede = d->supersede;
-		fyai_diag_check(q->diag, ev->kind, err_event,
-				"could not copy the kind of an event");
+		fyai_waitq_error_check(q, ev->kind, err_event,
+				       "could not copy the kind of an event");
 	}
 	if (d && d->seen_source && d->seen_id) {
 		ev->seen_source = strdup(d->seen_source);
 		ev->seen_id = strdup(d->seen_id);
-		fyai_diag_check(q->diag, ev->seen_source && ev->seen_id,
-				 err_event, "could not copy the id of an event");
+		fyai_waitq_error_check(q, ev->seen_source && ev->seen_id,
+				       err_event,
+				       "could not copy the id of an event");
 		if (d->cursor_key) {
 			ev->cursor_key = strdup(d->cursor_key);
-			fyai_diag_check(q->diag, ev->cursor_key, err_event,
-					"could not copy the cursor key of an event");
+			fyai_waitq_error_check(
+				q, ev->cursor_key, err_event,
+				"could not copy the cursor key of an event");
 		}
 		if (d->seen_cursor) {
 			ev->seen_cursor = strdup(d->seen_cursor);
-			fyai_diag_check(q->diag, ev->seen_cursor, err_event,
+			fyai_waitq_error_check(q, ev->seen_cursor, err_event,
 					"could not copy the cursor of an event");
 		}
 	}
@@ -233,7 +238,7 @@ int fyai_event_vinjectf(struct fyai_waitq *q, const char *fmt, va_list ap)
 	int rc;
 
 	rc = vasprintf(&text, fmt, ap);
-	fyai_diag_check(q->diag, rc >= 0, err, "could not format an event");
+	fyai_waitq_error_check(q, rc >= 0, err, "could not format an event");
 	return fyai_event_inject(q, text);
 err:
 	return -1;
@@ -675,10 +680,10 @@ static void fyai_events_drop_owner(struct fyai_waitq *q,
 		*link = ev->next;
 		if (!*link)
 			q->events_tail = link;
-		fyai_diag_tracef(q->diag,
-				 "event", "dropped stale %s wait from '%s'",
+		fyai_waitq_trace(q, "dropped stale %s wait from '%s'",
 				 kind == FYAI_EVENT_OWNER_AGENT ?
-				 "agent" : "session", name);
+				 "agent" : "session",
+				 name);
 		fyai_pending_event_free(ev);
 	}
 }
@@ -766,10 +771,10 @@ static void fyai_pending_event_expire(struct fyai_waitq *q,
 				      struct fyai_pending_event *ev,
 				      long long age)
 {
-	fyai_diag_tracef(q->diag,
-			 "event", "expired delivery %llu of '%s': %lld s old, "
-			 "the most is %lld s", ev->seq, ev->lane, age,
-			 ev->max_age);
+	fyai_waitq_trace(q,
+			 "expired delivery %llu of '%s': %lld s old, "
+			 "the most is %lld s",
+			 ev->seq, ev->lane, age, ev->max_age);
 	q->expired++;
 	if (ev->ack) {
 		if (ev->expire)
@@ -810,7 +815,7 @@ int fyai_waitq_supersede(struct fyai_waitq *q, const char *source,
 		*oldest = ev->next;
 		if (!ev->next)
 			q->events_tail = oldest;
-		fyai_diag_tracef(q->diag, "event", "superseded '%s' of '%s'",
+		fyai_waitq_trace(q, "superseded '%s' of '%s'",
 				 ev->seen_id ? ev->seen_id : "?", source);
 		if (ev->ack) {
 			if (ev->supersede)
@@ -896,8 +901,7 @@ bool fyai_event_take_live_input(struct fyai_waitq *q,
 			fyai_pending_event_delivered(q, ev);
 			return true;
 		}
-		fyai_diag_tracef(q->diag,
-				 "event", "dropped stale %s wait from '%s'",
+		fyai_waitq_trace(q, "dropped stale %s wait from '%s'",
 				 ev->owner_kind == FYAI_EVENT_OWNER_AGENT ?
 				 "agent" : "session",
 				 ev->owner ? ev->owner : "?");
