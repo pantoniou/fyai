@@ -647,7 +647,7 @@ static enum fyai_event_action ctl_drain(const struct fyai_event *ev)
 		if (!rc && fy_equal(fy_get(m, "op", fy_invalid), "event")) {
 			e = fy_get(m, "event", fy_invalid);
 			d = fy_get(m, "detail", fy_invalid);
-			fyai_diag_tracef("transport", "%s: %s",
+			fyai_diag_tracef(tp->diag, "transport", "%s: %s",
 					 fy_is_string(e) ? fy_castp(&e, "") : "event",
 					 fy_is_string(d) ? fy_castp(&d, "") : "");
 		}

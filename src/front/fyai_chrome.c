@@ -345,7 +345,8 @@ int fyai_chrome_update(struct fyai_ctx *ctx, struct fytim_surface *sf,
 		fyai_buf_trim(&out);
 		rc = fyai_workpane_tile_set_head(ctx->screen->workpane, sf,
 						 out.data ? out.data : "");
-		fyai_diag_tracef("page", "tile=%p head=%zu", (void *)sf,
+		fyai_diag_tracef(fyai_ctx_diag(ctx),
+				 "page", "tile=%p head=%zu", (void *)sf,
 				 out.len);
 		/* The commit of the surface writes its top into the
 		 * transcript; the tile page draws the head by itself. */

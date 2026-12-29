@@ -212,8 +212,9 @@ bool fyai_diag_parse_text(fy_generic v, char *buf, size_t size)
 	FY_EXPORT;
 
 /*
- * The trace file of the process. There is one, and the caller configures it:
- * the library reads no variable and makes no directory.
+ * The trace file of a sink. The caller configures it: the library reads no
+ * variable and makes no directory. A NULL or muted sink traces nothing.
+ * fyai_diag_destroy() closes it.
  */
 struct fyai_diag_trace_cfg {
 	const char *path;		/* its directory must exist */
@@ -223,21 +224,23 @@ struct fyai_diag_trace_cfg {
 
 /*
  * Open the trace, in place of one that is open. NULL, or a NULL path, turns
- * tracing off. -1 when the file does not open; nothing is reported.
+ * tracing off. -1 when the file does not open, or when there is no sink to
+ * keep it; nothing is reported.
  */
-int fyai_diag_trace_open(const struct fyai_diag_trace_cfg *cfg)
+int fyai_diag_trace_open(struct fyai_diag *diag,
+			 const struct fyai_diag_trace_cfg *cfg)
 	FY_EXPORT;
 
 /* Set the process label used in later trace records. */
-void fyai_diag_trace_tag(const char *tag)
+void fyai_diag_trace_tag(struct fyai_diag *diag, const char *tag)
 	FY_EXPORT;
 
 /* Reopen the trace after a forked child closes inherited descriptors. */
-void fyai_diag_trace_reopen(void)
+void fyai_diag_trace_reopen(struct fyai_diag *diag)
 	FY_EXPORT;
 
-/* The trace file this process writes, or NULL when tracing is off. */
-const char *fyai_diag_trace_path(void)
+/* The trace file that @diag writes, or NULL when tracing is off. */
+const char *fyai_diag_trace_path(const struct fyai_diag *diag)
 	FY_EXPORT;
 
 /*
@@ -247,12 +250,14 @@ const char *fyai_diag_trace_path(void)
  * forked child clears it. NULL removes it.
  */
 typedef void (*fyai_diag_tap_fn)(const char *kind, const char *text, void *user);
-void fyai_diag_trace_tap(fyai_diag_tap_fn fn, void *user)
+void fyai_diag_trace_tap(struct fyai_diag *diag, fyai_diag_tap_fn fn,
+			 void *user)
 	FY_EXPORT;
 
 /* Record a non-diagnostic process event. */
-void fyai_diag_tracef(const char *kind, const char *fmt, ...)
-	FY_FORMAT(printf, 2, 3)
+void fyai_diag_tracef(struct fyai_diag *diag, const char *kind,
+		      const char *fmt, ...)
+	FY_FORMAT(printf, 3, 4)
 	FY_EXPORT;
 
 /*

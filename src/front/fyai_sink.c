@@ -1635,7 +1635,8 @@ int fyai_sink_unit(struct fyai_sink *s, enum fyai_sink_stream stream,
 	if (!s)
 		return 0;
 	sep = fyai_flow_before(&s->flow, unit);
-	fyai_diag_tracef("sinkunit", "prev=%s next=%s rows=%u blank=%u ls=%d",
+	fyai_diag_tracef(fyai_ctx_diag(fyai_sink_ctx(s)),
+			 "sinkunit", "prev=%s next=%s rows=%u blank=%u ls=%d",
 			 fyai_flow_unit_name(s->flow.prev),
 			 fyai_flow_unit_name(unit), sep.rows,
 			 s->flow.blank_rows, (int)s->flow.at_line_start);

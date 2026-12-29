@@ -571,7 +571,7 @@ static void req_record_ratelimit(struct req *rq, long status)
 	for (i = 0; i < rq->rl.count && n < sizeof(line); i++)
 		n += snprintf(line + n, sizeof(line) - n, " %s=%s",
 			      rq->rl.item[i].name, rq->rl.item[i].value);
-	fyai_diag_tracef("ratelimit", "%s", line);
+	fyai_diag_tracef(rq->chan->srv->cfg.diag, "ratelimit", "%s", line);
 }
 
 /* Build the start frame. Return a builder-owned JSON string or NULL. */

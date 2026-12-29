@@ -475,7 +475,8 @@ static int fyai_agent_spawn_adopt(struct fyai_ctx *ctx, fy_generic spawn)
 	root = fyai_root_find_head(ctx->arena->durable_allocator, ctx->arena->refs_head,
 				   branch, head);
 	if (fy_is_invalid(root)) {
-		fyai_diag_tracef("agent", "fork head of '%s' is not "
+		fyai_diag_tracef(fyai_ctx_diag(ctx),
+				 "agent", "fork head of '%s' is not "
 				 "published; using the published head", branch);
 		return 0;
 	}
@@ -701,7 +702,8 @@ static int agent_run_branch(struct fyai_ctx *ctx, struct agent_run *r)
 		fyai_error_check(ctx, !rc, err,
 				 "could not select the sub-agent branch");
 		/* Add the sub-agent branch to subsequent trace records. */
-		fyai_diag_trace_tag(ctx->bstate->agent_branch);
+		fyai_diag_trace_tag(fyai_ctx_diag(ctx),
+				    ctx->bstate->agent_branch);
 		/* Keep last_message as the fork point unless the call is fresh. */
 		fyai_ctx_branch_prev_set(ctx, fy_invalid);
 		ctx->bstate->desc = fy_invalid;

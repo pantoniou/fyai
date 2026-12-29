@@ -94,7 +94,8 @@ static int fleet_child(struct fyai_ctx *ctx, struct fy_generic_builder *gb,
 		execv(self, (char *const *)argv);
 		_exit(127);
 	}
-	fyai_diag_tracef("spawn", "fleet %s, pid %ld", argv[2], (long)pid);
+	fyai_diag_tracef(fyai_ctx_diag(ctx),
+			 "spawn", "fleet %s, pid %ld", argv[2], (long)pid);
 	for (i = 0; i < 2; i++) {
 		close(fds[i][1]);
 		fds[i][1] = -1;
@@ -1066,7 +1067,8 @@ int fyai_fleet_dequeue(struct fyai_ctx *ctx)
 		}
 		if (rc) {
 			cause = fyai_diag_string(fyai_ctx_diag(ctx));
-			fyai_diag_tracef("fleet", "'%s' did not start from the queue: %s",
+			fyai_diag_tracef(fyai_ctx_diag(ctx),
+					"fleet", "'%s' did not start from the queue: %s",
 					 name, cause && *cause ? cause : "no cause");
 			free(cause);
 			fyai_diag_reset(fyai_ctx_diag(ctx));

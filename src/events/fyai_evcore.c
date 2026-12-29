@@ -941,7 +941,8 @@ void fyai_evcore_receive(struct fyai_evcore *core,
 	}
 	/* Drop duplicates already seen in memory or stored turns. */
 	if (fyai_evcore_seen(core, id)) {
-		fyai_diag_tracef("event", "dropped a resend of '%s' from '%s'",
+		fyai_diag_tracef(core->ops->diag(core),
+				 "event", "dropped a resend of '%s' from '%s'",
 				 id, ev_name(core));
 		core->resent++;
 		if (core->ops->duplicate)
@@ -1020,7 +1021,8 @@ void fyai_evcore_receive(struct fyai_evcore *core,
 		core->dropped++;
 		if (!fyai_evcore_manual(core, id, true))
 			core->ops->handled(core, gb, id, 0, "dropped");
-		fyai_diag_tracef("event", "dropped '%s' of '%s' by its route",
+		fyai_diag_tracef(core->ops->diag(core),
+				 "event", "dropped '%s' of '%s' by its route",
 				 id, ev_name(core));
 		core->ops->publish(core);
 		return;
@@ -1031,7 +1033,8 @@ void fyai_evcore_receive(struct fyai_evcore *core,
 	core->received++;
 	evcore_last_set(core, gb, kind_name, data);
 	core->ops->publish(core);
-	fyai_diag_tracef("event", "took '%s' of '%s'", id, ev_name(core));
+	fyai_diag_tracef(core->ops->diag(core),
+			 "event", "took '%s' of '%s'", id, ev_name(core));
 	if (verdict == FYAI_EVCORE_CONVERSATION &&
 	    !evcore_deliver_conversation(core, gb, record, cursor, rule,
 					 branch))

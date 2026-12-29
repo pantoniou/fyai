@@ -2773,7 +2773,8 @@ void fyai_ctx_fork_disown(struct fyai_ctx *ctx)
 	fyai_session_btw_abandon(ctx);		/* its side questions */
 	fyai_skill_dirs_abandon(ctx);		/* the skills it wrote out */
 	fyai_settings_abandon(ctx);		/* and the exports */
-	fyai_diag_trace_tap(NULL, NULL);	/* the recording of the parent */
+	fyai_diag_trace_tap(fyai_ctx_diag(ctx),
+			NULL, NULL);	/* the recording of the parent */
 
 	fyai_turnstate_abandon(ctx->turn);
 	fyai_out_abandon(ctx->out);

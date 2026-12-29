@@ -1957,16 +1957,18 @@ static void workpane_trace(const struct fyai_workpane_manager *wm)
 {
 	const struct fyai_workpane_tile *t;
 
-	if (!fyai_diag_trace_path())
+	if (!fyai_diag_trace_path(fyai_ctx_diag(fyai_workpane_manager_ctx(wm))))
 		return;
-	fyai_diag_tracef("workpane", "terminal=%dx%d disposition=%s cap=%d "
+	fyai_diag_tracef(fyai_ctx_diag(fyai_workpane_manager_ctx(wm)),
+			 "workpane", "terminal=%dx%d disposition=%s cap=%d "
 			 "focused=%p zoomed=%p tiles=%d",
 			 wm->terminal_rows, wm->terminal_cols,
 			 workpane_disposition_name(wm->disposition),
 			 wm->resolved_max_rows, (const void *)wm->focused,
 			 (const void *)wm->zoomed, wm->refs);
 	for_each_tile(t, wm)
-		fyai_diag_tracef("workpane", "tile=%p kind=%d preferred=%d "
+		fyai_diag_tracef(fyai_ctx_diag(fyai_workpane_manager_ctx(wm)),
+				 "workpane", "tile=%p kind=%d preferred=%d "
 				 "grant=%dx%d grid=%dx%d",
 				 (const void *)t->surface, (int)t->kind,
 				 t->preferred_rows, t->granted_rows,

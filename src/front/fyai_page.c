@@ -3605,7 +3605,8 @@ int fyai_page_publish(struct fyai_page *pg, struct fytim *ft,
 	fyai_error_check(ctx, res == FYTIM_OK, err_out,
 			 "the terminal library rejected the page: %s",
 			 fytim_result_string(res));
-	fyai_diag_tracef("page", "cols=%d height=%d rows=%d regions=%zu "
+	fyai_diag_tracef(fyai_ctx_diag(fyai_page_ctx(pg)),
+			 "page", "cols=%d height=%d rows=%d regions=%zu "
 			 "tiles=%zu source=%zu transcript=%d pane=%d prompt=%d",
 			 cols, rows, fytim_page_rows(ft), n, tiles,
 			 pg->source.len, st->transcript_rows, st->pane_rows,

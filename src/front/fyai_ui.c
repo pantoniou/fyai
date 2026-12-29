@@ -1443,7 +1443,8 @@ static int ui_flow_fence(struct fyai_ctx *ctx, enum fyai_flow_unit unit)
 	if (!flow)
 		return 0;
 	sep = fyai_flow_before(flow, unit);
-	fyai_diag_tracef("flowfence", "prev=%s next=%s rows=%u blank=%u",
+	fyai_diag_tracef(fyai_ctx_diag(ctx),
+			 "flowfence", "prev=%s next=%s rows=%u blank=%u",
 			 fyai_flow_unit_name(flow->prev),
 			 fyai_flow_unit_name(unit), sep.rows, flow->blank_rows);
 	if (sep.markdown &&
@@ -4764,7 +4765,7 @@ static int ui_cast_start(struct fyai_ui *ui, const char *path, int cols, int row
 	ui->cast_path = strdup(path);
 	(void)fytim_set_output_tap(ui->ft, ui_cast_tap, ui->cast);
 	if (!ctx->cfg->cast_compat)
-		fyai_diag_trace_tap(ui_trace_tap, ui);
+		fyai_diag_trace_tap(fyai_ctx_diag(fyai_ui_ctx(ui)), ui_trace_tap, ui);
 	return 0;
 }
 
@@ -4823,7 +4824,7 @@ int fyai_ui_cast_stop(struct fyai_ctx *ctx, char **pathp)
 
 	fyai_error_check(ctx, ui && ui->cast, err, "cast: not recording");
 	(void)fytim_set_output_tap(ui->ft, NULL, NULL);
-	fyai_diag_trace_tap(NULL, NULL);
+	fyai_diag_trace_tap(fyai_ctx_diag(ctx), NULL, NULL);
 	ui_cast_worker(ui, false);
 	fyai_cast_close(ui->cast);
 	ui->cast = NULL;
@@ -5220,7 +5221,7 @@ void fyai_ui_close(struct fyai_ctx *ctx)
 	fyai_display_images_release(ctx);
 	ctx->screen->gfx_ui = NULL;
 	fytim_destroy(ui->ft);
-	fyai_diag_trace_tap(NULL, NULL);
+	fyai_diag_trace_tap(fyai_ctx_diag(ctx), NULL, NULL);
 	fyai_cast_close(ui->cast);
 	free(ui->cast_path);
 	fymd_renderer_destroy(ui->chrome_renderer);
@@ -7133,7 +7134,7 @@ void fyai_ui_inline_discard(struct fyai_ctx *ctx, uintptr_t key)
 		(void)fyai_ui_inline_keys(ctx, 0, NULL, NULL);
 	ui_live_forget(ui, key);
 	ui_block_stays(ui, key);
-	fyai_diag_tracef("ui", "block ends");
+	fyai_diag_tracef(fyai_ctx_diag(ctx), "ui", "block ends");
 	fyai_transcript_view_block_drop(ui->view, key);
 	ui->frame_pending = true;
 }
@@ -7159,11 +7160,12 @@ void fyai_ui_inline_drop(struct fyai_ctx *ctx, uintptr_t key)
 		if (leaving) {
 			ui->leaving = leaving;
 			ui->leaving[ui->nleaving++] = key;
-			fyai_diag_tracef("ui", "block ends, waits for its rows");
+			fyai_diag_tracef(fyai_ctx_diag(ctx),
+					"ui", "block ends, waits for its rows");
 			return;
 		}
 	}
-	fyai_diag_tracef("ui", "block ends");
+	fyai_diag_tracef(fyai_ctx_diag(ctx), "ui", "block ends");
 	fyai_transcript_view_block_drop(ui->view, key);
 	ui->frame_pending = true;
 }

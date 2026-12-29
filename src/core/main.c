@@ -68,7 +68,7 @@ static enum fyai_error_type main_trace_level(void)
  * Open the trace that FYAI_TRACE names: a path, or a true value for
  * ~/.fyai/trace.log. A trace that does not open is left off.
  */
-static void main_trace_open(void)
+static void main_trace_open(struct fyai_diag *diag)
 {
 	struct fyai_diag_trace_cfg cfg = { 0 };
 	const char *v = getenv("FYAI_TRACE");
@@ -94,7 +94,7 @@ static void main_trace_open(void)
 		cfg.path = path;
 	}
 	cfg.level = main_trace_level();
-	(void)fyai_diag_trace_open(&cfg);
+	(void)fyai_diag_trace_open(diag, &cfg);
 	free(path);
 	free(dir);
 }
@@ -119,11 +119,6 @@ int main(int argc, char **argv)
 
 	/* 256MB of stack */
 	raise_stack(256LU << 20, argv);
-	/*
-	 * Before anything can raise, so that the trace loses no record. It is
-	 * after raise_stack(), which can run the program again.
-	 */
-	main_trace_open();
 	fyai_reserve_arena_ranges();
 
 	/*
@@ -146,6 +141,8 @@ int main(int argc, char **argv)
 		free(sdk_argv);
 		return EXIT_FAILURE;
 	}
+	/* The sink keeps the trace, so open it as soon as there is one. */
+	main_trace_open(app.diag);
 	/*
 	 * The terminal token goes out of the environment before any child can
 	 * start, in every mode: a worker or a tool must never inherit it.

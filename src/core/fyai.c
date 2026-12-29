@@ -1750,7 +1750,8 @@ static int fyai_turn_run_submit_model(struct fyai_turn_run *run)
 	rc = fyai_turn_run_transition(run, FYAITRS_MODEL);
 	fyai_error_check(ctx, !rc, err,
 			 "could not advance turn to model request");
-	fyai_diag_tracef("model", "request, round %d", run->iteration + 1);
+	fyai_diag_tracef(fyai_ctx_diag(ctx),
+			 "model", "request, round %d", run->iteration + 1);
 	run->model_step = fyai_model_step_submit(ctx, run->turn, previous,
 						 run->tool_group,
 						 fyai_turn_run_model_complete,
@@ -2661,7 +2662,7 @@ static void fyai_turn_run_destroy(struct fyai_turn_run *run)
 	fyai_turn_run_drop_tool_group(run);
 	fyai_turn_run_gate_clear(run);
 	fyai_turn_run_diff_end(run);
-	fyai_diag_tracef("turn", "end, %s, %d rounds",
+	fyai_diag_tracef(fyai_ctx_diag(fyai_turn_run_ctx(run)), "turn", "end, %s, %d rounds",
 			 fyai_turn_run_state_name(run->state), run->iteration);
 	fyai_scope_exchange(fyai_turn_run_ctx(run)->scope, false);
 	/* A CLI that serves the model serves one exchange. */

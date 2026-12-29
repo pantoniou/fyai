@@ -55,6 +55,13 @@ struct fyai_diag {
 	enum fyai_error_type drained_max;
 	fyai_diag_drain_fn tap;
 	void *tap_user;
+	/* The append-only, unbuffered trace log. */
+	int trace_fd;			/* -1 when no file takes it */
+	char *trace_file;
+	enum fyai_error_type trace_level;
+	char trace_tag[128];
+	fyai_diag_tap_fn trace_tap;
+	void *trace_tap_user;
 };
 
 /*
@@ -100,74 +107,86 @@ static const char *diag_domain(const fy_generic *module)
 	return diag_old_modules[n];
 }
 
-/* Per-process state for the append-only, unbuffered trace log. */
-static int trace_fd = -1;
-static char *trace_file;
-static enum fyai_error_type trace_level = FYAIET_DEBUG;
-static char trace_tag[128];
-static fyai_diag_tap_fn trace_tap;
-static void *trace_tap_user;
-
 /* Open the file of the trace, and fail without raising a diagnostic. */
-static int trace_open_file(void)
+static int trace_open_file(struct fyai_diag *diag)
 {
 	int rc;
 
-	if (!trace_file)
+	if (!diag->trace_file)
 		return -1;
-	trace_fd = open(trace_file, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC,
-			0600);
-	if (trace_fd < 0)
+	diag->trace_fd = open(diag->trace_file,
+			      O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
+	if (diag->trace_fd < 0)
 		return -1;
 	/* Keep the trace clear of the tool-child control descriptors. */
-	rc = fcntl(trace_fd, F_DUPFD_CLOEXEC, 10);
+	rc = fcntl(diag->trace_fd, F_DUPFD_CLOEXEC, 10);
 	if (rc >= 0) {
-		close(trace_fd);
-		trace_fd = rc;
+		close(diag->trace_fd);
+		diag->trace_fd = rc;
 	}
-	fyai_diag_tracef("start", "pid %ld, parent %ld",
+	fyai_diag_tracef(diag, "start", "pid %ld, parent %ld",
 			 (long)getpid(), (long)getppid());
 	return 0;
 }
 
-int fyai_diag_trace_open(const struct fyai_diag_trace_cfg *cfg)
+/* Whether @diag holds trace state: the muted sink is shared and has none. */
+static bool trace_owner(const struct fyai_diag *diag)
 {
-	if (trace_fd >= 0)
-		close(trace_fd);
-	trace_fd = -1;
-	free(trace_file);
-	trace_file = NULL;
-	trace_level = FYAIET_DEBUG;
+	return diag && diag != fyai_diag_muted();
+}
+
+static void trace_close(struct fyai_diag *diag)
+{
+	if (diag->trace_fd >= 0)
+		close(diag->trace_fd);
+	diag->trace_fd = -1;
+	free(diag->trace_file);
+	diag->trace_file = NULL;
+}
+
+int fyai_diag_trace_open(struct fyai_diag *diag,
+			 const struct fyai_diag_trace_cfg *cfg)
+{
+	if (!trace_owner(diag))
+		return cfg && cfg->path ? -1 : 0;
+	trace_close(diag);
+	diag->trace_level = FYAIET_DEBUG;
 	if (!cfg || !cfg->path)
 		return 0;
-	trace_level = cfg->level;
+	diag->trace_level = cfg->level;
 	if (cfg->tag)
-		fyai_diag_trace_tag(cfg->tag);
-	trace_file = strdup(cfg->path);
-	return trace_open_file();
+		fyai_diag_trace_tag(diag, cfg->tag);
+	diag->trace_file = strdup(cfg->path);
+	return trace_open_file(diag);
 }
 
-void fyai_diag_trace_reopen(void)
+void fyai_diag_trace_reopen(struct fyai_diag *diag)
 {
+	if (!trace_owner(diag))
+		return;
 	/* The inherited descriptor was closed and its number may be reused. */
-	trace_fd = -1;
-	(void)trace_open_file();
+	diag->trace_fd = -1;
+	(void)trace_open_file(diag);
 }
 
-const char *fyai_diag_trace_path(void)
+const char *fyai_diag_trace_path(const struct fyai_diag *diag)
 {
-	return trace_fd >= 0 ? trace_file : NULL;
+	return diag && diag != fyai_diag_muted() && diag->trace_fd >= 0 ?
+		diag->trace_file : NULL;
 }
 
-void fyai_diag_trace_tag(const char *tag)
+void fyai_diag_trace_tag(struct fyai_diag *diag, const char *tag)
 {
+	if (!trace_owner(diag))
+		return;
 	if (!tag)
 		tag = "";
-	snprintf(trace_tag, sizeof(trace_tag), "%s", tag);
+	snprintf(diag->trace_tag, sizeof(diag->trace_tag), "%s", tag);
 }
 
 /* One record, one write(2): a partial line would be read as another one. */
-static void trace_write(const char *head, const char *body)
+static void trace_write(const struct fyai_diag *diag, const char *head,
+			const char *body)
 {
 	struct timespec ts;
 	struct tm tm;
@@ -184,8 +203,8 @@ static void trace_write(const char *head, const char *body)
 		return;
 	rec = fy_sprintfa("%s.%06ldZ %ld %s%s%s%s%s\n", stamp,
 			   (long)(ts.tv_nsec / 1000), (long)getpid(),
-			   *trace_tag ? "[" : "", trace_tag,
-			   *trace_tag ? "] " : "", head, body ? body : "");
+			   *diag->trace_tag ? "[" : "", diag->trace_tag,
+			   *diag->trace_tag ? "] " : "", head, body ? body : "");
 	len = (int)strlen(rec);
 	/* Replace line breaks in the trace record. */
 	for (p = rec; *p; p++) {
@@ -197,7 +216,7 @@ static void trace_write(const char *head, const char *body)
 	/* Write the complete record. Continue after a short write. */
 	cur = rec;
 	while (len > 0) {
-		wr = write(trace_fd, cur, (size_t)len);
+		wr = write(diag->trace_fd, cur, (size_t)len);
 		if (wr < 0) {
 			if (errno == EINTR)
 				continue;
@@ -210,50 +229,59 @@ static void trace_write(const char *head, const char *body)
 	}
 }
 
-void fyai_diag_trace_tap(fyai_diag_tap_fn fn, void *user)
+void fyai_diag_trace_tap(struct fyai_diag *diag, fyai_diag_tap_fn fn,
+			 void *user)
 {
-	trace_tap = fn;
-	trace_tap_user = user;
+	if (!trace_owner(diag))
+		return;
+	diag->trace_tap = fn;
+	diag->trace_tap_user = user;
 }
 
-void fyai_diag_tracef(const char *kind, const char *fmt, ...)
+void fyai_diag_tracef(struct fyai_diag *diag, const char *kind,
+		      const char *fmt, ...)
 {
 	va_list ap;
 	char *body;
 	char *head;
 
 	/* The tap sees the event even when no file takes it. */
-	if (!fmt || (trace_fd < 0 && !trace_tap))
+	if (!trace_owner(diag) || !fmt ||
+	    (diag->trace_fd < 0 && !diag->trace_tap))
 		return;
 	va_start(ap, fmt);
 	body = fy_vsprintfa(fmt, ap);
 	va_end(ap);
-	if (trace_tap)
-		trace_tap(kind ? kind : "trace", body, trace_tap_user);
-	if (trace_fd < 0)
+	if (diag->trace_tap)
+		diag->trace_tap(kind ? kind : "trace", body,
+				diag->trace_tap_user);
+	if (diag->trace_fd < 0)
 		return;
 	head = fy_sprintfa("%s: ", kind ? kind : "trace");
-	trace_write(head, body);
+	trace_write(diag, head, body);
 }
 
 /* Record one raise, whatever the sink then does with it. */
-static void trace_diag(enum fyai_error_type type, const char *domain,
-		       const char *msg, const char *file, int line,
-		       const char *func)
+static void trace_diag(struct fyai_diag *diag, enum fyai_error_type type,
+		       const char *domain, const char *msg, const char *file,
+		       int line, const char *func)
 {
 	char *head, *body;
 
-	if (trace_tap && type >= FYAIET_WARNING)
-		trace_tap(diag_type_names[type] ? diag_type_names[type] : "error",
-			  msg, trace_tap_user);
-	if (trace_fd < 0 || type < trace_level)
+	if (!trace_owner(diag))
+		return;
+	if (diag->trace_tap && type >= FYAIET_WARNING)
+		diag->trace_tap(diag_type_names[type] ?
+					diag_type_names[type] : "error",
+				msg, diag->trace_tap_user);
+	if (diag->trace_fd < 0 || type < diag->trace_level)
 		return;
 	head = fy_sprintfa("%s %s: ",
 			    diag_type_names[type] ? diag_type_names[type] : "error",
 			    domain ? domain : "-");
 	body = fy_sprintfa("%s (%s:%d %s)", msg, file ? file : "-", line,
 			    func ? func : "-");
-	trace_write(head, body);
+	trace_write(diag, head, body);
 }
 
 /*
@@ -380,6 +408,8 @@ struct fyai_diag *fyai_diag_create(void)
 	diag->fp = stderr;
 	diag->collect = true;
 	diag->source = false;
+	diag->trace_fd = -1;
+	diag->trace_level = FYAIET_DEBUG;
 	/* Debug and info stay off until the configuration turns them on. */
 	diag->mask = (1u << FYAIET_NOTICE) | (1u << FYAIET_WARNING) |
 		     (1u << FYAIET_ERROR);
@@ -393,6 +423,7 @@ void fyai_diag_destroy(struct fyai_diag *diag)
 
 	/* Nothing collected may be dropped silently. */
 	fyai_diag_drain(diag);
+	trace_close(diag);
 	fy_generic_builder_destroy(diag->gb);
 	free(diag);
 }
@@ -471,7 +502,7 @@ void fyai_diagf(struct fyai_diag *diag, enum fyai_error_type type,
 	va_end(ap);
 
 	/* Record the severity before a filter changes it. */
-	trace_diag(type, domain, msg, file, line, func);
+	trace_diag(diag, type, domain, msg, file, line, func);
 
 	/*
 	 * The first error is the cause; the errors behind it are the callers

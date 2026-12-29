@@ -283,7 +283,8 @@ bool fyai_mcp_server_full(struct fyai_mcp_ctx *mcp)
 	if (mcp->ev_window == FYMCP_EVWIN_OPEN) {
 		mcp->ev_window = FYMCP_EVWIN_PAUSED;
 		fymcp_feed(mcp)->paused(mcp->feed);
-		fyai_diag_tracef("event", "the window of '%s' is full: its "
+		fyai_diag_tracef(fymcp_owner(mcp)->diag,
+				 "event", "the window of '%s' is full: its "
 				 "streams pause", mcp->name);
 	}
 	for (st = mcp->ev_streams; st; st = st->next) {

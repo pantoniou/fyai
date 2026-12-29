@@ -675,7 +675,8 @@ static void fyai_events_drop_owner(struct fyai_waitq *q,
 		*link = ev->next;
 		if (!*link)
 			q->events_tail = link;
-		fyai_diag_tracef("event", "dropped stale %s wait from '%s'",
+		fyai_diag_tracef(q->diag,
+				 "event", "dropped stale %s wait from '%s'",
 				 kind == FYAI_EVENT_OWNER_AGENT ?
 				 "agent" : "session", name);
 		fyai_pending_event_free(ev);
@@ -765,7 +766,8 @@ static void fyai_pending_event_expire(struct fyai_waitq *q,
 				      struct fyai_pending_event *ev,
 				      long long age)
 {
-	fyai_diag_tracef("event", "expired delivery %llu of '%s': %lld s old, "
+	fyai_diag_tracef(q->diag,
+			 "event", "expired delivery %llu of '%s': %lld s old, "
 			 "the most is %lld s", ev->seq, ev->lane, age,
 			 ev->max_age);
 	q->expired++;
@@ -808,7 +810,7 @@ int fyai_waitq_supersede(struct fyai_waitq *q, const char *source,
 		*oldest = ev->next;
 		if (!ev->next)
 			q->events_tail = oldest;
-		fyai_diag_tracef("event", "superseded '%s' of '%s'",
+		fyai_diag_tracef(q->diag, "event", "superseded '%s' of '%s'",
 				 ev->seen_id ? ev->seen_id : "?", source);
 		if (ev->ack) {
 			if (ev->supersede)
@@ -894,7 +896,8 @@ bool fyai_event_take_live_input(struct fyai_waitq *q,
 			fyai_pending_event_delivered(q, ev);
 			return true;
 		}
-		fyai_diag_tracef("event", "dropped stale %s wait from '%s'",
+		fyai_diag_tracef(q->diag,
+				 "event", "dropped stale %s wait from '%s'",
 				 ev->owner_kind == FYAI_EVENT_OWNER_AGENT ?
 				 "agent" : "session",
 				 ev->owner ? ev->owner : "?");

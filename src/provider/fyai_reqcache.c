@@ -557,7 +557,8 @@ int fyai_request_cache_body(struct fyai_ctx *ctx, fy_generic turn,
 	}
 	if (!rc_key_same(ctx, &rc->key)) {
 		if (rc->key.set)
-			fyai_diag_tracef("request-cache", "the key changed");
+			fyai_diag_tracef(fyai_ctx_diag(ctx),
+					 "request-cache", "the key changed");
 		rc_forget_all(rc);
 		rc_key_take(ctx, &rc->key);
 	}
@@ -691,7 +692,8 @@ int fyai_request_cache_body(struct fyai_ctx *ctx, fy_generic turn,
 	else
 		rc->misses++;
 	fyai_prof_count(hit ? "request_cache_hit" : "request_cache_miss", 1);
-	fyai_diag_tracef("request-cache", "%s: %zu bytes, %zu stable, %zu emitted",
+	fyai_diag_tracef(fyai_ctx_diag(ctx),
+			"request-cache", "%s: %zu bytes, %zu stable, %zu emitted",
 			 hit ? "hit" : "miss", len, stable_len, rc->emitted);
 
 	free(added.data);

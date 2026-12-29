@@ -3631,7 +3631,8 @@ static fy_generic view_session_pull(struct view_session_link *link, struct fy_ge
 				pending == 1 ? "" : "s")));
 	}
 	link->restart = true;
-	fyai_diag_tracef("session", "pull accepted: the session starts again");
+	fyai_diag_tracef(fyai_ctx_diag(ctx),
+			 "session", "pull accepted: the session starts again");
 	return fy_assoc(gb, fyai_ctl_reply_ok(gb, seq), "result", fy_mapping(gb, "restart", true));
 }
 
@@ -3669,7 +3670,8 @@ static fy_generic view_session_restart(struct view_session_link *link, struct fy
 		return view_session_failure(ctx, gb, seq, "cannot apply the view to the project");
 	link->restart = true;
 	link->leave = !fy_get(m, "view", true);
-	fyai_diag_tracef("session", "restart accepted: view %d", (int)!link->leave);
+	fyai_diag_tracef(fyai_ctx_diag(ctx),
+			"session", "restart accepted: view %d", (int)!link->leave);
 	return fy_assoc(gb, fyai_ctl_reply_ok(gb, seq), "result", fy_mapping(gb, "restart", true));
 }
 
@@ -3721,7 +3723,7 @@ static enum fyai_event_action view_session_request(const struct fyai_event *ev)
 	}
 	opv = fy_get(m, "op", fy_invalid);
 	op = fy_castp(&opv, "");
-	fyai_diag_tracef("session", "request %s", op);
+	fyai_diag_tracef(fyai_ctx_diag(view_session_link_ctx(link)), "session", "request %s", op);
 	if (!strcmp(op, "push"))
 		reply = view_session_push(link, gb, m);
 	else if (!strcmp(op, "pull"))
@@ -4043,7 +4045,8 @@ restart:
 		rc = -1;
 		goto out;
 	}
-	fyai_diag_tracef("session", "the session ended: exit %d restart %d", output.exit_code, (int)link.restart);
+	fyai_diag_tracef(fyai_ctx_diag(ctx),
+			"session", "the session ended: exit %d restart %d", output.exit_code, (int)link.restart);
 	if (link.restart && link.leave) {
 		/*
 		 * The changes are in the project. The session starts again outside the

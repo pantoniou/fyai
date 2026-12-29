@@ -1267,7 +1267,8 @@ static void remote_ui_commands_settle(struct fyai_remote_ui *view)
 
 	for (c = view->commands; c; c = c->next)
 		n++;
-	fyai_diag_tracef("sync", "client: %zu commands in flight", n);
+	fyai_diag_tracef(fyai_ctx_diag(fyai_remote_ui_ctx(view)),
+			 "sync", "client: %zu commands in flight", n);
 	fyai_uistores_set_commands_in_flight(ctx, n);
 	if (n)
 		return;
@@ -1404,7 +1405,8 @@ static void remote_ui_command_reply(struct fyai_remote_ui *view,
 	if (!link)
 		return;
 	c = *link;
-	fyai_diag_tracef("sync", "client: reply %s to %s while %s", id, c->line,
+	fyai_diag_tracef(fyai_ctx_diag(fyai_remote_ui_ctx(view)),
+			 "sync", "client: reply %s to %s while %s", id, c->line,
 			 c->state == REMOTE_UI_COMMAND_RUNNING ? "running" :
 			 "storing");
 	switch (c->state) {
@@ -1514,7 +1516,8 @@ static int remote_ui_sync(struct fyai_remote_ui *view)
 		if (!i)
 			break;
 	}
-	fyai_diag_tracef("sync", "client: asks, holds %zu turns", view->nturns);
+	fyai_diag_tracef(fyai_ctx_diag(fyai_remote_ui_ctx(view)),
+			 "sync", "client: asks, holds %zu turns", view->nturns);
 	view->syncs++;
 	return remote_ui_request(view, "fyai_sync", fy_mapping(gb,
 		"have", have, "depth", (long long)REMOTE_UI_HISTORY));
@@ -1615,7 +1618,8 @@ static int remote_ui_history(struct fyai_remote_ui *view, fy_generic response)
 		gb = fy_generic_builder_create(NULL);
 		fyai_error_check(ctx, gb, err, "cannot keep the stored turns");
 	}
-	fyai_diag_tracef("sync", "client: answer, base %s, %zu turns, held %zu "
+	fyai_diag_tracef(fyai_ctx_diag(fyai_remote_ui_ctx(view)),
+			 "sync", "client: answer, base %s, %zu turns, held %zu "
 			 "(dropped %zu)", base_id ? "found" : "none",
 			 fy_len(fy_get(response, "turns", fy_seq_empty)),
 			 view->nturns, held - view->nturns);
@@ -1754,7 +1758,8 @@ static int remote_ui_query_start(void *data, const char *subtype,
 	view->query_tail = &q->next;
 	if (idp)
 		*idp = q->id;
-	fyai_diag_tracef("query", "client: query %llu asked, %u in flight",
+	fyai_diag_tracef(fyai_ctx_diag(fyai_remote_ui_ctx(view)),
+			 "query", "client: query %llu asked, %u in flight",
 			 q->id, view->query_inflight);
 	rc = remote_ui_query_pump(view);
 	fyai_error_check(ctx, !rc, err, "cannot send a query to the worker");
@@ -1820,7 +1825,8 @@ static int remote_ui_query_answer(struct fyai_remote_ui *view,
 		return 0;
 	fn = q->fn;
 	arg = q->arg;
-	fyai_diag_tracef("query", "client: query %llu answered%s", q->id,
+	fyai_diag_tracef(fyai_ctx_diag(fyai_remote_ui_ctx(view)),
+			 "query", "client: query %llu answered%s", q->id,
 			 fn ? "" : ", dropped");
 	remote_ui_query_drop(view, q);
 	if (fn) {

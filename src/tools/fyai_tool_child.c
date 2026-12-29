@@ -450,7 +450,8 @@ static void fyai_tool_child_session(struct fyai_ctx *ctx,
 						fy_castp(&command, ""),
 						sandbox, &opts);
 		if (tc->relay && !opts.pipes)
-			fyai_diag_tracef("shell", "terminal %dx%d", opts.rows,
+			fyai_diag_tracef(fyai_ctx_diag(ctx),
+					 "shell", "terminal %dx%d", opts.rows,
 					 opts.cols);
 		/* The spec is only needed by the fork inside the start. */
 		fyai_shell_sandbox_end(&sb);
@@ -748,7 +749,8 @@ int fyai_tool_child_exec_serve(struct fyai_ctx *ctx)
 	 * and the child opens a display of its own on it.
 	 */
 	ctx->cfg->interactive = ctx->cfg->agent_pty;
-	fyai_diag_tracef("exec", "tool child of pid %ld%s", (long)getppid(),
+	fyai_diag_tracef(fyai_ctx_diag(ctx),
+			 "exec", "tool child of pid %ld%s", (long)getppid(),
 			 ctx->cfg->agent_pty ? ", on a terminal" : "");
 	fyai_tool_child_signals_block();
 	fyai_tool_child_signals(ctx);

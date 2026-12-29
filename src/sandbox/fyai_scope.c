@@ -52,13 +52,15 @@ static void fyai_scope_settle(struct fyai_scope *scope)
 		return;
 	/* A process that did not start the holder does not end it. */
 	if (fyai_cover_owner(scope->cover)) {
-		fyai_diag_tracef("scope", "end, holder %ld", (long)fyai_cover_holder(scope->cover));
+		fyai_diag_tracef(scope->diag,
+				"scope", "end, holder %ld", (long)fyai_cover_holder(scope->cover));
 		fyai_cover_release(scope->cover);
 		if (fyai_cover_reap(scope->cover))
 			scope_reap_arm(scope);
 	}
 	if (fyai_orphans_count(scope->orphans))
-		fyai_diag_tracef("scope", "stop %zu tracked daemons",
+		fyai_diag_tracef(scope->diag,
+				 "scope", "stop %zu tracked daemons",
 				 fyai_orphans_count(scope->orphans));
 	fyai_orphans_sweep(scope->orphans, (long)scope->cfg->sandbox_grace_ms);
 }
