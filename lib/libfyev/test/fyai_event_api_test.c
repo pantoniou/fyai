@@ -413,7 +413,9 @@ int evapi_bad_arguments(void)
 	struct api_test t;
 	struct seen s = { 0 };
 	int p[2];
+#ifdef __linux__
 	int fd;
+#endif
 
 	setup(&t);
 	el = fyai_loop_get(t.loop);
