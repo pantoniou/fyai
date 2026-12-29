@@ -406,6 +406,15 @@ static char *trace_text(const char *path)
 	return text;
 }
 
+static void note_trace(const char *kind, const char *text, void *user)
+{
+	struct seen *seen = user;
+	size_t at = strlen(seen->text);
+
+	seen->count++;
+	snprintf(seen->text + at, sizeof(seen->text) - at, "%s=%s;", kind, text);
+}
+
 int diag_trace_levels(void)
 {
 	struct fyai_diag_trace_cfg cfg = {
@@ -419,15 +428,15 @@ int diag_trace_levels(void)
 	path = fyai_test_scratch_file("diag-levels", NULL);
 	FYAI_TCHECK(diag && path);
 	cfg.path = path;
-	FYAI_TCHECK(!fyai_diag_trace_open(&cfg));
-	FYAI_TCHECK(!strcmp(fyai_diag_trace_path(), path));
+	FYAI_TCHECK(!fyai_diag_trace_open(diag, &cfg));
+	FYAI_TCHECK(!strcmp(fyai_diag_trace_path(diag), path));
 	fyai_diag_type(diag, FYAIET_NOTICE, "below the level");
 	fyai_diag_type(diag, FYAIET_WARNING, "two\nlines\r\n");
 	fyai_diagf(diag, FYAIET_ERROR, NULL, NULL, 7, NULL, "anonymous");
-	fyai_diag_tracef(NULL, "kindless %d", 1);
+	fyai_diag_tracef(diag, NULL, "kindless %d", 1);
 	/* A later tag, and none. */
-	fyai_diag_trace_tag(NULL);
-	fyai_diag_tracef("untagged", "x");
+	fyai_diag_trace_tag(diag, NULL);
+	fyai_diag_tracef(diag, "untagged", "x");
 	text = trace_text(path);
 	snprintf(pid, sizeof(pid), "Z %ld [worker] ", (long)getpid());
 	FYAI_TCHECK(strstr(text, pid));
@@ -448,12 +457,12 @@ int diag_trace_levels(void)
 	/* A second open replaces the first, and starts from debug. */
 	cfg.level = FYAIET_DEBUG;
 	cfg.tag = NULL;
-	FYAI_TCHECK(!fyai_diag_trace_open(&cfg));
+	FYAI_TCHECK(!fyai_diag_trace_open(diag, &cfg));
 	fyai_diag_type(diag, FYAIET_DEBUG, "now recorded");
 	text = trace_text(path);
 	FYAI_TCHECK(strstr(text, "debug tools: now recorded ("));
 	free(text);
-	FYAI_TCHECK(!fyai_diag_trace_open(NULL));
+	FYAI_TCHECK(!fyai_diag_trace_open(diag, NULL));
 	fyai_diag_reset(diag);
 	fyai_diag_destroy(diag);
 	return 0;
@@ -464,27 +473,36 @@ int diag_trace_refusals(void)
 	struct fyai_diag_trace_cfg cfg = {
 		.path = "/nonexistent/fyai/trace", .level = FYAIET_DEBUG,
 	};
+	struct fyai_diag *diag = fyai_diag_create();
+	struct fyai_diag *none[] = { NULL, fyai_diag_muted() };
+	size_t i;
 
-	FYAI_TCHECK(fyai_diag_trace_open(&cfg) == -1);
-	FYAI_TCHECK(!fyai_diag_trace_path());
-	fyai_diag_tracef("lost", "nowhere to go");
-	fyai_diag_trace_reopen();
-	FYAI_TCHECK(!fyai_diag_trace_path());
+	FYAI_TCHECK(diag);
+	FYAI_TCHECK(fyai_diag_trace_open(diag, &cfg) == -1);
+	FYAI_TCHECK(!fyai_diag_trace_path(diag));
+	fyai_diag_tracef(diag, "lost", "nowhere to go");
+	fyai_diag_trace_reopen(diag);
+	FYAI_TCHECK(!fyai_diag_trace_path(diag));
 	cfg.path = NULL;
-	FYAI_TCHECK(!fyai_diag_trace_open(&cfg));
+	FYAI_TCHECK(!fyai_diag_trace_open(diag, &cfg));
 	/* A reopen with tracing off stays off. */
-	fyai_diag_trace_reopen();
-	FYAI_TCHECK(!fyai_diag_trace_path());
+	fyai_diag_trace_reopen(diag);
+	FYAI_TCHECK(!fyai_diag_trace_path(diag));
+	fyai_diag_destroy(diag);
+
+	/* A sink that is missing or muted keeps no trace. */
+	cfg.path = fyai_test_scratch_file("diag-none", NULL);
+	FYAI_TCHECK(cfg.path);
+	for (i = 0; i < 2; i++) {
+		FYAI_TCHECK(fyai_diag_trace_open(none[i], &cfg) == -1);
+		FYAI_TCHECK(!fyai_diag_trace_open(none[i], NULL));
+		fyai_diag_trace_tag(none[i], "x");
+		fyai_diag_trace_tap(none[i], note_trace, NULL);
+		fyai_diag_tracef(none[i], "lost", "nowhere to go");
+		fyai_diag_trace_reopen(none[i]);
+		FYAI_TCHECK(!fyai_diag_trace_path(none[i]));
+	}
 	return 0;
-}
-
-static void note_trace(const char *kind, const char *text, void *user)
-{
-	struct seen *seen = user;
-	size_t at = strlen(seen->text);
-
-	seen->count++;
-	snprintf(seen->text + at, sizeof(seen->text) - at, "%s=%s;", kind, text);
 }
 
 /* The tap takes warnings, errors and events, with no trace file. */
@@ -493,8 +511,8 @@ int diag_trace_tap_test(void)
 	struct fyai_diag *diag = fyai_diag_create();
 	struct seen seen = { 0 };
 
-	FYAI_TCHECK(diag && !fyai_diag_trace_path());
-	fyai_diag_trace_tap(note_trace, &seen);
+	FYAI_TCHECK(diag && !fyai_diag_trace_path(diag));
+	fyai_diag_trace_tap(diag, note_trace, &seen);
 	fyai_diag_type(diag, FYAIET_DEBUG, "d");
 	fyai_diag_type(diag, FYAIET_INFO, "i");
 	fyai_diag_type(diag, FYAIET_NOTICE, "n");
@@ -502,12 +520,12 @@ int diag_trace_tap_test(void)
 	fyai_diag_type(diag, FYAIET_ERROR, "e1");
 	/* The tap sees the severity before the sink demotes it. */
 	fyai_diag_type(diag, FYAIET_ERROR, "e2");
-	fyai_diag_tracef("turn", "%d", 3);
-	fyai_diag_tracef(NULL, "plain");
+	fyai_diag_tracef(diag, "turn", "%d", 3);
+	fyai_diag_tracef(diag, NULL, "plain");
 	FYAI_TCHECK(!strcmp(seen.text,
 		"warning=w;error=e1;error=e2;turn=3;trace=plain;"));
-	fyai_diag_trace_tap(NULL, NULL);
-	fyai_diag_tracef("turn", "4");
+	fyai_diag_trace_tap(diag, NULL, NULL);
+	fyai_diag_tracef(diag, "turn", "4");
 	FYAI_TCHECK(seen.count == 5);
 	fyai_diag_reset(diag);
 	fyai_diag_destroy(diag);

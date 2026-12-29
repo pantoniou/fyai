@@ -361,22 +361,22 @@ static void test_trace(struct diag_test *t, struct fyai_diag *diag)
 	}
 
 	cfg.path = path;
-	if (fyai_diag_trace_open(&cfg) || !fyai_diag_trace_path()) {
+	if (fyai_diag_trace_open(diag, &cfg) || !fyai_diag_trace_path(diag)) {
 		fprintf(stderr, "FAIL trace: the log did not open\n");
 		t->failures++;
 		goto out;
 	}
 
 	/* A forked child opens the same file again. */
-	fyai_diag_trace_reopen();
+	fyai_diag_trace_reopen(diag);
 	expect_true(t, "trace keeps its file over a reopen",
-		    fyai_diag_trace_path() != NULL);
-	fyai_diag_trace_tag("main/agent:greeter");
+		    fyai_diag_trace_path(diag) != NULL);
+	fyai_diag_trace_tag(diag, "main/agent:greeter");
 	fyai_diag_type(diag, FYAIET_ERROR, "the model refused the request");
 	/* Demoted to debug by the sink; the trace keeps it as an error. */
 	fyai_diag_type(diag, FYAIET_ERROR, "the caller gave up");
-	fyai_diag_tracef("reap", "pid %d", 1234);
-	fyai_diag_trace_tag("");
+	fyai_diag_tracef(diag, "reap", "pid %d", 1234);
+	fyai_diag_trace_tag(diag, "");
 
 	fp = fopen(path, "r");
 	if (!fp) {
@@ -407,8 +407,8 @@ static void test_trace(struct diag_test *t, struct fyai_diag *diag)
 		    strstr(text, "reap: pid 1234") != NULL);
 	free(text);
 out:
-	(void)fyai_diag_trace_open(NULL);
-	expect_true(t, "trace is off again", !fyai_diag_trace_path());
+	(void)fyai_diag_trace_open(diag, NULL);
+	expect_true(t, "trace is off again", !fyai_diag_trace_path(diag));
 	unlink(path);
 	fyai_diag_reset(diag);
 }
