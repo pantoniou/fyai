@@ -394,6 +394,7 @@ int tls_client_checks(void)
 	const char *dir;
 	SSL_CTX *tls;
 	size_t i, n;
+	SSL *ssl;
 
 	fynet_block_sigpipe();
 	fynet_test_setup(&ft);
@@ -430,15 +431,16 @@ int tls_client_checks(void)
 
 	/* Refused before anything is sent. */
 	FYAI_TCHECK(!fyai_tls_client_new(ft.diag, "localhost", "sha256:12",
-					 NULL));
-	FYAI_TCHECK(!fyai_tls_client_new(ft.diag, "localhost", "zz", NULL));
+					 NULL, NULL));
+	FYAI_TCHECK(!fyai_tls_client_new(ft.diag, "localhost", "zz", NULL, NULL));
 	FYAI_TCHECK(!fyai_tls_client_new(ft.diag, "localhost", NULL,
-					 "/nonexistent"));
+					 "/nonexistent", NULL));
 	FYAI_TCHECK(!fyai_tls_client_verify(ft.diag, NULL, "localhost", NULL));
 	FYAI_TCHECK(fyai_tls_client_verify(ft.diag, NULL, "localhost",
 					   "zz") < 0);
 	{
-		SSL *ssl = fyai_tls_client_new(ft.diag, "localhost", fp, NULL);
+		ssl = fyai_tls_client_new(ft.diag, "localhost", fp, NULL,
+						 NULL);
 
 		/* No handshake was run: there is no certificate to check. */
 		FYAI_TCHECK(ssl);

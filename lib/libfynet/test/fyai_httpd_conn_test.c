@@ -587,7 +587,7 @@ int httpdconn_tls(void)
 
 	fd = fynet_peer_connect(s.bound);
 	fyai_netio_init(&io, fd);
-	ssl = fyai_tls_client_new(s.ft.diag, "127.0.0.1", fp, NULL);
+	ssl = fyai_tls_client_new(s.ft.diag, "127.0.0.1", fp, NULL, NULL);
 	FYAI_TCHECK(ssl);
 	FYAI_TCHECK(!fyai_net_nonblock(fd));
 	FYAI_TCHECK(!fyai_netio_tls_connect(&io, ssl));
