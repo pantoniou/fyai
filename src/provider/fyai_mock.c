@@ -43,8 +43,7 @@
 #define MOCK_MAX_BODY		(64u << 20)
 #define MOCK_MAX_OUTPUT		(64u << 20)
 #define MOCK_POLL_MS		10
-#define MOCK_HOLD_MS		30000	/* before a reply; scaled */
-#define MOCK_STREAM_HOLD_MS	5000	/* inside a stream; not scaled */
+#define MOCK_HOLD_MS		30000	/* bound of a marker wait; scaled */
 #define MOCK_TRUNCATE_EXTRA	64	/* bytes a truncated reply promises */
 #define MOCK_EXHAUSTED \
 	"{\"error\":{\"message\":\"mock: scenario exhausted\"}}"
@@ -710,7 +709,8 @@ static int reply_sse(struct mock_conn *c, fy_generic step, int status)
 			v = fy_get(wait_for, k++, fy_invalid);
 			snprintf(marker, sizeof(marker), "%s", fy_castp(&v, ""));
 			rc = op_add(c, MOCK_MARKER, marker, strlen(marker),
-				    MOCK_STREAM_HOLD_MS);
+				    secs_to_ms(MOCK_HOLD_MS / 1000.0 *
+					       m->scale));
 		}
 		goto out;
 	}
