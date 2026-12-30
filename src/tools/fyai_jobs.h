@@ -46,6 +46,8 @@ struct fyai_inline_remote {
 		      size_t len);
 	void (*focus)(void *data, uintptr_t key, bool focused);
 	void (*repaint)(void *data, uintptr_t key);
+	/* Whether the prompt addresses the block, which then takes no keys. */
+	bool (*addressed)(void *data, uintptr_t key);
 };
 
 struct fyai_jobs {

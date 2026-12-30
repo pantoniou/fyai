@@ -133,6 +133,15 @@ void fyai_ui_set_busy(struct fyai_ctx *ctx, bool busy);
 bool fyai_ui_busy(const struct fyai_ctx *ctx);
 void fyai_ui_repaint(struct fyai_ctx *ctx);
 /* The caller owns the draft copy. Editing remains in the terminal library. */
+/* A line for who the prompt addresses, or with NULL an interrupt. */
+typedef void (*fyai_ui_target_fn)(void *data, const char *line);
+/*
+ * Let the prompt address @name: the lines and the interrupts of the user go
+ * to @fn, and the line that the user was typing waits until the prompt is
+ * the user's own again, which a NULL @name makes it.
+ */
+int fyai_ui_prompt_target(struct fyai_ctx *ctx, const char *name,
+			  fyai_ui_target_fn fn, void *data);
 char *fyai_ui_input_copy(struct fyai_ctx *ctx);
 void fyai_ui_input_set(struct fyai_ctx *ctx, const char *text);
 

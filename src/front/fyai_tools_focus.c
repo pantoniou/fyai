@@ -744,7 +744,11 @@ static bool fyai_inline_focus(struct fyai_ctx *ctx, uintptr_t key)
 	struct fyai_shell_session *sess;
 	struct fyai_tool_job *job;
 
-	rc = fyai_ui_inline_keys(ctx, key, fyai_inline_keys, ctx);
+	rc = fyai_ui_inline_keys(ctx, key,
+			fyai_inline_is_remote(ctx, key) &&
+			ctx->jobs->inline_remote->addressed(
+				ctx->jobs->inline_remote_data, key) ?
+			NULL : fyai_inline_keys, ctx);
 	if (was && was != key) {
 		fyai_inline_owner(ctx, was, &sess, &job);
 		if (fyai_inline_is_remote(ctx, was))

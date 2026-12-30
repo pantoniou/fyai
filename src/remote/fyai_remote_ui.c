@@ -84,6 +84,7 @@ struct remote_ui_term {
 	struct fyai_buf fed;		/* the rows that @model_view holds */
 	int model_cols;			/* the granted width, or 0 */
 	bool focused;
+	bool addressed;			/* the prompt addresses the agent */
 };
 
 /* The mirror of the model of one sub-agent. */
@@ -313,6 +314,15 @@ static void remote_ui_agents_free(struct fyai_remote_ui *view)
  * and nothing before they come: its terminal has colours that are not those of
  * this client, and shows only while the keys are its own.
  */
+/*
+ * Whether the user talks to @t at the prompt: a sub-agent with a model takes
+ * lines. Another terminal takes keys.
+ */
+static bool remote_ui_term_prompts(const struct remote_ui_term *t)
+{
+	return t->agent && t->model > 0 && !t->btw;
+}
+
 static struct fyai_terminal_view *remote_ui_term_shown(struct remote_ui_term *t)
 {
 	return t->agent && !t->focused ? t->model_view : t->view;
@@ -507,11 +517,54 @@ static char *remote_ui_term_last_line(void *owner)
 	return shown ? fyai_terminal_view_last_line(shown) : NULL;
 }
 
+/* A line or, with NULL, an interrupt that the user gave the agent. */
+static void remote_ui_agent_say(void *data, const char *line)
+{
+	struct remote_ui_term *t = data;
+	struct fyai_remote_ui *view = t->owner;
+	int rc;
+
+	if (line)
+		rc = remote_ui_request(view, "fyai_agent_input", fy_mapping(
+				"agent", t->model, "text", line));
+	else
+		rc = remote_ui_request(view, "fyai_agent_interrupt", fy_mapping(
+				"agent", t->model));
+	if (rc)
+		view->failed = true;
+}
+
+/* Let the prompt address the agent of @t, or give it back to the user. */
+static void remote_ui_term_address(struct remote_ui_term *t, bool on)
+{
+	struct fyai_ctx *ctx = fyai_remote_ui_ctx(t->owner);
+	const char *name;
+
+	if (on == t->addressed)
+		return;
+	/* The user knows the agent by its name, not by its branch. */
+	name = strrchr(t->name, ':');
+	name = name ? name + 1 : t->name;
+	if (fyai_ui_prompt_target(ctx, on ? name : NULL,
+				  on ? remote_ui_agent_say : NULL, t))
+		return;
+	t->addressed = on;
+}
+
+static bool remote_ui_term_addressed(void *owner)
+{
+	return remote_ui_term_prompts(owner);
+}
+
 /* The worker's sub-agent draws its prompt only while the user is at it. */
 static void remote_ui_term_focus(void *owner, bool focused)
 {
 	struct remote_ui_term *t = owner;
 
+	if (remote_ui_term_prompts(t) || t->addressed) {
+		remote_ui_term_address(t, focused && !t->exited);
+		return;
+	}
 	/* Its prompt is on the screen of its terminal. */
 	t->focused = focused;
 	if (t->agent)
@@ -527,10 +580,12 @@ static const struct fyai_workpane_tile_ops remote_ui_term_ops = {
 	.apply_grant = remote_ui_term_grant,
 	.repaint_head = remote_ui_term_repaint,
 	.last_line = remote_ui_term_last_line,
+	.addressed = remote_ui_term_addressed,
 };
 
 static void remote_ui_term_free(struct fyai_ctx *ctx, struct remote_ui_term *t)
 {
+	remote_ui_term_address(t, false);
 	if (t->mirror)
 		fyai_tools_mirror_drop(fyai_shell_session_find(ctx, t->name));
 	if (t->inline_block && !t->exited)
@@ -1010,6 +1065,10 @@ static void remote_ui_inline_focus(void *data, uintptr_t key, bool focused)
 	struct fyai_remote_ui *view = data;
 	struct remote_ui_term *t = (struct remote_ui_term *)key;
 
+	if (remote_ui_term_prompts(t) || t->addressed) {
+		remote_ui_term_address(t, focused);
+		return;
+	}
 	/* The prompt of an agent is on the screen of its terminal. */
 	t->focused = focused;
 	if (t->agent)
@@ -1024,11 +1083,18 @@ static void remote_ui_inline_repaint(void *data, uintptr_t key)
 	remote_ui_term_paint(data, (struct remote_ui_term *)key, false, false);
 }
 
+static bool remote_ui_inline_addressed(void *data, uintptr_t key)
+{
+	(void)data;
+	return remote_ui_term_prompts((struct remote_ui_term *)key);
+}
+
 static const struct fyai_inline_remote remote_ui_inline_ops = {
 	.keys = remote_ui_inline_keys,
 	.input = remote_ui_inline_input,
 	.focus = remote_ui_inline_focus,
 	.repaint = remote_ui_inline_repaint,
+	.addressed = remote_ui_inline_addressed,
 };
 
 static const struct fyai_uimodel_tile_ops remote_ui_tile_ops = {
@@ -1332,6 +1398,8 @@ static int remote_ui_terms(struct fyai_remote_ui *view, fy_generic root)
 		/* A program that ended leaves its screen to read. */
 		if (!t->exited && fy_get(item, "exited", false)) {
 			t->exited = true;
+			/* An agent that ended takes no more lines. */
+			remote_ui_term_address(t, false);
 			if (t->inline_block) {
 				if (remote_ui_term_feed(view, t))
 					return -1;

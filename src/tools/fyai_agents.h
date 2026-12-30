@@ -56,6 +56,12 @@ void fyai_agents_detach(struct fyai_ctx *ctx);
 bool fyai_agents_input(struct fyai_ctx *ctx, const char *line);
 /* The questions of agents waiting behind the one put to the user. */
 size_t fyai_agents_questions_waiting(struct fyai_ctx *ctx);
+/*
+ * Give the agent of @execution a line that the user typed at it, or with a
+ * NULL @line stop its turn. -1 when no live agent has the number.
+ */
+int fyai_agents_send(struct fyai_ctx *ctx, long long execution,
+		     const char *line);
 int fyai_agents_kill(struct fyai_ctx *ctx, const char *name);
 /* Submit a message; the event loop reports the owner's queue acknowledgement. */
 int fyai_agents_message(struct fyai_ctx *ctx, const char *name,

@@ -262,6 +262,11 @@ struct fyai_ui {
 	/* The live block that holds the keys, or 0: the canvas of the page
 	 * takes them for it, since a block has no surface of its own. */
 	uintptr_t inline_focus;
+	/* Who the prompt addresses in place of the session, when set. */
+	fyai_ui_target_fn target_fn;
+	void *target_data;
+	char *target_marker;
+	char *target_draft;	/* the line of the user that waits */
 	fyai_ui_keys_fn inline_keys_fn;	/* takes what is typed for it */
 	void *inline_keys_data;
 	struct fyai_buf stream_rows;	/* full rendered stream */
@@ -2354,6 +2359,11 @@ static void ui_marker_update(struct fyai_ui *ui, bool force)
 	if (!ui->ft || (!force && busy == ui->marker_busy))
 		return;
 	ui->marker_busy = busy;
+	/* The marker names who takes the line. */
+	if (ui->target_marker) {
+		(void)fytim_set_marker(ui->ft, ui->target_marker);
+		return;
+	}
 	if (!busy) {
 		(void)fytim_set_marker(ui->ft, ui_ready_marker(ui));
 		return;
@@ -3603,7 +3613,7 @@ static int ui_page_frame_pane(struct fyai_ui *ui, struct ui_page_frame *f)
 	}
 	/* The keys are at a sub-agent in the transcript: its own screen shows
 	 * the input pane, so this one gives way. */
-	if (fyai_tools_inline_agent_focused(ctx))
+	if (ui->inline_keys_fn && fyai_tools_inline_agent_focused(ctx))
 		st->prompt_rows = 0;
 	if (!pane || fyai_workpane_hidden(ctx->screen->workpane) || f->side) {
 		st->pane_rows = 0;
@@ -4374,6 +4384,14 @@ static void ui_event_line(struct fyai_ui *ui, const struct fytim_event *ev)
 		return;
 	if (fyai_browser_input(fyai_ui_ctx(ui), ev->text))
 		return;
+	/* A question of the session is answered before the line goes on. */
+	if (ui->target_fn && !ui->questions) {
+		if (!ui_line_blank(ev->text)) {
+			ui->target_fn(ui->target_data, ev->text);
+			(void)fytim_history_add(ui->ft, ev->text);
+		}
+		return;
+	}
 	/* The rest of a mirror's lines are for the process that owns the
 	 * model: they are queued for the client. */
 	if (fyai_uimodel_mirrored(fyai_ui_ctx(ui)))
@@ -5200,6 +5218,8 @@ void fyai_ui_close(struct fyai_ctx *ctx)
 	free(ui->pending_fit);
 	free(ui->pane_grid.data);
 	free(ui->stream_rows.data);
+	free(ui->target_marker);
+	free(ui->target_draft);
 	free(ui->pane_out.data);
 	free(ui->pane_span_out.data);
 	free(ui->pane_kept);
@@ -5872,6 +5892,12 @@ static void ui_keys_configure(struct fyai_ctx *ctx)
 		      "keys", fy_invalid);
 	for (m = 0; m < sizeof modes / sizeof modes[0]; m++) {
 		(void)fytim_mode_reset(ctx->screen->ui->ft, modes[m], 1);
+		/* The prompt that addresses an agent is given back from here. */
+		if (!strcmp(modes[m], "prompt") &&
+		    fytim_mode_bind(ctx->screen->ui->ft, "prompt",
+				    &ui_surface_keys[1], 1) != FYTIM_OK)
+			fyai_warning(ctx, "the terminal library rejected the "
+				     "focus key of the prompt");
 		if (!strcmp(modes[m], "surface") &&
 		    fytim_mode_bind(ctx->screen->ui->ft, "surface", ui_surface_keys,
 				    sizeof ui_surface_keys /
@@ -6262,6 +6288,58 @@ void fyai_ui_tail_finish(struct fyai_ctx *ctx, const char *buf, size_t len,
 	ctx->screen->ui->stream_changed = true;
 }
 
+int fyai_ui_prompt_target(struct fyai_ctx *ctx, const char *name,
+			  fyai_ui_target_fn fn, void *data)
+{
+	struct fyai_ui *ui = ctx ? ctx->screen->ui : NULL;
+	char *marker = NULL, *draft;
+
+	if (!ui)
+		return -1;
+	if (!name) {
+		if (!ui->target_fn)
+			return 0;
+		ui->target_fn = NULL;
+		ui->target_data = NULL;
+		free(ui->target_marker);
+		ui->target_marker = NULL;
+		fyai_ui_input_set(ctx, ui->target_draft);
+		free(ui->target_draft);
+		ui->target_draft = NULL;
+		/* A program that holds the keys keeps its own hint. */
+		if (!ui->inline_keys_fn)
+			fyai_ui_set_hint(ctx, NULL);
+		goto out;
+	}
+	fyai_error_check(ctx, fn, err, "the prompt has nobody to address");
+	if (asprintf(&marker, "%s %s", name, ui_ready_marker(ui)) < 0) {
+		marker = NULL;
+		goto err_keep;
+	}
+	draft = ui->target_fn ? NULL : fyai_ui_input_copy(ctx);
+	if (!ui->target_fn && !draft)
+		goto err_keep;
+	if (draft)
+		ui->target_draft = draft;
+	ui->target_fn = fn;
+	ui->target_data = data;
+	free(ui->target_marker);
+	ui->target_marker = marker;
+	fyai_ui_input_set(ctx, "");
+	fyai_ui_set_hint(ctx, "Ctrl-] returns to the prompt \xc2\xb7 "
+			 "Ctrl-Tab/Ctrl-T moves focus");
+out:
+	ui_marker_update(ui, true);
+	ui->frame_pending = true;
+	fyai_ui_wake(ctx);
+	return 0;
+err_keep:
+	free(marker);
+	fyai_warning(ctx, "the prompt cannot address %s", name);
+err:
+	return -1;
+}
+
 char *fyai_ui_input_copy(struct fyai_ctx *ctx)
 {
 	char *draft;
@@ -6332,6 +6410,10 @@ static bool ui_interrupt(struct fyai_ctx *ctx, bool quit)
 		return false;
 	if (fyai_browser_cancel_input(ctx))
 		return true;
+	if (ui->target_fn && !ui->questions) {
+		ui->target_fn(ui->target_data, NULL);
+		return true;
+	}
 	/* A tile that holds the keys holds this ^C too: give it to the
 	 * program the user was typing into instead of stopping the turn. */
 	if (fyai_workpane_keys_deliver(ctx->screen->workpane, "\x03", 1))
@@ -7011,7 +7093,8 @@ static void ui_inline_keys_hold(struct fyai_ui *ui)
 {
 	struct fytim_surface *canvas = fyai_page_canvas(ui->page);
 
-	if (ui->inline_focus && canvas && !fytim_surface_has_keys(canvas) &&
+	if (ui->inline_focus && ui->inline_keys_fn && canvas &&
+	    !fytim_surface_has_keys(canvas) &&
 	    fytim_surface_set_keys(canvas, true) != FYTIM_OK)
 		fyai_warning(fyai_ui_ctx(ui), "a call in the transcript cannot take the keys");
 }
@@ -7045,10 +7128,15 @@ int fyai_ui_inline_keys(struct fyai_ctx *ctx, uintptr_t key,
 	ui->inline_focus = key;
 	ui->inline_keys_fn = cb;
 	ui->inline_keys_data = user;
-	ui_inline_keys_hold(ui);
+	/* Without @cb the keys stay at the prompt, which addresses the block. */
+	if (cb) {
+		ui_inline_keys_hold(ui);
+		fyai_ui_set_hint(ctx, "Ctrl-] returns to the prompt \xc2\xb7 "
+				 "Ctrl-Tab/Ctrl-T moves focus");
+	} else if (canvas) {
+		(void)fytim_surface_set_keys(canvas, false);
+	}
 	fyai_transcript_view_show_block(ui->view, key, ui->view_rows);
-	fyai_ui_set_hint(ctx, "Ctrl-] returns to the prompt \xc2\xb7 "
-			 "Ctrl-Tab/Ctrl-T moves focus");
 	ui->frame_pending = true;
 	return 0;
 }

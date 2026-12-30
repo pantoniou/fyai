@@ -153,6 +153,9 @@ struct fyai_workpane_tile_ops {
 	/* The last line that the program wrote, for the panel line of a tile
 	 * that overflowed, or NULL. The caller frees it. */
 	char *(*last_line)(void *owner);
+	/* Whether the prompt addresses the owner, whose focused tile then
+	 * takes no keys. */
+	bool (*addressed)(void *owner);
 };
 
 struct fyai_workpane_manager *fyai_workpane_create(struct fyai_ctx *ctx,

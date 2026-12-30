@@ -1292,8 +1292,10 @@ void fyai_workpane_set_focus(struct fyai_workpane_manager *wm,
 	fyai_workpane_clear_focus(wm);
 	/* A headless pane has no keys to route. */
 	if (fyai_ui_active(fyai_workpane_manager_ctx(wm))) {
-		if (fyai_ui_surface_keys(fyai_workpane_manager_ctx(wm), sf, true, wm->keys_cb,
-					 wm->keys_user))
+		if (!(t->ops && t->ops->addressed &&
+		      t->ops->addressed(t->owner)) &&
+		    fyai_ui_surface_keys(fyai_workpane_manager_ctx(wm), sf,
+					 true, wm->keys_cb, wm->keys_user))
 			return;
 		fyai_chrome_focus(fyai_workpane_manager_ctx(wm), sf, true);
 	}

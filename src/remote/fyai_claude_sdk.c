@@ -3932,6 +3932,20 @@ static void sdk_control(struct sdk_server *srv, fy_generic frame)
 			NULL);
 		return;
 	}
+	if (!strcmp(subtype, "fyai_agent_input") && srv->model_stream) {
+		model = fy_get(req, "text", fy_invalid);
+		sdk_respond(srv, id, fy_invalid, fyai_agents_send(
+			sdk_server_ctx(srv), fy_get(req, "agent", 0LL),
+			fy_castp(&model, "")) ?
+			"no live sub-agent has the number" : NULL);
+		return;
+	}
+	if (!strcmp(subtype, "fyai_agent_interrupt") && srv->model_stream) {
+		sdk_respond(srv, id, fy_invalid, fyai_agents_send(
+			sdk_server_ctx(srv), fy_get(req, "agent", 0LL), NULL) ?
+			"no live sub-agent has the number" : NULL);
+		return;
+	}
 	if (!strcmp(subtype, "fyai_terminal_focus") && srv->model_stream) {
 		sdk_respond(srv, id, fy_invalid, fyai_tools_session_focus(
 			sdk_server_ctx(srv), fy_get(req, "name", ""),

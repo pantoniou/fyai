@@ -951,6 +951,10 @@ static enum agents_served agents_serve_own_control(struct fyai_ctx *ctx,
 		rc = agents_stream(ctx, a, fy_get(params, "enabled", true));
 		if (rc)
 			return AGENTS_SERVED_FAIL;
+	} else if (!strcmp(action, "interrupt")) {
+		/* As Escape at its prompt: the turn stops, not the agent. */
+		fyai_loop_set_interrupted(ctx->loop, true);
+		fyai_waiters_kick(ctx);
 	} else if (!strcmp(action, "cancel")) {
 		fyai_loop_set_interrupted(ctx->loop, true);
 		fyai_loop_set_terminating(ctx->loop, true);
@@ -1805,6 +1809,17 @@ bool fyai_agents_input(struct fyai_ctx *ctx, const char *line)
 	else if (agents_control(ctx, r, "input", line, true))
 		fyai_report(ctx, "attached agent has stopped; use /branch detach to return");
 	return true;
+}
+
+int fyai_agents_send(struct fyai_ctx *ctx, long long execution,
+		     const char *line)
+{
+	struct fyai_agents *a = ctx->astate->registry;
+
+	if (!a)
+		return -1;
+	return agents_control(ctx, agents_record(a, execution),
+			      line ? "input" : "interrupt", line, true);
 }
 
 int fyai_agents_kill(struct fyai_ctx *ctx, const char *name)
