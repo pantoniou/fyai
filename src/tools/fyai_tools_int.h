@@ -82,7 +82,6 @@ struct fyai_tool_job {
 	fy_generic display;		/* tool-resolved presentation, if any */
 	fy_generic diag;		/* diagnostics collected by the child */
 	const char *origin;		/* who the child was, for a diagnostic */
-	long long model_text;		/* the bytes of its terminal, for the model */
 	pid_t pid;
 	uint64_t transport_exec;	/* the transport's id for this sub-agent, or 0 */
 	int rfd;
@@ -101,27 +100,11 @@ struct fyai_tool_job {
 	bool native_shell;
 	bool agent;			/* the call delegates to a sub-agent */
 	bool btw;			/* the user opened this side question */
-	bool btw_panel;		/* its finished screen remains in the pane */
 	bool exec;			/* the child executes fyai again */
 	bool band_progress;
-	int pty;			/* terminal of a sub-agent, -1 if none */
-	int pty_rows, pty_cols;
 	/* The size of the tile of a terminal session, which its program
 	 * starts at, or 0. */
 	int start_rows, start_cols;
-	/* What the tile draws: the work pane decides it from the grant. */
-	enum fyai_workpane_present present;
-	struct fyai_terminal_view *view;	/* what it drew there */
-	struct fytim_surface *surface;		/* and where that is shown */
-	/* The screen is a block of the transcript at the call, not a tile. */
-	bool inline_block;
-	/* The rows that separated the block when it was painted. */
-	int inline_sep;
-	struct fyai_event_source *ptysrc;
-	struct fyai_event_source *animation;
-	size_t animation_frame;
-	struct fyai_event_source *waiter;	/* asks if it stopped for input */
-	bool wants_input;
 	/*
 	 * One-way latches that are set before the outcome is known and do not
 	 * order with the phase: a stop was requested, the time limit expired,
@@ -391,7 +374,7 @@ bool fyai_agent_spawn_exec(struct fyai_ctx *ctx);
 fy_generic fyai_agent_spawn_state(struct fyai_ctx *ctx,
 				  struct fy_generic_builder *gb,
 				  uint64_t transport_exec);
-void fyai_tool_child_exec(struct fyai_ctx *ctx, bool pty, bool tp);
+void fyai_tool_child_exec(struct fyai_ctx *ctx, bool tp);
 
 /* fyai_shell_session.c */
 void fyai_tools_work_update(struct fyai_ctx *ctx);
@@ -445,28 +428,16 @@ fy_generic fyai_shell_close_tool(struct fyai_ctx *ctx, fy_generic args,
 				 bool *okp);
 
 /* fyai_agent_view.c */
-void fyai_agent_tty_size(struct fyai_ctx *ctx, int *rowsp, int *colsp);
-void fyai_agent_inline_paint(struct fyai_tool_job *job, bool done,
-			     bool ok);
-void fyai_agent_view_refresh(struct fyai_tool_job *job);
-/* The sub-agent or shell session of this process that owns @sf, or NULL. */
-struct fyai_tool_job *fyai_agent_job_of_surface(struct fyai_ctx *ctx,
-						const struct fytim_surface *sf);
+/* The shell session of this process that owns @sf, or NULL. */
 struct fyai_shell_session *
 fyai_shell_session_of_surface(struct fyai_ctx *ctx,
 			      const struct fytim_surface *sf);
 /* The title with the bar and message the agent reports: UI Markdown. */
 char *fyai_agent_head_title_ui(struct fyai_tool_job *job);
-void fyai_agent_focus_send(struct fyai_tool_job *job, bool focused);
-void fyai_agent_head_paint(struct fyai_tool_job *job);
 char *fyai_agent_head_title(struct fyai_tool_job *job);
-void fyai_agent_view_reply(const char *data, size_t len, void *user);
 fy_generic fyai_agent_input_tool(struct fyai_ctx *ctx, fy_generic args,
 				 bool *okp);
-int fyai_agent_view_open(struct fyai_ctx *ctx,
-			 struct fyai_tool_job *job);
-void fyai_agent_view_close(struct fyai_tool_job *job, bool ok,
-			   const char *cause);
+void fyai_agent_ended(struct fyai_tool_job *job, bool ok);
 bool fyai_agent_isolated(struct fyai_ctx *ctx, fy_generic args);
 int fyai_agent_view_begin(struct fyai_ctx *ctx, const char *agent,
 			  struct fyai_view_run **run);

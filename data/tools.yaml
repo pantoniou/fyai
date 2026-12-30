@@ -701,8 +701,8 @@
             meanwhile: when the sub-agent ends, its final report is given to you in a new turn. Use
             it for work that does not block your next step, and to run several sub-agents beside
             other work. The default, false, waits for the report and returns it as the result. Do
-            not poll a background sub-agent; `list` shows its state, and `agent_input` answers it
-            when it waits for input.
+            not poll a background sub-agent; `list` shows its state, and `agent_input`
+            gives it a line while it runs.
       required:
         - name
         - description

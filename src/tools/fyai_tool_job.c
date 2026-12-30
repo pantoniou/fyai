@@ -115,12 +115,9 @@ void fyai_tool_jobs_abandon(struct fyai_ctx *ctx)
 			close(job->pfd);
 		if (job->rfd > STDERR_FILENO)
 			close(job->rfd);
-		if (job->pty > STDERR_FILENO)
-			close(job->pty);
-		job->pfd = job->rfd = job->pty = -1;
+		job->pfd = job->rfd = -1;
 		job->conn = NULL;
 		job->session = NULL;
-		job->animation = NULL;
 		job->next = NULL;
 	}
 	ctx->jobs->tools = NULL;
@@ -146,7 +143,7 @@ void fyai_tool_jobs_resize(struct fyai_ctx *ctx, int rows, int cols)
 		if (!job->conn || job->phase == FYAI_JOB_DONE)
 			continue;
 		/* Displayed terminals use their post-layout tile size. */
-		if ((job->session && job->session->surface) || job->surface)
+		if (job->session && job->session->surface)
 			continue;
 		(void)fyrpc_notify(job->conn, "tty/resize",
 				fy_gb_mapping(gb, "rows", (long long)rows,
@@ -389,18 +386,14 @@ void fyai_tool_agent_title_refresh(struct fyai_ctx *ctx, const char *branch)
 	struct fyai_tool_job *job;
 
 	job = fyai_tool_job_by_branch(ctx, branch);
-	if (job && job->surface)
-		fyai_agent_head_paint(job);
-	else if (job && job->inline_block && job->phase != FYAI_JOB_DONE)
-		fyai_agent_inline_paint(job, false, false);
 	/* A client of the UI model draws the title from the work store. */
 	if (job)
 		fyai_tools_work_update(ctx);
 }
 
-/* Spawn a tool child, optionally with a PTY on its standard descriptors. */
+/* Spawn a tool child. */
 static int fyai_tool_job_spawn(struct fyai_ctx *ctx,
-			       struct fyai_tool_job *job, bool pty, bool exec,
+			       struct fyai_tool_job *job, bool exec,
 			       const struct fyai_fsview *view, bool agent_runtime)
 {
 	int req[2] = { -1, -1 };	/* parent -> child */
@@ -409,8 +402,6 @@ static int fyai_tool_job_spawn(struct fyai_ctx *ctx,
 	int tpc[2] = { -1, -1 };	/* its control connection */
 	int vsync[2] = { -1, -1 };	/* the view namespace init announces itself */
 	int master = -1, slave = -1;
-	struct winsize ws = {};
-	int rows = 0, cols = 0;
 	bool tp = exec && ctx->transport->client;
 	pid_t pid;
 	int pidfd, rc;
@@ -420,7 +411,6 @@ static int fyai_tool_job_spawn(struct fyai_ctx *ctx,
 	job->exec = exec;
 	job->rfd = -1;
 	job->pfd = -1;
-	job->pty = -1;
 	rc = pipe(req);
 	fyai_error_check(ctx, !rc, err,
 			 "could not create tool request pipe: %s",
@@ -433,16 +423,6 @@ static int fyai_tool_job_spawn(struct fyai_ctx *ctx,
 	fyai_error_check(ctx, !rc, err,
 			 "could not make the tool channel non-blocking: %s",
 			 strerror(errno));
-	if (pty) {
-		rc = fyai_host_openpty(&master, &slave);
-		fyai_error_check(ctx, !rc, err,
-				 "could not open a terminal for the tool: %s",
-				 strerror(errno));
-		fyai_agent_tty_size(ctx, &rows, &cols);
-		ws.ws_row = (unsigned short)rows;
-		ws.ws_col = (unsigned short)cols;
-		(void)ioctl(slave, TIOCSWINSZ, &ws);
-	}
 	if (tp) {
 		rc = fyai_transport_socketpair(tpa);
 		fyai_error_check(ctx, !rc, err,
@@ -486,7 +466,6 @@ static int fyai_tool_job_spawn(struct fyai_ctx *ctx,
 		if (slave >= 0 && fyai_tool_child_tty(slave))
 			_exit(126);
 		/* Record whether this child presents through its own terminal. */
-		ctx->cfg->agent_pty = slave >= 0;
 		if (fyai_tool_child_fds(ctx, req[0], rsp[1], tp ? tpa[0] : -1,
 					tp ? tpc[0] : -1, vsync[1], agent_runtime))
 			_exit(126);
@@ -501,7 +480,7 @@ static int fyai_tool_job_spawn(struct fyai_ctx *ctx,
 		if (view && agent_runtime)
 			ctx->cfg->arena_dir = ctx->cfg->view.arena;
 		if (exec)
-			fyai_tool_child_exec(ctx, slave >= 0, tp);
+			fyai_tool_child_exec(ctx, tp);
 
 		fyai_ctx_fork_disown(ctx);
 		ctx->cfg->tool_child = true;
@@ -578,9 +557,6 @@ static int fyai_tool_job_spawn(struct fyai_ctx *ctx,
 	job->pid = pid;
 	job->rfd = rsp[0];
 	job->pfd = req[1];
-	job->pty = master;
-	job->pty_rows = rows;
-	job->pty_cols = cols;
 	rsp[0] = -1;
 	req[1] = -1;
 	master = -1;
@@ -627,8 +603,7 @@ static void fyai_tool_job_live_close(struct fyai_tool_job *job,
 	memset(&job->pending_output, 0, sizeof(job->pending_output));
 	/* A sub-agent's screen is committed with its outcome, not discarded. */
 	if (job->agent)
-		fyai_agent_view_close(job, job->verdict == FYAI_JOB_OK,
-				      NULL);
+		fyai_agent_ended(job, job->verdict == FYAI_JOB_OK);
 	if (job->stream.active)
 		fyai_fenced_stream_finish(&job->stream);
 	if (commit_band)
@@ -636,10 +611,8 @@ static void fyai_tool_job_live_close(struct fyai_tool_job *job,
 	else
 		fyai_sink_band_destroy(job->band);
 	job->band = NULL;
-	if (!job->btw_panel) {
-		free(job->title);
-		job->title = NULL;
-	}
+	free(job->title);
+	job->title = NULL;
 	free(job->command);
 	job->command = NULL;
 }
@@ -672,11 +645,6 @@ void fyai_tool_job_discard(struct fyai_tool_job *job)
 {
 	if (!job)
 		return;
-	job->btw_panel = false;
-	if (job->inline_block) {
-		fyai_ui_inline_drop(fyai_tool_job_ctx(job), (uintptr_t)job);
-		job->inline_block = false;
-	}
 	fyai_tool_job_cancel(job);
 	/*
 	 * A discarded job settles nothing through update_done, so drop its
@@ -1054,8 +1022,7 @@ static int fyai_tool_job_submit_spawn(struct fyai_ctx *ctx,
 	sub->job = job;
 	fyai_error_check(ctx, job, err,
 			 "could not allocate tool job");
-	rc = fyai_tool_job_spawn(ctx, job, false,
-				 fy_equal(name, "agent") &&
+	rc = fyai_tool_job_spawn(ctx, job, fy_equal(name, "agent") &&
 				 fyai_agent_spawn_exec(ctx),
 				 sub->view_run ? fyai_view_run_spec(sub->view_run) : NULL, fy_equal(name, "agent"));
 	fyai_error_check(ctx, !rc, err,
@@ -1294,7 +1261,7 @@ static struct fyai_tool_job *fyai_tool_job_submit_pending(struct fyai_ctx *ctx,
 	    fyai_tool_job_submit_display(ctx, &sub) ||
 	    fyai_tool_job_submit_arm(ctx, &sub))
 		goto err;
-	if (pending && (sub.job->session || sub.job->view || sub.job->model_text)) {
+	if (pending && sub.job->session) {
 		fyai_sink_band_discard(*pending);
 		*pending = NULL;
 	}
@@ -1648,8 +1615,6 @@ fyai_tool_job_deadline(const struct fyai_event *ev)
 	job->deadline = NULL;
 	if (job->agent) {
 		job->overdue = true;
-		if (job->surface)
-			fyai_agent_head_paint(job);
 		return FYAIEA_CONTINUE;
 	}
 	job->timed_out = true;
@@ -1832,8 +1797,7 @@ fy_generic fyai_tool_job_collect(struct fyai_ctx *ctx,
 			"end it with shell_close.", job->session->name,
 			job->session->command);
 	}
-	if (!job->btw_panel)
-		fyai_tool_job_live_close(job, false);
+	fyai_tool_job_live_close(job, false);
 	fyai_tool_job_close_channel(job);
 	fyai_tool_job_drop(&job->deadline);
 	fyai_tool_job_drop(&job->hang_deadline);
@@ -1974,10 +1938,6 @@ fy_generic fyai_tool_job_collect(struct fyai_ctx *ctx,
 	if (job->view_run)
 		fyai_agent_view_finish(ctx, job, &result);
 	*okp = job->verdict == FYAI_JOB_OK;
-	if (job->btw_panel) {
-		job->group = NULL;
-		return result;
-	}
 	/* The result lives in the builder of the job, which goes with it. */
 	if (job->call_gb && fy_is_valid(result))
 		result = fy_gb_internalize(fyai_ctx_transient_gb(ctx), result);
@@ -2428,7 +2388,6 @@ void fyai_tool_job_group_service(struct fyai_tool_job_group *group)
 		if (!fyai_tool_job_done(entry->job))
 			continue;
 		/* Keep a side answer in its tile until the user dismisses it. */
-		entry->job->btw_panel = entry->job->btw && entry->job->surface;
 		fyai_tool_job_live_close(entry->job, false);
 		entry->job->group = NULL;
 		entry->state = FYAITGS_PARKED;

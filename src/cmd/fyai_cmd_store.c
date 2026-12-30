@@ -236,7 +236,6 @@ int fyai_cmd_agent_prepare(struct fyai_cfg *cfg, fy_generic args)
 	cfg->mcp_enabled = false;
 	if (fy_get(args, "tool_child", false)) {
 		fyai_diag_enable(fyai_cfg_diag(cfg), FYAIET_NOTICE, false);
-		cfg->agent_pty = fy_get(args, "pty", false);
 		if (prep_str(cfg, args, "arena"))
 			cfg->arena_dir = prep_str(cfg, args, "arena");
 		cfg->tool_exec = true;

@@ -2925,7 +2925,6 @@ void fyai_session_btw_close(struct fyai_ctx *ctx)
 			free(run);
 	}
 	ctx->jobs->btw = NULL;
-	fyai_tools_btw_panels_close(ctx);
 }
 
 /*

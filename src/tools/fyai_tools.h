@@ -127,12 +127,6 @@ void fyai_shell_sessions_release_turn(struct fyai_ctx *ctx);
  * the animation that paints it. The programs keep running.
  */
 void fyai_tools_display_closed(struct fyai_ctx *ctx);
-/* Release completed side-question panels at session close. */
-void fyai_tools_btw_panels_close(struct fyai_ctx *ctx);
-/* Dismiss the focused completed side-question panel. */
-bool fyai_tools_btw_dismiss_focused(struct fyai_ctx *ctx);
-/* True when @sf is a completed side-question panel. */
-bool fyai_tools_btw_surface(struct fyai_ctx *ctx, struct fytim_surface *sf);
 /* True for the tile of a bang command whose program ended and that stays
  * until the user dismisses it. */
 bool fyai_tools_kept_surface(struct fyai_ctx *ctx,
@@ -195,7 +189,6 @@ int fyai_tools_session_input(struct fyai_ctx *ctx, const char *name,
  * page being @page rows. A chunk with any other byte scrolls nothing.
  */
 int fyai_tools_scroll_keys(const char *data, size_t len, int page);
-int fyai_tools_session_focus(struct fyai_ctx *ctx, const char *name, bool focused);
 int fyai_tools_session_resize(struct fyai_ctx *ctx, const char *name,
 			      int rows, int cols);
 int fyai_tools_session_close(struct fyai_ctx *ctx, const char *name,

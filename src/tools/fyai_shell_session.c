@@ -148,14 +148,6 @@ void fyai_tools_work_update(struct fyai_ctx *ctx)
 			if (job->ended)
 				item = fy_assoc(gb, item, "exited", true, "ok",
 						job->ended_ok);
-			if (job->model_text && job->view) {
-				fyai_terminal_view_size(job->view, &rows,
-							&cols);
-				item = fy_assoc(gb, item, "terminal",
-					fy_mapping(gb, "source", job->model_text,
-						   "rows", (long long)rows,
-						   "cols", (long long)cols));
-			}
 			items = fy_append(gb, items, item);
 		}
 		(void)fyai_uimodel_set_member(ctx, FYAI_UI_WORK, "items",
@@ -1375,7 +1367,6 @@ void fyai_shell_session_dismiss(struct fyai_shell_session *sess)
 void fyai_tools_display_closed(struct fyai_ctx *ctx)
 {
 	struct fyai_shell_session *sess;
-	struct fyai_tool_job *job;
 
 	if (!ctx)
 		return;
@@ -1385,13 +1376,6 @@ void fyai_tools_display_closed(struct fyai_ctx *ctx)
 			sess->animation = NULL;
 		}
 		sess->surface = NULL;
-	}
-	for (job = ctx->jobs->tools; job; job = job->next) {
-		if (job->animation) {
-			fyai_event_source_remove(job->animation);
-			job->animation = NULL;
-		}
-		job->surface = NULL;
 	}
 }
 
@@ -1819,17 +1803,12 @@ fy_generic fyai_tools_sessions_data(struct fyai_ctx *ctx,
 				"running"));
 	}
 	for (job = ctx->jobs->tools; job; job = job->next) {
-		if (!job->agent ||
-		    (job->phase == FYAI_JOB_DONE && !job->btw_panel))
+		if (!job->agent || job->phase == FYAI_JOB_DONE)
 			continue;
 		rows = fy_append(gb, rows, fy_mapping(gb,
 			"name", fyai_agent_job_name(job),
 			"kind", job->btw ? "btw" : "agent",
-			"state", job->btw_panel ? "finished" :
-				job->terminating ? "stopping" :
-				fyai_workpane_focused(ctx->screen->workpane) ==
-					job->surface ? "focused" :
-				job->wants_input ? "waiting" : "running"));
+			"state", job->terminating ? "stopping" : "running"));
 	}
 	return rows;
 }
@@ -1857,12 +1836,6 @@ int fyai_tools_kill(struct fyai_ctx *ctx, const char *name,
 			break;
 		}
 	agent = fyai_agent_job_named(ctx, name);
-	if (!agent)
-		for (agent = ctx->jobs->tools; agent; agent = agent->next)
-			if (agent->btw_panel &&
-			    (!strcmp(agent->branch, name) ||
-			     !strcmp(fyai_agent_job_name(agent), name)))
-				break;
 	if (sess && agent) {
 		fyai_error(ctx, "kill: '%s' names both a shell and a sub-agent",
 			   name);
@@ -1892,13 +1865,8 @@ int fyai_tools_kill(struct fyai_ctx *ctx, const char *name,
 		fyai_shell_session_close(sess, false);
 		*actionp = "stopping shell";
 	} else {
-		if (agent->btw_panel) {
-			fyai_tool_job_discard(agent);
-			*actionp = "closed btw panel";
-		} else {
-			fyai_tool_job_cancel(agent);
-			*actionp = "stopping agent";
-		}
+		fyai_tool_job_cancel(agent);
+		*actionp = "stopping agent";
 	}
 	return 0;
 }
@@ -1962,11 +1930,7 @@ fy_generic fyai_tools_kill_all(struct fyai_ctx *ctx,
 		next_job = job->next;
 		if (!job->agent)
 			continue;
-		if (job->btw_panel) {
-			stopped = kill_note(gb, stopped, "closed btw panel",
-					    fyai_agent_job_name(job));
-			fyai_tool_job_discard(job);
-		} else if (job->phase != FYAI_JOB_DONE && !job->terminating) {
+		if (job->phase != FYAI_JOB_DONE && !job->terminating) {
 			stopped = kill_note(gb, stopped, "stopping agent",
 					    fyai_agent_job_name(job));
 			fyai_tool_job_cancel(job);

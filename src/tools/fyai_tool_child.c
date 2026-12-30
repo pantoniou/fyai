@@ -809,7 +809,7 @@ fy_generic fyai_agent_spawn_state(struct fyai_ctx *ctx,
  * fds 3 and 4. Runs in the child between fork and exec: no allocation.
  * fyai_exec_self() owns the platform-specific executable path.
  */
-void fyai_tool_child_exec(struct fyai_ctx *ctx, bool pty, bool tp)
+void fyai_tool_child_exec(struct fyai_ctx *ctx, bool tp)
 {
 	const char *argv[24];
 	char arena_text[32];
@@ -836,8 +836,6 @@ void fyai_tool_child_exec(struct fyai_ctx *ctx, bool pty, bool tp)
 	}
 	argv[argc++] = "agent";
 	argv[argc++] = "--tool-child";
-	if (pty)
-		argv[argc++] = "--pty";
 	argv[argc++] = "--arena";
 	argv[argc++] = ctx->cfg->arena_dir;
 	argv[argc] = NULL;

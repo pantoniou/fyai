@@ -76,23 +76,9 @@
 #include "fyai_uitranscript.h"
 #include "fyai_workpane.h"
 
-/* Find the live session or sub-agent that owns @sf. */
-static void fyai_tile_owner(struct fyai_ctx *ctx, struct fytim_surface *sf,
-			    struct fyai_shell_session **sessp,
-			    struct fyai_tool_job **jobp)
-{
-	*sessp = NULL;
-	*jobp = NULL;
-	if (!ctx)
-		return;
-	*sessp = fyai_shell_session_of_surface(ctx, sf);
-	*jobp = fyai_agent_job_of_surface(ctx, sf);
-}
-
 static void fyai_tools_zoom_write(struct fyai_ctx *ctx,
 				  struct fyai_shell_session *sess,
-				  struct fyai_tool_job *job, const char *data,
-				  size_t len);
+				  const char *data, size_t len);
 
 /*
  * Return the view scroll in rows for a chunk of arrow and page keys. A chunk
@@ -143,9 +129,7 @@ static void fyai_tools_zoom_keys(void *user, const char *data, size_t len)
 {
 	struct fyai_ctx *ctx = user;
 	struct fyai_shell_session *sess;
-	struct fyai_tool_job *job;
 	bool paste;
-	int delta;
 
 	/* A paste is text for the program: no key of fyai is in it. */
 	paste = fyai_ui_keys_paste(ctx, NULL, NULL);
@@ -159,25 +143,21 @@ static void fyai_tools_zoom_keys(void *user, const char *data, size_t len)
 	if (fyai_uimodel_keys(ctx, fyai_workpane_focused(ctx->screen->workpane), data,
 			      len))
 		return;
-	fyai_tile_owner(ctx, fyai_workpane_focused(ctx->screen->workpane), &sess,
-			&job);
-	if (!sess && !job) {
+	sess = fyai_shell_session_of_surface(ctx,
+			fyai_workpane_focused(ctx->screen->workpane));
+	if (!sess) {
 		/* Return focus after the program exits. */
 		if (len)
 			fyai_tools_unzoom(ctx);
 		return;
 	}
 	if (paste) {
-		fyai_tools_zoom_write(ctx, sess, job, data, len);
-		return;
-	}
-	if (job && job->btw_panel && len == 1 && data[0] == FYAI_KEY_ESC) {
-		fyai_tool_job_discard(job);
+		fyai_tools_zoom_write(ctx, sess, data, len);
 		return;
 	}
 	/* A finished bang tile takes Escape or q to leave; its program reads
 	 * nothing more. The keys after it go to the prompt. */
-	if (sess && sess->exited && sess->keep_tile &&
+	if (sess->exited && sess->keep_tile &&
 	    fyai_tools_kept_closes(data, len)) {
 		fyai_shell_session_dismiss(sess);
 		fyai_tools_unzoom(ctx);
@@ -186,31 +166,21 @@ static void fyai_tools_zoom_keys(void *user, const char *data, size_t len)
 				     "are lost");
 		return;
 	}
-	if (job && job->btw_panel && job->view) {
-		delta = fyai_tools_scroll_keys(data, len,
-				job->pty_rows > 2 ? job->pty_rows - 2 : 1);
-		if (delta) {
-			if (fyai_terminal_view_scroll(job->view, delta))
-				fyai_agent_view_refresh(job);
-			return;
-		}
-	}
-	fyai_tools_zoom_write(ctx, sess, job, data, len);
+	fyai_tools_zoom_write(ctx, sess, data, len);
 }
 
 char *fyai_tools_surface_text(struct fyai_ctx *ctx, struct fytim_surface *sf,
 			      int row0, int col0, int row1, int col1)
 {
 	struct fyai_shell_session *sess;
-	struct fyai_tool_job *job;
 	struct fyai_terminal_view *view;
 	struct fyai_term_cell cell;
 	struct fyai_buf out = { 0 };
 	size_t line;
 	int row, col, from, to, rows, cols, t, k, margin = 0;
 
-	fyai_tile_owner(ctx, sf, &sess, &job);
-	view = sess ? sess->view : job ? job->view : NULL;
+	sess = fyai_shell_session_of_surface(ctx, sf);
+	view = sess ? sess->view : NULL;
 	if (!view || fyai_terminal_view_mouse_motion(view))
 		return NULL;
 	/* The cells of the region start after the margin of the tile. */
@@ -254,7 +224,6 @@ void fyai_tools_surface_request(struct fyai_ctx *ctx, struct fytim_surface *sf,
 				int delta)
 {
 	struct fyai_shell_session *sess;
-	struct fyai_tool_job *job;
 	struct fytim_surface *surface;
 	struct fyai_terminal_view *view;
 	int n;
@@ -266,14 +235,14 @@ void fyai_tools_surface_request(struct fyai_ctx *ctx, struct fytim_surface *sf,
 		return;
 	if (delta) {
 		/* Scroll the terminal view without sending input to the program. */
-		fyai_tile_owner(ctx, sf, &sess, &job);
-		view = sess ? sess->view : job ? job->view : NULL;
-		surface = sess ? sess->surface : job ? job->surface : NULL;
+		sess = fyai_shell_session_of_surface(ctx, sf);
+		view = sess ? sess->view : NULL;
+		surface = sess ? sess->surface : NULL;
 		/* A program that reads the mouse gets the wheel as a report,
 		 * one for each turn of three rows. */
 		if (view && fyai_terminal_view_mouse(view)) {
 			for (n = (delta < 0 ? -delta : delta) / 3 ?: 1; n; n--)
-				fyai_tools_zoom_write(ctx, sess, job,
+				fyai_tools_zoom_write(ctx, sess,
 					delta > 0 ? "\033[<64;1;1M" :
 						    "\033[<65;1;1M", 11);
 			return;
@@ -292,20 +261,14 @@ void fyai_tools_surface_request(struct fyai_ctx *ctx, struct fytim_surface *sf,
 		return;
 	}
 
-	fyai_tile_owner(ctx, sf, &sess, &job);
+	sess = fyai_shell_session_of_surface(ctx, sf);
 	/* Request graceful termination so the result remains available. */
-	if (sess && sess->exited && sess->keep_tile)
+	if (sess && sess->exited && sess->keep_tile) {
 		fyai_shell_session_dismiss(sess);
-	else if (sess) {
+	} else if (sess) {
 		/* A closed tile goes when its program ends. */
 		sess->close_on_exit = true;
 		fyai_shell_session_close(sess, false);
-	}
-	else if (job) {
-		if (job->btw_panel)
-			fyai_tool_job_discard(job);
-		else
-			fyai_tool_job_cancel(job);
 	}
 }
 
@@ -316,32 +279,24 @@ void fyai_tools_surface_request(struct fyai_ctx *ctx, struct fytim_surface *sf,
  */
 static void fyai_tools_zoom_write(struct fyai_ctx *ctx,
 				  struct fyai_shell_session *sess,
-				  struct fyai_tool_job *job, const char *data,
-				  size_t len)
+				  const char *data, size_t len)
 {
-	struct fyai_terminal_view *view = sess ? sess->view : job ? job->view :
-					  NULL;
+	struct fyai_terminal_view *view = sess->view;
 	fyai_terminal_reply_fn write_fn;
 	void *write_data;
 	bool start, end, paste;
 
 	paste = fyai_ui_keys_paste(ctx, &start, &end);
-	write_fn = sess ? fyai_shell_session_reply :
-		   job && job->pty >= 0 ? fyai_agent_view_reply : NULL;
-	write_data = sess ? (void *)sess : (void *)job;
+	write_fn = fyai_shell_session_reply;
+	write_data = sess;
 	if (paste && start)
 		fyai_terminal_view_paste(view, true, write_fn, write_data);
 
 	/* Input returns the view to the live screen. */
-	if (view && !(job && job->btw_panel) &&
-	    fyai_terminal_view_scroll_live(view) &&
-	    (sess ? sess->surface : job->surface))
-		(void)fyai_ui_surface_publish(sess ? sess->surface :
-					      job->surface, view);
-	if (len && sess)
+	if (view && fyai_terminal_view_scroll_live(view) && sess->surface)
+		(void)fyai_ui_surface_publish(sess->surface, view);
+	if (len)
 		fyai_shell_session_reply(data, len, sess);
-	else if (len && job && job->pty >= 0)
-		fyai_agent_view_reply(data, len, job);
 	if (paste && end)
 		fyai_terminal_view_paste(view, false, write_fn, write_data);
 }
@@ -350,20 +305,9 @@ int fyai_tools_session_input(struct fyai_ctx *ctx, const char *name,
 			     const char *data, size_t len)
 {
 	struct fyai_shell_session *sess = fyai_shell_session_find(ctx, name);
-	struct fyai_tool_job *job;
 
-	/* The terminal of a sub-agent is named by its branch. */
-	if (!sess) {
-		for (job = ctx->jobs->tools; job; job = job->next)
-			if (job->agent && job->phase != FYAI_JOB_DONE &&
-			    job->pty >= 0 &&
-			    job->branch && !strcmp(job->branch, name))
-				break;
-		if (!job)
-			return -1;
-		fyai_tools_zoom_write(ctx, NULL, job, data, len);
-		return 0;
-	}
+	if (!sess)
+		return -1;
 	/* A finished command of the user takes Escape or q to leave. */
 	if (sess->exited && sess->keep_tile && len == 1 &&
 	    (data[0] == FYAI_KEY_ESC || data[0] == 'q')) {
@@ -372,22 +316,8 @@ int fyai_tools_session_input(struct fyai_ctx *ctx, const char *name,
 	}
 	if (sess->exited || !sess->job)
 		return -1;
-	fyai_tools_zoom_write(ctx, sess, NULL, data, len);
+	fyai_tools_zoom_write(ctx, sess, data, len);
 	return 0;
-}
-
-int fyai_tools_session_focus(struct fyai_ctx *ctx, const char *name, bool focused)
-{
-	struct fyai_tool_job *job;
-
-	/* Only a sub-agent draws differently when the user is at it. */
-	for (job = ctx->jobs->tools; job; job = job->next)
-		if (job->agent && job->phase != FYAI_JOB_DONE && job->pty >= 0 &&
-		    job->branch && !strcmp(job->branch, name)) {
-			fyai_agent_focus_send(job, focused);
-			return 0;
-		}
-	return -1;
 }
 
 int fyai_tools_session_resize(struct fyai_ctx *ctx, const char *name,
@@ -428,10 +358,7 @@ int fyai_tools_session_close(struct fyai_ctx *ctx, const char *name,
 				break;
 		if (!job)
 			return -1;
-		if (job->btw_panel)
-			fyai_tool_job_discard(job);
-		else
-			fyai_tool_job_cancel(job);
+		fyai_tool_job_cancel(job);
 		return 0;
 	}
 	sess->close_on_exit = true;
@@ -463,9 +390,6 @@ bool fyai_tools_focus(struct fyai_ctx *ctx, struct fytim_surface *sf)
 const char *fyai_tools_zoom(struct fyai_ctx *ctx, const char *name)
 {
 	struct fyai_shell_session *sess;
-	struct fyai_shell_session *zoom_sess = NULL;
-	struct fyai_tool_job *job;
-	struct fyai_tool_job *zoom_job = NULL;
 	struct fytim_surface *sf = NULL;
 	const char *what = NULL;
 
@@ -481,37 +405,17 @@ const char *fyai_tools_zoom(struct fyai_ctx *ctx, const char *name)
 		if (!name || !*name || (sess->name && !strcmp(sess->name, name))) {
 			sf = sess->surface;
 			what = sess->name;
-			zoom_sess = sess;
-		}
-	}
-	for (job = ctx->jobs->tools; job && !sf; job = job->next) {
-		const char *agent;
-
-		if (!job->surface)
-			continue;
-		/* Derive a sub-agent name from its branch. */
-		agent = job->agent ? fyai_agent_job_name(job) : job->title;
-		if (!name || !*name || (job->branch && !strcmp(job->branch, name)) ||
-		    (agent && !strcmp(agent, name))) {
-			sf = job->surface;
-			what = agent;
-			zoom_job = job;
 		}
 	}
 	if (!sf)
 		return fyai_agents_zoom(ctx, name, false);
 
-	(void)zoom_sess;
 	fyai_tools_unzoom(ctx);
 	if (fyai_ui_surface_zoom(ctx, sf))
 		return NULL;
 	if (!fyai_tools_focus(ctx, sf)) {
 		(void)fyai_ui_surface_zoom(ctx, NULL);
 		return NULL;
-	}
-	if (zoom_job && zoom_job->btw_panel) {
-		fyai_terminal_view_damage_all(zoom_job->view);
-		fyai_agent_view_refresh(zoom_job);
 	}
 	return what ? what : "";
 }
@@ -529,7 +433,6 @@ void fyai_tools_unzoom(struct fyai_ctx *ctx)
 void fyai_tools_config_changed(struct fyai_ctx *ctx)
 {
 	struct fyai_shell_session *sess;
-	struct fyai_tool_job *job;
 	int rows;
 
 	if (!ctx)
@@ -541,11 +444,6 @@ void fyai_tools_config_changed(struct fyai_ctx *ctx)
 		    !fyai_terminal_view_set_history(sess->view, rows) &&
 		    sess->surface)
 			(void)fyai_ui_surface_publish(sess->surface, sess->view);
-	for (job = ctx->jobs->tools; job; job = job->next)
-		if (job->view &&
-		    !fyai_terminal_view_set_history(job->view, rows) &&
-		    job->surface)
-			(void)fyai_ui_surface_publish(job->surface, job->view);
 }
 
 bool fyai_tools_focus_tile(struct fyai_ctx *ctx, struct fytim_surface *sf)
@@ -603,7 +501,6 @@ static int fyai_focus_targets(struct fyai_ctx *ctx,
 {
 	struct fytim_surface *tiles[FYAI_WORKPANE_TILES_MAX];
 	struct fyai_shell_session *sess;
-	struct fyai_tool_job *job;
 	uintptr_t key, rkeys[FYAI_WORKPANE_TILES_MAX];
 	size_t nr, r;
 	int n = 0, ntiles, i, row, col, at;
@@ -612,14 +509,6 @@ static int fyai_focus_targets(struct fyai_ctx *ctx,
 		if (!sess->inline_block || sess->exited || n >= max)
 			continue;
 		out[n].key = (uintptr_t)sess;
-		out[n].sf = NULL;
-		n++;
-	}
-	for (job = ctx->jobs->tools; job; job = job->next) {
-		if (!job->inline_block || job->phase == FYAI_JOB_DONE ||
-		    n >= max)
-			continue;
-		out[n].key = (uintptr_t)job;
 		out[n].sf = NULL;
 		n++;
 	}
@@ -660,28 +549,16 @@ static int fyai_focus_targets(struct fyai_ctx *ctx,
 	return n;
 }
 
-/* The owner of the live block of @key: a session or a sub-agent. */
-static void fyai_inline_owner(struct fyai_ctx *ctx, uintptr_t key,
-			      struct fyai_shell_session **sessp,
-			      struct fyai_tool_job **jobp)
+/* The session of the live block of @key, or NULL. */
+static struct fyai_shell_session *fyai_inline_owner(struct fyai_ctx *ctx,
+						    uintptr_t key)
 {
 	struct fyai_shell_session *sess;
-	struct fyai_tool_job *job;
 
-	*sessp = NULL;
-	*jobp = NULL;
-	if (!key)
-		return;
-	for (sess = ctx->jobs->sessions; sess; sess = sess->next)
-		if ((uintptr_t)sess == key && sess->inline_block) {
-			*sessp = sess;
-			return;
-		}
-	for (job = ctx->jobs->tools; job; job = job->next)
-		if ((uintptr_t)job == key && job->inline_block) {
-			*jobp = job;
-			return;
-		}
+	for (sess = key ? ctx->jobs->sessions : NULL; sess; sess = sess->next)
+		if ((uintptr_t)sess == key && sess->inline_block)
+			break;
+	return sess;
 }
 
 /* Whether @key is a block that the client shows for a terminal of a worker. */
@@ -701,35 +578,27 @@ static bool fyai_inline_is_remote(struct fyai_ctx *ctx, uintptr_t key)
 	return false;
 }
 
+/* Whether the block that holds the keys is a sub-agent: one of a worker that
+ * the client shows. */
 bool fyai_tools_inline_agent_focused(struct fyai_ctx *ctx)
 {
-	struct fyai_shell_session *sess;
-	struct fyai_tool_job *job;
 	uintptr_t key = fyai_ui_inline_focused(ctx);
 
-	if (!key)
-		return false;
-	if (fyai_inline_is_remote(ctx, key))
-		return ctx->jobs->inline_remote->agent(
-				ctx->jobs->inline_remote_data, key);
-	fyai_inline_owner(ctx, key, &sess, &job);
-	return job != NULL;
+	return fyai_inline_is_remote(ctx, key) &&
+	       ctx->jobs->inline_remote->agent(ctx->jobs->inline_remote_data,
+					       key);
 }
 
 /* Draw the block of @key again, as the focus edge moved to it or from it. */
 static void fyai_inline_repaint(struct fyai_ctx *ctx, uintptr_t key)
 {
-	struct fyai_shell_session *sess;
-	struct fyai_tool_job *job;
+	struct fyai_shell_session *sess = fyai_inline_owner(ctx, key);
 
-	fyai_inline_owner(ctx, key, &sess, &job);
 	if (fyai_inline_is_remote(ctx, key))
 		ctx->jobs->inline_remote->repaint(
 				ctx->jobs->inline_remote_data, key);
 	else if (sess)
 		fyai_shell_session_inline_paint(sess, false);
-	else if (job)
-		fyai_agent_inline_paint(job, false, true);
 }
 
 static void fyai_inline_keys(void *user, const char *data, size_t len);
@@ -740,28 +609,21 @@ static bool fyai_inline_focus(struct fyai_ctx *ctx, uintptr_t key)
 	uintptr_t was = fyai_ui_inline_focused(ctx);
 	int rc;
 
-	struct fyai_shell_session *sess;
-	struct fyai_tool_job *job;
-
 	rc = fyai_ui_inline_keys(ctx, key,
 			fyai_inline_is_remote(ctx, key) &&
 			ctx->jobs->inline_remote->addressed(
 				ctx->jobs->inline_remote_data, key) ?
 			NULL : fyai_inline_keys, ctx);
 	if (was && was != key) {
-		fyai_inline_owner(ctx, was, &sess, &job);
 		if (fyai_inline_is_remote(ctx, was))
 			ctx->jobs->inline_remote->focus(
 				ctx->jobs->inline_remote_data, was, false);
-		fyai_agent_focus_send(job, false);
 		fyai_inline_repaint(ctx, was);
 	}
 	if (key && !rc) {
-		fyai_inline_owner(ctx, key, &sess, &job);
 		if (fyai_inline_is_remote(ctx, key))
 			ctx->jobs->inline_remote->focus(
 				ctx->jobs->inline_remote_data, key, true);
-		fyai_agent_focus_send(job, true);
 		fyai_inline_repaint(ctx, key);
 	}
 	return !rc;
@@ -777,8 +639,6 @@ static void fyai_inline_keys(void *user, const char *data, size_t len)
 {
 	struct fyai_ctx *ctx = user;
 	struct fyai_shell_session *sess;
-	struct fyai_tool_job *job;
-
 	uintptr_t key = fyai_ui_inline_focused(ctx);
 
 	if (fyai_inline_is_remote(ctx, key)) {
@@ -787,15 +647,15 @@ static void fyai_inline_keys(void *user, const char *data, size_t len)
 				ctx->jobs->inline_remote_data, key, data, len);
 		return;
 	}
-	fyai_inline_owner(ctx, key, &sess, &job);
-	if (!sess && !job) {
+	sess = fyai_inline_owner(ctx, key);
+	if (!sess) {
 		if (!len)
 			return;
 		(void)fyai_inline_focus(ctx, 0);
 		(void)fyai_ui_keys_return(ctx, data, len);
 		return;
 	}
-	fyai_tools_zoom_write(ctx, sess, job, data, len);
+	fyai_tools_zoom_write(ctx, sess, data, len);
 }
 
 /*

@@ -2820,7 +2820,7 @@ static fy_generic fyai_list_agents(struct fyai_ctx *ctx, struct fy_generic_build
 			continue;
 		rest = job->branch + len;
 		rows = fy_append(gb, rows, fy_mapping(gb, "name", rest,
-			"state", job->terminating ? "stopping" : job->wants_input ? "waiting" : "running",
+			"state", job->terminating ? "stopping" : "running",
 			"view", fy_is_mapping(fy_get(views, fy_sprintfa(FYAI_VIEW_AGENT_PREFIX "%s", rest),
 						     fy_invalid))));
 	}

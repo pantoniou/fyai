@@ -4451,8 +4451,6 @@ static void ui_event(struct fyai_ui *ui, struct fytim_event *ev)
 		ui_event_scrollback(ui, ev);
 		break;
 	case FYTIM_EVENT_INTERRUPT:
-		if (fyai_tools_btw_dismiss_focused(fyai_ui_ctx(ui)))
-			break;
 		/* Escape only now; ^C arrives as SIGINT. Both mean
 		 * the same thing to the session, except that Escape
 		 * first clears a short result of an idle session. */
