@@ -32,4 +32,7 @@ steps:
   - checkpoint: ended
   - type: /quit
 PTY
+# A resize of the pane leaves the cursor after the text of the program.
+grep -q '^S|[0-9]*|.* 17-17 d/d/r' "$ORACLE_DIR/local/running" ||
+	fail "the pane lost the cursor of the program"
 pass
