@@ -48,6 +48,12 @@ static const char *const agent_state_names[] = {
 	[AGENT_CANCELLED] = "cancelled",
 };
 
+/* A line for an agent that does not run yet. */
+struct agent_line {
+	struct agent_line *next;
+	char *branch, *text;
+};
+
 struct fyai_agents {
 	struct fyai_ctx *ctx;
 	struct agent_record *records;
@@ -55,6 +61,7 @@ struct fyai_agents {
 	struct fyai_pstatus pst;	/* what this agent says it does (child side) */
 	struct agent_question *questions, **question_tail;
 	struct agent_message_ack *messages;
+	struct agent_line *lines;	/* oldest first */
 	struct agent_parent_ask *parent_asks;
 	bool closing;
 	struct fyai_event_source *timer;
@@ -212,6 +219,8 @@ struct agent_parent_ask {
 
 static void agents_messages_admitted(struct fyai_agents *a,
 				    struct agent_record *r);
+static void agents_lines_flush(struct fyai_ctx *ctx, const char *branch,
+			       struct agent_record *r);
 
 /*
  * The parent reports through the context that owns the registry, and a
@@ -601,6 +610,8 @@ static void agents_event(struct fyai_ctx *ctx, struct fyrpc_conn *from,
 	/* Running follows the admission response; the child now knows its ID. */
 	if (agent_active(r))
 		agents_messages_admitted(a, r);
+	if (agent_active(r))
+		agents_lines_flush(ctx, r->branch, r);
 	agents_ui_ask(ctx, r);
 	/* The item of an agent that ended leaves the work store. */
 	if (!agent_active(r)) {
@@ -1822,6 +1833,60 @@ int fyai_agents_send(struct fyai_ctx *ctx, long long execution,
 			      line ? "input" : "interrupt", line, true);
 }
 
+/* Give @r the lines that waited for the agent of @branch, or with a NULL @r
+ * drop them: it ended with none. */
+static void agents_lines_flush(struct fyai_ctx *ctx, const char *branch,
+			       struct agent_record *r)
+{
+	struct agent_line **lp, *l;
+
+	if (!ctx->astate->registry)
+		return;
+	lp = &ctx->astate->registry->lines;
+	while ((l = *lp)) {
+		if (branch && strcmp(l->branch, branch)) {
+			lp = &l->next;
+			continue;
+		}
+		if (r && agents_control(ctx, r, "input", l->text, true))
+			fyai_warning(ctx, "a line for agent %s was lost",
+				     l->branch);
+		*lp = l->next;
+		free(l->branch);
+		free(l->text);
+		free(l);
+	}
+}
+
+int fyai_agents_input_branch(struct fyai_ctx *ctx, const char *branch,
+			     const char *line)
+{
+	struct fyai_agents *a = agents_get(ctx);
+	struct agent_record *r = agents_branch_record(ctx, branch);
+	struct agent_line **lp, *l;
+
+	if (!a)
+		return -1;
+	if (r && agent_active(r) && r->state != AGENT_STARTING)
+		return agents_control(ctx, r, "input", line, true);
+	l = calloc(1, sizeof(*l));
+	fyai_error_check(ctx, l, err, "cannot keep a line for an agent");
+	l->branch = strdup(branch);
+	l->text = strdup(line);
+	if (!l->branch || !l->text) {
+		free(l->branch);
+		free(l->text);
+		free(l);
+		goto err;
+	}
+	for (lp = &a->lines; *lp; lp = &(*lp)->next)
+		;
+	*lp = l;
+	return 0;
+err:
+	return -1;
+}
+
 int fyai_agents_kill(struct fyai_ctx *ctx, const char *name)
 {
 	return agents_control(ctx, agents_named(ctx, name), "cancel", NULL, false);
@@ -2085,6 +2150,7 @@ void fyai_agents_message_branch_closed(struct fyai_ctx *ctx, const char *branch)
 {
 	struct agent_message_ack *ack;
 
+	agents_lines_flush(ctx, branch, NULL);
 	for (ack = ctx->astate->registry ? ctx->astate->registry->messages : NULL; ack;
 	     ack = ack->next)
 		if (ack->state == AGENT_ACK_WAITING &&
@@ -2303,6 +2369,7 @@ void fyai_agents_cleanup(struct fyai_ctx *ctx)
 
 	if (!a)
 		return;
+	agents_lines_flush(ctx, NULL, NULL);
 	a->closing = true;
 	while ((ack = a->messages)) {
 		a->messages = ack->next;

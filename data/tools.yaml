@@ -494,28 +494,21 @@
   function:
     name: agent_input
     description: |-
-      Answer a sub-agent that is running and waiting for input. You are told
-      when one stops for input, with what it asked; this types the answer on
-      its terminal, exactly as a person at that terminal would. A sub-agent
-      that has finished is not typed into: call `agent` with its name to ask
-      it something new.
+      Give a running sub-agent a line, as the user does at its prompt. It
+      enters the conversation of the sub-agent as a message of the user. A
+      sub-agent that has finished takes no line: call `agent` with its name to
+      ask it something new.
     parameters:
       type: object
       properties:
         name:
           type: string
           description: |-
-            Name of the running sub-agent to answer.
+            Name of the running sub-agent.
         input:
           type: string
           description: |-
-            The characters to send. Control characters work: use \u0003 for
-            Ctrl-C and \u001b for escape.
-        enter:
-          type: boolean
-          description: |-
-            Append a carriage return, as a person pressing return would. True
-            by default; set it to false to send raw keys.
+            The line to send.
       required:
         - name
         - input

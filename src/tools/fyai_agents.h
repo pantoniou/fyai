@@ -62,6 +62,10 @@ size_t fyai_agents_questions_waiting(struct fyai_ctx *ctx);
  */
 int fyai_agents_send(struct fyai_ctx *ctx, long long execution,
 		     const char *line);
+/*
+ * Give the shell @name of the agent of @execution the @keys that the user
+ * typed, or with NULL @keys close it. -1 when no live agent has the number.
+ */
 int fyai_agents_kill(struct fyai_ctx *ctx, const char *name);
 /* Submit a message; the event loop reports the owner's queue acknowledgement. */
 int fyai_agents_message(struct fyai_ctx *ctx, const char *name,

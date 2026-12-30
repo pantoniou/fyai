@@ -593,18 +593,13 @@ static enum fyai_event_action fyai_agent_wait_poll(const struct fyai_event *ev)
 	return FYAIEA_CONTINUE;
 }
 
-/* Write the model's answer to a running sub-agent terminal. */
+/* Give a running sub-agent the line that the model has for it. */
 fy_generic fyai_agent_input_tool(struct fyai_ctx *ctx, fy_generic args,
 				 bool *okp)
 {
 	struct fyai_tool_job *job;
-	struct fyai_buf in = {};
+	const char *name, *text;
 	fy_generic name_v, input_v;
-	const char *name;
-	const char *text;
-	ssize_t n;
-	size_t off;
-	int rc;
 
 	*okp = false;
 	name_v = fy_get(args, "name", fy_invalid);
@@ -615,45 +610,17 @@ fy_generic fyai_agent_input_tool(struct fyai_ctx *ctx, fy_generic args,
 			"tool error: no sub-agent named '%s' is running; one "
 			"that has finished is reached with the agent tool",
 			name);
-	if (job->pty < 0)
-		return fy_stringf(ctx->transient->gb,
-			"tool error: the sub-agent '%s' has no terminal to "
-			"write to", name);
-
 	input_v = fy_get(args, "input", fy_invalid);
 	text = fy_castp(&input_v, "");
-	rc = fyai_buf_append(&in, text);
-	fyai_error_check(ctx, !rc, err,
-			 "agent: could not retain input for '%s'", name);
-	/* Its terminal turns the return into the end of a line for it. */
-	if (fy_get(args, "enter", true)) {
-		rc = fyai_buf_append(&in, "\r");
-		fyai_error_check(ctx, !rc, err,
-				 "agent: could not append return for '%s'", name);
-	}
-	for (off = 0; off < in.len; off += (size_t)n) {
-		n = write(job->pty, in.data + off, in.len - off);
-		if (n > 0)
-			continue;
-		if (n < 0 && (errno == EINTR || errno == EAGAIN)) {
-			n = 0;
-			continue;
-		}
-		free(in.data);
+	if (fyai_agents_input_branch(ctx, job->branch, text))
 		return fy_stringf(ctx->transient->gb,
-			"tool error: could not write to the sub-agent '%s': %s",
-			name, strerror(errno));
-	}
-	free(in.data);
-	/* It read what it was given: the next stop is a new question. */
+			"tool error: the sub-agent '%s' takes no line now",
+			name);
+	/* It has its answer: the next stop is a new question. */
 	job->wants_input = false;
 	*okp = true;
-	return fy_stringf(ctx->transient->gb, "[agent '%s': the input was typed]", name);
-
-err:
-	free(in.data);
-	return fy_value(ctx->transient->gb,
-			"tool error: could not retain the input");
+	return fy_stringf(ctx->transient->gb,
+			  "[agent '%s': the line was sent]", name);
 }
 
 /* Open a display surface for a sub-agent terminal. */
