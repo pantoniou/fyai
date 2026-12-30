@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: MIT
 # A sub-agent of a worker with no display has a terminal while a client reads
 # the model: the work store names its screen, and the screen carries what the
-# sub-agent drew.
+# sub-agent drew. The model of the sub-agent comes too, under its own id: its
+# task and the source of its reply.
 set -eu
 . "$(dirname "$0")/../remote-harness.sh"
 
@@ -34,8 +35,17 @@ try:
         'subtype':'initialize','fyai':{'model':1}}})
     send({'type':'user','message':{'role':'user','content':'Delegate it.'}})
     screen, texts = None, {}
+    agents, agent_texts = {}, {}
     while True:
         f = receive()
+        if f['type'] == 'fyai' and 'agent' in f:
+            # A name space of its own: its text ids are not those of the worker.
+            if f['subtype'] == 'store':
+                agents.setdefault(f['agent'], {})[f['store']] = f['root']
+            elif not f.get('closed'):
+                text = agent_texts.setdefault((f['agent'], f['id']), bytearray())
+                text[f['offset']:] = f['data'].encode()
+            continue
         if f['type'] == 'fyai' and f['subtype'] == 'store':
             if f['store'] == 'questions':
                 for q in f['root'].get('open', []):
@@ -53,6 +63,12 @@ try:
             break
     assert screen, 'the sub-agent had no terminal in the work store'
     assert b'Remote agent greeting.' in texts.get(screen, b''), texts.get(screen)
+    assert len(agents) == 1, agents
+    agent, stores = agents.popitem()
+    assert set(stores) <= {'transcript', 'work', 'panels', 'log', 'session'}, stores
+    assert set(stores.get('session', {})) <= {'turn'}, stores['session']
+    assert stores['transcript'].get('task'), stores['transcript']
+    assert any(b'Remote agent greeting.' in t for t in agent_texts.values()), agent_texts
 finally:
     p.terminate()
     p.communicate(timeout=10)
