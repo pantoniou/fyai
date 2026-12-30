@@ -21,6 +21,7 @@
 #include "fyai_tools.h"
 #include "fyai_wait.h"
 #include "fyai_uistream.h"
+#include "fyai_uiview.h"
 #include "fyai_ui.h"
 #include "fyai_pstatus.h"
 #include "fyai_uimodel.h"
@@ -66,6 +67,9 @@ struct fyai_agents {
 	/* The UI model of this agent, while its parent reads it (child side). */
 	struct fyai_uistream stream;
 	bool streaming;
+	/* Takes the frames of the sub-agents, for the client of this run. */
+	fyai_uistream_emit_fn ui_emit;
+	void *ui_data;
 	bool present_pending;	/* a deferred present is queued */
 	char *draft;
 	char *question_draft;
@@ -131,6 +135,10 @@ struct agent_record {
 	enum agent_state state;
 	bool subscribed;
 	struct fyai_pstatus pst;	/* what the agent says it does, if anything */
+	/* The mirror of the UI model of a sub-agent of this process, and
+	 * whether it was asked for. */
+	struct fyai_uiview *view;
+	bool ui_asked;
 };
 
 struct agent_forward {
@@ -438,6 +446,7 @@ static void agent_record_destroy(struct agent_record *r)
 {
 	if (!r)
 		return;
+	fyai_uiview_destroy(r->view);
 	free(r->source);
 	free(r);
 }
@@ -551,6 +560,8 @@ err_out:
 	return NULL;
 }
 
+static void agents_ui_ask(struct fyai_ctx *ctx, struct agent_record *r);
+
 static void agents_event(struct fyai_ctx *ctx, struct fyrpc_conn *from,
 			 fy_generic params)
 {
@@ -590,6 +601,12 @@ static void agents_event(struct fyai_ctx *ctx, struct fyrpc_conn *from,
 	/* Running follows the admission response; the child now knows its ID. */
 	if (agent_active(r))
 		agents_messages_admitted(a, r);
+	agents_ui_ask(ctx, r);
+	/* The item of an agent that ended leaves the work store. */
+	if (!agent_active(r)) {
+		fyai_uiview_destroy(r->view);
+		r->view = NULL;
+	}
 	model = fy_get(params, "model", "");
 	if (!fy_str_empty(model) && strcmp(model, r->model)) {
 		kept = fyai_ctx_keep_str(ctx, model);
@@ -841,7 +858,14 @@ static enum agents_served agents_serve_admit(struct fyai_ctx *ctx,
 	r = agents_add(a, conn, params, ++a->next_execution);
 	if (!r)
 		return AGENTS_SERVED_FAIL;
-	*result = fy_mapping(gb, "execution", r->execution);
+	/*
+	 * A client reads the model of a sub-agent of this process: the agent
+	 * learns it here, so that it streams from its first step. A later
+	 * request could come after a short agent ended.
+	 */
+	r->ui_asked = a->ui_emit && r->parent == ctx->astate->execution;
+	*result = fy_mapping(gb, "execution", r->execution,
+			     "ui", r->ui_asked);
 	/* The execution id completes the live tile header. */
 	if (r->branch)
 		fyai_tool_agent_title_refresh(ctx, r->branch);
@@ -1104,6 +1128,94 @@ err_out:
 }
 
 /*
+ * Ask a sub-agent of this process for its UI model, once. A grandchild shows
+ * as progress in the work store of its parent, so it is not asked.
+ */
+static int agents_control(struct fyai_ctx *ctx, struct agent_record *r,
+			  const char *action, const char *text, bool enabled);
+
+static void agents_ui_ask(struct fyai_ctx *ctx, struct agent_record *r)
+{
+	if (!ctx->astate->registry->ui_emit || r->ui_asked ||
+	    !agent_active(r) || r->parent != ctx->astate->execution)
+		return;
+	r->ui_asked = !agents_control(ctx, r, "ui", NULL, true);
+}
+
+/* A frame of @r for the client, with the name of the agent. */
+static void agents_ui_emit(struct fyai_agents *a, const struct agent_record *r,
+			   fy_generic frame)
+{
+	if (a->ui_emit)
+		a->ui_emit(a->ui_data, fy_assoc(frame, "agent", r->execution));
+}
+
+/* Keep the mirror of a sub-agent current, and pass the frame to the client. */
+static void agents_ui_mirror(struct fyai_ctx *ctx, struct fyai_agents *a,
+			     struct agent_record *r, fy_generic frame)
+{
+	if (!r->view)
+		r->view = fyai_uiview_create(ctx, 0);
+	if (!r->view || fyai_uiview_apply(r->view, frame)) {
+		fyai_warning(ctx, "cannot keep the display of agent %s",
+			     r->branch);
+		return;
+	}
+	agents_ui_emit(a, r, frame);
+}
+
+struct agents_ui_snapshot {
+	struct fyai_agents *a;
+	const struct agent_record *r;
+};
+
+static void agents_ui_snapshot_frame(void *data, fy_generic frame)
+{
+	struct agents_ui_snapshot *s = data;
+
+	agents_ui_emit(s->a, s->r, frame);
+}
+
+void fyai_agents_ui_start(struct fyai_ctx *ctx, fyai_uistream_emit_fn emit,
+			  void *data)
+{
+	struct agents_ui_snapshot snapshot;
+	struct fyai_uistream stream;
+	struct agent_record *r;
+	struct fyai_agents *a;
+	int store;
+
+	a = agents_get(ctx);
+	if (!a)
+		return;
+	a->ui_emit = emit;
+	a->ui_data = data;
+	snapshot.a = a;
+	stream.emit = agents_ui_snapshot_frame;
+	stream.data = &snapshot;
+	for (r = a->records; r; r = r->next) {
+		/* What the mirror holds goes now; an agent that was not asked
+		 * sends its own snapshot. */
+		if (r->view && agent_active(r)) {
+			snapshot.r = r;
+			stream.source = fyai_uiview_context(r->view);
+			fyai_uistream_texts(&stream);
+			for (store = 0; store < FYAI_UI_STORE_COUNT; store++)
+				fyai_uistream_store(&stream, store);
+		}
+		agents_ui_ask(ctx, r);
+	}
+}
+
+void fyai_agents_ui_stop(struct fyai_ctx *ctx)
+{
+	struct fyai_agents *a = ctx->astate->registry;
+
+	if (a)
+		a->ui_emit = NULL;
+}
+
+/*
  * A frame of the UI model of a descendant. A process takes it only from the
  * connection that admitted the agent, so that an agent cannot write the model
  * of another. An agent passes it on to its own parent.
@@ -1120,7 +1232,12 @@ static void agents_ui(struct fyai_ctx *ctx, struct fyrpc_conn *from,
 	r = agents_record(a, fy_get(params, "execution", 0LL));
 	if (!r || r->route != from || !agent_active(r))
 		return;
-	if (ctx->astate->execution && ctx->jobs->rpc &&
+	if (!ctx->astate->execution) {
+		agents_ui_mirror(ctx, a, r, fy_get(params, "frame",
+						   fy_invalid));
+		return;
+	}
+	if (ctx->jobs->rpc &&
 	    fyrpc_notify(ctx->jobs->rpc, "agent/ui", params))
 		fyai_warning(ctx, "cannot pass on the display of agent %s",
 			     r->branch);
@@ -1180,6 +1297,7 @@ int fyai_agents_enter(struct fyai_ctx *ctx)
 	struct fy_generic_builder *gb;
 	struct fyrpc_request *request;
 	fy_generic result;
+	bool stream;
 	int rc;
 
 	a = agents_get(ctx);
@@ -1201,12 +1319,15 @@ int fyai_agents_enter(struct fyai_ctx *ctx)
 	result = fyrpc_request_result(request);
 	ctx->astate->execution = fyrpc_request_ok(request) ?
 		fy_get(result, "execution", 0LL) : 0;
+	stream = fyrpc_request_ok(request) && fy_get(result, "ui", false);
 	fyrpc_request_destroy(request);
 	fyai_error_check(ctx, ctx->astate->execution, err_out,
 			 "agent admission refused: name is active or agent/max_live_agents reached");
 	rc = fyai_event_add_timer(fyai_ctx_loop(ctx), AGENT_TICK_MS, AGENT_TICK_MS,
 				 agents_tick, ctx, &a->timer);
 	fyai_error_check(ctx, !rc, err_out, "cannot arm the agent progress timer");
+	if (stream && agents_stream(ctx, a, true))
+		fyai_warning(ctx, "cannot send the display of the agent");
 	return agents_publish(ctx, "running");
 
 err_out:

@@ -1919,6 +1919,9 @@ static int remote_ui_frame(struct fyai_remote_ui *view, fy_generic frame)
 		}
 		return 0;
 	}
+	/* The model of a sub-agent: nothing draws it yet. */
+	if (fy_is_valid(fy_get(frame, "agent", fy_invalid)))
+		return 0;
 	if (!fy_equal(type, "fyai"))
 		return 0;
 	if (!strcmp(subtype, "backgrounded")) {

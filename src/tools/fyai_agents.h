@@ -3,6 +3,7 @@
 #define FYAI_AGENTS_H
 
 #include "fyai.h"
+#include "fyai_uistream.h"
 
 struct fyrpc_conn;
 struct fytim_surface;
@@ -29,6 +30,13 @@ bool fyai_agents_serve(struct fyai_ctx *ctx, struct fyrpc_conn *conn,
 /* Settle everything that named @conn; call it when that route has gone. */
 void fyai_agents_conn_closed(struct fyai_ctx *ctx, struct fyrpc_conn *conn);
 void fyai_agents_cleanup(struct fyai_ctx *ctx);
+/*
+ * Give the UI model of each sub-agent of this process to @emit: what is kept
+ * now, then each change, as frames with the member "agent".
+ */
+void fyai_agents_ui_start(struct fyai_ctx *ctx, fyai_uistream_emit_fn emit,
+			  void *data);
+void fyai_agents_ui_stop(struct fyai_ctx *ctx);
 fy_generic fyai_agents_rows(struct fyai_ctx *ctx, struct fy_generic_builder *gb);
 unsigned long fyai_agents_generation(const struct fyai_ctx *ctx);
 const char *fyai_agents_state(struct fyai_ctx *ctx, const char *branch);

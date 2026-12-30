@@ -2708,6 +2708,15 @@ static void sdk_model_frame(void *data, fy_generic frame)
 	sdk_send(srv, frame);
 }
 
+/* A frame of the UI model of a sub-agent for the client. */
+static void sdk_agent_frame(void *data, fy_generic frame)
+{
+	struct sdk_server *srv = data;
+
+	if (srv->model_stream)
+		sdk_send(srv, frame);
+}
+
 /*
  * Stream the UI model to the client that asked for it: each open text whole,
  * then the root of each store, then each change. The texts go first, so a
@@ -2722,6 +2731,7 @@ static void sdk_model_start(struct sdk_server *srv, fy_generic id)
 
 	if (!srv->model_wanted) {
 		srv->model_stream = false;
+		fyai_agents_ui_stop(ctx);
 		return;
 	}
 	srv->stream.source = ctx;
@@ -2755,6 +2765,7 @@ static void sdk_model_start(struct sdk_server *srv, fy_generic id)
 	for (store = 0; store < FYAI_UI_STORE_COUNT; store++)
 		if (store != FYAI_UI_STATE)
 			fyai_uistream_store(&srv->stream, store);
+	fyai_agents_ui_start(ctx, sdk_agent_frame, srv);
 	sdk_send(srv, fy_mapping("type", "fyai", "subtype", "snapshot",
 				 "phase", "end", "request_id", id));
 	/* The header is written when it changes: write it for the client. */
@@ -6067,6 +6078,7 @@ static void sdk_cmd_cleanup(struct fyai_ctx *ctx, struct sdk_server *srv)
 		sdk_pending_free(p);
 	}
 	fyai_uistream_stop(&srv->stream);
+	fyai_agents_ui_stop(ctx);
 	free(srv->next);
 	free(srv->reported_branch);
 	free(srv->session_id);

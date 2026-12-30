@@ -71,6 +71,8 @@ struct fyai_uiview *fyai_uiview_create(struct fyai_ctx *base, int width)
 	if (!v->out.sink || fyai_uimodel_create(&v->context) ||
 	    fyai_uimodel_mirror(&v->context, NULL, NULL))
 		goto err;
+	if (!width)
+		fyai_uistores_set_draw_off(&v->context, true);
 	return v;
 err:
 	fyai_uiview_destroy(v);
@@ -93,6 +95,11 @@ void fyai_uiview_destroy(struct fyai_uiview *v)
 int fyai_uiview_apply(struct fyai_uiview *v, fy_generic frame)
 {
 	return fyai_uistream_apply(&v->context, frame);
+}
+
+struct fyai_ctx *fyai_uiview_context(struct fyai_uiview *v)
+{
+	return &v->context;
 }
 
 int fyai_uiview_rows(struct fyai_uiview *v, struct fyai_buf *out)
