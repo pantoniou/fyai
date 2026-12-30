@@ -85,6 +85,11 @@ struct remote_ui_term {
 	int model_cols;			/* the granted width, or 0 */
 	bool focused;
 	bool addressed;			/* the prompt addresses the agent */
+	/*
+	 * A shell of a sub-agent is a terminal of its own: the execution of
+	 * the agent, whose model holds its text, or 0.
+	 */
+	long long of;
 };
 
 /* The mirror of the model of one sub-agent. */
@@ -205,6 +210,15 @@ struct fyai_remote_ui {
 	unsigned query_inflight;
 };
 
+static int remote_ui_term_open(struct fyai_remote_ui *view,
+			       struct remote_ui_term *t, fy_generic item);
+static int remote_ui_term_feed(struct fyai_remote_ui *view,
+			       struct remote_ui_term *t);
+static void remote_ui_term_commit(struct fyai_remote_ui *view,
+				  struct remote_ui_term *t);
+static void remote_ui_agent_shells_end(struct fyai_remote_ui *view,
+				       long long id);
+
 /* The queries of the renderer that are in flight at the same time. */
 #define REMOTE_UI_QUERIES_MAX	8
 
@@ -298,10 +312,24 @@ remote_ui_agent_find(struct fyai_remote_ui *view, long long id)
 	return a;
 }
 
+static void remote_ui_term_free(struct fyai_ctx *ctx,
+				struct remote_ui_term *t);
+
 static void remote_ui_agents_free(struct fyai_remote_ui *view)
 {
 	struct remote_ui_agent *a;
+	struct remote_ui_term **tp, *t;
 
+	/* The shells of the agents read their texts: they go first. */
+	tp = &view->terms;
+	while ((t = *tp)) {
+		if (!t->of) {
+			tp = &t->next;
+			continue;
+		}
+		*tp = t->next;
+		remote_ui_term_free(fyai_remote_ui_ctx(view), t);
+	}
 	while ((a = view->agents)) {
 		view->agents = a->next;
 		fyai_uiview_destroy(a->view);
@@ -454,6 +482,156 @@ static void remote_ui_agent_draw(struct fyai_remote_ui *view,
 	fyai_ui_wake(ctx);
 }
 
+/* The tile of @t gives its last screen to the scrollback. */
+static void remote_ui_term_commit(struct fyai_remote_ui *view,
+				  struct remote_ui_term *t)
+{
+	struct fyai_ctx *ctx = fyai_remote_ui_ctx(view);
+
+	fyai_workpane_tile_set_selectable(ctx->screen->workpane, t->surface,
+					  false);
+	if (fyai_workpane_focused(ctx->screen->workpane) == t->surface)
+		fyai_workpane_clear_focus(ctx->screen->workpane);
+	if (fyai_workpane_zoomed(ctx->screen->workpane) == t->surface)
+		fyai_workpane_clear_zoom(ctx->screen->workpane);
+	fyai_ui_surface_commit(ctx, t->surface);
+	t->surface = NULL;
+}
+
+/* The shell @t of a sub-agent ended: keep its screen, and drop it. */
+static void remote_ui_agent_shell_end(struct fyai_remote_ui *view,
+				      struct remote_ui_term *t, bool ok)
+{
+	struct fyai_ctx *ctx = fyai_remote_ui_ctx(view);
+	struct remote_ui_term **tp;
+
+	(void)remote_ui_term_feed(view, t);
+	t->exited = true;
+	if (t->inline_block) {
+		remote_ui_term_paint(view, t, true, ok);
+	} else if (t->surface) {
+		(void)fyai_chrome_update(ctx, t->surface,
+			&(struct fyai_chrome_spec){
+				.title = t->title,
+				.mark = ok ? FYAI_UI_MARK_OK :
+					     FYAI_UI_MARK_FAILED,
+			}, NULL);
+		remote_ui_term_commit(view, t);
+	}
+	for (tp = &view->terms; *tp != t; tp = &(*tp)->next)
+		;
+	*tp = t->next;
+	remote_ui_term_free(ctx, t);
+}
+
+/* The agent of @id ended: so did its shells. */
+static void remote_ui_agent_shells_end(struct fyai_remote_ui *view,
+				       long long id)
+{
+	struct remote_ui_term *t;
+
+	while (id) {
+		for (t = view->terms; t && t->of != id; t = t->next)
+			;
+		if (!t)
+			break;
+		remote_ui_agent_shell_end(view, t, true);
+	}
+}
+
+/*
+ * Show each shell that the model of the agent @a names as a terminal of its
+ * own, after the agent: it takes the keys, as a shell of the session does.
+ */
+static int remote_ui_agent_shells(struct fyai_remote_ui *view,
+				  struct remote_ui_agent *a)
+{
+	struct fyai_ctx *ctx = fyai_remote_ui_ctx(view);
+	struct remote_ui_term *t, *next, *of;
+	fy_generic items, item, term;
+	const char *name, *title, *who;
+	int rows, cols;
+	bool found;
+
+	items = fy_get(fyai_uimodel_get(fyai_uiview_context(a->view),
+					FYAI_UI_WORK), "items", fy_seq_empty);
+	for (t = view->terms; t; t = next) {
+		next = t->next;
+		if (t->of != a->id)
+			continue;
+		found = false;
+		fy_foreach(item, items) {
+			found = fy_equal(fy_get(item, "kind", fy_invalid),
+					 "shell") &&
+				!strcmp(fy_get(item, "name", ""), t->name);
+			if (found)
+				break;
+		}
+		if (!found || fy_get(item, "exited", false))
+			remote_ui_agent_shell_end(view, t,
+				!found || fy_get(item, "ok", false));
+	}
+	fy_foreach(item, items) {
+		term = fy_get(item, "terminal", fy_invalid);
+		if (!fy_equal(fy_get(item, "kind", fy_invalid), "shell") ||
+		    fy_get(item, "exited", false) ||
+		    !fy_get(term, "source", 0LL))
+			continue;
+		name = fy_get(item, "name", "");
+		for (t = view->terms;
+		     t && (t->of != a->id || strcmp(t->name, name));
+		     t = t->next)
+			;
+		rows = fy_get(term, "rows", 24);
+		cols = fy_get(term, "cols", 80);
+		if (!t) {
+			t = calloc(1, sizeof(*t));
+			fyai_error_check(ctx, t, err, "cannot keep a terminal");
+			t->owner = view;
+			t->of = a->id;
+			t->name = fyai_ctx_keep_str(ctx, name);
+			t->source = fy_get(term, "source", 0LL);
+			t->rows = rows;
+			t->cols = cols;
+			/* The title names the agent that runs the shell. */
+			for (of = view->terms; of && of->model != a->id;
+			     of = of->next)
+				;
+			who = of ? strrchr(of->name, ':') : NULL;
+			who = who ? who + 1 : of ? of->name : "agent";
+			title = fy_get(item, "title", "");
+			t->title = strdup(*title ?
+				fy_sprintfa("%s · %s", title, who) :
+				fy_sprintfa("**shell** %s · %s", name, who));
+			t->next = view->terms;
+			view->terms = t;
+			fyai_error_check(ctx, t->name && t->title, err,
+					 "cannot keep a terminal");
+			if (remote_ui_term_open(view, t, item))
+				goto err;
+			continue;
+		}
+		/* A new text starts with a snapshot of the screen. */
+		if (t->source != fy_get(term, "source", 0LL)) {
+			t->source = fy_get(term, "source", 0LL);
+			t->shown = 0;
+		}
+		if (t->rows != rows || t->cols != cols) {
+			t->rows = rows;
+			t->cols = cols;
+			fyai_terminal_view_resize(t->view, rows, cols);
+			if (t->surface)
+				(void)fyai_ui_surface_resize(t->surface, rows,
+							     cols);
+		}
+		if (remote_ui_term_feed(view, t))
+			goto err;
+	}
+	return 0;
+err:
+	return -1;
+}
+
 /* A frame of the model of a sub-agent. */
 static int remote_ui_agent_frame(struct fyai_remote_ui *view, fy_generic frame)
 {
@@ -481,6 +659,14 @@ static int remote_ui_agent_frame(struct fyai_remote_ui *view, fy_generic frame)
 	for (t = view->terms; t; t = t->next)
 		if (t->model == id && !t->dismissed)
 			remote_ui_agent_draw(view, t);
+	if (fy_equal(fy_get(frame, "store", fy_invalid), "work"))
+		return remote_ui_agent_shells(view, a);
+	if (!fy_equal(fy_get(frame, "subtype", fy_invalid), "text"))
+		return 0;
+	for (t = view->terms; t; t = t->next)
+		if (t->of == id && t->source == fy_get(frame, "id", 0LL) &&
+		    remote_ui_term_feed(view, t))
+			goto err;
 	return 0;
 err:
 	return -1;
@@ -622,10 +808,19 @@ static int remote_ui_term_feed(struct fyai_remote_ui *view,
 			       struct remote_ui_term *t)
 {
 	struct fyai_ctx *ctx = fyai_remote_ui_ctx(view);
+	struct remote_ui_agent *a;
 	const char *text;
 	size_t len;
 
-	text = fyai_uimodel_text(ctx, t->source, &len);
+	if (t->of) {
+		a = remote_ui_agent_find(view, t->of);
+		if (!a)
+			return 0;
+		text = fyai_uimodel_text(fyai_uiview_context(a->view),
+					 t->source, &len);
+	} else {
+		text = fyai_uimodel_text(ctx, t->source, &len);
+	}
 	if (len <= t->shown)
 		return 0;
 	if (t->mirror) {
@@ -720,10 +915,13 @@ static int remote_ui_term_open(struct fyai_remote_ui *view,
 	t->view = fyai_terminal_view_create(ctx, t->rows, t->cols, 0);
 	fyai_error_check(ctx, t->view, err, "cannot replay the terminal %s",
 			 t->name);
-	t->inline_block = t->agent && !t->btw && fyai_ui_tools_inline(ctx);
+	t->inline_block = (t->agent || t->of) && !t->btw &&
+			  fyai_ui_tools_inline(ctx);
 	if (t->inline_block) {
-		title = remote_ui_term_title(t, item) ? : "**agent**";
-		t->title = strdup(title);
+		if (!t->of) {
+			title = remote_ui_term_title(t, item) ? : "**agent**";
+			t->title = strdup(title);
+		}
 		remote_ui_term_run(view, t, t->title);
 		return remote_ui_term_feed(view, t);
 	}
@@ -739,7 +937,7 @@ static int remote_ui_term_open(struct fyai_remote_ui *view,
 	/* The terminal of a sub-agent of the worker is listed with agents. */
 	fyai_workpane_tile_set_agent(ctx->screen->workpane, t->surface,
 				     t->agent);
-	title = remote_ui_term_title(t, item) ? :
+	title = t->of ? t->title : remote_ui_term_title(t, item) ? :
 		fy_sprintfa("**%s** %s", t->agent ? "agent" : "shell", t->name);
 	if (t->agent) {
 		t->title = strdup(title);
@@ -792,7 +990,8 @@ static void remote_ui_mirror_dismiss(void *data, const char *name)
 	struct remote_ui_term *t;
 
 	/* The session goes here now; the item goes when the worker drops it. */
-	for (t = view->terms; t && strcmp(t->name, name); t = t->next)
+	for (t = view->terms; t && (t->of || strcmp(t->name, name));
+	     t = t->next)
 		;
 	if (t)
 		t->dismissed = true;
@@ -912,6 +1111,17 @@ err:
 	return -1;
 }
 
+/* Give the program of @t the keys @bytes: its owner is the worker or an
+ * agent of the worker. */
+static int remote_ui_term_send(struct fyai_remote_ui *view,
+			       struct remote_ui_term *t, const char *bytes,
+			       size_t len)
+{
+	return remote_ui_request(view, "fyai_terminal_input", fy_mapping(
+			"name", t->name, "agent", t->of,
+			"data", fy_string_size(bytes, len)));
+}
+
 /*
  * Close the tile of @t, whose program ended. The worker drops its session
  * later; a side question has none to tell. @key is what the user typed for
@@ -923,9 +1133,7 @@ static void remote_ui_term_dismiss(struct fyai_remote_ui *view,
 {
 	struct fyai_ctx *ctx = fyai_remote_ui_ctx(view);
 
-	if (!t->btw &&
-	    remote_ui_request(view, "fyai_terminal_input", fy_mapping(
-			"name", t->name, "data", fy_string_size(key, keylen))))
+	if (!t->btw && remote_ui_term_send(view, t, key, keylen))
 		view->failed = true;
 	t->dismissed = true;
 	fyai_tools_unzoom(ctx);
@@ -988,8 +1196,7 @@ static bool remote_ui_term_keys(void *data, struct fytim_surface *sf,
 				     "terminal %s are lost", t->name);
 		return true;
 	}
-	if (remote_ui_request(view, "fyai_terminal_input", fy_mapping(
-			"name", t->name, "data", fy_string_size(bytes, len))))
+	if (remote_ui_term_send(view, t, bytes, len))
 		view->failed = true;
 	return true;
 }
@@ -1031,7 +1238,7 @@ static bool remote_ui_term_request(void *data, struct fytim_surface *sf,
 	if (t->exited)
 		remote_ui_term_dismiss(view, t, "\x1b", 1);
 	else if (remote_ui_request(view, "fyai_terminal_close", fy_mapping(
-			"name", t->name, "force", false)))
+			"name", t->name, "agent", t->of, "force", false)))
 		view->failed = true;
 	return true;
 }
@@ -1055,8 +1262,7 @@ static void remote_ui_inline_input(void *data, uintptr_t key,
 	struct fyai_remote_ui *view = data;
 	struct remote_ui_term *t = (struct remote_ui_term *)key;
 
-	if (remote_ui_request(view, "fyai_terminal_input", fy_mapping(
-			"name", t->name, "data", fy_string_size(bytes, len))))
+	if (remote_ui_term_send(view, t, bytes, len))
 		view->failed = true;
 }
 
@@ -1071,6 +1277,8 @@ static void remote_ui_inline_focus(void *data, uintptr_t key, bool focused)
 	}
 	/* The prompt of an agent is on the screen of its terminal. */
 	t->focused = focused;
+	if (t->of)
+		return;
 	if (t->agent)
 		remote_ui_term_paint(view, t, false, false);
 	if (remote_ui_request(view, "fyai_terminal_focus", fy_mapping(
@@ -1089,12 +1297,19 @@ static bool remote_ui_inline_addressed(void *data, uintptr_t key)
 	return remote_ui_term_prompts((struct remote_ui_term *)key);
 }
 
+static bool remote_ui_inline_agent(void *data, uintptr_t key)
+{
+	(void)data;
+	return ((struct remote_ui_term *)key)->agent;
+}
+
 static const struct fyai_inline_remote remote_ui_inline_ops = {
 	.keys = remote_ui_inline_keys,
 	.input = remote_ui_inline_input,
 	.focus = remote_ui_inline_focus,
 	.repaint = remote_ui_inline_repaint,
 	.addressed = remote_ui_inline_addressed,
+	.agent = remote_ui_inline_agent,
 };
 
 static const struct fyai_uimodel_tile_ops remote_ui_tile_ops = {
@@ -1277,7 +1492,7 @@ static int remote_ui_terms(struct fyai_remote_ui *view, fy_generic root)
 					  !strcmp(fy_get(item, "name", ""),
 						  t->name));
 		/* Keep the side-question tile until the user closes it. */
-		if (found || (t->btw && t->exited && !t->dismissed)) {
+		if (found || t->of || (t->btw && t->exited && !t->dismissed)) {
 			tp = &t->next;
 			continue;
 		}
@@ -1291,7 +1506,8 @@ static int remote_ui_terms(struct fyai_remote_ui *view, fy_generic root)
 		if (!fy_is_mapping(term))
 			continue;
 		name = fy_get(item, "name", "");
-		for (t = view->terms; t && strcmp(t->name, name); t = t->next)
+		for (t = view->terms; t && (t->of || strcmp(t->name, name));
+		     t = t->next)
 			;
 		/* A new text starts again from a snapshot of the screen,
 		 * which the view of a mirror replays over what it shows. */
@@ -1405,6 +1621,7 @@ static int remote_ui_terms(struct fyai_remote_ui *view, fy_generic root)
 					return -1;
 				remote_ui_term_paint(view, t, true,
 						     fy_get(item, "ok", false));
+				remote_ui_agent_shells_end(view, t->model);
 				t->dismissed = true;
 				continue;
 			}
@@ -1433,16 +1650,8 @@ static int remote_ui_terms(struct fyai_remote_ui *view, fy_generic root)
 			if (t->agent) {
 				if (remote_ui_term_feed(view, t))
 					return -1;
-				fyai_workpane_tile_set_selectable(
-					ctx->screen->workpane, t->surface, false);
-				if (fyai_workpane_focused(ctx->screen->workpane) ==
-				    t->surface)
-					fyai_workpane_clear_focus(ctx->screen->workpane);
-				if (fyai_workpane_zoomed(ctx->screen->workpane) ==
-				    t->surface)
-					fyai_workpane_clear_zoom(ctx->screen->workpane);
-				fyai_ui_surface_commit(ctx, t->surface);
-				t->surface = NULL;
+				remote_ui_term_commit(view, t);
+				remote_ui_agent_shells_end(view, t->model);
 				t->dismissed = true;
 				continue;
 			}
@@ -2301,7 +2510,7 @@ static int remote_ui_frame(struct fyai_remote_ui *view, fy_generic frame)
 		if (fyai_uistream_apply(ctx, frame))
 			return -1;
 		for (t = view->terms; t; t = t->next)
-			if (t->source == fy_get(frame, "id", 0LL))
+			if (!t->of && t->source == fy_get(frame, "id", 0LL))
 				return remote_ui_term_feed(view, t);
 	}
 	return 0;

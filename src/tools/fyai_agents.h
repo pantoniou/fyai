@@ -66,6 +66,14 @@ int fyai_agents_send(struct fyai_ctx *ctx, long long execution,
  * Give the shell @name of the agent of @execution the @keys that the user
  * typed, or with NULL @keys close it. -1 when no live agent has the number.
  */
+/*
+ * Give the sub-agent of @branch a line. A line for one that does not run yet
+ * waits for it.
+ */
+int fyai_agents_input_branch(struct fyai_ctx *ctx, const char *branch,
+			     const char *line);
+int fyai_agents_terminal(struct fyai_ctx *ctx, long long execution,
+			 const char *name, const char *keys);
 int fyai_agents_kill(struct fyai_ctx *ctx, const char *name);
 /* Submit a message; the event loop reports the owner's queue acknowledgement. */
 int fyai_agents_message(struct fyai_ctx *ctx, const char *name,

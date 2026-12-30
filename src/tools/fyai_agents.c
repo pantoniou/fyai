@@ -966,6 +966,16 @@ static enum agents_served agents_serve_own_control(struct fyai_ctx *ctx,
 		/* As Escape at its prompt: the turn stops, not the agent. */
 		fyai_loop_set_interrupted(ctx->loop, true);
 		fyai_waiters_kick(ctx);
+	} else if (!strcmp(action, "terminal-input")) {
+		/* A shell that ended takes no more keys. */
+		input = fy_get(params, "text", fy_invalid);
+		text = fy_castp(&input, "");
+		(void)fyai_tools_session_input(ctx,
+				fy_get(params, "name", ""), text,
+				strlen(text));
+	} else if (!strcmp(action, "terminal-close")) {
+		(void)fyai_tools_session_close(ctx,
+				fy_get(params, "name", ""), false);
 	} else if (!strcmp(action, "cancel")) {
 		fyai_loop_set_interrupted(ctx->loop, true);
 		fyai_loop_set_terminating(ctx->loop, true);
@@ -1885,6 +1895,22 @@ int fyai_agents_input_branch(struct fyai_ctx *ctx, const char *branch,
 	return 0;
 err:
 	return -1;
+}
+
+int fyai_agents_terminal(struct fyai_ctx *ctx, long long execution,
+			 const char *name, const char *keys)
+{
+	struct fyai_agents *a = ctx->astate->registry;
+	struct fy_generic_builder *gb = fyai_ctx_transient_gb(ctx);
+	struct agent_record *r;
+
+	r = a ? agents_record(a, execution) : NULL;
+	if (!r || !r->route || !agent_active(r) || !gb)
+		return -1;
+	return fyrpc_notify(r->route, "agent/control", fy_mapping(gb,
+		"execution", r->execution,
+		"action", keys ? "terminal-input" : "terminal-close",
+		"name", name, "text", keys ? keys : ""));
 }
 
 int fyai_agents_kill(struct fyai_ctx *ctx, const char *name)

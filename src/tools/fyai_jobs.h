@@ -48,6 +48,8 @@ struct fyai_inline_remote {
 	void (*repaint)(void *data, uintptr_t key);
 	/* Whether the prompt addresses the block, which then takes no keys. */
 	bool (*addressed)(void *data, uintptr_t key);
+	/* Whether the block is a sub-agent, not a shell of one. */
+	bool (*agent)(void *data, uintptr_t key);
 };
 
 struct fyai_jobs {

@@ -710,9 +710,9 @@ bool fyai_tools_inline_agent_focused(struct fyai_ctx *ctx)
 
 	if (!key)
 		return false;
-	/* A block of a worker that the client shows is a sub-agent. */
 	if (fyai_inline_is_remote(ctx, key))
-		return true;
+		return ctx->jobs->inline_remote->agent(
+				ctx->jobs->inline_remote_data, key);
 	fyai_inline_owner(ctx, key, &sess, &job);
 	return job != NULL;
 }

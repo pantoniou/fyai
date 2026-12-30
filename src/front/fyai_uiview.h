@@ -32,6 +32,9 @@ void fyai_uiview_destroy(struct fyai_uiview *view);
  * (src/front/fyai_uistream.h). */
 int fyai_uiview_apply(struct fyai_uiview *view, fy_generic frame);
 
+/* The context of the mirror, for a reader of its model. */
+struct fyai_ctx *fyai_uiview_context(struct fyai_uiview *view);
+
 /* Give the journal to @emit, oldest first. */
 void fyai_uiview_replay(struct fyai_uiview *view, fyai_uistream_emit_fn emit,
 			void *data);

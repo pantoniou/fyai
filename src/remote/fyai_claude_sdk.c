@@ -3953,6 +3953,19 @@ static void sdk_control(struct sdk_server *srv, fy_generic frame)
 			"no sub-agent has the name" : NULL);
 		return;
 	}
+	/* A shell of a sub-agent: the agent has it. */
+	if ((!strcmp(subtype, "fyai_terminal_input") ||
+	     !strcmp(subtype, "fyai_terminal_close")) && srv->model_stream &&
+	    fy_get(req, "agent", 0LL)) {
+		model = fy_get(req, "data", fy_invalid);
+		sdk_respond(srv, id, fy_invalid, fyai_agents_terminal(
+			sdk_server_ctx(srv), fy_get(req, "agent", 0LL),
+			fy_get(req, "name", ""),
+			!strcmp(subtype, "fyai_terminal_input") ?
+				fy_castp(&model, "") : NULL) ?
+			"no live sub-agent has the number" : NULL);
+		return;
+	}
 	if (!strcmp(subtype, "fyai_terminal_close") && srv->model_stream) {
 		sdk_respond(srv, id, fy_invalid, fyai_tools_session_close(
 			sdk_server_ctx(srv), fy_get(req, "name", ""),

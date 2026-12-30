@@ -979,6 +979,20 @@ int fyai_shell_inline_cols(struct fyai_ctx *ctx)
 	return width - indent > 10 ? width - indent : 10;
 }
 
+/* The @len bytes of @screen without the rows at its end that hold only the
+ * margin @indent. */
+static size_t inline_screen_trim(const char *indent, const char *screen,
+				 size_t len)
+{
+	size_t ilen = strlen(indent);
+
+	while (len >= ilen + 1 && screen[len - 1] == '\n' &&
+	       !memcmp(screen + len - 1 - ilen, indent, ilen) &&
+	       (len - 1 - ilen == 0 || screen[len - 2 - ilen] == '\n'))
+		len -= ilen + 1;
+	return len;
+}
+
 /*
  * The length of the @len bytes of @screen without the rows at its end that
  * hold only the indent of tool output: what the transcript keeps ends at the
@@ -987,14 +1001,8 @@ int fyai_shell_inline_cols(struct fyai_ctx *ctx)
 size_t fyai_inline_screen_trim(struct fyai_ctx *ctx, const char *screen,
 			       size_t len)
 {
-	const char *indent = markdown_tool_output_indent(ctx->cfg);
-	size_t ilen = strlen(indent);
-
-	while (len >= ilen + 1 && screen[len - 1] == '\n' &&
-	       !memcmp(screen + len - 1 - ilen, indent, ilen) &&
-	       (len - 1 - ilen == 0 || screen[len - 2 - ilen] == '\n'))
-		len -= ilen + 1;
-	return len;
+	return inline_screen_trim(markdown_tool_output_indent(ctx->cfg),
+				  screen, len);
 }
 
 /* Draw the screen of an inline session in its block of the transcript, or
@@ -1055,12 +1063,16 @@ int fyai_tools_inline_view(struct fyai_ctx *ctx, uintptr_t key,
 	if (!done && fyai_ui_inline_focused(ctx) == key)
 		indent = fyai_ui_inline_margin(ctx, indent, edge,
 					       sizeof(edge));
-	rc = fyai_terminal_view_rows_sgr(view, indent, false, &screen);
+	/* A shell shows its cursor, and ends at the last row that it drew. */
+	rc = fyai_terminal_view_rows_sgr(view, indent, !agent && !done,
+					 &screen);
 	fyai_error_check(ctx, !rc, out,
 			 "cannot draw the screen of a terminal");
-	if (done)
-		screen.len = fyai_inline_screen_trim(ctx, screen.data,
-						     screen.len);
+	/* The rows of a block that holds the keys start with the focus edge:
+	 * a blank one is that edge alone. */
+	if (done || !agent)
+		screen.len = inline_screen_trim(indent, screen.data,
+						screen.len);
 	rc = fyai_ui_inline_terminal(ctx, key, title, NULL, screen.data,
 				     screen.len, rows, frame, done, ok, agent);
 out:
