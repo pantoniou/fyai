@@ -90,14 +90,14 @@ UI model; no display          agent; relays frames          agent; renders it
 
 ### 4.1 The stream
 
-The sub-agent sends two notifications on its JSON-RPC channel:
+The sub-agent sends the notification `agent/ui {execution, frame}` on its
+JSON-RPC channel. The frame is a `store` or `text` frame, as a worker sends:
 
-- `ui/store {execution, store, seq, root}` replaces the root of a store.
-- `ui/text {execution, id, offset, data}` appends to a text. `closed: true`
-  ends it.
+- `{subtype: store, store, seq, root}` replaces the root of a store.
+- `{subtype: text, id, offset, data}` appends to a text. `closed: true` ends
+  it.
 
-They have the members of the `store` and `text` frames of a worker. The parent
-starts the stream with the control `subscribe`. The answer is a snapshot: each
+The parent starts the stream with the control `ui`. The answer is a snapshot: each
 open text, then each store. A change after it is a delta. The parent
 subscribes while a consumer reads its own model, so a run with no client sends
 nothing.
@@ -265,7 +265,7 @@ always has a display.
    plan.
 2. **Share the stream.** Move the encoder and the apply side of the mirror to
    `fyai_uistream.[ch]`. The worker uses them. No behaviour changes.
-3. **Send from the sub-agent.** Add `ui/store`, `ui/text` and the snapshot. Do
+3. **Send from the sub-agent.** Add `agent/ui` and the snapshot. Do
    the check of section 4.10. A forked sub-agent drops the model of its parent
    with `fyai_uimodel_abandon()`, so it must make a new one.
 4. **Relay in the worker.** Add the mirrors, the checks of section 4.2, and the

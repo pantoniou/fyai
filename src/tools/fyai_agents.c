@@ -20,6 +20,7 @@
 #include "fyai_storage.h"
 #include "fyai_tools.h"
 #include "fyai_wait.h"
+#include "fyai_uistream.h"
 #include "fyai_ui.h"
 #include "fyai_pstatus.h"
 #include "fyai_uimodel.h"
@@ -62,6 +63,9 @@ struct fyai_agents {
 	unsigned long generation, painted;
 	bool subscribed, attached, question_presented;
 	bool remote;		/* a client shows the view; this process draws none */
+	/* The UI model of this agent, while its parent reads it (child side). */
+	struct fyai_uistream stream;
+	bool streaming;
 	bool present_pending;	/* a deferred present is queued */
 	char *draft;
 	char *question_draft;
@@ -847,6 +851,60 @@ err_out:
 	return AGENTS_SERVED_FAIL;
 }
 
+/*
+ * A frame of the UI model of this agent, for its parent. Only the stores that
+ * a parent shows go, and of the session store only the state of the turn: the
+ * rest describes the display of this process.
+ */
+static void agents_stream_frame(void *data, fy_generic frame)
+{
+	struct fyai_ctx *ctx = data;
+	const char *store = fy_get(frame, "store", "");
+	fy_generic root;
+
+	if (*store && strcmp(store, "transcript") && strcmp(store, "work") &&
+	    strcmp(store, "panels") && strcmp(store, "log") &&
+	    strcmp(store, "session"))
+		return;
+	if (!strcmp(store, "session")) {
+		root = fy_get(frame, "root", fy_invalid);
+		frame = fy_assoc(frame, "root", fy_mapping("turn",
+				 fy_get(root, "turn", fy_null)));
+	}
+	if (fyrpc_notify(ctx->jobs->rpc, "agent/ui",
+			 fy_mapping("execution", ctx->astate->execution,
+				    "frame", frame)))
+		fyai_warning(ctx, "cannot send the display of the agent");
+}
+
+/* Start the stream with a snapshot, or end it. */
+static int agents_stream(struct fyai_ctx *ctx, struct fyai_agents *a,
+			 bool enabled)
+{
+	static const enum fyai_ui_store stores[] = {
+		FYAI_UI_TRANSCRIPT, FYAI_UI_WORK, FYAI_UI_PANELS,
+		FYAI_UI_LOG, FYAI_UI_SESSION,
+	};
+	size_t i;
+
+	if (!enabled) {
+		if (a->streaming)
+			fyai_uistream_stop(&a->stream);
+		a->streaming = false;
+		return 0;
+	}
+	a->stream.source = ctx;
+	a->stream.emit = agents_stream_frame;
+	a->stream.data = ctx;
+	if (!a->streaming && fyai_uistream_start(&a->stream))
+		return -1;
+	a->streaming = true;
+	fyai_uistream_texts(&a->stream);
+	for (i = 0; i < ARRAY_SIZE(stores); i++)
+		fyai_uistream_store(&a->stream, stores[i]);
+	return 0;
+}
+
 /* Act on a control addressed to this agent. */
 static enum agents_served agents_serve_own_control(struct fyai_ctx *ctx,
 						   struct fyai_agents *a,
@@ -863,6 +921,10 @@ static enum agents_served agents_serve_own_control(struct fyai_ctx *ctx,
 	if (!strcmp(action, "subscribe")) {
 		a->subscribed = fy_get(params, "enabled", true);
 		rc = agents_publish(ctx, a->activity);
+		if (rc)
+			return AGENTS_SERVED_FAIL;
+	} else if (!strcmp(action, "ui")) {
+		rc = agents_stream(ctx, a, fy_get(params, "enabled", true));
 		if (rc)
 			return AGENTS_SERVED_FAIL;
 	} else if (!strcmp(action, "cancel")) {
@@ -1041,6 +1103,29 @@ err_out:
 	return AGENTS_SERVED_FAIL;
 }
 
+/*
+ * A frame of the UI model of a descendant. A process takes it only from the
+ * connection that admitted the agent, so that an agent cannot write the model
+ * of another. An agent passes it on to its own parent.
+ */
+static void agents_ui(struct fyai_ctx *ctx, struct fyrpc_conn *from,
+		      fy_generic params)
+{
+	struct agent_record *r;
+	struct fyai_agents *a;
+
+	a = agents_get(ctx);
+	if (!a)
+		return;
+	r = agents_record(a, fy_get(params, "execution", 0LL));
+	if (!r || r->route != from || !agent_active(r))
+		return;
+	if (ctx->astate->execution && ctx->jobs->rpc &&
+	    fyrpc_notify(ctx->jobs->rpc, "agent/ui", params))
+		fyai_warning(ctx, "cannot pass on the display of agent %s",
+			     r->branch);
+}
+
 bool fyai_agents_serve(struct fyai_ctx *ctx, struct fyrpc_conn *conn,
 		       const char *method, fy_generic params, fy_generic id,
 		       fy_generic *result, fy_generic *error)
@@ -1063,6 +1148,10 @@ bool fyai_agents_serve(struct fyai_ctx *ctx, struct fyrpc_conn *conn,
 		return true;
 	if (!strcmp(method, "agent/event")) {
 		agents_event(ctx, conn, params);
+		return true;
+	}
+	if (!strcmp(method, "agent/ui")) {
+		agents_ui(ctx, conn, params);
 		return true;
 	}
 	if (!strcmp(method, "user/ask"))
@@ -1130,6 +1219,7 @@ void fyai_agents_leave(struct fyai_ctx *ctx, bool ok)
 		return;
 	(void)agents_publish(ctx, fyai_loop_terminating(ctx->loop) ? "cancelled" :
 			     ok ? "completed" : "failed");
+	(void)agents_stream(ctx, ctx->astate->registry, false);
 	fyai_event_source_remove(ctx->astate->registry->timer);
 	ctx->astate->registry->timer = NULL;
 }

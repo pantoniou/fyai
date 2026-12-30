@@ -137,7 +137,8 @@ fy_generic make_tools_filtered(struct fyai_ctx *ctx)
 		 * does. */
 		if ((ctx->cfg->acp_worker ||
 		     fyai_cmd_state_is(&ctx->cfg->cmd.reg, "claude-sdk")) &&
-		    !fyai_uimodel_consumed(ctx) && fy_equal(name, "ask_user"))
+		    (!fyai_uimodel_consumed(ctx) || ctx->cfg->agent_child) &&
+		    fy_equal(name, "ask_user"))
 			continue;
 		if (def && def->describe) {
 			tool = def->describe(ctx, gb, tool);
