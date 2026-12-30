@@ -1408,9 +1408,10 @@ static fy_generic fyai_tool_job_serve(struct fyrpc_conn *conn,
 {
 	struct fyai_tool_job *job = userdata;
 	fy_generic text;
-	const char *p;
+	const char *p, *reset;
 	char *bytes;
 	size_t len, n;
+	int row = 0, col = 0;
 
 	if (fyai_agents_serve(fyai_tool_job_ctx(job), conn, method, params, id, &text, errorp))
 		return text;
@@ -1455,11 +1456,17 @@ static fy_generic fyai_tool_job_serve(struct fyrpc_conn *conn,
 		 * A terminal drops its scroll region when it is resized, and a
 		 * consumer that replays the text has no such event: the program
 		 * set the region for its old size. Say it in the text, at the
-		 * point where the size changed.
+		 * point where the size changed. The reset also homes the
+		 * cursor, so put it back.
 		 */
-		if (job->session && job->session->model_text)
+		if (job->session && job->session->model_text) {
+			fyai_terminal_view_cursor(job->session->view, &row,
+						  &col, NULL);
+			reset = fy_sprintfa("\033[r\033[%d;%dH",
+					    row + 1, col + 1);
 			(void)fyai_uimodel_text_append(fyai_tool_job_ctx(job),
-				job->session->model_text, "\033[r", 3);
+				job->session->model_text, reset, strlen(reset));
+		}
 		if (job->session)
 			fyai_shell_session_resized(job->session,
 				(int)fy_get(params, "rows", 0LL),
