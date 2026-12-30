@@ -1216,8 +1216,8 @@ screen, because the screen holds the question:
 ● shell_input [setup] y
 ```
 
-Answer a session with `shell_input`, and a sub-agent with `agent_input`. A
-sub-agent that ended is not typed into. Call `agent` with its name instead.
+Answer a session with `shell_input`. Give a running sub-agent a line with
+`agent_input`. A sub-agent that ended takes no line. Call `agent` with its name instead.
 
 `shell/input_poll_ms` sets how often the parent asks the state of a program.
 The value 0 stops the question.

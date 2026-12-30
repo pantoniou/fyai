@@ -525,8 +525,8 @@ commands:
             - "switched to branch {branch}"
 
       - command: attach
-        title: show the screen of a live sub-agent
-        description: Give the tile of a running sub-agent the pane and the keys.
+        title: show the output of a live sub-agent
+        description: Give a view of a running sub-agent the pane and the keys.
         surfaces: [session]
         handler: branch_attach
         while_busy: run
@@ -544,7 +544,7 @@ commands:
               x-fy-complete: agent-branch
 
       - command: detach
-        title: leave the screen of a sub-agent
+        title: leave the view of a sub-agent
         description: Return the keys from an attached sub-agent to the prompt.
         surfaces: [session]
         handler: branch_detach

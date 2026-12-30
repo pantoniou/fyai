@@ -103,7 +103,7 @@ the owner of the source of a band starts it again. A terminal session is not
 a band: the item of the session in the `items` member names a text of the
 bytes of its program, `terminal: {source, rows, cols}`, which starts with a
 snapshot of the screen, as the cast protocol records output. The item of a
-sub-agent with a terminal names the text of its screen the same way.
+sub-agent names its model instead: `model: ID`, its execution.
 
 A band that ends stays in the store for one write with `state` (committed,
 destroyed or closed), `ok` and `cause`, so a consumer ends its own band the
@@ -206,6 +206,27 @@ case (`tests/oracle-harness.sh`) runs one script in a local session and
 through `--remote .`, from the same sandbox and the same replies, and fails
 when a checkpoint of the screens differs (`doc/pty-driver.md`).
 
+## The model of a sub-agent
+
+A sub-agent has no display. It sends its model to its parent as `agent/ui
+{execution, frame}`, where the frame is a `store` or `text` frame, as a worker
+sends (`src/front/fyai_uistream.h`). The parent asks for it when it admits the
+agent, so the agent streams from its first step, or with the control `ui`
+later. An agent sends the stores `transcript`, `work`, `panels` and `log`, and
+of `session` only the state of the turn. The task of the agent is the member
+`task` of its transcript store.
+
+A process takes a frame only on the connection that admitted the agent, and an
+agent passes the frames of its own agents up. The worker keeps a view of each
+of its direct sub-agents (`src/front/fyai_uiview.c`), and sends each frame to
+its client with the member `agent: ID`. Text ids are unique in one process
+only, so each agent is a name space. A client that attaches gets the journal of
+each view.
+
+The client keeps a view for each agent, which renders its model into rows with
+the settings of the client (`src/front/fyai_sink_rows.c`). A new theme or width
+renders the journal again.
+
 ## Remaining work
 
 - A shadow band keeps its last paint, and the span of a command captures its
@@ -213,9 +234,6 @@ when a checkpoint of the screens differs (`doc/pty-driver.md`).
   only the model.
 - The stored exchanges for a client without the arena: a page of the records
   of each exchange. The client reads the last turns again when the head moves.
-- The screens of sub-agents in a client are tiles of `src/remote/fyai_remote_ui.c`,
-  not mirrors of the agent screens of `src/tools/fyai_tools.c`: their head and
-  their end differ from a local session.
 - The branch browser, the resume picker and the completion of a client read
   no state of the worker: the branch names go in the `state` store next.
 - A page case for a question that a sub-agent forwards: the `from` of a set

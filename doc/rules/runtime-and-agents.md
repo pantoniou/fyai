@@ -105,5 +105,7 @@ owns its persona, tools, conversation, curl handle, and output routing.
   system prompt); `context: fresh` sends only the task. Expose only configured
   persona names and descriptions to the model. Resolve persona models in a
   scratch config while preserving user-specified `api_url` and `max_tokens`.
-- **Display:** Direct sub-agents render into their own PTY surface hosted by
-  the parent (`cfg->agent_pty`); grandchildren report compact progress only.
+- **Display:** A sub-agent has no terminal and draws nothing. A client renders
+  each direct sub-agent from its UI model (`doc/ui-model.md`); grandchildren
+  report compact progress only. Do not give a sub-agent state that depends on
+  a terminal of a client.

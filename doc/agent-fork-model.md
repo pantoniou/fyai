@@ -48,8 +48,8 @@ class were found in use:
 - A named wait. The sub-agent found the name taken. The timer named a loop the
   child had abandoned.
 - A tool job. The copy holds descriptors of a sibling job, which keeps the
-  pipes of that job open. A resize writes on a terminal this process does not
-  own. `agent_input` can address a sub-agent that belongs to the parent.
+  pipes of that job open. `agent_input` can address a sub-agent that belongs to
+  the parent.
 
 ## The disown list
 
@@ -109,13 +109,13 @@ child is also used when:
 
 ### Start
 
-`fyai_tool_job_spawn()` forks, installs the terminal and descriptors 3 and 4 as
+`fyai_tool_job_spawn()` forks, installs descriptors 3 and 4 as
 for a forked child, and then calls `fyai_tool_child_exec()`. That function does
 not allocate. It clears close-on-exec on descriptors 3 and 4, restores the
 signal mask, and executes:
 
 ```text
-fyai [-d...] -b <parent branch> agent --tool-child [--pty] --arena <dir>
+fyai [-d...] -b <parent branch> agent --tool-child --arena <dir>
 ```
 
 On Linux, `/proc/self/exe` is the image that the parent runs, also when a

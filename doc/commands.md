@@ -4882,10 +4882,10 @@ it. See `help refs` for the reference syntax.
 
 | Command | Description |
 | --- | --- |
-| `attach` | show the screen of a live sub-agent |
+| `attach` | show the output of a live sub-agent |
 | `delete`, `rm` | delete a branch |
 | `describe` | set the description of a branch |
-| `detach` | leave the screen of a sub-agent |
+| `detach` | leave the view of a sub-agent |
 | `list` | list the branches |
 | `new`, `create` | create a branch |
 | `rename`, `mv` | rename a branch |
@@ -5067,11 +5067,11 @@ replace those of the session. `/branch NAME` is the same command.
 
 ## /branch attach
 
-show the screen of a live sub-agent
+show the output of a live sub-agent
 
 **Usage:** `/branch attach AGENT`
 
-Give the tile of a running sub-agent the pane and the keys.
+Give a view of a running sub-agent the pane and the keys.
 
 ### Arguments
 
@@ -5087,7 +5087,7 @@ Give the tile of a running sub-agent the pane and the keys.
 
 ## /branch detach
 
-leave the screen of a sub-agent
+leave the view of a sub-agent
 
 **Usage:** `/branch detach`
 

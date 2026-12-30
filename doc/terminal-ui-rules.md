@@ -152,11 +152,9 @@ display makes them again.
   exchanges from the newest back until the screen is full, the one that
   overruns it included. The rows of that screen come from the display, not from
   the terminal, because standard output is a pipe of its own while it is open.
-- A delegated sub-agent does not repaint a transcript. Its screen is the result
-  of the call, and the conversation behind it is not something anyone asked to
-  see there.
-- A delegated sub-agent draws no header row: the head of its tile in the
-  parent names it already, and its screen is the work.
+- A sub-agent presents nothing and has no terminal. Each client draws it from
+  its UI model (`doc/ui-model.md`), so it has the theme and the width of that
+  client. Its head, in a block or a tile, names it: it has no header row.
 - The size is read in the pump, and a turn waits on the provider rather than on
   the terminal, so an interactive session keeps a SIGWINCH source to wake the
   display for it.
@@ -571,9 +569,21 @@ own.
   remote worker sends work state, not animation frames. The client draws
   the mark even when Markdown is disabled.
 
+## Sub-agents
+
+- The tile or block of a sub-agent shows the rows that the client renders from
+  its model. A change of theme or width renders them again.
+- Focus does not give the keys to a sub-agent. The prompt of the client names
+  the agent, its lines go to the agent, and Escape and `Ctrl-C` interrupt its
+  turn. `Ctrl-]` brings back the line that the user was typing.
+- Each shell of a sub-agent is a block or a tile of its own after the agent. It
+  takes keys, and the client gives it its size.
+- A side question has no prompt: its keys scroll it and close it.
+- A shell of a deeper sub-agent has no place on the screen.
+
 ## The work pane
 
-Every live shell session and sub-agent screen is a tile of the one work pane,
+Every live shell session and sub-agent is a tile of the one work pane,
 not a band of its own. A stack of full-width screens pushes the oldest off the
 top and says nothing about which screen belongs to which call; one region that
 tiles them says both.
@@ -952,7 +962,8 @@ display without one uses the pane.
   does; only the rows that leave the top go to the scrollback.
 - A terminal block, a session or a sub-agent, has
   `display/inline_terminal_rows` rows and the width of the transcript less
-  the indent of tool output, and follows that width. Its mark blinks on the
+  the indent of tool output, and follows that width. A sub-agent has no
+  terminal: its block shows the last of the rows that the client renders. Its mark blinks on the
   timer of a tile.
 - A block of text is rendered again at a new width through the repaint of its
   band: the sink keeps its bands drawn in the transcript, and the UI calls
@@ -1088,8 +1099,8 @@ do not put a colour for a role in C.
   with the new scheme. `fyai_markdown_scheme_changed()` records it in
   `cfg->terminal` and drops the measured background, which belongs to the old
   scheme. When an `auto` theme now resolves to the other variant, the UI loads
-  the style again and calls `fyai_ui_config_changed()`. A named variant, a
-  sub-agent and an output without colour do not change. A PTY case sets
+  the style again and calls `fyai_ui_config_changed()`. A named variant and
+  an output without colour do not change. A PTY case sets
   `scheme_reports: true` in its script and sends `CSI ? 997 ; 1|2 n` with
   `write`.
 - A fullscreen page with `display/theme_ground=theme` fills cells whose

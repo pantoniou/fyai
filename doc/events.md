@@ -55,7 +55,7 @@ The registry (`doc/tools-yaml.md`) holds the properties of each tool.
 | Other event sources | No WebSocket, file watch, or webhook source. |
 | Push to the user | No terminal bell, desktop notification, or other channel outside the transcript. |
 | Lifecycle hooks | No user commands on tool use, turn end, or event. |
-| Message to a running agent | `agent_input` types on a terminal. No structured message arrives as a turn. |
+| Message to a running agent | `agent_input` and `agent_message` give a running agent text. No structured message arrives as a turn. |
 | Structured events | An event is bracketed text. It has no identity, kind, or origin, and it cannot be read again. |
 
 ### Compared with Codex

@@ -71,7 +71,7 @@ engine --> fyai_sink_markdown(), fyai_sink_write() --> log store ---+
        --> sink band open, paint and end ------------> work store --+
        --> fenced stream push -----------------------> band text ---+--> renderer
        --> fyai_output_begin(), append(), end() -----> transcript --+      |
-       --> bytes of a session or agent terminal -----> terminal text       v
+       --> bytes of a session terminal --------------> terminal text       v
                                                                     sink backend
 ```
 

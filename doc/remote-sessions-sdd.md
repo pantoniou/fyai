@@ -1066,10 +1066,10 @@ client                                            fyai serve
 ### 8.1 Model
 
 The terminals of the work pane are the sessions of the shell tool, the bang
-sessions of the user, the editors, and the screens of direct sub-agents. Each
+sessions of the user, the editors, and the shells of direct sub-agents. A
+sub-agent has no terminal: its UI model goes to the client, which renders it. Each
 terminal has one pseudo-terminal, which its tool child owns. The parent gets
-its output as `shell/output` (`src/tools/fyai_tools.c:7094`) or, for a sub-agent, from
-the agent terminal (`fyai_agent_pty_read`, `src/tools/fyai_tools.c:5099`), and feeds it
+its output as `shell/output` (`src/tools/fyai_tool_job.c`), and feeds it
 to a `fyai_terminal_view`.
 
 A remote client gets the same bytes and runs its own terminal emulator, such as
@@ -1257,7 +1257,7 @@ No code exists for these. Each item names the seam.
 | Approvals in an interactive session     | `ctx->tool_gate` (`struct fyai_tool_gate_ops`, `src/core/fyai.h:1063`) for a remote approval mode, as the SDK front uses it. |
 | Line input                              | `fyai_ui_input_line()` (section 10.1).                                                                  |
 | Cancel                                  | `fyai_session_cancel()` (section 10.2).                                                                 |
-| Terminal fan-out                        | the handler of `shell/output` and the agent terminal reader give each chunk to the subscribers of the terminal. |
+| Terminal fan-out                        | the handler of `shell/output` gives each chunk to the subscribers of the terminal. |
 | Output tap fan-out                      | one tap with several consumers: cast and mirrors.                                                       |
 | Session without a terminal UI           | a work pane and a question queue without a display; the grants come from the clients.                   |
 | SDK dispatcher                          | `sdk_frame` and its server state take a connection, not standard input and output.                       |

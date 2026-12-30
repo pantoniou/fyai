@@ -830,8 +830,8 @@ sequenceDiagram
 
 A sub-agent uses the same request and response sequence with its own execution
 and channel. Its parent receives job progress and the tool result through
-JSON-RPC. If the sub-agent has a PTY, its own sink renders there and the parent
-shows that terminal. The transport does not render terminal output, assemble
+JSON-RPC. The sub-agent renders nothing: it sends its UI model, which each
+client renders. The transport does not render terminal output, assemble
 assistant documents, run tools, or publish branches.
 
 A response body frame is not necessarily one SSE event, one JSON document,

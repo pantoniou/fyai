@@ -122,12 +122,12 @@ main features in recordings. The [user guide](user-guide.md) and the
 - **Re-addressable agents**: Calling the same name resumes that agent's conversation. Use: `agent`.
 - **Background and concurrent agents**: Run without holding the turn; report arrives as a new turn. Use: `agent background:true`.
 - **Personas**: Named instructions/model/reasoning/tools/time limit (e.g. `explore`, `review`); a persona with a result schema returns a typed result. Reasoning options that the endpoint or model does not take are dropped with a notice. Use: `agent/personas`.
-- **Messaging agents**: Send to a running agent or its parent; answer its terminal input. Use: `agent_message`, `agent_input`.
+- **Messaging agents**: Send to a running agent or its parent; give it a line. Use: `agent_message`, `agent_input`.
 - **Agent questions to parent**: `ask_parent`.
 - **Isolated agents**: Each sub-agent in a private project view; review/apply with `project_view`. Use: `isolated`, `agent/isolation`.
 - **Agent time and hang limits, depth and live-count limits**: `agent/timeout_ms`, `hang_timeout_ms`, `max_branch_depth`, `max_live_agents`.
-- **Agent tiles**: Each direct sub-agent renders its own terminal in a work-pane tile; grandchildren show compact progress.
-- **Attach to a live agent**: View an agent's screen and type to it; detach back. Use: `/branch attach|detach`, `/zoom`, `/kill`, `/sessions`.
+- **Agent blocks**: Each client draws each direct sub-agent with its own theme and width, in a block or a work-pane tile; grandchildren show compact progress.
+- **Attach to a live agent**: View an agent's output and send it lines; detach back. Use: `/branch attach|detach`, `/zoom`, `/kill`, `/sessions`.
 - **Side questions**: Ask a question during a turn on a forked `agent:btw-N` branch shown in a tile. Use: `/btw QUESTION`.
 - **Standalone agent**: Run one transient agent on a task. Use: `fyai agent TASK`.
 - **Agent JSON-RPC**: Sub-agent control protocol on stdio. Use: `fyai agent --rpc`.

@@ -1,6 +1,7 @@
 # Plan: sub-agents send their UI model
 
-Status: proposal. No step is implemented.
+Status: implemented. `doc/ui-model.md` describes the result; this plan stays
+as the record of the reasons. Section 10 gives where the result differs.
 
 A sub-agent with a display renders itself into a PTY, and each client replays
 the bytes. This plan replaces the bytes with the UI model of the sub-agent.
@@ -326,3 +327,18 @@ ASAN suite after steps 2 to 7.
 3. **The height of a tile.** An agent has the fixed height of its PTY now.
    Recommended: keep the same setting, `display/inline_terminal_rows`, and let
    the client scroll.
+
+## 10. Differences in the result
+
+- The sub-agent sends `agent/ui {execution, frame}`, and the parent asks for it
+  in the answer to the admission.
+- The worker keeps a journal of the frames of each agent, so that a late client
+  and a new theme or width get the earlier work too.
+- A shell of a direct sub-agent is a block or a tile of its own, not rows of
+  the agent.
+- No report says that a sub-agent waits for input: its own shells are answered
+  by its model, and a question goes through the ask request.
+- The attached view still shows the Markdown of `agent/event`, which the client
+  renders.
+- The load of ten agents in parallel is not measured, and no test sends a frame
+  with a false execution.

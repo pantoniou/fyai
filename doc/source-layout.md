@@ -157,8 +157,8 @@ This document gives the owner of each source file and of each shared component. 
   user programs and mirrors.
 - `src/front/fyai_tools_focus.c`: focus, zoom and the keys of tiles and inline
   blocks, and the control of a session by name.
-- `src/front/fyai_agent_view.c`: the screen of a sub-agent, its inline terminal and
-  the btw panels.
+- `src/front/fyai_agent_view.c`: the title and the project view of a sub-agent,
+  `agent_input`, and the inline terminals of shell sessions.
 - `src/remote/fyai_claude_sdk.c`: the Claude Agent SDK protocol
   (`doc/claude-sdk-compat.md`).
 - `lib/libfyev/fyai_event*.c`: the portable event loop and signal handling.
