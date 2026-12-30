@@ -361,7 +361,7 @@ static fy_generic fyai_finish_tool_call(struct fyai_ctx *ctx, fy_generic turn,
 	/* Do not redraw calls already presented live. */
 	banded = (shell || agent) && !session_display &&
 		 (fyai_sink_bands_available(ctx->out->sink) ||
-		  (shell && cfg->agent_pty));
+		  (shell && fyai_agent_streamed(ctx)));
 	/* A displayed sub-agent's surface already carries the call header. */
 	agent_display = agent && fyai_ui_active(ctx);
 	marked = fyai_is_tool_marked(name) && !session_display;
@@ -389,7 +389,7 @@ static fy_generic fyai_finish_tool_call(struct fyai_ctx *ctx, fy_generic turn,
 		"could not checkpoint output before tool call");
 	/* Do not repeat a job invocation after its live output. */
 	if (!session_display && !agent_display &&
-	    !(shell && cfg->agent_pty && !execute) &&
+	    !(shell && fyai_agent_streamed(ctx) && !execute) &&
 	    (fyai_agent_delegated(ctx) || !cfg->markdown || banded ||
 	     (marked && fyai_sink_bands_available(ctx->out->sink))))
 		fyai_print_tool_call(ctx, tool_call, execute);

@@ -719,9 +719,9 @@ static const struct fypal_term *terminal_probe(struct fyai_cfg *cfg,
 		return &cfg->terminal;
 	cfg->terminal_probed = true;
 	memset(&cfg->terminal, 0, sizeof(cfg->terminal));
-	/* Skip OSC probing inside parent-emulated PTYs (sub-agents and /split
+	/* Skip OSC probing inside sub-agents and parent-emulated PTYs (/split
 	 * tiles, which inherit the theme variant via FYAI_TERMINAL_VARIANT). */
-	if (cfg->agent_pty || markdown_emulated_variant())
+	if (cfg->agent_child || markdown_emulated_variant())
 		return &cfg->terminal;
 	/*
 	 * Ask the terminal that this run draws on and reads from. A process can
@@ -982,7 +982,7 @@ static void markdown_load_style(struct fyai_cfg *cfg, const char *auto_variant)
 		/* An emulated agent terminal inherits the parent's theme variant. */
 		if (auto_variant && *auto_variant)
 			variant = auto_variant;
-		else if (cfg->agent_pty)
+		else if (cfg->agent_child)
 			variant = cfg->theme_variant && *cfg->theme_variant ?
 				  cfg->theme_variant : "dark";
 		else if (!markdown_color_enabled(cfg->color))
@@ -1028,7 +1028,7 @@ bool fyai_markdown_scheme_changed(struct fyai_cfg *cfg, bool light)
 	cfg->terminal.flags |= FYPAL_TERM_SCHEME;
 	if (light)
 		cfg->terminal.flags |= FYPAL_TERM_SCHEME_LIGHT;
-	if (cfg->agent_pty || markdown_emulated_variant() ||
+	if (cfg->agent_child || markdown_emulated_variant() ||
 	    !markdown_color_enabled(cfg->color) || !cfg->theme ||
 	    !markdown_theme_split(cfg->theme, name, sizeof(name), &variant) ||
 	    strcmp(variant, "auto"))

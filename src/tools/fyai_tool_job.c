@@ -1054,11 +1054,7 @@ static int fyai_tool_job_submit_spawn(struct fyai_ctx *ctx,
 	sub->job = job;
 	fyai_error_check(ctx, job, err,
 			 "could not allocate tool job");
-	/* A sub-agent renders to a terminal of its own; the parent shows it. */
-	rc = fyai_tool_job_spawn(ctx, job, fy_equal(name, "agent") &&
-				 fyai_agents_detail(ctx->astate->execution ? 2 : 1) == 2 &&
-				 (fyai_ui_active(ctx) ||
-				  fyai_uimodel_consumed(ctx)),
+	rc = fyai_tool_job_spawn(ctx, job, false,
 				 fy_equal(name, "agent") &&
 				 fyai_agent_spawn_exec(ctx),
 				 sub->view_run ? fyai_view_run_spec(sub->view_run) : NULL, fy_equal(name, "agent"));
@@ -1175,36 +1171,8 @@ static int fyai_tool_job_submit_display(struct fyai_ctx *ctx,
 	bool native_call = sub->native_call;
 	struct fyai_tool_job *job = sub->job;
 	struct fyai_event_loop *el;
-	struct fyai_buf view = {0};
-	const char *command, *cmdtext;
-	char *label = NULL;
+	const char *command;
 
-	/* Stream slow shell work on the sub-agent terminal. */
-	if (fy_equal(name, "shell") && !fyai_ui_active(ctx) &&
-	    ctx->cfg->agent_pty) {
-		/* Native shell commands live in the action object. */
-		cmdtext = native_call ?
-			fy_cast(fy_get_at_path(tool_call, "action", "commands",
-					       0), "") :
-			fy_get(args, "command", "");
-		if (!fyai_shell_view(ctx, *cmdtext ? cmdtext : name, args,
-				     &label, &view))
-			fyai_print_tool_view(ctx, label, &view);
-		free(label);
-		free(view.data);
-		if (!fyai_fenced_stream_start(&job->stream, ctx, ctx->cfg,
-				NULL, ctx->cfg->tool_preview_lines > 0 ?
-				(size_t)ctx->cfg->tool_preview_lines : 0,
-				markdown_tool_output_indent(ctx->cfg),
-				stderr, true)) {
-			/*
-			 * The surface that the parent shows already carries the state of this call.
-			 * A second mark here has no animation.
-			 */
-			fyai_fenced_stream_clear_indicator(&job->stream);
-			job->band_progress = true;
-		}
-	}
 	/* A worker with no display has bands while a client reads it. */
 	if (fy_any_equal(name, "shell", "agent") &&
 	    fyai_sink_bands_available(ctx->out->sink)) {
@@ -1230,18 +1198,18 @@ static int fyai_tool_job_submit_display(struct fyai_ctx *ctx,
 					 "out of memory formatting shell progress");
 			job->band_progress = true;
 		}
-		/* Agents use their surface; shells continue to use a work band.
-		 * Without a display, an agent reports its progress in a band. */
-		/* Without a display a sub-agent with a terminal gives its
-		 * screen to a remote client; with none, its progress. */
-		if (job->agent && !fyai_ui_active(ctx) && job->pty < 0)
-			job->band_progress = true;
-		else if (job->agent) {
-			if (fyai_agent_view_open(ctx, job))
-				fyai_error(ctx,
-					   "agent: could not show the sub-agent terminal");
+		/*
+		 * A client draws a direct sub-agent from its model. Without a
+		 * reader, and for a deeper agent, the agent reports its
+		 * progress in a band.
+		 */
+		if (job->agent && fyai_uimodel_consumed(ctx) &&
+		    fyai_agents_detail(ctx->astate->execution ? 2 : 1) == 2) {
+			fyai_tools_work_update(ctx);
 			return 0;
 		}
+		if (job->agent)
+			job->band_progress = true;
 		/* A terminal session displays output on its own surface. */
 		if (sub->have_session)
 			return 0;

@@ -569,8 +569,6 @@ static int sink_term_markdown_ui(struct fyai_sink *s,
 /* Present only when descriptor 1 is not a JSON-RPC channel. */
 static bool sink_may_present(const struct fyai_sink *s)
 {
-	if (fyai_sink_ctx(s)->cfg->agent_pty)
-		return true;
 	return !fyai_sink_ctx(s)->cfg->tool_child && !fyai_agent_delegated(fyai_sink_ctx(s));
 }
 

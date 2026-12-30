@@ -13,6 +13,7 @@
 #include "fyai_sandbox.h"
 #include "fyai_skill.h"
 #include "fyai_agents.h"
+#include "fyai_uimodel.h"
 #include "fyai_uitranscript.h"
 #include "fyai_ui.h"
 #include "fyai_prof.h"
@@ -73,6 +74,11 @@ bool fyai_agent_delegated(const struct fyai_ctx *ctx)
 	if (!ctx || !ctx->cfg->agent_child)
 		return false;
 	return ctx->jobs->rpc || ctx->cfg->agent_rpc;
+}
+
+bool fyai_agent_streamed(struct fyai_ctx *ctx)
+{
+	return fyai_agent_delegated(ctx) && fyai_uimodel_consumed(ctx);
 }
 
 static fy_generic fyai_agent_final_text(struct fyai_ctx *ctx, fy_generic turn)
@@ -393,14 +399,10 @@ err:
 int fyai_agent_spawn_config(struct fyai_ctx *ctx, fy_generic spawn)
 {
 	struct fyai_cfg *cfg = ctx->cfg;
-	fy_generic config, variant;
+	fy_generic config;
 	int rc;
 
 	config = fy_get(spawn, "config", fy_invalid);
-	variant = fy_get(spawn, "theme_variant", fy_invalid);
-	if (cfg->agent_pty && fy_any_equal(variant, "dark", "light"))
-		cfg->theme_variant = fy_gb_intern_string(cfg->gb,
-						fy_castp(&variant, ""));
 	fyai_error_check(ctx, fy_is_mapping(config), err,
 			 "the sub-agent spawn state has no configuration");
 	/* fyai_config_validate_document() reports the problems it finds. */
@@ -939,8 +941,8 @@ static int agent_run_turn(struct fyai_ctx *ctx, struct agent_run *r)
 	struct fyai_event_input input = {};
 	int nudges = 0;
 
-	/* Render only when the parent supplied a terminal. */
-	ctx->tty->stdout_tty = cfg->agent_pty;
+	/* A sub-agent presents nothing: a client draws its model. */
+	ctx->tty->stdout_tty = false;
 
 	if (ctx->jobs->rpc && ctx->turn->relay_gate) {
 		ctx->turn->gate = &agent_gate_ops;
@@ -950,10 +952,6 @@ static int agent_run_turn(struct fyai_ctx *ctx, struct agent_run *r)
 		ctx->turn->observe = agent_step_relay;
 		ctx->turn->observe_data = NULL;
 	}
-
-	/* Open a promptless display on the supplied terminal. */
-	if (cfg->agent_pty && !fyai_ui_open(ctx))
-		fyai_ui_prompt_enabled(ctx, false);
 
 	/* Restore background work left by a previous dead process. */
 	if (r->revive && fyai_pending_restore(ctx))
@@ -1541,14 +1539,6 @@ static fy_generic agent_rpc_serve(struct fyrpc_conn *conn, const char *method,
 	if (!strcmp(method, "shutdown")) {
 		rpc->quit = true;
 		return fy_null;
-	}
-	if (!strcmp(method, "agent/focus")) {
-		/* The parent says whether the user is at this agent. */
-		ctx->cfg->agent_focused = fy_get(params, "focused", false);
-		/* The input pane shows only while the user is at the agent. */
-		fyai_ui_prompt_enabled(ctx, ctx->cfg->agent_focused);
-		fyai_ui_wake(ctx);
-		return fy_invalid;
 	}
 	if (!strcmp(method, "agent/run")) {
 		if (!fy_is_valid(id)) {

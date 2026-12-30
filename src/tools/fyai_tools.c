@@ -527,8 +527,8 @@ void fyai_print_tool_call(struct fyai_ctx *ctx, fy_generic tool_call,
 	fy_generic args, source;
 	fy_generic cmdv;
 
-	/* A delegated agent prints tool calls only on its own terminal. */
-	if (fyai_agent_delegated(ctx) && !cfg->agent_pty)
+	/* A delegated agent prints tool calls only into a model that is read. */
+	if (fyai_agent_delegated(ctx) && !fyai_uimodel_consumed(ctx))
 		return;
 	args = fy_invalid;
 	name = fyai_tool_call_name(ctx, tool_call);
@@ -664,8 +664,8 @@ void fyai_tool_progress_emit(struct fyai_ctx *ctx, const char *data, size_t len)
 
 	if (!ctx || !ctx->jobs->rpc || !len)
 		return;
-	/* Do not resend progress already visible on the agent terminal. */
-	if (ctx->cfg->agent_pty)
+	/* The model of the agent has the output already. */
+	if (fyai_agent_streamed(ctx))
 		return;
 	gb = fyai_ctx_transient_gb(ctx);
 	if (!gb)
@@ -705,10 +705,10 @@ static void fyai_shell_output(void *userdata,
 	if (!len)
 		return;
 	(void)stream;
-	/* Forward output unless the current agent terminal already shows it. */
+	/* Forward output unless the model of this agent shows it. */
 	fyai_tool_progress_emit(ctx, data, len);
-	/* A delegated sub-agent with no terminal has nowhere to render. */
-	if (fyai_agent_delegated(ctx) && !ctx->cfg->agent_pty)
+	/* A delegated sub-agent that nobody reads has nowhere to render. */
+	if (fyai_agent_delegated(ctx) && !fyai_uimodel_consumed(ctx))
 		return;
 
 	/*

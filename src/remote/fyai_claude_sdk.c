@@ -3923,6 +3923,15 @@ static void sdk_control(struct sdk_server *srv, fy_generic frame)
 		sdk_respond(srv, id, fy_invalid, why);
 		return;
 	}
+	if (!strcmp(subtype, "fyai_terminal_size") && srv->model_stream &&
+	    fy_get(req, "agent", 0LL)) {
+		sdk_respond(srv, id, fy_invalid, fyai_agents_terminal_size(
+			sdk_server_ctx(srv), fy_get(req, "agent", 0LL),
+			fy_get(req, "name", ""), fy_get(req, "rows", 0),
+			fy_get(req, "cols", 0)) ?
+			"no live sub-agent has the number" : NULL);
+		return;
+	}
 	if (!strcmp(subtype, "fyai_terminal_size") && srv->model_stream) {
 		sdk_respond(srv, id, fy_invalid, fyai_tools_session_resize(
 			sdk_server_ctx(srv), fy_get(req, "name", ""),

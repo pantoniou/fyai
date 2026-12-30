@@ -321,15 +321,6 @@ static fy_generic fyai_tool_child_serve(struct fyrpc_conn *conn,
 		fyrpc_conn_defer(conn);
 		return fy_invalid;
 	}
-	if (!strcmp(method, "agent/focus")) {
-		/* The parent says whether the user is at this agent. */
-		fyai_tool_child_ctx(tc)->cfg->agent_focused =
-			fy_get(params, "focused", false);
-		/* The input pane shows only while the user is at the agent. */
-		fyai_ui_prompt_enabled(fyai_tool_child_ctx(tc), fyai_tool_child_ctx(tc)->cfg->agent_focused);
-		fyai_ui_wake(fyai_tool_child_ctx(tc));
-		return fy_invalid;
-	}
 	if (!strcmp(method, "tty/resize")) {
 		fyai_tool_child_ctx(tc)->tty->rows = (int)fy_get(params, "rows", 0LL);
 		fyai_tool_child_ctx(tc)->tty->cols = (int)fy_get(params, "cols", 0LL);
@@ -744,13 +735,8 @@ void fyai_tool_child_signals(struct fyai_ctx *ctx)
 
 int fyai_tool_child_exec_serve(struct fyai_ctx *ctx)
 {
-	/*
-	 * A parent gives a child a terminal only from an interactive display,
-	 * and the child opens a display of its own on it.
-	 */
-	ctx->cfg->interactive = ctx->cfg->agent_pty;
-	fyai_exec_trace(ctx, "tool child of pid %ld%s", (long)getppid(),
-			ctx->cfg->agent_pty ? ", on a terminal" : "");
+	ctx->cfg->interactive = false;
+	fyai_exec_trace(ctx, "tool child of pid %ld", (long)getppid());
 	fyai_tool_child_signals_block();
 	fyai_tool_child_signals(ctx);
 	if (!ctx->transient->gb && fyai_setup_transient_builder(ctx))

@@ -973,6 +973,11 @@ static enum agents_served agents_serve_own_control(struct fyai_ctx *ctx,
 		(void)fyai_tools_session_input(ctx,
 				fy_get(params, "name", ""), text,
 				strlen(text));
+	} else if (!strcmp(action, "terminal-size")) {
+		(void)fyai_tools_session_resize(ctx,
+				fy_get(params, "name", ""),
+				fy_get(params, "rows", 0),
+				fy_get(params, "cols", 0));
 	} else if (!strcmp(action, "terminal-close")) {
 		(void)fyai_tools_session_close(ctx,
 				fy_get(params, "name", ""), false);
@@ -1911,6 +1916,22 @@ int fyai_agents_terminal(struct fyai_ctx *ctx, long long execution,
 		"execution", r->execution,
 		"action", keys ? "terminal-input" : "terminal-close",
 		"name", name, "text", keys ? keys : ""));
+}
+
+int fyai_agents_terminal_size(struct fyai_ctx *ctx, long long execution,
+			      const char *name, int rows, int cols)
+{
+	struct fyai_agents *a = ctx->astate->registry;
+	struct fy_generic_builder *gb = fyai_ctx_transient_gb(ctx);
+	struct agent_record *r;
+
+	r = a ? agents_record(a, execution) : NULL;
+	if (!r || !r->route || !agent_active(r) || !gb)
+		return -1;
+	return fyrpc_notify(r->route, "agent/control", fy_mapping(gb,
+		"execution", r->execution, "action", "terminal-size",
+		"name", name, "rows", (long long)rows,
+		"cols", (long long)cols));
 }
 
 int fyai_agents_kill(struct fyai_ctx *ctx, const char *name)

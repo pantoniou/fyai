@@ -3452,15 +3452,6 @@ struct ui_page_frame {
 	bool side;
 };
 
-/* Whether this is a sub-agent on a terminal that the user is not at. */
-static bool ui_agent_unfocused(const struct fyai_ui *ui)
-{
-	const struct fyai_ctx *ctx = fyai_ui_ctx(ui);
-
-	return fyai_agent_delegated(ctx) && ctx->cfg->agent_pty &&
-	       !ctx->cfg->agent_focused && !ui->questions;
-}
-
 /* The layout, the header and the status of the frame. */
 static int ui_page_frame_header(struct fyai_ui *ui, struct ui_page_frame *f)
 {
@@ -3603,14 +3594,6 @@ static int ui_page_frame_pane(struct fyai_ui *ui, struct ui_page_frame *f)
 	 * the column of tiles stands beside it. */
 	ui_side_width(ui, f->side ? cols - layout->pane_cols - f->sep_cols - 1 : 0);
 	st->prompt_rows = fytim_prompt_rows(ui->ft);
-	/* An agent the user is not at shows its transcript only; a question
-	 * it has put still takes the input area. */
-	if (ui_agent_unfocused(ui)) {
-		st->prompt_rows = 0;
-		st->status = NULL;
-		st->status_row = NULL;
-		st->hint = NULL;
-	}
 	/* The keys are at a sub-agent in the transcript: its own screen shows
 	 * the input pane, so this one gives way. */
 	if (ui->inline_keys_fn && fyai_tools_inline_agent_focused(ctx))

@@ -74,6 +74,9 @@ int fyai_agents_input_branch(struct fyai_ctx *ctx, const char *branch,
 			     const char *line);
 int fyai_agents_terminal(struct fyai_ctx *ctx, long long execution,
 			 const char *name, const char *keys);
+/* The size that the client draws the shell @name of the agent at. */
+int fyai_agents_terminal_size(struct fyai_ctx *ctx, long long execution,
+			      const char *name, int rows, int cols);
 int fyai_agents_kill(struct fyai_ctx *ctx, const char *name);
 /* Submit a message; the event loop reports the owner's queue acknowledgement. */
 int fyai_agents_message(struct fyai_ctx *ctx, const char *name,

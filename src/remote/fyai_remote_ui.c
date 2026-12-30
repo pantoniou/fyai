@@ -13,6 +13,7 @@
 #include "fyai_workpane.h"
 #include "fyai_terminal_view.h"
 #include "fyai_tools.h"
+#include "fyai_tools_int.h"
 #include "fyai_browser.h"
 #include "fyai_chrome.h"
 #include "fyai_cmd.h"
@@ -76,20 +77,19 @@ struct remote_ui_term {
 	struct fyai_terminal_view *view;
 	struct fytim_surface *surface;
 	/*
-	 * The rows that the client renders from the model of a sub-agent. The
-	 * screen of its terminal shows only while the keys are its own.
+	 * The rows that the client renders from the model of a sub-agent.
 	 */
 	long long model;		/* the execution of the agent, or 0 */
 	struct fyai_terminal_view *model_view;
 	struct fyai_buf fed;		/* the rows that @model_view holds */
 	int model_cols;			/* the granted width, or 0 */
-	bool focused;
 	bool addressed;			/* the prompt addresses the agent */
 	/*
 	 * A shell of a sub-agent is a terminal of its own: the execution of
 	 * the agent, whose model holds its text, or 0.
 	 */
 	long long of;
+	int asked_rows, asked_cols;	/* the size asked of that agent */
 };
 
 /* The mirror of the model of one sub-agent. */
@@ -214,6 +214,7 @@ static int remote_ui_term_open(struct fyai_remote_ui *view,
 			       struct remote_ui_term *t, fy_generic item);
 static int remote_ui_term_feed(struct fyai_remote_ui *view,
 			       struct remote_ui_term *t);
+static void remote_ui_term_size(struct remote_ui_term *t, int rows, int cols);
 static void remote_ui_term_commit(struct fyai_remote_ui *view,
 				  struct remote_ui_term *t);
 static void remote_ui_agent_shells_end(struct fyai_remote_ui *view,
@@ -340,8 +341,6 @@ static void remote_ui_agents_free(struct fyai_remote_ui *view)
 /*
  * The terminal view that @t shows now. An agent shows the rows of its model,
  * and nothing before they come: its terminal has colours that are not those of
- * this client, and shows only while the keys are its own. A side question has
- * no prompt: it shows its rows with the keys too.
  */
 /*
  * Whether the user talks to @t at the prompt: a sub-agent with a model takes
@@ -354,7 +353,7 @@ static bool remote_ui_term_prompts(const struct remote_ui_term *t)
 
 static struct fyai_terminal_view *remote_ui_term_shown(struct remote_ui_term *t)
 {
-	return t->agent && (!t->focused || t->btw) ? t->model_view : t->view;
+	return t->agent ? t->model_view : t->view;
 }
 
 /* Give the tile of @t the size of what it shows, and publish it. */
@@ -488,7 +487,7 @@ static void remote_ui_agent_draw(struct fyai_remote_ui *view,
 	} else if (t->inline_block) {
 		if (!t->exited)
 			remote_ui_term_paint(view, t, false, false);
-	} else if (!t->focused || t->btw) {
+	} else {
 		remote_ui_term_publish(view, t);
 	}
 	free(rows.data);
@@ -622,6 +621,12 @@ static int remote_ui_agent_shells(struct fyai_remote_ui *view,
 					 "cannot keep a terminal");
 			if (remote_ui_term_open(view, t, item))
 				goto err;
+			/* A block has no grant: it has the size of a block
+			 * of a shell of the session. */
+			if (t->inline_block)
+				remote_ui_term_size(t,
+					ctx->cfg->inline_terminal_rows,
+					fyai_shell_inline_cols(ctx));
 			continue;
 		}
 		/* A new text starts with a snapshot of the screen. */
@@ -700,7 +705,10 @@ static void remote_ui_term_grant(void *owner, int rows, int cols)
 {
 	struct remote_ui_term *t = owner;
 
-	(void)rows;
+	if (t->of) {
+		remote_ui_term_size(t, rows, cols);
+		return;
+	}
 	if (!t->model || cols < 1 || cols == t->model_cols)
 		return;
 	t->model_cols = cols;
@@ -714,6 +722,20 @@ static char *remote_ui_term_last_line(void *owner)
 	struct fyai_terminal_view *shown = remote_ui_term_shown(t);
 
 	return shown ? fyai_terminal_view_last_line(shown) : NULL;
+}
+
+/* Ask the agent to give its shell @t the size that this client draws. */
+static void remote_ui_term_size(struct remote_ui_term *t, int rows, int cols)
+{
+	if (rows < 1 || cols < 1 ||
+	    (rows == t->asked_rows && cols == t->asked_cols))
+		return;
+	t->asked_rows = rows;
+	t->asked_cols = cols;
+	if (remote_ui_request(t->owner, "fyai_terminal_size", fy_mapping(
+			"name", t->name, "agent", t->of,
+			"rows", (long long)rows, "cols", (long long)cols)))
+		t->owner->failed = true;
 }
 
 /* A line or, with NULL, an interrupt that the user gave the agent. */
@@ -755,23 +777,13 @@ static bool remote_ui_term_addressed(void *owner)
 	return remote_ui_term_prompts(owner);
 }
 
-/* The worker's sub-agent draws its prompt only while the user is at it. */
+/* The prompt addresses an agent while its tile has the focus. */
 static void remote_ui_term_focus(void *owner, bool focused)
 {
 	struct remote_ui_term *t = owner;
 
-	if (remote_ui_term_prompts(t) || t->addressed) {
+	if (remote_ui_term_prompts(t) || t->addressed)
 		remote_ui_term_address(t, focused && !t->exited);
-		return;
-	}
-	/* Its prompt is on the screen of its terminal. */
-	t->focused = focused;
-	if (t->agent)
-		remote_ui_term_publish(t->owner, t);
-	if (t->agent && !t->btw && !t->exited &&
-	    remote_ui_request(t->owner, "fyai_terminal_focus", fy_mapping(
-			"name", t->name, "focused", focused)))
-		t->owner->failed = true;
 }
 
 static const struct fyai_workpane_tile_ops remote_ui_term_ops = {
@@ -845,9 +857,6 @@ static int remote_ui_term_feed(struct fyai_remote_ui *view,
 	(void)fyai_terminal_view_feed(t->view, text + t->shown,
 				      len - t->shown);
 	t->shown = len;
-	/* The model shows, so the terminal waits for the focus. */
-	if (t->agent && (!t->focused || t->btw))
-		return 0;
 	if (t->inline_block)
 		remote_ui_term_paint(view, t, false, false);
 	if (t->surface)
@@ -925,9 +934,12 @@ static int remote_ui_term_open(struct fyai_remote_ui *view,
 	const char *title;
 	int rc;
 
-	t->view = fyai_terminal_view_create(ctx, t->rows, t->cols, 0);
-	fyai_error_check(ctx, t->view, err, "cannot replay the terminal %s",
-			 t->name);
+	/* An agent has no terminal: the rows of its model are all it shows. */
+	if (!t->agent) {
+		t->view = fyai_terminal_view_create(ctx, t->rows, t->cols, 0);
+		fyai_error_check(ctx, t->view, err,
+				 "cannot replay the terminal %s", t->name);
+	}
 	t->inline_block = (t->agent || t->of) && !t->btw &&
 			  fyai_ui_tools_inline(ctx);
 	if (t->inline_block) {
@@ -1314,22 +1326,11 @@ static void remote_ui_inline_input(void *data, uintptr_t key,
 
 static void remote_ui_inline_focus(void *data, uintptr_t key, bool focused)
 {
-	struct fyai_remote_ui *view = data;
 	struct remote_ui_term *t = (struct remote_ui_term *)key;
 
-	if (remote_ui_term_prompts(t) || t->addressed) {
+	(void)data;
+	if (remote_ui_term_prompts(t) || t->addressed)
 		remote_ui_term_address(t, focused);
-		return;
-	}
-	/* The prompt of an agent is on the screen of its terminal. */
-	t->focused = focused;
-	if (t->of)
-		return;
-	if (t->agent)
-		remote_ui_term_paint(view, t, false, false);
-	if (remote_ui_request(view, "fyai_terminal_focus", fy_mapping(
-			"name", t->name, "focused", focused)))
-		view->failed = true;
 }
 
 static void remote_ui_inline_repaint(void *data, uintptr_t key)
@@ -1366,7 +1367,18 @@ static const struct fyai_uimodel_tile_ops remote_ui_tile_ops = {
 
 /* Show each terminal that the member "items" of the work store names. */
 /*
- * True when an agent that started before @item still runs and has no terminal:
+ * Whether @item of the work store has a place on the screen: a program with a
+ * terminal, or a sub-agent with a model to draw it from.
+ */
+static bool remote_ui_item_shown(fy_generic item)
+{
+	if (fy_equal(fy_get(item, "kind", ""), "agent"))
+		return fy_get(item, "model", 0LL) > 0;
+	return fy_is_mapping(fy_get(item, "terminal", fy_invalid));
+}
+
+/*
+ * True when an agent that started before @item still runs and has no model:
  * its tile is to open first. The items come newest first.
  */
 static bool remote_ui_term_waits(fy_generic items, fy_generic item)
@@ -1385,7 +1397,7 @@ static bool remote_ui_term_waits(fy_generic items, fy_generic item)
 		if (after && fy_equal(fy_get(other, "kind", ""), "agent") &&
 		    !fy_get(other, "btw", false) &&
 		    !fy_get(other, "exited", false) &&
-		    !fy_is_mapping(fy_get(other, "terminal", fy_invalid)))
+		    !remote_ui_item_shown(other))
 			return true;
 	}
 	return false;
@@ -1533,8 +1545,7 @@ static int remote_ui_terms(struct fyai_remote_ui *view, fy_generic root)
 	while ((t = *tp)) {
 		found = false;
 		fy_foreach(item, items)
-			found = found || (fy_is_valid(fy_get(item, "terminal",
-							      fy_invalid)) &&
+			found = found || (remote_ui_item_shown(item) &&
 					  !strcmp(fy_get(item, "name", ""),
 						  t->name));
 		/* Keep the side-question tile until the user closes it. */
@@ -1549,7 +1560,7 @@ static int remote_ui_terms(struct fyai_remote_ui *view, fy_generic root)
 	for (i = fy_len(items); i-- > 0;) {
 		item = fy_get_at(items, i);
 		term = fy_get(item, "terminal", fy_invalid);
-		if (!fy_is_mapping(term))
+		if (!remote_ui_item_shown(item))
 			continue;
 		name = fy_get(item, "name", "");
 		for (t = view->terms; t && (t->of || strcmp(t->name, name));
@@ -1589,7 +1600,8 @@ static int remote_ui_terms(struct fyai_remote_ui *view, fy_generic root)
 				return -1;
 			continue;
 		}
-		if (t && t->source != fy_get(term, "source", 0LL)) {
+		if (t && !t->agent &&
+		    t->source != fy_get(term, "source", 0LL)) {
 			for (tp = &view->terms; *tp != t; tp = &(*tp)->next)
 				;
 			*tp = t->next;
@@ -1621,6 +1633,13 @@ static int remote_ui_terms(struct fyai_remote_ui *view, fy_generic root)
 			t->source = fy_get(term, "source", 0LL);
 			t->rows = fy_get(term, "rows", 24);
 			t->cols = fy_get(term, "cols", 80);
+			/* An agent has the rows of the setting and the width
+			 * of this terminal: the grant narrows it. */
+			if (t->agent) {
+				t->rows = ctx->cfg->inline_terminal_rows;
+				t->cols = ctx->tty->cols > 0 ?
+					  ctx->tty->cols : 80;
+			}
 			t->next = view->terms;
 			view->terms = t;
 			fyai_error_check(ctx, t->name, err, "cannot keep a terminal");
@@ -1706,8 +1725,9 @@ static int remote_ui_terms(struct fyai_remote_ui *view, fy_generic root)
 			if (fyai_workpane_focused(ctx->screen->workpane) == t->surface)
 				fyai_chrome_focus(ctx, t->surface, true);
 		}
-		if (t->rows != fy_get(term, "rows", 24) ||
-		    t->cols != fy_get(term, "cols", 80)) {
+		if (!t->agent &&
+		    (t->rows != fy_get(term, "rows", 24) ||
+		     t->cols != fy_get(term, "cols", 80))) {
 			t->rows = fy_get(term, "rows", 24);
 			t->cols = fy_get(term, "cols", 80);
 			fyai_terminal_view_resize(t->view, t->rows, t->cols);

@@ -72,5 +72,10 @@ void fyai_agent_background_abandon(struct fyai_ctx *ctx);
 
 /* Return true when the child must suppress display output. */
 bool fyai_agent_delegated(const struct fyai_ctx *ctx);
+/*
+ * A sub-agent whose UI model somebody reads: what it does goes into that
+ * model, as the work of a worker does. It has no terminal.
+ */
+bool fyai_agent_streamed(struct fyai_ctx *ctx);
 
 #endif
