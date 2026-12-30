@@ -1180,10 +1180,8 @@ void fyai_agents_ui_start(struct fyai_ctx *ctx, fyai_uistream_emit_fn emit,
 			  void *data)
 {
 	struct agents_ui_snapshot snapshot;
-	struct fyai_uistream stream;
 	struct agent_record *r;
 	struct fyai_agents *a;
-	int store;
 
 	a = agents_get(ctx);
 	if (!a)
@@ -1191,17 +1189,13 @@ void fyai_agents_ui_start(struct fyai_ctx *ctx, fyai_uistream_emit_fn emit,
 	a->ui_emit = emit;
 	a->ui_data = data;
 	snapshot.a = a;
-	stream.emit = agents_ui_snapshot_frame;
-	stream.data = &snapshot;
 	for (r = a->records; r; r = r->next) {
-		/* What the mirror holds goes now; an agent that was not asked
+		/* What the view kept goes now; an agent that was not asked
 		 * sends its own snapshot. */
 		if (r->view && agent_active(r)) {
 			snapshot.r = r;
-			stream.source = fyai_uiview_context(r->view);
-			fyai_uistream_texts(&stream);
-			for (store = 0; store < FYAI_UI_STORE_COUNT; store++)
-				fyai_uistream_store(&stream, store);
+			fyai_uiview_replay(r->view, agents_ui_snapshot_frame,
+					   &snapshot);
 		}
 		agents_ui_ask(ctx, r);
 	}

@@ -528,8 +528,9 @@ int uimodel_views_render(void)
 	struct fyai_transient transient = {};
 	struct fyai_ctx ctx = { .cfg = &cfg, .transient = &transient };
 	struct fyai_buf rows[3] = {};
+	struct fyai_cfg light_cfg;
+	struct fyai_ctx light;
 	struct views views = {}, later = {};
-	struct fyai_uistream late = {};
 	struct fyai_uistream stream = {
 		.source = &ctx,
 		.emit = views_frame,
@@ -558,9 +559,14 @@ int uimodel_views_render(void)
 	/* A dark and a wide view, a light and a wide one, a narrow one. */
 	cfg.theme_variant = "dark";
 	views.v[0] = fyai_uiview_create(&ctx, 72);
-	cfg.theme_variant = "light";
-	views.v[1] = fyai_uiview_create(&ctx, 72);
-	views.v[2] = fyai_uiview_create(&ctx, 36);
+	/* A view follows the settings of its base, so the light ones have a
+	 * base of their own, as another client has. */
+	light_cfg = cfg;
+	light_cfg.theme_variant = "light";
+	light = ctx;
+	light.cfg = &light_cfg;
+	views.v[1] = fyai_uiview_create(&light, 72);
+	views.v[2] = fyai_uiview_create(&light, 36);
 	FYAI_TCHECK(views.v[0] && views.v[1] && views.v[2]);
 	FYAI_TCHECK(!fyai_uistream_start(&stream));
 
@@ -604,21 +610,32 @@ int uimodel_views_render(void)
 		FYAI_TCHECK(!strstr(strstr(rows[i].data, "Count the") + 1,
 				    "Count the"));
 		free(rows[i].data);
-		fyai_uiview_destroy(views.v[i]);
 	}
-	/* A view that comes later gets the task from the snapshot. */
-	late.source = &ctx;
-	late.emit = views_frame;
-	late.data = &later;
+	/* A view that comes later gets what the journal of another kept, and
+	 * a new width renders that again. */
 	later.v[0] = later.v[1] = later.v[2] = fyai_uiview_create(&ctx, 72);
 	FYAI_TCHECK(later.v[0]);
-	fyai_uistream_store(&late, FYAI_UI_TRANSCRIPT);
+	fyai_uiview_replay(views.v[0], views_frame, &later);
 	rows[0] = (struct fyai_buf){};
 	FYAI_TCHECK(!fyai_uiview_rows(later.v[0], &rows[0]));
 	FYAI_TCHECK(strstr(rows[0].data, "Count the words"));
+	FYAI_TCHECK(strstr(rows[0].data, "paragraph"));
+	FYAI_TCHECK(fyai_uiview_sync(later.v[0], 36) == 1);
+	FYAI_TCHECK(!fyai_uiview_sync(later.v[0], 36));
+	rows[0].len = 0;
+	FYAI_TCHECK(!fyai_uiview_rows(later.v[0], &rows[0]));
+	FYAI_TCHECK(strstr(rows[0].data, "Count the words"));
+	FYAI_TCHECK(views_widest(rows[0].data) <= 36);
+	cfg.theme_variant = "light";
+	FYAI_TCHECK(fyai_uiview_sync(later.v[0], 36) == 1);
+	rows[0].len = 0;
+	FYAI_TCHECK(!fyai_uiview_rows(later.v[0], &rows[0]));
+	FYAI_TCHECK(!strstr(rows[0].data, "48;2;40;42;46m"));
 	free(rows[0].data);
 	fyai_uiview_destroy(later.v[0]);
 	fyai_uistream_stop(&stream);
+	for (i = 0; i < 3; i++)
+		fyai_uiview_destroy(views.v[i]);
 	fyai_uitranscript_release(&ctx);
 	fyai_uimodel_release(&ctx);
 	printf("ok - views render the model of another context\n");
