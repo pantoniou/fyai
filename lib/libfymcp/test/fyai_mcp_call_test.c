@@ -418,6 +418,7 @@ int mcp_call_skills(void)
 
 struct gate_route {
 	bool hold_list;
+	bool keep_holding;	/* hold each retry too */
 	int fail_status;
 };
 
@@ -432,7 +433,7 @@ static bool gate_serve(struct mt *t, const struct mt_req *r,
 		return mt_status_answer(t, a, g->fail_status, NULL, "no");
 	if (!g->hold_list)
 		return false;
-	g->hold_list = false;
+	g->hold_list = g->keep_holding;
 	a->hold = true;
 	mt_result(t, r, a, "{\"tools\":[{\"name\":\"echo\","
 		  "\"inputSchema\":{\"type\":\"object\"}}]}");
@@ -499,7 +500,7 @@ int mcp_call_waiting_fails(void)
 int mcp_call_waiting_times_out(void)
 {
 	struct mt *t = mt_new();
-	struct gate_route g = { .hold_list = true };
+	struct gate_route g = { .hold_list = true, .keep_holding = true };
 	const char *out;
 	bool ok = true;
 
