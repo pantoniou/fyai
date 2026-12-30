@@ -1,0 +1,77 @@
+{
+ "steps": [
+  {
+   "response": {
+    "output": [
+     {
+      "type": "function_call",
+      "id": "fc-call-agent-1",
+      "call_id": "call-agent-1",
+      "name": "agent",
+      "arguments": "{\"name\": \"builder\", \"description\": \"run a shell\", \"task\": \"open a shell and wait\"}"
+     }
+    ]
+   }
+  },
+  {
+   "response": {
+    "output": [
+     {
+      "type": "function_call",
+      "id": "fc-call-shell-1",
+      "call_id": "call-shell-1",
+      "name": "exec_command",
+      "arguments": "{\"name\": \"repl\", \"tty\": true, \"command\": \"printf 'READY\\\\n'; read x; echo got:$x; while [ ! -e release ]; do sleep 0.05; done\"}"
+     }
+    ]
+   }
+  },
+  {
+   "response": {
+    "output": [
+     {
+      "type": "function_call",
+      "id": "fc-call-shell-2",
+      "call_id": "call-shell-2",
+      "name": "exec_command",
+      "arguments": "{\"command\": \"while [ ! -e release ]; do sleep 0.05; done\", \"timeout\": 600000}"
+     }
+    ]
+   }
+  },
+  {
+   "response": {
+    "output": [
+     {
+      "type": "message",
+      "id": "msg-child",
+      "role": "assistant",
+      "content": [
+       {
+        "type": "output_text",
+        "text": "SUBAGENT_REPORT: the shell answered."
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "response": {
+    "output": [
+     {
+      "type": "message",
+      "id": "msg-parent",
+      "role": "assistant",
+      "content": [
+       {
+        "type": "output_text",
+        "text": "Delegated and done."
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}
