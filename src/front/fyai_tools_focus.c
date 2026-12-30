@@ -98,10 +98,8 @@ static void fyai_tools_zoom_write(struct fyai_ctx *ctx,
  * Return the view scroll in rows for a chunk of arrow and page keys. A chunk
  * can hold several keys; a chunk with any other byte scrolls nothing.
  */
-static int fyai_btw_scroll_delta(struct fyai_tool_job *job,
-				 const char *data, size_t len)
+int fyai_tools_scroll_keys(const char *data, size_t len, int page)
 {
-	int page = job->pty_rows > 2 ? job->pty_rows - 2 : 1;
 	int delta = 0;
 
 	while (len) {
@@ -189,7 +187,8 @@ static void fyai_tools_zoom_keys(void *user, const char *data, size_t len)
 		return;
 	}
 	if (job && job->btw_panel && job->view) {
-		delta = fyai_btw_scroll_delta(job, data, len);
+		delta = fyai_tools_scroll_keys(data, len,
+				job->pty_rows > 2 ? job->pty_rows - 2 : 1);
 		if (delta) {
 			if (fyai_terminal_view_scroll(job->view, delta))
 				fyai_agent_view_refresh(job);

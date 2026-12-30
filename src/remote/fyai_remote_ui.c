@@ -340,7 +340,8 @@ static void remote_ui_agents_free(struct fyai_remote_ui *view)
 /*
  * The terminal view that @t shows now. An agent shows the rows of its model,
  * and nothing before they come: its terminal has colours that are not those of
- * this client, and shows only while the keys are its own.
+ * this client, and shows only while the keys are its own. A side question has
+ * no prompt: it shows its rows with the keys too.
  */
 /*
  * Whether the user talks to @t at the prompt: a sub-agent with a model takes
@@ -353,7 +354,7 @@ static bool remote_ui_term_prompts(const struct remote_ui_term *t)
 
 static struct fyai_terminal_view *remote_ui_term_shown(struct remote_ui_term *t)
 {
-	return t->agent && !t->focused ? t->model_view : t->view;
+	return t->agent && (!t->focused || t->btw) ? t->model_view : t->view;
 }
 
 /* Give the tile of @t the size of what it shows, and publish it. */
@@ -396,6 +397,7 @@ static int remote_ui_rows_feed(struct fyai_remote_ui *view,
 	const char *data = rows->data ? rows->data : "";
 	size_t len = rows->len, keep = 0, i = 0, old_rows, kept = 0, rewind;
 	int height = 0, width = 0, rc;
+	int total = 0, top = 0, back = 0;
 	struct fyai_buf out = {0};
 
 	while (len && data[len - 1] == '\n')
@@ -428,9 +430,18 @@ static int remote_ui_rows_feed(struct fyai_remote_ui *view,
 			goto err;
 		}
 	} else {
+		/* A view made again stays where the user scrolled it. */
+		if (t->model_view) {
+			fyai_terminal_view_scroll_extent(t->model_view, &total,
+							 &top);
+			back = total - height - top;
+		}
 		fyai_terminal_view_destroy(t->model_view);
 		t->model_view = fyai_terminal_view_create(ctx, t->rows, cols, 0);
-		if (!t->model_view)
+		/* The rows above the tile are what the user scrolls to. */
+		if (!t->model_view ||
+		    fyai_terminal_view_set_history(t->model_view,
+					ctx->cfg->work_history_rows))
 			goto err;
 		fyai_terminal_view_cooked(t->model_view, true);
 		keep = 0;
@@ -440,6 +451,8 @@ static int remote_ui_rows_feed(struct fyai_remote_ui *view,
 	rc = out.len ? fyai_terminal_view_feed(t->model_view, out.data,
 					       out.len) : 0;
 	free(out.data);
+	if (back > 0)
+		(void)fyai_terminal_view_scroll(t->model_view, back);
 	t->fed.len = 0;
 	if (fyai_buf_append_data(&t->fed, data, len))
 		return -1;
@@ -475,7 +488,7 @@ static void remote_ui_agent_draw(struct fyai_remote_ui *view,
 	} else if (t->inline_block) {
 		if (!t->exited)
 			remote_ui_term_paint(view, t, false, false);
-	} else if (!t->focused) {
+	} else if (!t->focused || t->btw) {
 		remote_ui_term_publish(view, t);
 	}
 	free(rows.data);
@@ -755,7 +768,7 @@ static void remote_ui_term_focus(void *owner, bool focused)
 	t->focused = focused;
 	if (t->agent)
 		remote_ui_term_publish(t->owner, t);
-	if (t->agent && !t->exited &&
+	if (t->agent && !t->btw && !t->exited &&
 	    remote_ui_request(t->owner, "fyai_terminal_focus", fy_mapping(
 			"name", t->name, "focused", focused)))
 		t->owner->failed = true;
@@ -833,7 +846,7 @@ static int remote_ui_term_feed(struct fyai_remote_ui *view,
 				      len - t->shown);
 	t->shown = len;
 	/* The model shows, so the terminal waits for the focus. */
-	if (t->agent && !t->focused)
+	if (t->agent && (!t->focused || t->btw))
 		return 0;
 	if (t->inline_block)
 		remote_ui_term_paint(view, t, false, false);
@@ -1143,6 +1156,37 @@ static void remote_ui_term_dismiss(struct fyai_remote_ui *view,
 	fyai_ui_wake(ctx);
 }
 
+/* Scroll what the tile of @t shows by @delta rows, up when positive. */
+static void remote_ui_term_scroll(struct fyai_remote_ui *view,
+				  struct remote_ui_term *t, int delta)
+{
+	struct fyai_terminal_view *shown = remote_ui_term_shown(t);
+
+	if (shown && fyai_terminal_view_scroll(shown, delta) &&
+	    fyai_ui_surface_publish(t->surface, shown) > 0)
+		fyai_ui_wake(fyai_remote_ui_ctx(view));
+}
+
+/*
+ * A side question has no prompt: the keys of its tile scroll it, and Escape
+ * stops one that still runs.
+ */
+static void remote_ui_btw_keys(struct fyai_remote_ui *view,
+			       struct remote_ui_term *t, const char *bytes,
+			       size_t len)
+{
+	int page = t->rows > 2 ? t->rows - 2 : 1;
+	int delta;
+
+	delta = fyai_tools_scroll_keys(bytes, len, page);
+	if (delta)
+		remote_ui_term_scroll(view, t, delta);
+	else if (len == 1 && bytes[0] == FYAI_KEY_ESC && t->model &&
+		 remote_ui_request(view, "fyai_agent_interrupt", fy_mapping(
+				"agent", t->model)))
+		view->failed = true;
+}
+
 /*
  * The keys of the tile of a terminal go to its program in the worker. The
  * tile of a program that ended goes here at once when a key closes it, and
@@ -1185,6 +1229,10 @@ static bool remote_ui_term_keys(void *data, struct fytim_surface *sf,
 		;
 	if (!t || !len)
 		return false;
+	if (t->btw && (!t->exited || !remote_ui_term_closes(bytes, len))) {
+		remote_ui_btw_keys(view, t, bytes, len);
+		return true;
+	}
 	if (t->exited) {
 		keylen = len > 1 ? 1 : len;
 		/* A program that ended reads nothing more. */
@@ -1230,9 +1278,7 @@ static bool remote_ui_term_request(void *data, struct fytim_surface *sf,
 	if (!t || t->mirror)
 		return false;
 	if (delta) {
-		if (fyai_terminal_view_scroll(t->view, delta) &&
-		    fyai_ui_surface_publish(t->surface, t->view) > 0)
-			fyai_ui_wake(fyai_remote_ui_ctx(view));
+		remote_ui_term_scroll(view, t, delta);
 		return true;
 	}
 	if (t->exited)

@@ -190,6 +190,11 @@ int fyai_tools_session_input(struct fyai_ctx *ctx, const char *name,
  * program. Return -1 when no session has the name.
  */
 /* Tell the sub-agent @name whether the client is at its tile; -1 when none. */
+/*
+ * The rows that the arrow and page keys in @data scroll, up when positive, a
+ * page being @page rows. A chunk with any other byte scrolls nothing.
+ */
+int fyai_tools_scroll_keys(const char *data, size_t len, int page);
 int fyai_tools_session_focus(struct fyai_ctx *ctx, const char *name, bool focused);
 int fyai_tools_session_resize(struct fyai_ctx *ctx, const char *name,
 			      int rows, int cols);
