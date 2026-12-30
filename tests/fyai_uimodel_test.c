@@ -528,7 +528,8 @@ int uimodel_views_render(void)
 	struct fyai_transient transient = {};
 	struct fyai_ctx ctx = { .cfg = &cfg, .transient = &transient };
 	struct fyai_buf rows[3] = {};
-	struct views views = {};
+	struct views views = {}, later = {};
+	struct fyai_uistream late = {};
 	struct fyai_uistream stream = {
 		.source = &ctx,
 		.emit = views_frame,
@@ -564,6 +565,7 @@ int uimodel_views_render(void)
 	FYAI_TCHECK(!fyai_uistream_start(&stream));
 
 	/* The task card, a reply that streams, and a call that runs. */
+	fyai_uitranscript_task(&ctx, task);
 	fyai_uitranscript_begin(&ctx, "user");
 	fyai_uitranscript_append(&ctx, task, strlen(task), true);
 	fyai_uitranscript_end(&ctx, "finalized");
@@ -598,9 +600,24 @@ int uimodel_views_render(void)
 		FYAI_TCHECK(!fyai_uiview_rows(views.v[i], &rows[i]));
 		FYAI_TCHECK(strstr(rows[i].data, "Count the words"));
 		FYAI_TCHECK(strstr(rows[i].data, "paragraph"));
+		/* The task and its document are one card. */
+		FYAI_TCHECK(!strstr(strstr(rows[i].data, "Count the") + 1,
+				    "Count the"));
 		free(rows[i].data);
 		fyai_uiview_destroy(views.v[i]);
 	}
+	/* A view that comes later gets the task from the snapshot. */
+	late.source = &ctx;
+	late.emit = views_frame;
+	late.data = &later;
+	later.v[0] = later.v[1] = later.v[2] = fyai_uiview_create(&ctx, 72);
+	FYAI_TCHECK(later.v[0]);
+	fyai_uistream_store(&late, FYAI_UI_TRANSCRIPT);
+	rows[0] = (struct fyai_buf){};
+	FYAI_TCHECK(!fyai_uiview_rows(later.v[0], &rows[0]));
+	FYAI_TCHECK(strstr(rows[0].data, "Count the words"));
+	free(rows[0].data);
+	fyai_uiview_destroy(later.v[0]);
 	fyai_uistream_stop(&stream);
 	fyai_uitranscript_release(&ctx);
 	fyai_uimodel_release(&ctx);
