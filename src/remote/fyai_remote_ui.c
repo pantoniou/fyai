@@ -36,6 +36,7 @@
 #include "fyai_host.h"
 #include "fyai_term_host.h"
 #include "fyai_uimodel.h"
+#include "fyai_uistream.h"
 #include "utils.h"
 
 #define FYAI_MODULE FYAIEM_REMOTE
@@ -1450,7 +1451,7 @@ static int remote_ui_store(struct fyai_remote_ui *view, fy_generic frame)
 
 	if (!strcmp(name, "state") && remote_ui_state(view, root))
 		return -1;
-	if (fyai_uimodel_mirror_store(ctx, name, root))
+	if (fyai_uistream_apply(ctx, frame))
 		return -1;
 	if (!strcmp(name, "session")) {
 		if (fyai_ctx_set_branch(ctx, fy_get(fy_get(root, "header",
@@ -1979,11 +1980,7 @@ static int remote_ui_frame(struct fyai_remote_ui *view, fy_generic frame)
 			return remote_ui_store(view, frame);
 	}
 	if (!strcmp(subtype, "text")) {
-		if (fyai_uimodel_mirror_text(ctx, fy_get(frame, "id", 0LL),
-				fy_get(frame, "offset", (size_t)0),
-				fy_get(frame, "data", ""),
-				strlen(fy_get(frame, "data", "")),
-				fy_get(frame, "closed", false)))
+		if (fyai_uistream_apply(ctx, frame))
 			return -1;
 		for (t = view->terms; t; t = t->next)
 			if (t->source == fy_get(frame, "id", 0LL))

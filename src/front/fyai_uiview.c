@@ -13,6 +13,7 @@
 #include "fyai.h"
 #include "fyai_sink.h"
 #include "fyai_uimodel.h"
+#include "fyai_uistream.h"
 #include "fyai_uiview.h"
 
 /*
@@ -89,15 +90,9 @@ void fyai_uiview_destroy(struct fyai_uiview *v)
 	free(v);
 }
 
-int fyai_uiview_store(struct fyai_uiview *v, const char *name, fy_generic root)
+int fyai_uiview_apply(struct fyai_uiview *v, fy_generic frame)
 {
-	return fyai_uimodel_mirror_store(&v->context, name, root);
-}
-
-int fyai_uiview_text(struct fyai_uiview *v, long long id, size_t offset,
-		     const char *data, size_t len, bool closed)
-{
-	return fyai_uimodel_mirror_text(&v->context, id, offset, data, len, closed);
+	return fyai_uistream_apply(&v->context, frame);
 }
 
 int fyai_uiview_rows(struct fyai_uiview *v, struct fyai_buf *out)

@@ -18,6 +18,7 @@
 #include "fyai_uilog.h"
 #include "fyai_uimodel.h"
 #include "fyai_uiview.h"
+#include "fyai_uistream.h"
 #include "fyai_scratch.h"
 #include "fyai_uitranscript.h"
 #include "fyai_uiwork.h"
@@ -486,27 +487,13 @@ struct views {
 	struct fyai_uiview *v[3];
 };
 
-static void views_store(void *data, enum fyai_ui_store store,
-			unsigned long long seq, fy_generic root)
-{
-	struct views *views = data;
-	int i;
-
-	(void)seq;
-	for (i = 0; i < 3; i++)
-		(void)fyai_uiview_store(views->v[i], fyai_ui_store_name(store),
-					root);
-}
-
-static void views_text(void *data, long long id, size_t offset,
-		       const char *bytes, size_t len, bool closed)
+static void views_frame(void *data, fy_generic frame)
 {
 	struct views *views = data;
 	int i;
 
 	for (i = 0; i < 3; i++)
-		(void)fyai_uiview_text(views->v[i], id, offset, bytes, len,
-				       closed);
+		(void)fyai_uiview_apply(views->v[i], frame);
 }
 
 /* The widest row of @s in columns, with no escape sequences. */
@@ -542,6 +529,11 @@ int uimodel_views_render(void)
 	struct fyai_ctx ctx = { .cfg = &cfg, .transient = &transient };
 	struct fyai_buf rows[3] = {};
 	struct views views = {};
+	struct fyai_uistream stream = {
+		.source = &ctx,
+		.emit = views_frame,
+		.data = &views,
+	};
 	struct fy_generic_builder *gb;
 	int i;
 
@@ -569,8 +561,7 @@ int uimodel_views_render(void)
 	views.v[1] = fyai_uiview_create(&ctx, 72);
 	views.v[2] = fyai_uiview_create(&ctx, 36);
 	FYAI_TCHECK(views.v[0] && views.v[1] && views.v[2]);
-	FYAI_TCHECK(!fyai_uimodel_subscribe(&ctx, views_store, &views));
-	FYAI_TCHECK(!fyai_uimodel_text_subscribe(&ctx, views_text, &views));
+	FYAI_TCHECK(!fyai_uistream_start(&stream));
 
 	/* The task card, a reply that streams, and a call that runs. */
 	fyai_uitranscript_begin(&ctx, "user");
@@ -610,8 +601,7 @@ int uimodel_views_render(void)
 		free(rows[i].data);
 		fyai_uiview_destroy(views.v[i]);
 	}
-	fyai_uimodel_unsubscribe(&ctx, views_store, &views);
-	fyai_uimodel_text_unsubscribe(&ctx, views_text, &views);
+	fyai_uistream_stop(&stream);
 	fyai_uitranscript_release(&ctx);
 	fyai_uimodel_release(&ctx);
 	printf("ok - views render the model of another context\n");

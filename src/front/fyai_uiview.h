@@ -7,7 +7,6 @@
 #ifndef FYAI_UIVIEW_H
 #define FYAI_UIVIEW_H
 
-#include <stdbool.h>
 #include <stddef.h>
 
 #include <libfyaml.h>
@@ -24,11 +23,9 @@ struct fyai_uiview;
 struct fyai_uiview *fyai_uiview_create(struct fyai_ctx *base, int width);
 void fyai_uiview_destroy(struct fyai_uiview *view);
 
-/* Apply a frame of the owner to the mirror, which draws it. */
-int fyai_uiview_store(struct fyai_uiview *view, const char *name,
-		      fy_generic root);
-int fyai_uiview_text(struct fyai_uiview *view, long long id, size_t offset,
-		     const char *data, size_t len, bool closed);
+/* Apply a frame of the owner to the mirror, which draws it
+ * (src/front/fyai_uistream.h). */
+int fyai_uiview_apply(struct fyai_uiview *view, fy_generic frame);
 
 /* Append the rows of the view to @out. */
 int fyai_uiview_rows(struct fyai_uiview *view, struct fyai_buf *out);

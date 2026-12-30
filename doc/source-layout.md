@@ -93,6 +93,7 @@ This document gives the owner of each source file and of each shared component. 
 - `src/front/fyai_sink_priv.h`: what the backends of the sink share.
 - `src/front/fyai_sink_rows.c`: the sink that keeps its presentation as SGR
   rows with work bands, for a view of the UI model of another process.
+- `src/front/fyai_uistream.c`: the UI model as a stream of frames, both ways.
 - `src/front/fyai_uiview.c`: a context that mirrors the UI model of another
   process, such as a sub-agent, and renders it into rows.
 - `src/front/fyai_sink_frames.c`: the sink of a command that a client runs with

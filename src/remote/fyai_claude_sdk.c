@@ -66,6 +66,7 @@
 #include "fyai_ask.h"
 #include "fyai_wait.h"
 #include "fyai_uimodel.h"
+#include "fyai_uistream.h"
 #include "fyai_storage.h"
 #include "fyai_tool_registry.h"
 #include "fyai_tool_spec.h"
@@ -345,6 +346,7 @@ struct sdk_server {
 	char reported_qid[32];
 	long long question_since;
 	/* The client reads the UI model: its stores and texts go as frames. */
+	struct fyai_uistream stream;	/* the encoder of the UI model */
 	bool model_wanted, model_stream;
 	unsigned long long epoch;	/* the incarnation of the model stream */
 	long long queued_taken;		/* the queued lines taken so far */
@@ -2671,21 +2673,24 @@ static fy_generic sdk_context_usage(struct sdk_server *srv,
 		"agents", fy_seq_empty);
 }
 
-/* A change of a store of the UI model, as a frame for the client. */
-static void sdk_model_store(void *data, enum fyai_ui_store store,
-			    unsigned long long seq, fy_generic root)
+/* A frame of the UI model for the client. */
+static void sdk_model_frame(void *data, fy_generic frame)
 {
 	struct sdk_server *srv = data;
 	struct fy_generic_builder *gb;
-	fy_generic answer;
+	fy_generic answer, root;
 	long long updated;
 
+	if (!srv->model_stream)
+		return;
 	/*
 	 * When the head moves, the turns that follow what the client holds go
 	 * to it before the store that names the head: it draws from them as a
 	 * local session does, with no round trip.
 	 */
-	if (srv->model_stream && store == FYAI_UI_SESSION && srv->client_head[0]) {
+	if (srv->client_head[0] &&
+	    fy_equal(fy_get(frame, "store", fy_invalid), "session")) {
+		root = fy_get(frame, "root", fy_invalid);
 		updated = fy_get(fy_get(root, "head", fy_invalid), "updated", 0LL);
 		gb = fyai_ctx_transient_gb(sdk_server_ctx(srv));
 		if (gb && updated && updated != srv->push_updated) {
@@ -2700,27 +2705,7 @@ static void sdk_model_store(void *data, enum fyai_ui_store store,
 					"response", answer));
 		}
 	}
-	if (srv->model_stream)
-		sdk_send(srv, fy_mapping("type", "fyai", "subtype", "store",
-			"store", fyai_ui_store_name(store),
-			"seq", (long long)seq, "root", root));
-}
-
-/* Bytes appended to a text of the UI model, or its end, as a frame. */
-static void sdk_model_text(void *data, long long id, size_t offset,
-			   const char *bytes, size_t len, bool closed)
-{
-	struct sdk_server *srv = data;
-
-	if (!srv->model_stream)
-		return;
-	if (closed)
-		sdk_send(srv, fy_mapping("type", "fyai", "subtype", "text",
-					 "id", id, "closed", true));
-	else
-		sdk_send(srv, fy_mapping("type", "fyai", "subtype", "text",
-			"id", id, "offset", (long long)offset,
-			"data", fy_string_size(bytes, len)));
+	sdk_send(srv, frame);
 }
 
 /*
@@ -2732,7 +2717,6 @@ static void sdk_model_start(struct sdk_server *srv, fy_generic id)
 {
 	struct fyai_ctx *ctx = sdk_server_ctx(srv);
 	enum fyai_ui_store store;
-	fy_generic root;
 	/* Preserve an existing transient builder owned by an in-flight turn. */
 	bool own = !ctx->transient->gb;
 
@@ -2740,10 +2724,10 @@ static void sdk_model_start(struct sdk_server *srv, fy_generic id)
 		srv->model_stream = false;
 		return;
 	}
-	if (!srv->model_stream &&
-	    (fyai_uimodel_subscribe(ctx, sdk_model_store, srv) ||
-	     fyai_uimodel_text_subscribe(ctx, sdk_model_text, srv))) {
-		fyai_uimodel_unsubscribe(ctx, sdk_model_store, srv);
+	srv->stream.source = ctx;
+	srv->stream.emit = sdk_model_frame;
+	srv->stream.data = srv;
+	if (!srv->model_stream && fyai_uistream_start(&srv->stream)) {
 		fyai_warning(ctx, "claude-sdk: cannot stream the UI model");
 		return;
 	}
@@ -2764,19 +2748,13 @@ static void sdk_model_start(struct sdk_server *srv, fy_generic id)
 	fyai_session_pstatus_restore(ctx);
 	/* The state goes first: the client opens its display with it. */
 	fyai_uimodel_state_update(ctx);
-	fyai_uimodel_text_foreach(ctx, sdk_model_text, srv);
-	root = fyai_uimodel_get(ctx, FYAI_UI_STATE);
-	if (fy_is_valid(root))
-		sdk_model_store(srv, FYAI_UI_STATE,
-				fyai_uimodel_seq(ctx, FYAI_UI_STATE), root);
+	fyai_uistream_texts(&srv->stream);
+	fyai_uistream_store(&srv->stream, FYAI_UI_STATE);
 	/* The terminal of the client reports how to resume this session. */
 	fyai_session_resume_publish(ctx);
-	for (store = 0; store < FYAI_UI_STORE_COUNT; store++) {
-		root = fyai_uimodel_get(ctx, store);
-		if (store != FYAI_UI_STATE && fy_is_valid(root))
-			sdk_model_store(srv, store,
-					fyai_uimodel_seq(ctx, store), root);
-	}
+	for (store = 0; store < FYAI_UI_STORE_COUNT; store++)
+		if (store != FYAI_UI_STATE)
+			fyai_uistream_store(&srv->stream, store);
 	sdk_send(srv, fy_mapping("type", "fyai", "subtype", "snapshot",
 				 "phase", "end", "request_id", id));
 	/* The header is written when it changes: write it for the client. */
@@ -6088,8 +6066,7 @@ static void sdk_cmd_cleanup(struct fyai_ctx *ctx, struct sdk_server *srv)
 		srv->pending = p->next;
 		sdk_pending_free(p);
 	}
-	fyai_uimodel_unsubscribe(ctx, sdk_model_store, srv);
-	fyai_uimodel_text_unsubscribe(ctx, sdk_model_text, srv);
+	fyai_uistream_stop(&srv->stream);
 	free(srv->next);
 	free(srv->reported_branch);
 	free(srv->session_id);

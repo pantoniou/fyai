@@ -725,6 +725,7 @@ set(FYAI_SOURCES
     src/front/fyai_sink.c
     src/front/fyai_sink_frames.c
     src/front/fyai_sink_rows.c
+    src/front/fyai_uistream.c
     src/front/fyai_uiview.c
     src/store/fyai_storage.c
     src/provider/fyai_stream.c

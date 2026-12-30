@@ -146,9 +146,9 @@ A sub-agent that ended keeps its mirror while its item is in the store. A
 client can then draw the last state. The worker sends the end of the item after
 the last frame of the agent.
 
-`fyai_uimodel` functions take a context. A mirror needs a model with no
-session. Step 2 makes the model an object that a context points to, so that the
-worker can hold many.
+`fyai_uimodel` functions take a context. A mirror is a view context
+(`src/front/fyai_uiview.c`) with a model of its own, so the worker holds one
+view with drawing off for each sub-agent.
 
 ### 4.5 The client
 
@@ -263,8 +263,8 @@ always has a display.
    second context, at two widths and two themes, in a unit test. This step
    decides the sink question of section 4.5. If it fails, stop and change the
    plan.
-2. **Share the stream.** Make the model an object, and move the encoder and the
-   mirror to `fyai_uistream.[ch]`. The worker uses them. No behaviour changes.
+2. **Share the stream.** Move the encoder and the apply side of the mirror to
+   `fyai_uistream.[ch]`. The worker uses them. No behaviour changes.
 3. **Send from the sub-agent.** Add `ui/store`, `ui/text` and the snapshot. Do
    the check of section 4.10. A forked sub-agent drops the model of its parent
    with `fyai_uimodel_abandon()`, so it must make a new one.
