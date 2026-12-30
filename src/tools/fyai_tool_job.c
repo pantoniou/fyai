@@ -505,6 +505,9 @@ static int fyai_tool_job_spawn(struct fyai_ctx *ctx,
 
 		fyai_ctx_fork_disown(ctx);
 		ctx->cfg->tool_child = true;
+		/* A sub-agent makes its own model: its task card goes into it. */
+		if (agent_runtime && fyai_uimodel_create(ctx))
+			_exit(1);
 		if (agent_runtime)
 			fyai_diag_enable(fyai_ctx_diag(ctx), FYAIET_NOTICE, false);
 		fyai_diag_trace_reopen(fyai_ctx_diag(ctx));
