@@ -200,6 +200,13 @@ struct fyai_sink *fyai_sink_create_render(struct fyai_ctx *ctx, FILE *out);
  * operation as a frame on @fd and presents nothing (src/front/fyai_sink_frames.c).
  */
 struct fyai_sink *fyai_sink_create_frames(struct fyai_ctx *ctx, int fd);
+/*
+ * A sink that keeps its presentation as SGR rows at cfg->render_width, with
+ * work bands (src/front/fyai_sink_rows.c). fyai_sink_rows() appends the rows.
+ */
+struct fyai_sink *fyai_sink_create_rows(struct fyai_ctx *ctx);
+struct fyai_buf;
+int fyai_sink_rows(struct fyai_sink *s, struct fyai_buf *out);
 /* The captured text, NUL terminated. @lenp may be NULL. */
 const char *fyai_sink_captured(const struct fyai_sink *s, size_t *lenp);
 void fyai_sink_destroy(struct fyai_sink *s);

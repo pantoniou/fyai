@@ -398,9 +398,19 @@ static void uidraw_log(struct fyai_ctx *ctx, struct fyai_uidraw *d,
 		if (id <= d->log_shown)
 			continue;
 		d->log_shown = id;
-		if (skip || !fyai_ui_active(ctx))
+		if (skip)
 			continue;
 		rc = 0;
+		/* A view has no results popup: the parts are its rows. */
+		if (!fyai_ui_active(ctx)) {
+			if (!fyai_uimodel_mirrored(ctx))
+				continue;
+			parts = fy_get(entry, "parts", fy_seq_empty);
+			fy_foreach(part, parts)
+				rc = rc ? rc : uidraw_log_part(ctx, part);
+			uidraw_warn_check(ctx, !rc, "the output of a command");
+			continue;
+		}
 		fyai_ui_pane_capture(ctx);
 		parts = fy_get(entry, "parts", fy_seq_empty);
 		fy_foreach(part, parts) {
@@ -723,7 +733,8 @@ static void uidraw_work(struct fyai_ctx *ctx, struct fyai_uidraw *d,
 	bool saved;
 	int rc;
 
-	if (!fyai_ui_active(ctx) ||
+	/* A view renders the bands of a mirror with no terminal. */
+	if (!fyai_sink_bands_available(ctx->out->sink) ||
 	    (!fyai_uidraw_bands(ctx) && !fyai_uimodel_mirrored(ctx)))
 		return;
 	saved = uidraw_sink_begin(ctx);
