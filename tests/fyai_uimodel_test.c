@@ -17,10 +17,13 @@
 #include "fyai_sink.h"
 #include "fyai_uilog.h"
 #include "fyai_uimodel.h"
+#include "fyai_uiview.h"
+#include "fyai_scratch.h"
 #include "fyai_uitranscript.h"
 #include "fyai_uiwork.h"
 #include "fyai_test.h"
 
+#include "fyai_test_diag.h"
 #include "fyai_test_registry.h"
 
 FYAI_TEST_ENTRY(uimodel, set_and_seq, uimodel_set_and_seq)
@@ -33,6 +36,7 @@ FYAI_TEST_ENTRY(uimodel, view_detached, uimodel_view_detached)
 FYAI_TEST_ENTRY(uimodel, transcript_live, uimodel_transcript_live)
 FYAI_TEST_ENTRY(uimodel, draw_live, uimodel_draw_live)
 FYAI_TEST_ENTRY(uimodel, session_head, uimodel_session_head)
+FYAI_TEST_ENTRY(uimodel, views_render, uimodel_views_render)
 
 struct seen {
 	int calls;
@@ -474,5 +478,142 @@ int uimodel_session_head(void)
 				      "head", fy_invalid)));
 	fyai_uimodel_release(&ctx);
 	printf("ok - the session store holds the head of the branch\n");
+	return 0;
+}
+
+/* Give each view what the producer wrote, as a stream of frames does. */
+struct views {
+	struct fyai_uiview *v[3];
+};
+
+static void views_store(void *data, enum fyai_ui_store store,
+			unsigned long long seq, fy_generic root)
+{
+	struct views *views = data;
+	int i;
+
+	(void)seq;
+	for (i = 0; i < 3; i++)
+		(void)fyai_uiview_store(views->v[i], fyai_ui_store_name(store),
+					root);
+}
+
+static void views_text(void *data, long long id, size_t offset,
+		       const char *bytes, size_t len, bool closed)
+{
+	struct views *views = data;
+	int i;
+
+	for (i = 0; i < 3; i++)
+		(void)fyai_uiview_text(views->v[i], id, offset, bytes, len,
+				       closed);
+}
+
+/* The widest row of @s in columns, with no escape sequences. */
+static size_t views_widest(const char *s)
+{
+	size_t cols = 0, widest = 0;
+
+	for (; *s; s++) {
+		if (*s == '\033') {
+			while (s[1] && !(s[1] >= '@' && s[1] <= '~' &&
+					 s[1] != '['))
+				s++;
+			if (s[1])
+				s++;
+		} else if (*s == '\n') {
+			cols = 0;
+		} else if (((unsigned char)*s & 0xc0) != 0x80) {
+			cols++;
+			if (cols > widest)
+				widest = cols;
+		}
+	}
+	return widest;
+}
+
+int uimodel_views_render(void)
+{
+	static const char task[] = "Count the words of the report.";
+	static const char reply[] = "The report has a paragraph that is long "
+		"enough to wrap in a narrow view and not in a wide one.\n";
+	struct fyai_cfg cfg = { 0 };
+	struct fyai_transient transient = {};
+	struct fyai_ctx ctx = { .cfg = &cfg, .transient = &transient };
+	struct fyai_buf rows[3] = {};
+	struct views views = {};
+	struct fy_generic_builder *gb;
+	int i;
+
+	cfg.markdown = true;
+	cfg.markdown_mode = "stream";
+	cfg.color = "on";
+	cfg.tool_preview_lines = 4;
+	fyai_test_attach(&ctx);
+	ctx.tty->stdout_tty = true;
+	ctx.turn->last_message = fy_invalid;
+	ctx.tools = fy_invalid;
+	ctx.toolspec->spec = fy_invalid;
+	ctx.bstate->config = fy_invalid;
+	ctx.bstate->catalog = fy_invalid;
+	ctx.bstate->branches = fy_invalid;
+	ctx.bstate->prev = fy_invalid;
+	ctx.bstate->desc = fy_invalid;
+	ctx.bstate->agent = fy_invalid;
+	ctx.turn->last_token_extents = fy_invalid;
+	FYAI_TCHECK(!fyai_uimodel_create(&ctx));
+	/* A dark and a wide view, a light and a wide one, a narrow one. */
+	cfg.theme_variant = "dark";
+	views.v[0] = fyai_uiview_create(&ctx, 72);
+	cfg.theme_variant = "light";
+	views.v[1] = fyai_uiview_create(&ctx, 72);
+	views.v[2] = fyai_uiview_create(&ctx, 36);
+	FYAI_TCHECK(views.v[0] && views.v[1] && views.v[2]);
+	FYAI_TCHECK(!fyai_uimodel_subscribe(&ctx, views_store, &views));
+	FYAI_TCHECK(!fyai_uimodel_text_subscribe(&ctx, views_text, &views));
+
+	/* The task card, a reply that streams, and a call that runs. */
+	fyai_uitranscript_begin(&ctx, "user");
+	fyai_uitranscript_append(&ctx, task, strlen(task), true);
+	fyai_uitranscript_end(&ctx, "finalized");
+	fyai_uitranscript_begin(&ctx, "assistant");
+	fyai_uitranscript_append(&ctx, reply, strlen(reply), true);
+	gb = fyai_uimodel_begin(&ctx);
+	FYAI_TCHECK(gb);
+	FYAI_TCHECK(fyai_uimodel_set(&ctx, FYAI_UI_WORK,
+		fy_mapping(gb, "bands", fy_sequence(
+			fy_mapping("id", 1LL, "title", "**Read** report.md",
+				   "format", "rows",
+				   "text", "first line of it\n")))) > 0);
+	fyai_uimodel_end(&ctx);
+
+	for (i = 0; i < 3; i++) {
+		FYAI_TCHECK(!fyai_uiview_rows(views.v[i], &rows[i]));
+		printf("--- view %d\n%s\n", i, rows[i].data);
+		FYAI_TCHECK(strstr(rows[i].data, "Count the words"));
+		FYAI_TCHECK(strstr(rows[i].data, "report.md"));
+		FYAI_TCHECK(strstr(rows[i].data, "first line of it"));
+		FYAI_TCHECK(strstr(rows[i].data, "paragraph"));
+	}
+	FYAI_TCHECK(views_widest(rows[0].data) <= 72);
+	FYAI_TCHECK(views_widest(rows[1].data) <= 72);
+	FYAI_TCHECK(views_widest(rows[2].data) <= 36);
+	/* The theme of a view gives its colours, not that of the producer. */
+	FYAI_TCHECK(strcmp(rows[0].data, rows[1].data));
+
+	fyai_uitranscript_end(&ctx, "finalized");
+	for (i = 0; i < 3; i++) {
+		rows[i].len = 0;
+		FYAI_TCHECK(!fyai_uiview_rows(views.v[i], &rows[i]));
+		FYAI_TCHECK(strstr(rows[i].data, "Count the words"));
+		FYAI_TCHECK(strstr(rows[i].data, "paragraph"));
+		free(rows[i].data);
+		fyai_uiview_destroy(views.v[i]);
+	}
+	fyai_uimodel_unsubscribe(&ctx, views_store, &views);
+	fyai_uimodel_text_unsubscribe(&ctx, views_text, &views);
+	fyai_uitranscript_release(&ctx);
+	fyai_uimodel_release(&ctx);
+	printf("ok - views render the model of another context\n");
 	return 0;
 }
