@@ -83,6 +83,8 @@
  */
 void fyai_tools_work_update(struct fyai_ctx *ctx)
 {
+	long long execution, started;
+	const char *model;
 	struct fy_generic_builder *gb = fyai_uimodel_begin(ctx);
 	struct fyai_shell_session *sess;
 	struct fyai_tool_job *job;
@@ -138,6 +140,11 @@ void fyai_tools_work_update(struct fyai_ctx *ctx)
 						fy_value(gb, head));
 				free(head);
 			}
+			/* The execution names the frames of its UI model. */
+			if (job->branch && fyai_agents_branch_identity(ctx,
+					job->branch, &model, &execution, &started) &&
+			    execution)
+				item = fy_assoc(gb, item, "model", execution);
 			if (job->ended)
 				item = fy_assoc(gb, item, "exited", true, "ok",
 						job->ended_ok);

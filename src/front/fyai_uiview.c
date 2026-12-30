@@ -11,6 +11,10 @@
 #include <string.h>
 
 #include "fyai.h"
+#include "fyai_markdown.h"
+#include "fyai_terminal_view.h"
+#include "fyai_tools.h"
+#include "fyai_tools_int.h"
 #include "fyai_sink.h"
 #include "fyai_uimodel.h"
 #include "fyai_uistream.h"
@@ -21,7 +25,16 @@
  * renderer writes: the settings, the sink, the stores with their model, the
  * screen with no terminal, the turn and the branch state, and a builder.
  */
+struct uiview_shell {
+	struct uiview_shell *next;
+	long long source;		/* the text of its terminal */
+	size_t shown;
+	struct fyai_terminal_view *view;
+	struct fyai_sink_band *band;
+};
+
 struct uiview_render {
+	struct uiview_shell *shells;
 	struct fyai_ctx context;
 	struct fyai_cfg cfg;
 	struct fyai_out out;
@@ -72,10 +85,115 @@ static void uiview_refresh(struct fyai_uiview *v)
 	uiview_settings(v, v->render);
 }
 
+static void uiview_shell_free(struct uiview_shell *sh)
+{
+	fyai_terminal_view_destroy(sh->view);
+	free(sh);
+}
+
+/*
+ * A shell of the sub-agent is not a band of its work store: it is an item with
+ * the bytes of its terminal. Replay them, and keep the screen in a band of the
+ * sink. The band goes into the rows when the program ends.
+ */
+static int uiview_shells(struct uiview_render *r)
+{
+	struct fyai_ctx *ctx = &r->context;
+	fy_generic items, item, term;
+	struct uiview_shell **shp, *sh;
+	struct fyai_buf screen = {0};
+	const char *text, *title;
+	long long source;
+	size_t len, trimmed;
+	bool saved, live;
+	int rc = 0;
+
+	items = fy_get(fyai_uimodel_get(ctx, FYAI_UI_WORK), "items",
+		       fy_seq_empty);
+	/* The bands of the sink are those that this renderer draws. */
+	saved = r->out.sink->drawing;
+	r->out.sink->drawing = true;
+	shp = &r->shells;
+	while ((sh = *shp)) {
+		live = false;
+		fy_foreach(item, items) {
+			term = fy_get(item, "terminal", fy_invalid);
+			live = live ||
+			       (fy_get(term, "source", 0LL) == sh->source &&
+				!fy_get(item, "exited", false));
+		}
+		if (live) {
+			shp = &sh->next;
+			continue;
+		}
+		*shp = sh->next;
+		fyai_sink_band_commit(sh->band);
+		uiview_shell_free(sh);
+	}
+	fy_foreach(item, items) {
+		term = fy_get(item, "terminal", fy_invalid);
+		source = fy_get(term, "source", 0LL);
+		if (!source || fy_get(item, "exited", false) ||
+		    fy_equal(fy_get(item, "kind", fy_invalid), "agent"))
+			continue;
+		for (sh = r->shells; sh && sh->source != source; sh = sh->next)
+			;
+		title = fy_get(item, "title", "");
+		if (!sh) {
+			sh = calloc(1, sizeof(*sh));
+			fyai_error_check(ctx, sh, err,
+					 "cannot keep a shell of an agent");
+			sh->source = source;
+			sh->view = fyai_terminal_view_create(ctx,
+					fy_get(term, "rows", 24),
+					fy_get(term, "cols", 80), 0);
+			sh->band = sh->view ?
+				fyai_sink_band_open(r->out.sink, false,
+						    title, NULL) : NULL;
+			if (!sh->band) {
+				uiview_shell_free(sh);
+				goto err;
+			}
+			sh->next = r->shells;
+			r->shells = sh;
+		}
+		text = fyai_uimodel_text(ctx, source, &len);
+		if (len <= sh->shown)
+			continue;
+		(void)fyai_terminal_view_feed(sh->view, text + sh->shown,
+					      len - sh->shown);
+		sh->shown = len;
+		screen.len = 0;
+		rc = fyai_terminal_view_rows_sgr(sh->view,
+				markdown_tool_output_indent(ctx->cfg), false,
+				&screen);
+		fyai_error_check(ctx, !rc, err,
+				 "cannot draw a shell of an agent");
+		trimmed = fyai_inline_screen_trim(ctx, screen.data,
+						  screen.len);
+		fyai_sink_band_paint(sh->band, title, NULL, screen.data,
+				     trimmed, NULL);
+	}
+out:
+	r->out.sink->drawing = saved;
+	free(screen.data);
+	return rc;
+err:
+	rc = -1;
+	goto out;
+}
+
 static void uiview_render_destroy(struct uiview_render *r)
 {
+	struct uiview_shell *sh;
+
 	if (!r)
 		return;
+	/* The sink frees its bands. */
+	while ((sh = r->shells)) {
+		r->shells = sh->next;
+		uiview_shell_free(sh);
+	}
 	/* The sink releases the bands of the renderer before it goes. */
 	if (r->out.sink)
 		fyai_sink_destroy(r->out.sink);
@@ -233,6 +351,21 @@ static bool uiview_folds(fy_generic last, fy_generic next)
 					 fy_get(lb, "state", fy_null)))
 				return false;
 		}
+		/* A shell that starts or ends is a step too. */
+		x = fy_get(a, "items", fy_seq_empty);
+		y = fy_get(b, "items", fy_seq_empty);
+		n = fy_len(x);
+		if (n != fy_len(y))
+			return false;
+		for (i = 0; i < n; i++) {
+			la = fy_get(x, i);
+			lb = fy_get(y, i);
+			if (fy_not_equal(fy_get(la, "terminal", fy_null),
+					 fy_get(lb, "terminal", fy_null)) ||
+			    fy_get(la, "exited", false) !=
+			    fy_get(lb, "exited", false))
+				return false;
+		}
 		return true;
 	}
 	/* Each entry of the log is shown once, from whichever root holds it. */
@@ -325,7 +458,9 @@ int fyai_uiview_apply(struct fyai_uiview *v, fy_generic frame)
 	if (uiview_keep(v, frame))
 		return -1;
 	uiview_refresh(v);
-	return fyai_uistream_apply(&v->render->context, frame);
+	if (fyai_uistream_apply(&v->render->context, frame))
+		return -1;
+	return v->width ? uiview_shells(v->render) : 0;
 }
 
 void fyai_uiview_replay(struct fyai_uiview *v, fyai_uistream_emit_fn emit,
@@ -354,7 +489,8 @@ static void uiview_replayed(void *data, fy_generic frame)
 {
 	struct fyai_uiview *v = data;
 
-	if (fyai_uistream_apply(&v->render->context, frame))
+	if (fyai_uistream_apply(&v->render->context, frame) ||
+	    (v->width && uiview_shells(v->render)))
 		fyai_warning(v->base, "cannot render a view of a UI model again");
 }
 
