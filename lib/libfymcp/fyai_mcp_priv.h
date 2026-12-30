@@ -468,7 +468,7 @@ struct fyai_mcp_call_request {
 	struct fyai_mcp_ctx *mcp;
 	struct fyrpc_request *req;
 	struct fyai_event_source *wait_timer;	/* armed while FYAIMCS_WAITING */
-	int wait_remaining_ms;			/* park budget left */
+	fyai_event_ms_t wait_deadline_ms;	/* park until then */
 	fyai_mcp_call_complete_fn complete;
 	void *userdata;
 	char *tool_name;

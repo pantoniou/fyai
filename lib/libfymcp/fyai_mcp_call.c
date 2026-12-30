@@ -513,8 +513,8 @@ fyai_mcp_call_wait_tick(const struct fyai_event *ev)
 				     fy_value(mc->transient->gb, msg), false);
 		break;
 	case FYMCP_SRV_CONNECTING:
-		request->wait_remaining_ms -= FYAI_MCP_CALL_WAIT_TICK_MS;
-		if (request->wait_remaining_ms <= 0) {
+		/* Late ticks are skipped, so read the clock. */
+		if (fyai_event_now_ms() >= request->wait_deadline_ms) {
 			fyai_mcp_call_wait_disarm(request);
 			snprintf(msg, sizeof(msg), "tool error: MCP server '%s' "
 				 "did not become ready", request->mcp->name);
@@ -542,8 +542,9 @@ static int fyai_mcp_call_gate(struct fyai_mcp_call_request *request)
 	fymcp_error_check(mc, el, err_out,
 			  "could not acquire the application event loop");
 	request->state = FYAIMCS_WAITING;
-	request->wait_remaining_ms = request->mcp->timeout > 0 ?
-		request->mcp->timeout * 1000 : 30000;
+	request->wait_deadline_ms = fyai_event_now_ms() +
+		(request->mcp->timeout > 0 ?
+		 request->mcp->timeout * 1000 : 30000);
 	rc = fyai_event_add_timer(el, 0, FYAI_MCP_CALL_WAIT_TICK_MS,
 				  fyai_mcp_call_wait_tick, request,
 				  &request->wait_timer);
