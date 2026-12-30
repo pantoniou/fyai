@@ -13,6 +13,7 @@
 #include "fyai_sandbox.h"
 #include "fyai_skill.h"
 #include "fyai_agents.h"
+#include "fyai_uitranscript.h"
 #include "fyai_ui.h"
 #include "fyai_prof.h"
 #include "fyai_turn.h"
@@ -918,6 +919,7 @@ static int agent_run_setup(struct fyai_ctx *ctx, struct agent_run *r)
 	task = fy_castp(&task_v, "");
 	ctx->turn->last_message = fyai_turn_append(ctx, ctx->turn->last_message,
 		fy_sequence(fyai_make_instruction_message(ctx, task)));
+	fyai_uitranscript_task(ctx, task);
 	ctx->turn->last_message = fyai_output_record(ctx, ctx->turn->last_message,
 		FYAI_OUTPUT_USER, task);
 	fyai_prof_stamp(&t_intern);

@@ -122,7 +122,7 @@ key is the execution id, which the root process gives.
 
 | Store | From a sub-agent |
 | ----- | ---------------- |
-| `transcript` | yes: the live document and the task card |
+| `transcript` | yes: the live document, and the task in the member `task` for its card |
 | `work` | yes: tool bands, shells, and the progress of its own sub-agents |
 | `panels` | yes: its todo list |
 | `log` | yes: notices and diagnostics |

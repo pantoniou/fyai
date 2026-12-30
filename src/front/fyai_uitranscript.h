@@ -16,6 +16,7 @@ struct fyai_ctx;
  *
  *   live: {tag, source, length, fragments, recorded, paused} | null
  *   last: {tag, state}
+ *   task: the task of a sub-agent, when the model is that of one
  *
  * @source is the append-only text of the model that holds the Markdown source
  * of the document, of @length bytes. @fragments are the fragments of the
@@ -34,6 +35,11 @@ void fyai_uitranscript_append(struct fyai_ctx *ctx, const char *text,
 void fyai_uitranscript_pause(struct fyai_ctx *ctx, bool paused);
 void fyai_uitranscript_fragment(struct fyai_ctx *ctx, fy_generic fragment);
 void fyai_uitranscript_end(struct fyai_ctx *ctx, const char *state);
+/*
+ * The task of a sub-agent. Its card is a document that ends before a parent
+ * reads the model, so the store keeps the task for each snapshot.
+ */
+void fyai_uitranscript_task(struct fyai_ctx *ctx, const char *task);
 void fyai_uitranscript_release(struct fyai_ctx *ctx);
 /* The store holds a live document. It reads the store, so it also answers for
  * the store that a client mirrors from its worker. */

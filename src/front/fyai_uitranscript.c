@@ -162,6 +162,17 @@ void fyai_uitranscript_end(struct fyai_ctx *ctx, const char *state)
 	uitranscript_publish(ctx);
 }
 
+void fyai_uitranscript_task(struct fyai_ctx *ctx, const char *task)
+{
+	struct fy_generic_builder *gb;
+
+	gb = fyai_uimodel_begin(ctx);
+	if (gb)
+		(void)fyai_uimodel_set_member(ctx, FYAI_UI_TRANSCRIPT, "task",
+					      fy_value(gb, task));
+	fyai_uimodel_end(ctx);
+}
+
 bool fyai_uitranscript_live(struct fyai_ctx *ctx)
 {
 	fy_generic root, live;

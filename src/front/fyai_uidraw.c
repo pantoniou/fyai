@@ -61,6 +61,7 @@ struct fyai_uidraw {
 	 * text of the model closes with the document. */
 	struct fyai_buf card;
 	size_t img_next;	/* the next fragment to look at for an image */
+	bool task_drawn;	/* the card of the task of a sub-agent */
 };
 
 /* Give the images of the fragments that came to the display. */
@@ -311,10 +312,23 @@ static void uidraw_transcript(struct fyai_ctx *ctx, struct fyai_uidraw *d,
 {
 	fy_generic live = fy_get(root, "live", fy_invalid);
 	fy_generic last = fy_get(root, "last", fy_invalid);
+	fy_generic task = fy_get(root, "task", fy_invalid);
 	long long source = fy_get(live, "source", 0LL);
 	bool paused = fy_get(live, "paused", false);
+	const char *str;
 	int rc;
 
+	/*
+	 * The card of the task of a sub-agent comes first. Its document, when
+	 * this mirror also gets it, is then not drawn again.
+	 */
+	str = fy_castp(&task, "");
+	if (*str && !d->task_drawn && fyai_uimodel_mirrored(ctx)) {
+		d->task_drawn = true;
+		(void)fyai_render_display_output(ctx, "user", str);
+		if (fyai_uidraw_echoed(ctx, str))
+			fyai_warning(ctx, "cannot keep the task of a sub-agent");
+	}
 	if (d->live_source && d->live_source != source)
 		uidraw_live_end(ctx, d, fy_get(last, "state", "discarded"));
 	if (!source)
