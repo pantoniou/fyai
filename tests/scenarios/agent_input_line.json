@@ -1,0 +1,117 @@
+{
+ "steps": [
+  {
+   "match": {
+    "last_contains": "start the agent input test"
+   },
+   "response": {
+    "output": [
+     {
+      "type": "function_call",
+      "call_id": "p-agent",
+      "name": "agent",
+      "arguments": "{\"name\": \"listener\", \"task\": \"Wait for a line.\", \"description\": \"wait for a line\", \"background\": true}"
+     }
+    ]
+   }
+  },
+  {
+   "match": {
+    "last_contains": "Wait for a line."
+   },
+   "response": {
+    "output": [
+     {
+      "type": "function_call",
+      "call_id": "c-wait",
+      "name": "exec_command",
+      "arguments": "{\"command\": \"while [ ! -e release ]; do sleep 0.05; done; echo waited\", \"timeout\": 600000}"
+     }
+    ]
+   }
+  },
+  {
+   "match": {
+    "last_contains": "started in the background"
+   },
+   "response": {
+    "output": [
+     {
+      "type": "function_call",
+      "call_id": "p-input",
+      "name": "agent_input",
+      "arguments": "{\"name\": \"listener\", \"input\": \"typed-by-parent\"}"
+     }
+    ]
+   }
+  },
+  {
+   "match": {
+    "last_contains": "the line was sent"
+   },
+   "response": {
+    "output": [
+     {
+      "type": "function_call",
+      "call_id": "p-release",
+      "name": "exec_command",
+      "arguments": "{\"command\": \"touch release; echo released\"}"
+     }
+    ]
+   }
+  },
+  {
+   "match": {
+    "last_contains": "typed-by-parent"
+   },
+   "response": {
+    "output": [
+     {
+      "type": "message",
+      "role": "assistant",
+      "content": [
+       {
+        "type": "output_text",
+        "text": "SUBAGENT_REPORT: heard the parent."
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "match": {
+    "last_contains": "released"
+   },
+   "response": {
+    "output": [
+     {
+      "type": "function_call",
+      "call_id": "p-wait",
+      "name": "wait",
+      "arguments": "{\"for\": \"listener\", \"seconds\": 30}"
+     }
+    ]
+   }
+  },
+  {
+   "match": {
+    "last_contains": "heard the parent"
+   },
+   "response": {
+    "output": [
+     {
+      "type": "message",
+      "role": "assistant",
+      "content": [
+       {
+        "type": "output_text",
+        "text": "The line was delivered."
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}
