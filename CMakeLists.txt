@@ -233,7 +233,7 @@ if(FYAI_STATIC_DEPS)
     # imported target that find_package's CONFIG package exposes (ld refuses
     # to statically link a .so). Resolve the archive and headers via
     # pkg-config, then build an INTERFACE target around the .a explicitly.
-    pkg_check_modules(LIBFYAMLPC REQUIRED libfyaml)
+    pkg_check_modules(LIBFYAMLPC REQUIRED "libfyaml>=1.0")
     find_library(LIBFYAML_STATIC_LIB
         NAMES libfyaml.a fyaml
         HINTS ${LIBFYAMLPC_LIBDIR} ${LIBFYAMLPC_LIBRARY_DIRS}
@@ -263,7 +263,7 @@ if(NOT FYAI_STATIC_DEPS AND NOT libfyaml_FOUND)
     # Fall back to pkg-config
     find_package(PkgConfig QUIET)
     if(PkgConfig_FOUND)
-        pkg_check_modules(LIBFYAML QUIET libfyaml)
+        pkg_check_modules(LIBFYAML QUIET "libfyaml>=1.0")
     endif()
 
     if(LIBFYAML_FOUND)
