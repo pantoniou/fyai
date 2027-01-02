@@ -197,7 +197,8 @@ static fy_generic decide_schema(struct fyai_ctx *ctx,
 				struct fy_generic_builder *gb, fy_generic options)
 {
 	fy_generic names = fy_seq_empty, rules = fy_seq_empty, key, opt, schema;
-	fy_generic report, desc;
+	fy_generic report, desc, when, then, rule;
+	fy_generic required, decision, arguments, props;
 	const char *list = "";
 	const char *name;
 	size_t n;
@@ -227,26 +228,30 @@ static fy_generic decide_schema(struct fyai_ctx *ctx,
 				   fy_is_string(desc) ? fy_castp(&desc, "") :
 				   "(no description)");
 		names = fy_append(gb, names, key);
-		rules = fy_append(gb, rules, fy_mapping(gb,
-			"if", fy_mapping(gb, "properties", fy_mapping(gb,
-				"decision", fy_mapping(gb, "const", key))),
-			"then", fy_mapping(gb, "properties", fy_mapping(gb,
-				"arguments", schema))));
+		when = fy_mapping(gb, "const", key);
+		when = fy_mapping(gb, "decision", when);
+		when = fy_mapping(gb, "properties", when);
+		then = fy_mapping(gb, "arguments", schema);
+		then = fy_mapping(gb, "properties", then);
+		rule = fy_mapping(gb, "if", when, "then", then);
+		rules = fy_append(gb, rules, rule);
 	}
 	if (!fy_len(names)) {
 		fyai_error(ctx, "decide: the decider has no options");
 		return fy_invalid;
 	}
+	required = fy_sequence(gb, "decision", "arguments");
+	decision = fy_mapping(gb, "enum", names,
+		"description", fy_stringf(gb,
+			"The option that you choose:%s", list));
+	arguments = fy_mapping(gb, "type", "object",
+		"description", "The arguments of the option, "
+		"as its schema says.");
+	props = fy_mapping(gb, "decision", decision, "arguments", arguments);
 	return fy_mapping(gb,
 		"type", "object",
-		"required", fy_sequence(gb, "decision", "arguments"),
-		"properties", fy_mapping(gb,
-			"decision", fy_mapping(gb, "enum", names,
-				"description", fy_stringf(gb,
-					"The option that you choose:%s", list)),
-			"arguments", fy_mapping(gb, "type", "object",
-				"description", "The arguments of the option, "
-				"as its schema says.")),
+		"required", required,
+		"properties", props,
 		"allOf", rules);
 }
 
